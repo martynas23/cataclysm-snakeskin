@@ -10,7 +10,7 @@ DEBUG = -g
 ODIR = objwin
 DDIR = .deps
 
-TARGET = cataclysm2.exe
+TARGET = deadwater.exe
 CUSSED_TARGET = cussed.exe
 CUSSTEST_TARGET = cusstest.exe
 
@@ -19,7 +19,7 @@ CXX = i686-w64-mingw32-g++
 LINKER = i686-w64-mingw32-ld
 LINKERFLAGS = -Wl,-stack,12000000,-subsystem,windows
 
-CFLAGS = $(WARNINGS) $(DEBUG) $(PROFILE) $(OTHERS)
+CFLAGS = $(WARNINGS) $(DEBUG) $(PROFILE) $(OTHERS) -MMD -MP
 
 LDFLAGS = -static -lgdi32 -mwindows
 
@@ -57,4 +57,4 @@ $(ODIR)/%.o: %.cpp
 clean:
 	rm -f $(TARGET) $(CUSSED_TARGET) $(CUSSTEST_TARGET) $(ODIR)/*.o
 
--include $(SOURCES:%.cpp=$(DEPDIR)/%.P)
+-include $(wildcard $(ODIR)/*.d)

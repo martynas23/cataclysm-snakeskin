@@ -3,3 +3,4 @@ obj/
 *.exe
 save/
 screenshot*.png
+worlddump.txt

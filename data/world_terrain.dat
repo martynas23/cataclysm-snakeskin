@@ -1,7 +1,8 @@
 Name: ocean
-  Glyph: = blue black
-  Flags: bridge no_river water salty
-  Road_cost: 5000
+  Glyph: ~ blue black
+  Flags: no_road no_river water salty
+  Road_cost: 100000
+  Spread_cost: 100000
 Done
 
 Name: field

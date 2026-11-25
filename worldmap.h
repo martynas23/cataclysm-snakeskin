@@ -71,6 +71,8 @@ public:
 private:
   void draw_island(std::vector<std::vector<int> > &altitude,
                    Point center, int height, int edge_dist, int id);
+  void draw_islet(std::vector<std::vector<int> > &altitude,
+                  Point center, int height, int id);
   void add_point_to_island(Point p, int id);
 
   Worldmap_tile tiles[WORLDMAP_SIZE][WORLDMAP_SIZE];

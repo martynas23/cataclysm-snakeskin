@@ -91,9 +91,6 @@ void Worldmap::generate()
  * slopes down in a way that introduces penisulas &c
  */
 
-  int center = WORLDMAP_SIZE / 2, shift = WORLDMAP_SIZE / 10;
-  Point island_center( rng(center - shift, center + shift),
-                       rng(center - shift, center + shift) );
   std::vector<std::vector<int> > altitude;
   std::vector<int> tmpvec;
   for (int x = 0; x < WORLDMAP_SIZE; x++) {
@@ -103,49 +100,62 @@ void Worldmap::generate()
     altitude.push_back(tmpvec);
   }
 
-  draw_island(altitude, island_center, 400, 20, 0);
-
-// Now draw several (8) more, small islands
-  for (int i = 0; i < 8; i++) {
-    Point islet;
-    switch (rng(1, 4)) { // Which side to place it along?
-      case 1:
-        islet.x = rng(0, WORLDMAP_SIZE - 1);
-        islet.y = rng(15, 40);
-        break;
-      case 2:
-        islet.x = rng(WORLDMAP_SIZE - 41, WORLDMAP_SIZE - 16);
-        islet.y = rng(0, WORLDMAP_SIZE - 1);
-        break;
-      case 3:
-        islet.x = rng(0, WORLDMAP_SIZE - 1);
-        islet.y = rng(WORLDMAP_SIZE - 41, WORLDMAP_SIZE - 16);
-        break;
-      case 4:
-        islet.x = rng(15, 40);
-        islet.y = rng(0, WORLDMAP_SIZE - 1);
-        break;
-    }
-    int size = 80;
-    draw_island(altitude, islet, size, 2, i + 1);
-    while (one_in(3)) { // island chain
-      if (one_in(2)) {
-        islet.x -= rng(size / 5, size / 3);
-      } else {
-        islet.x += rng(size / 5, size / 3);
-      }
-      if (one_in(2)) {
-        islet.y -= rng(size / 5, size / 3);
-      } else {
-        islet.y += rng(size / 5, size / 3);
-      }
-      size -= rng(0, 20);
-/* Using "i + 1" as the ID means that all islands in the same chain are
- * considered to be the "same" island - for whatever purposes the island ID is
- * ultimately used for (e.g. random_tile_with_terrain()).  TODO: change???
+/* Deadwater: an archipelago instead of one continent.
+ * Island 0 is the home island near the middle of the map; around it we scatter
+ * dozens of smaller islands, some of them in chains.  draw_islet() is bounded,
+ * so islands only grow while their altitude stays above sea level.
  */
-      draw_island(altitude, islet, size, 2, i + 1);
+  int center = WORLDMAP_SIZE / 2, shift = WORLDMAP_SIZE / 15;
+  Point home( rng(center - shift, center + shift),
+              rng(center - shift, center + shift) );
+  std::vector<Point> island_centers;
+  island_centers.push_back(home);
+  draw_islet(altitude, home, 70, 0);
+
+  const int margin = 6, min_spacing = 11;
+  int next_id = 1;
+  for (int attempt = 0; attempt < 600 && next_id < 60; attempt++) {
+    Point c( rng(margin, WORLDMAP_SIZE - 1 - margin),
+             rng(margin, WORLDMAP_SIZE - 1 - margin) );
+    bool too_close = false;
+    for (int i = 0; !too_close && i < island_centers.size(); i++) {
+      if (rl_dist(c, island_centers[i]) < min_spacing) {
+        too_close = true;
+      }
     }
+    if (too_close) {
+      continue;
+    }
+    island_centers.push_back(c);
+    int size;
+    switch (rng(1, 10)) {
+      case 1:  size = rng(60, 85); break;  // big island
+      case 2:
+      case 3:
+      case 4:  size = rng(35, 60); break;  // medium
+      default: size = rng(12, 35); break;  // islet / rock
+    }
+    draw_islet(altitude, c, size, next_id);
+// Sometimes trail off into a chain of smaller islets
+    if (one_in(4)) {
+      Point link = c;
+      int link_size = size;
+      int dx = rng(-1, 1), dy = rng(-1, 1);
+      if (dx == 0 && dy == 0) {
+        dx = 1;
+      }
+      for (int n = rng(2, 4); n > 0 && link_size > 10; n--) {
+        link.x += dx * rng(3, 5);
+        link.y += dy * rng(3, 5);
+        link_size = link_size * rng(55, 80) / 100;
+        if (link.x < margin || link.x >= WORLDMAP_SIZE - margin ||
+            link.y < margin || link.y >= WORLDMAP_SIZE - margin) {
+          break;
+        }
+        draw_islet(altitude, link, link_size, next_id);
+      }
+    }
+    next_id++;
   }
 
 // Now find all lake biomes that are ocean-adjacent and make them shallows.
@@ -842,5 +852,62 @@ void Worldmap::add_point_to_island(Point p, int id)
     islands[id] = tmp;
   } else {
     islands[id].push_back(p);
+  }
+}
+
+/* Bounded island stamp: altitude spreads outward from center, dropping a
+ * random amount per step, and stops once it reaches sea level.  Overlapping
+ * islands merge (we keep the higher altitude).
+ */
+void Worldmap::draw_islet(std::vector<std::vector<int> > &altitude,
+                          Point center, int height, int id)
+{
+  if (center.x < 1 || center.x >= WORLDMAP_SIZE - 1 ||
+      center.y < 1 || center.y >= WORLDMAP_SIZE - 1) {
+    return;
+  }
+  if (altitude[center.x][center.y] < height) {
+    altitude[center.x][center.y] = height;
+  }
+  add_point_to_island(center, id);
+  std::vector<Point> active;
+  active.push_back(center);
+  while (!active.empty()) {
+    int index = rng(0, active.size() - 1);
+    Point p = active[index];
+    active.erase(active.begin() + index);
+    for (int i = 0; i < 4; i++) {
+      int x = p.x, y = p.y;
+      switch (i) {
+        case 0: x--; break;
+        case 1: x++; break;
+        case 2: y--; break;
+        case 3: y++; break;
+      }
+      if (x < 1 || x >= WORLDMAP_SIZE - 1 || y < 1 || y >= WORLDMAP_SIZE - 1) {
+        continue;
+      }
+      int dist_from_edge = x;
+      if (WORLDMAP_SIZE - 1 - x < dist_from_edge) dist_from_edge = WORLDMAP_SIZE - 1 - x;
+      if (y < dist_from_edge) dist_from_edge = y;
+      if (WORLDMAP_SIZE - 1 - y < dist_from_edge) dist_from_edge = WORLDMAP_SIZE - 1 - y;
+
+      int drop;
+      if (dist_from_edge < 4) {
+        drop = rng(30, 100);     // keep the world's rim open sea
+      } else if (one_in(25)) {
+        drop = rng(20, 60);      // bays and inlets
+      } else if (one_in(7)) {
+        drop = 0;                // peninsulas
+      } else {
+        drop = rng(4, 16);
+      }
+      int alt = altitude[p.x][p.y] - drop;
+      if (alt > 0 && alt > altitude[x][y]) {
+        altitude[x][y] = alt;
+        add_point_to_island(Point(x, y), id);
+        active.push_back(Point(x, y));
+      }
+    }
   }
 }

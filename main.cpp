@@ -3,6 +3,7 @@
 #include "rng.h"
 #include "game.h"
 #include "files.h"
+#include "worldmap.h"
 #include <ctime>
 #include <stdio.h>  // Output errors on bad command line options
 #include <getopt.h>
@@ -18,6 +19,8 @@ void print_cli_help(std::string program_name);
 void print_version();
 
 bool prep_folders();
+static int DUMP_WORLD = 0;
+static void dump_world();
 
 int main(int argc, char* argv[])
 {
@@ -40,6 +43,12 @@ int main(int argc, char* argv[])
   }
 
   load_global_data(); // See globals.cpp
+
+  if (DUMP_WORLD) {   // Dev tool: write a generated worldmap to worlddump.txt
+    dump_world();
+    endwin();
+    return 0;
+  }
 
 // See game.cpp for setup() and starting_menu()
   if (!GAME.setup_ui() || !GAME.starting_menu()) {
@@ -65,6 +74,7 @@ bool parse_options(int argc, char* argv[])
 // These options set a flag
     { "test",     no_argument,        &TESTING_MODE, 1},
     { "debug",    no_argument,        &TESTING_MODE, 1},
+    { "dump-world", no_argument,      &DUMP_WORLD, 1},
 // These options do not set a flag.
     { "data-dir", required_argument,  0, 'd' },
     { "cuss-dir", required_argument,  0, 'c' },
@@ -148,3 +158,27 @@ void print_version()
   printf("%s\n", VERSION);
 }
 
+
+static void dump_world()
+{
+  Worldmap* world = new Worldmap;
+  world->generate();
+  FILE* f = fopen("worlddump.txt", "w");
+  if (!f) {
+    return;
+  }
+  int land = 0;
+  for (int y = 0; y < WORLDMAP_SIZE; y++) {
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      Worldmap_tile* t = world->get_tile(x, y);
+      char c = (char)t->top_glyph().symbol;
+      if (!t->has_flag(WTF_SALTY)) {
+        land++;
+      }
+      fputc(c, f);
+    }
+    fputc('\n', f);
+  }
+  fprintf(f, "land tiles: %d of %d\n", land, WORLDMAP_SIZE * WORLDMAP_SIZE);
+  fclose(f);
+}

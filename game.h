@@ -23,6 +23,20 @@ struct Game_message
   Game_message(std::string T, int TN) : text (T), turn (TN) { count = 1; }
 };
 
+// Deadwater: the player's boat.  pos is in world-absolute tile coordinates
+// (worldmap tile * SUBMAP_SIZE + offset) so it survives map shifts.
+struct Boat
+{
+  bool exists;
+  Tripoint pos;
+  std::string name;
+  int hull, hull_max;
+  int move_cost;   // Action points spent per tile while sailing
+  int headx, heady; // Direction of travel, for drawing the bow
+  Boat() : exists(false), name("Gull"), hull(60), hull_max(60),
+           move_cost(50), headx(1), heady(0) { }
+};
+
 class Game
 {
 public:
@@ -127,7 +141,17 @@ public:
   Tripoint find_item(Item* it, int uid = -1);
   Tripoint find_item_uid(int uid);  // find_item(NULL, uid)
 
+/**** Boat ****/
+  Tripoint to_absolute(Tripoint local);
+  Tripoint to_local(Tripoint absolute);
+  bool boat_is_at(Tripoint local);
+  bool place_boat_near_player();
+  void draw_boat();
+  void put_map_glyph(Tripoint local, glyph g);
+
 /**** Contained data ****/
+  Boat boat;
+  bool aboard;
   Map*        map;
   Worldmap*   worldmap;
 // Note that player should always == &(entities[0])

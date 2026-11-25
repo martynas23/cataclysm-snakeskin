@@ -21,6 +21,7 @@ Game::Game()
   w_map     = NULL;
   w_hud     = NULL;
   player    = NULL;
+  aboard    = false;
   last_target = -1;
   new_messages = 0;
   next_item_uid = 0;
@@ -105,6 +106,9 @@ bool Game::setup_new_game(int world_index)
   entities.add_entity(player);
 // The second argument of 0 means "on the main island"
   Point start = worldmap->random_tile_with_terrain("beach", 0);
+  if (start.x == -1) {  // Home island has no beach?  Use any beach.
+    start = worldmap->random_tile_with_terrain("beach");
+  }
 // Set the starting point to a shipwreck beach!
   worldmap->set_terrain(start.x, start.y, "beach_shipwreck");
 // Prep our Submap_pool.
@@ -114,8 +118,16 @@ bool Game::setup_new_game(int world_index)
   }
 */
   SUBMAP_POOL.load_area_centered_on(start.x, start.y);
-// And then generate our map.
-  map->generate(worldmap, start.x, start.y, 0);
+// And then generate our map, centered on the start tile.
+  map->generate(worldmap, start.x - MAP_SIZE / 2, start.y - MAP_SIZE / 2, 0);
+  player->pos = Tripoint(SUBMAP_SIZE * (MAP_SIZE / 2) + 12,
+                         SUBMAP_SIZE * (MAP_SIZE / 2) + 12, 0);
+// Deadwater: you start aboard your boat, just off the home island.
+  aboard = false;
+  if (place_boat_near_player()) {
+    player->pos = to_local(boat.pos);
+    aboard = true;
+  }
 /*
   if (TESTING_MODE) {
     debugmsg("Pool covers %s, map covers %s.",
@@ -1248,6 +1260,36 @@ void Game::player_move(int xdif, int ydif)
   int newx = player->pos.x + xdif, newy = player->pos.y + ydif;
   Entity* ent = entities.entity_at(newx, newy, player->pos.z);
   std::string tername = map->get_name(newx, newy, player->pos.z);
+  Tripoint target(newx, newy, player->pos.z);
+
+// Deadwater: sailing.  Aboard, you can move over any water; stepping onto
+// land means going ashore and leaving the boat moored.
+  if (aboard && !ent) {
+    if (map->has_flag(TF_WATER, newx, newy, player->pos.z)) {
+      player->pos = target;
+      boat.pos = to_absolute(target);
+      boat.headx = xdif;
+      boat.heady = ydif;
+      player->use_ap(boat.move_cost);
+    } else if (player->can_move_to(map, newx, newy)) {
+      if (msg_query_yn("Go ashore?")) {
+        aboard = false;
+        player->move_to(map, newx, newy);
+        add_msg("You step ashore.  The %s bobs at anchor behind you.",
+                boat.name.c_str());
+      }
+    } else {
+      add_msg("You can't sail there.");
+    }
+    return;
+  }
+  if (!aboard && !ent && boat_is_at(target)) {
+    aboard = true;
+    player->pos = target;
+    player->use_ap(100);
+    add_msg("You climb aboard the %s.", boat.name.c_str());
+    return;
+  }
 
 // If we bump an entity, attack it.
 // TODO: If that entity is a friendly NPC, talk instead!
@@ -1361,7 +1403,7 @@ bool Game::msg_query_yn(std::string msg, ...)
   text = capitalize(text);
 // Add the color highlighting that lets the player know it's a prompt
   std::stringstream colorized;
-  colorized << "<c=ltgreen>" << text << "<c=/>";
+  colorized << "<c=ltgreen>" << text << " (y/N)<c=/>";
   text = colorized.str();
   if (!messages.empty() && messages.back().text == text &&
       time.get_turn() - messages.back().turn <= MESSAGE_GAP) {
@@ -1372,15 +1414,10 @@ bool Game::msg_query_yn(std::string msg, ...)
     new_messages++;
   }
   draw_all();
+// Deadwater: y/Y means yes; any other key means no (a safe default, and
+// holding a direction key into a prompt won't get stuck).
   long ch = input();
-  if (ch != 'Y' && ch != 'N') {
-    add_msg("<c=ltred>Y<c=ltgreen> or <c=ltred>N<c=ltgreen> only, please. \
-Case-sensitive.");
-  }
-  while (ch != 'Y' && ch != 'N') {
-    ch = input();
-  }
-  return (ch == 'Y');
+  return (ch == 'Y' || ch == 'y');
 }
 
 void Game::add_active_item(Item* it)
@@ -1450,6 +1487,7 @@ void Game::draw_all()
   update_hud();
   int range = player->sight_range( get_light_level() );
   map->draw(w_map, &entities, player->pos, range);
+  draw_boat();
   w_map->refresh();
 }
   
@@ -1471,6 +1509,12 @@ void Game::update_hud()
   i_hud.set_data("num_speed", player->get_speed_color());
 // Add any player ailments
   std::string status = player->get_all_status_text();
+  if (aboard) {
+    std::stringstream boat_ss;
+    boat_ss << "<c=ltblue>Aboard the " << boat.name << "<c=/> (hull " <<
+               boat.hull << "/" << boat.hull_max << ") " << status;
+    status = boat_ss.str();
+  }
   //std::string status = player->get_hunger_text() + " " + player->get_thirst_text();
   i_hud.set_data("text_status", status);
 // Draw minimap
@@ -2112,4 +2156,117 @@ std::string pickup_string(Item *item, char letter, bool picking_up)
   ss << "<c=" << (picking_up ? "green" : "ltgray") << ">" << letter <<
         (picking_up ? " +" : " -") << " " << item->get_name_full();
   return ss.str();
+}
+
+/**** Deadwater: boat helpers ****/
+
+Tripoint Game::to_absolute(Tripoint local)
+{
+  return Tripoint(local.x + map->posx * SUBMAP_SIZE,
+                  local.y + map->posy * SUBMAP_SIZE, local.z);
+}
+
+Tripoint Game::to_local(Tripoint absolute)
+{
+  return Tripoint(absolute.x - map->posx * SUBMAP_SIZE,
+                  absolute.y - map->posy * SUBMAP_SIZE, absolute.z);
+}
+
+bool Game::boat_is_at(Tripoint local)
+{
+  return boat.exists && to_local(boat.pos) == local;
+}
+
+// Moor the boat on the nearest deep water to the player (falling back to any
+// water).  Returns false if there's no water within range.
+bool Game::place_boat_near_player()
+{
+  Tripoint best_shallow(-1, -1, -1);
+  for (int rad = 1; rad <= SUBMAP_SIZE * 4; rad++) {
+    for (int dx = -rad; dx <= rad; dx++) {
+      for (int dy = -rad; dy <= rad; dy++) {
+        if (dx != -rad && dx != rad && dy != -rad && dy != rad) {
+          continue; // Only the ring at this radius
+        }
+        int x = player->pos.x + dx, y = player->pos.y + dy;
+        if (!map->has_flag(TF_WATER, x, y, player->pos.z)) {
+          continue;
+        }
+        if (map->move_cost(x, y, player->pos.z) == 0) {
+          boat.exists = true;
+          boat.pos = to_absolute(Tripoint(x, y, player->pos.z));
+          return true;
+        }
+        if (best_shallow.x == -1) {
+          best_shallow = Tripoint(x, y, player->pos.z);
+        }
+      }
+    }
+  }
+  if (best_shallow.x != -1) {
+    boat.exists = true;
+    boat.pos = to_absolute(best_shallow);
+    return true;
+  }
+  return false;
+}
+
+void Game::draw_boat()
+{
+  if (!boat.exists || !w_map) {
+    return;
+  }
+  Tripoint b = to_local(boat.pos);
+  if (b.z != player->pos.z) {
+    return;
+  }
+  if (!aboard) {
+    int range = player->sight_range( get_light_level() );
+    if (!map->senses(player->pos, b, range, SENSE_SIGHT)) {
+      return;
+    }
+  }
+// Bow glyph points the way we're heading
+  long bow = '>';
+  if      (boat.headx ==  0 && boat.heady == -1) bow = '^';
+  else if (boat.headx ==  0 && boat.heady ==  1) bow = 'v';
+  else if (boat.headx == -1 && boat.heady ==  0) bow = '<';
+  else if (boat.headx ==  1 && boat.heady == -1) bow = '/';
+  else if (boat.headx == -1 && boat.heady ==  1) bow = '/';
+  else if (boat.headx == -1 && boat.heady == -1) bow = '\\';
+  else if (boat.headx ==  1 && boat.heady ==  1) bow = '\\';
+  long stern = (boat.headx != 0 && boat.heady == 0) ? '=' :
+               (boat.headx == 0 ? 'H' : '#');
+
+  Tripoint bow_pos  (b.x + boat.headx, b.y + boat.heady, b.z);
+  Tripoint stern_pos(b.x - boat.headx, b.y - boat.heady, b.z);
+// The bow and stern are just paint - only draw them over open water.
+  if (map->has_flag(TF_WATER, stern_pos) && !entities.entity_at(stern_pos)) {
+    put_map_glyph(stern_pos, glyph(stern, c_brown, c_black));
+  }
+  if (map->has_flag(TF_WATER, bow_pos) && !entities.entity_at(bow_pos)) {
+    put_map_glyph(bow_pos, glyph(bow, c_brown, c_black));
+  }
+  glyph deck;
+  Entity* ent = entities.entity_at(b.x, b.y, b.z);
+  if (aboard) {
+    deck = glyph('@', c_white, c_brown);
+  } else if (ent) {   // Something's standing on the deck!
+    deck = ent->get_glyph();
+    deck.bg = c_brown;
+  } else {
+    deck = glyph('=', c_white, c_brown);
+  }
+  put_map_glyph(b, deck);
+}
+
+// Draws a glyph at a local map position, if it's within the map window.
+void Game::put_map_glyph(Tripoint local, glyph g)
+{
+  int winx = w_map->sizex(), winy = w_map->sizey();
+  int wx = winx / 2 + local.x - player->pos.x;
+  int wy = winy / 2 + local.y - player->pos.y;
+  if (wx >= 0 && wx < winx && wy >= 0 && wy < winy) {
+    w_map->putglyph(wx, wy, g);
+  }
 }

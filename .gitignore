@@ -1,0 +1,5 @@
+objwin/
+obj/
+*.exe
+save/
+screenshot*.png

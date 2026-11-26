@@ -1,0 +1,486 @@
+#include "game.h"
+#include "history.h"
+#include "window.h"
+#include "rng.h"
+#include <sstream>
+#include <algorithm>
+
+/* Deadwater: settlement trading.
+ *
+ * Market (m at a harbor): crates of goods bought and sold for the hold.  Each
+ * settlement prices each good differently - what its faction makes is cheap,
+ * what it needs is dear; crowded or starving islands pay a fortune for food;
+ * dangerous waters push up medicine and ammunition; war pushes up guns.
+ * Buying a lot pushes the price up, selling a lot pushes it down, and stock
+ * refills daily.  Buy low, sail, sell high.
+ *
+ * Outfitter (o at a harbor): provisions and gear for yourself, and a buyer for
+ * what you've scavenged.
+ *
+ * Bandit lairs trade too: cheap guns and liquor, and they buy anything - at a
+ * thief's price.
+ */
+
+struct Commodity
+{
+  const char* name;
+  int value;     // base price of a crate
+};
+
+const Commodity COMMODITIES[] = {
+  { "food",             40 },
+  { "fresh water",      30 },
+  { "seed stock",       60 },
+  { "tools",            70 },
+  { "salvage",          60 },
+  { "fuel",             80 },
+  { "liquor",           90 },
+  { "medical supplies", 120 },
+  { "ammunition",       150 },
+  { "rifles",           200 }
+};
+const int NUM_COMMODITIES = 10;
+
+enum { C_FOOD = 0, C_WATER, C_SEED, C_TOOLS, C_SALVAGE, C_FUEL, C_LIQUOR,
+       C_MEDICAL, C_AMMO, C_RIFLES };
+
+namespace {
+
+std::string num(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+
+void put(Window &w, int x, int y, nc_color fg, const std::string &s)
+{
+  w.putstr_n(x, y, fg, c_black, 80 - x, "%s", s.c_str());
+}
+
+// Stable pseudo-random 0..999 from a few numbers
+int hash3(int a, int b, int c)
+{
+  unsigned int h = (unsigned int)(a * 73856093) ^ (unsigned int)(b * 19349663) ^
+                   (unsigned int)(c * 83492791);
+  h ^= h >> 13;
+  h *= 0x5bd1e995;
+  h ^= h >> 15;
+  return (int)(h % 1000);
+}
+
+} // namespace
+
+int commodity_index(const std::string &name)
+{
+  for (int i = 0; i < NUM_COMMODITIES; i++) {
+    if (name == COMMODITIES[i].name) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// How a settlement values a good, x100 (100 = the base price)
+int Game::price_factor(int s, int c)
+{
+  History &h = worldmap->history;
+  Hist_settlement &set = h.settlements[s];
+  Hist_faction &fac = h.factions[set.faction];
+  Hist_island &isl = h.islands[set.island];
+  float m = 1.0f;
+  switch (fac.type) {
+    case FACTION_SETTLERS:
+      if (c == C_FOOD || c == C_SEED || c == C_WATER) m *= 0.7f;
+      if (c == C_TOOLS || c == C_RIFLES) m *= 1.2f;
+      break;
+    case FACTION_MILITARY:
+      if (c == C_AMMO || c == C_RIFLES) m *= 0.75f;
+      if (c == C_FOOD || c == C_MEDICAL || c == C_LIQUOR) m *= 1.25f;
+      break;
+    case FACTION_FAITH:
+      if (c == C_FOOD || c == C_SEED) m *= 0.8f;
+      if (c == C_MEDICAL) m *= 1.3f;
+      if (c == C_LIQUOR) m *= 0.85f;
+      break;
+    case FACTION_TRADERS:
+      if (c == C_SALVAGE || c == C_LIQUOR || c == C_FUEL) m *= 0.75f;
+      if (c == C_FOOD || c == C_SEED) m *= 1.15f;
+      break;
+    case FACTION_BANDITS:
+      if (c == C_RIFLES || c == C_AMMO || c == C_LIQUOR) m *= 0.8f;
+      if (c == C_MEDICAL || c == C_FOOD) m *= 1.3f;
+      break;
+    default:
+      break;
+  }
+// Hungry mouths
+  if (set.starving) {
+    if (c == C_FOOD) m *= 2.0f;
+    if (c == C_SEED || c == C_WATER) m *= 1.3f;
+  } else if (isl.capacity > 0 && set.population * 10 > isl.capacity * 8) {
+    if (c == C_FOOD) m *= 1.5f;
+    if (c == C_WATER) m *= 1.2f;
+  } else if (isl.capacity > 0 && set.population * 10 < isl.capacity * 3) {
+    if (c == C_FOOD) m *= 0.8f;
+  }
+// Dangerous waters
+  if (c == C_MEDICAL || c == C_AMMO) {
+    m *= 1.0f + isl.danger / 150.0f;
+  }
+// War
+  bool war = false;
+  for (int o = 0; o < h.factions.size(); o++) {
+    if (o != set.faction && fac.war_since[o] != -1 && h.factions[o].ended == -1 &&
+        h.factions[o].type != FACTION_BANDITS) {
+      war = true;
+    }
+  }
+  if (war) {
+    if (c == C_AMMO || c == C_RIFLES) m *= 1.3f;
+    if (c == C_MEDICAL) m *= 1.15f;
+  }
+// Local quirks, and the day's drift
+  int day = time.get_turn() / DAYS(1);
+  m *= 0.9f + hash3(s, c, 7) / 5000.0f;            // 0.9 .. 1.1
+  m *= 0.95f + hash3(s, c, day) / 10000.0f;        // 0.95 .. 1.05
+  return std::max(30, (int)(m * 100));
+}
+
+Market_state& Game::market_for(int s)
+{
+  int day = time.get_turn() / DAYS(1);
+  Market_state &mk = markets[s];
+  if (mk.day != day) {
+    mk.day = day;
+    mk.stock.assign(NUM_COMMODITIES, 0);
+    mk.bought.assign(NUM_COMMODITIES, 0);
+    mk.sold.assign(NUM_COMMODITIES, 0);
+    for (int c = 0; c < NUM_COMMODITIES; c++) {
+      int f = price_factor(s, c);
+      int base = f < 85 ? 8 : f < 110 ? 4 : 1;     // they sell what they make
+      mk.stock[c] = std::max(0, base + hash3(s, c, day) % 5 - 2);
+    }
+  }
+  return mk;
+}
+
+int Game::buy_price(int s, int c)
+{
+  Market_state &mk = market_for(s);
+  int p = COMMODITIES[c].value * price_factor(s, c) / 100;
+  p = p * 108 / 100;
+  return p * (100 + 6 * mk.bought[c]) / 100;     // dearer as you clear them out
+}
+
+int Game::sell_price(int s, int c)
+{
+  Market_state &mk = market_for(s);
+  int p = COMMODITIES[c].value * price_factor(s, c) / 100;
+  p = p * 92 / 100;
+  return std::max(1, p * std::max(55, 100 - 7 * mk.sold[c]) / 100);
+}
+
+// Crates of a good you own (your own goods, not contract cargo)
+int Game::own_crates(int c)
+{
+  int n = 0;
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].faction < 0 && contracts[i].cargo == COMMODITIES[c].name) {
+      n += contracts[i].crates;
+    }
+  }
+  return n;
+}
+
+void Game::add_own_crate(int c)
+{
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].faction < 0 && contracts[i].cargo == COMMODITIES[c].name) {
+      contracts[i].crates++;
+      return;
+    }
+  }
+  Contract k;
+  k.cargo = COMMODITIES[c].name;
+  k.crates = 1;
+  k.lost = 0;
+  k.value = COMMODITIES[c].value;
+  k.from = k.to = -1;
+  k.faction = -1;
+  k.pay = 0;
+  k.deadline = 2000000000;
+  k.overdue = false;
+  contracts.push_back(k);
+}
+
+bool Game::remove_own_crate(int c)
+{
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].faction < 0 && contracts[i].cargo == COMMODITIES[c].name &&
+        contracts[i].crates > 0) {
+      contracts[i].crates--;
+      if (contracts[i].crates == 0) {
+        contracts.erase(contracts.begin() + i);
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+void Game::market_menu(int s)
+{
+  History &h = worldmap->history;
+  Window w(0, 0, 80, 25);
+  std::string note;
+  nc_color note_col = c_ltgray;
+  const char* buy_keys  = "abcdefghij";
+  const char* sell_keys = "ABCDEFGHIJ";
+  while (true) {
+    Hist_settlement &set = h.settlements[s];
+    Market_state &mk = market_for(s);
+    bool lair = (h.factions[set.faction].type == FACTION_BANDITS);
+    w.clear();
+    put(w, 1, 0, h.factions[set.faction].color, (lair ? "BLACK MARKET - " :
+        "MARKET - ") + set.name);
+    put(w, 1, 1, c_yellow, "Cash $" + num(cash) + "    Hold " +
+        num(hold_used()) + "/" + num(boat.hold_max) + " crates");
+    put(w, 3, 3, c_white, "Goods");
+    put(w, 24, 3, c_white, "Buy");
+    put(w, 32, 3, c_white, "Sell");
+    put(w, 40, 3, c_white, "Stock");
+    put(w, 48, 3, c_white, "Yours");
+    for (int c = 0; c < NUM_COMMODITIES; c++) {
+      int y = 4 + c;
+      int f = price_factor(s, c);
+      nc_color col = f < 85 ? c_ltgreen : f > 125 ? c_yellow : c_ltgray;
+      put(w, 1, y, col, std::string(1, buy_keys[c]) + "/" +
+          std::string(1, sell_keys[c]) + " " + COMMODITIES[c].name);
+      put(w, 24, y, mk.stock[c] > 0 ? col : c_dkgray, "$" + num(buy_price(s, c)));
+      put(w, 32, y, col, "$" + num(sell_price(s, c)));
+      put(w, 40, y, c_ltgray, num(mk.stock[c]));
+      int mine = own_crates(c);
+      put(w, 48, y, mine ? c_white : c_dkgray, num(mine));
+      if (f < 85) put(w, 56, y, c_ltgreen, "cheap here");
+      else if (f > 125) put(w, 56, y, c_yellow, "in demand");
+    }
+    put(w, 1, 15, c_dkgray, "Green goods are cheap here; yellow ones fetch a "
+        "good price.");
+    put(w, 1, 16, c_dkgray, "Prices differ at every harbor and drift day to "
+        "day. Buying pushes them up,");
+    put(w, 1, 17, c_dkgray, "selling pushes them down. Contract cargo isn't "
+        "sold here - deliver it.");
+    if (!note.empty()) {
+      put(w, 1, 22, note_col, note);
+    }
+    put(w, 1, 24, c_dkgray, "a-j: buy a crate   A-J: sell a crate   Esc: back");
+    w.refresh();
+    long ch = input();
+    note = "";
+    if (ch == KEY_ESC || ch == 'q') {
+      return;
+    }
+    for (int c = 0; c < NUM_COMMODITIES; c++) {
+      if (ch == buy_keys[c]) {
+        int p = buy_price(s, c);
+        if (mk.stock[c] <= 0) {
+          note = "They're out of " + std::string(COMMODITIES[c].name) + ".";
+          note_col = c_yellow;
+        } else if (cash < p) {
+          note = "You can't afford it.";
+          note_col = c_yellow;
+        } else if (hold_used() >= boat.hold_max) {
+          note = "Your hold is full.";
+          note_col = c_yellow;
+        } else {
+          cash -= p;
+          mk.stock[c]--;
+          mk.bought[c]++;
+          add_own_crate(c);
+          note = "Bought a crate of " + std::string(COMMODITIES[c].name) +
+                 " for $" + num(p) + ".";
+          note_col = c_ltgreen;
+        }
+      } else if (ch == sell_keys[c]) {
+        if (own_crates(c) <= 0) {
+          note = "You have no " + std::string(COMMODITIES[c].name) +
+                 " of your own to sell.";
+          note_col = c_yellow;
+        } else {
+          int p = sell_price(s, c);
+          remove_own_crate(c);
+          cash += p;
+          mk.sold[c]++;
+          mk.stock[c]++;
+          note = "Sold a crate of " + std::string(COMMODITIES[c].name) +
+                 " for $" + num(p) + ".";
+          note_col = c_ltgreen;
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Outfitter: provisions for you, and a buyer for what you scavenge
+
+struct Ware
+{
+  const char* item;
+  int price;
+  int faction_mask;   // bit per Faction_type that stocks it; 0 = everyone
+};
+
+const Ware WARES[] = {
+  { "water",          4, 0 },
+  { "beef jerky",     6, 0 },
+  { "MRE (meat)",    12, 0 },
+  { "bandages",       8, 0 },
+  { "first aid kit", 45, 0 },
+  { "lighter",        5, 0 },
+  { "flashlight",    20, 0 },
+  { "rope",          10, 0 },
+  { "hatchet",       30, 0 },
+  { "machete",       45, 0 },
+  { "9mm",           40, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
+                         (1 << FACTION_BANDITS) },
+  { "Glock 19",     220, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
+                         (1 << FACTION_BANDITS) },
+  { "00 shot",       35, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) |
+                         (1 << FACTION_BANDITS) },
+  { "Remington 870", 300, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) },
+  { "7.62 NATO",     55, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) },
+  { "FN FAL",       650, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) }
+};
+const int NUM_WARES = sizeof(WARES) / sizeof(WARES[0]);
+
+// What a buyer gives for one of your items
+int Game::item_value(Item &it)
+{
+  if (!it.is_real()) {
+    return 0;
+  }
+  std::string n = it.get_name();
+  int each = std::max(1, it.get_item_class() == ITEM_CLASS_AMMO ? 1 : it.count);
+  for (int i = 0; i < NUM_WARES; i++) {
+    if (n == WARES[i].item) {
+      return std::max(1, WARES[i].price / 2) * each;   // stacks sell by count
+    }
+  }
+  switch (it.get_item_class()) {
+    case ITEM_CLASS_LAUNCHER:  return 90;
+    case ITEM_CLASS_AMMO:      return std::max(2, it.count / 2);
+    case ITEM_CLASS_FOOD:      return 3;
+    case ITEM_CLASS_TOOL:      return 10;
+    case ITEM_CLASS_CLOTHING:  return 6;
+    case ITEM_CLASS_BOOK:      return 5;
+    case ITEM_CLASS_CONTAINER: return 2;
+    default:                   return 1;
+  }
+}
+
+void Game::outfitter_menu(int s)
+{
+  History &h = worldmap->history;
+  Window w(0, 0, 80, 25);
+  std::string note;
+  nc_color note_col = c_ltgray;
+  Hist_settlement &set = h.settlements[s];
+  Faction_type ft = h.factions[set.faction].type;
+  int markup = (ft == FACTION_BANDITS ? 120 : 100);
+  std::vector<int> stock;
+  for (int i = 0; i < NUM_WARES; i++) {
+    if (WARES[i].faction_mask == 0 || (WARES[i].faction_mask & (1 << ft))) {
+      if (ITEM_TYPES.lookup_name(WARES[i].item)) {
+        stock.push_back(i);
+      }
+    }
+  }
+  while (true) {
+    w.clear();
+    put(w, 1, 0, h.factions[set.faction].color, "OUTFITTER - " + set.name);
+    put(w, 1, 1, c_yellow, "Cash $" + num(cash));
+    put(w, 1, 3, c_white, "FOR SALE");
+    for (int k = 0; k < stock.size() && k < 16; k++) {
+      put(w, 3, 4 + k, c_ltgray, std::string(1, 'a' + k) + ") " +
+          WARES[stock[k]].item);
+      put(w, 28, 4 + k, c_green, "$" + num(WARES[stock[k]].price * markup / 100));
+    }
+    put(w, 42, 3, c_white, "YOUR PACK (they'll buy)");
+    std::vector<Item> &inv = player->inventory;
+    for (int k = 0; k < inv.size() && k < 16; k++) {
+      std::string n = inv[k].get_name_full();
+      w.putstr_n(44, 4 + k, c_ltgray, c_black, 26, "%s",
+                 (std::string(1, 'A' + k) + ") " + n).c_str());
+      put(w, 71, 4 + k, c_yellow, "$" + num(item_value(inv[k])));
+    }
+    if (inv.empty()) {
+      put(w, 44, 4, c_dkgray, "Nothing to sell.");
+    }
+    if (!note.empty()) {
+      put(w, 1, 22, note_col, note);
+    }
+    put(w, 1, 24, c_dkgray, "a-p: buy   A-P: sell from your pack   Esc: back");
+    w.refresh();
+    long ch = input();
+    note = "";
+    if (ch == KEY_ESC || ch == 'q') {
+      return;
+    }
+    if (ch >= 'a' && ch < 'a' + (int)stock.size()) {
+      const Ware &wr = WARES[stock[ch - 'a']];
+      int p = wr.price * markup / 100;
+      if (cash < p) {
+        note = "You can't afford that.";
+        note_col = c_yellow;
+        continue;
+      }
+      Item it(ITEM_TYPES.lookup_name(wr.item));
+      if (!player->add_item(it)) {
+        note = "You've no room to carry that.";
+        note_col = c_yellow;
+        continue;
+      }
+      cash -= p;
+      note = std::string("Bought ") + wr.item + " for $" + num(p) + ".";
+      note_col = c_ltgreen;
+    } else if (ch >= 'A' && ch < 'A' + (int)inv.size()) {
+      int k = ch - 'A';
+      int p = item_value(inv[k]);
+      std::string n = inv[k].get_name_full();
+      inv.erase(inv.begin() + k);
+      cash += p;
+      note = "Sold " + n + " for $" + num(p) + ".";
+      note_col = c_ltgreen;
+    }
+  }
+}
+
+// A price tip for the islanders' gossip: somewhere nearby that pays well for
+// something, or sells it cheap.  Empty if nothing stands out.
+std::string Game::price_rumour(Point here)
+{
+  History &h = worldmap->history;
+  for (int tries = 0; tries < 30; tries++) {
+    int s = rng(0, h.settlements.size() - 1);
+    Hist_settlement &set = h.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE || rl_dist(here, set.pos) > 70 ||
+        rl_dist(here, set.pos) < 3) {
+      continue;
+    }
+    int c = rng(0, NUM_COMMODITIES - 1);
+    int f = price_factor(s, c);
+    std::string where = set.name + ", " + num(rl_dist(here, set.pos)) +
+                        " leagues " + direction_to(here, set.pos);
+    if (f > 135) {
+      return "\"I hear " + std::string(COMMODITIES[c].name) + " fetches a "
+             "fortune in " + where + ".\"";
+    }
+    if (f < 75) {
+      return "\"They practically give " + std::string(COMMODITIES[c].name) +
+             " away at " + where + ".\"";
+    }
+  }
+  return "";
+}

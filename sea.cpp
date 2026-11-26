@@ -328,9 +328,9 @@ void Game::haul_flotsam()
             "raft. You push it away with the boathook.");
     return;
   }
-  const char* goods[] = { "salvage", "tinned food", "fuel", "medical supplies",
+  const char* goods[] = { "salvage", "food", "fuel", "medical supplies",
                           "liquor" };
-  int values[] = { 60, 45, 80, 120, 90 };
+  int values[] = { 60, 40, 80, 120, 90 };
   int k = rng(0, 4);
   Contract c;
   c.cargo = goods[k];

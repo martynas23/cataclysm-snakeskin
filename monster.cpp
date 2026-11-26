@@ -335,13 +335,16 @@ void Monster::take_turn()
 
   } else if (can_move_to(GAME.map, plan.next_step())) {
 
+// Deadwater: a path can go stale when the map shifts under a fast boat; if
+// the next step isn't next to us, forget the plan and make a new one next turn
+// (upstream popped a debug message and teleported the monster).
     if (rl_dist(pos, plan.next_step()) > 1) {
-      debugmsg("Monster %s jumping %d steps", get_name().c_str(),
-               rl_dist(pos, plan.next_step()));
+      plan.clear();
+      pause();
+    } else {
+      move_to(GAME.map, plan.next_step());
+      plan.erase_step();
     }
-
-    move_to(GAME.map, plan.next_step());
-    plan.erase_step();
 
   } else if (can_smash(GAME.map, plan.next_step())) {
 

@@ -383,7 +383,7 @@ void Game::port_menu(int s)
     if (!hostile) {
       if (!lair && !no_work && !offers.empty()) keys += "   " +
         std::string(OFFER_KEYS, offers.size()) + ": take a job";
-      keys += "   d: deliver   1-9: sell   y: shipyard";
+      keys += "  d:deliver 1-9:sell m:market o:outfitter y:shipyard";
       if (boat.hull < boat.hull_max) keys += "   r: repair ($" +
                                             num(repair_cost) + "/pt)";
       bool owes = false;
@@ -463,6 +463,12 @@ void Game::port_menu(int s)
                 set.name.c_str(), paid);
       }
 
+    } else if (ch == 'm') {
+      market_menu(s);
+
+    } else if (ch == 'o') {
+      outfitter_menu(s);
+
     } else if (ch == 'y') {
 // Shipyard: standing sets the prices; lairs sell guns at a markup
       int pct = lair ? 125 : (st >= 50 ? 85 : st >= 15 ? 95 : 100);
@@ -538,6 +544,17 @@ void Game::port_menu(int s)
       bool own = (c.faction < 0);
       int price = c.crates * c.value * (own ? (lair ? 7 : 6) :
                                               (lair ? 7 : 5)) / 10;
+// Your own goods sell at this market's price for them
+      int ci = commodity_index(c.cargo);
+      if (own && ci >= 0) {
+        price = 0;
+        Market_state &mk = market_for(s);
+        for (int k = 0; k < c.crates; k++) {
+          price += sell_price(s, ci);
+          mk.sold[ci]++;
+          mk.stock[ci]++;
+        }
+      }
       cash += price;
       if (c.lost > 0) {        // sold what's left; the lost crates stay owed
         contracts[i].crates = 0;
@@ -661,6 +678,9 @@ void Game::contracts_screen()
     } else {
       int st = get_standing(t.faction);
       put(w, 54, 1 + k, standing_color(st), standing_text(st));
+// What they are says what they make and what they'll pay for (market.cpp)
+      const char* kind[] = { "settlers", "military", "faith", "traders" };
+      put(w, 66, 1 + k, c_dkgray, f.type < 4 ? kind[f.type] : "");
     }
   }
   put(w, 1, 24, c_dkgray, "letter: mark it on the chart   other keys: back");

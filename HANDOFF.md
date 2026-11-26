@@ -171,6 +171,25 @@ The code is in `shipyard.cpp`; `Boat` and `Boat_class` are in `game.h`.
 - **Access:** `Player` and `Entity` declare `friend class Game` for this.
 - **Checked:** saved at a harbor with a contract, a machine gun, a marked target and $4620, quit, relaunched and loaded. Position, HUD, contract, standing and chronicle all matched.
 
+## Done: milestone 8, settlement trading
+The code is in `market.cpp`.
+- **Market (`m` on the port screen):** 10 commodities (food, fresh water, seed stock, tools, salvage, fuel, liquor, medical supplies, ammunition, rifles). `price_factor(s, c)` (×100) combines:
+  - **faction type:** settlers make food, seed and water and want tools; the military makes ammo and rifles and wants food, medicine and liquor; faith makes food and wants medicine; traders make salvage, liquor and fuel and want food; bandits make guns and liquor and want medicine and food;
+  - **hunger:** starving doubles food, crowded islands pay ×1.5, empty ones ×0.8;
+  - **island danger** raises medicine and ammo prices;
+  - **war** with a non-bandit faction makes ammo and rifles ×1.3;
+  - a fixed local quirk (±10%) and a daily drift (±5%).
+
+  Buying costs +8% and selling pays −8%. Each crate bought that day adds 6% to the price, and each crate sold takes 7% off (down to a floor of 55%). Stock (`Market_state`, by day) is about 8 for goods the place makes and fewer otherwise, refilled daily. Markets aren't saved; they rebuild.
+- **Your crates:** owned goods are `Contract`s with `faction -1`. They stack by commodity (`add_own_crate`/`remove_own_crate`), and selling them from the harbor screen also uses the market price. Floating crates are now `food`, not `tinned food`, so they match a market good.
+- **Outfitter (`o`):** sells provisions and gear for yourself: water, jerky, MREs, bandages, first aid kits, a lighter, flashlight, rope, hatchet and machete. Guns and ammo depend on the faction type (9mm and Glock 19, 00 shot and Remington 870, 7.62 NATO and FN FAL), and bandits charge +20%. It also buys from your pack: `item_value` is half the listed price for known wares, otherwise a value by class, and stacks sell by count.
+- **Trade gossip:** islanders tell you where a good fetches a fortune or goes cheap (`price_rumour`), and the harbor list (`J`, `h`) shows each faction's type, so you can plan routes.
+- **Fixes:**
+  - `DAYS()` in `time.h` was missing its closing parenthesis.
+  - Monster paths went stale when the map shifted under a fast boat: upstream popped a "jumping N steps" debugmsg and teleported the monster. The monster now drops the plan and re-plans.
+  - The test-mode "0 ranged damage" debugmsg no longer fires on grazes.
+- **Checked in the game:** bought six crates of food at a settlers' harbor (the price rose with each), sailed 12 leagues through a storm and a drowned attack (real melee), and sold at the next harbor (the price fell with each sale). The outfitter's buying and the pack's selling work.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

@@ -84,6 +84,15 @@ struct Contract
   bool overdue;        // deadline passed: the cargo now counts as stolen
 };
 
+// Deadwater: a harbor market's day (see market.cpp)
+struct Market_state
+{
+  int day;
+  std::vector<int> stock, bought, sold;   // per commodity
+  Market_state() : day(-1) { }
+};
+int commodity_index(const std::string &name);   // -1 if not a market good
+
 struct Port_board
 {
   int turn_made;
@@ -223,6 +232,19 @@ public:
   void fire_boat_guns();
   Tripoint aim_boat_gun(int range, std::string gun);
   void draw_boat_hull(Tripoint deck);
+/**** Trading (market.cpp) ****/
+  int  price_factor(int settlement, int commodity);   // x100
+  Market_state& market_for(int settlement);
+  int  buy_price(int settlement, int commodity);
+  int  sell_price(int settlement, int commodity);
+  int  own_crates(int commodity);
+  void add_own_crate(int commodity);
+  bool remove_own_crate(int commodity);
+  void market_menu(int settlement);
+  void outfitter_menu(int settlement);
+  int  item_value(Item &it);
+  std::string price_rumour(Point here);
+
 /**** Save / load (savegame.cpp) ****/
   bool save_game();
   bool load_game(std::string world_name);
@@ -266,6 +288,7 @@ public:
   std::vector<Contract> contracts;   // cargo in the hold
   std::vector<int> standing;         // per faction, -100 .. 100
   std::map<int, Port_board> boards;  // job boards by settlement
+  std::map<int, Market_state> markets; // harbor markets by settlement
   int last_port;                     // for "you come alongside" messages
   int nav_target;                    // settlement marked on the chart, or -1
   std::vector<Point> nav_route;      // suggested sea route (world tiles)

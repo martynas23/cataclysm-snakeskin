@@ -170,6 +170,7 @@ bool Game::setup_new_game(int world_index)
   cash = TESTING_MODE ? 5000 : 100;   // --test: money for trying the shipyard
   contracts.clear();
   boards.clear();
+  markets.clear();
   standing.assign(hist.factions.size(), 0);
   if (at_port) {
     standing[hist.settlements[hist.islands[0].settlement].faction] = 25;
@@ -1240,7 +1241,8 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
               }
 // Outstanding bug!  Sometimes ranged attacks inexplicably do 0 damage.  I'm
 // leaving this in to help track it down, maybe.
-              if (dam.get_damage(DAMAGE_PIERCE) == 0 && TESTING_MODE) {
+              if (dam.get_damage(DAMAGE_PIERCE) == 0 && TESTING_MODE &&
+                  hit_type != RANGED_HIT_GRAZE) {   // grazes can do 0
                 debugmsg("0 ranged damage!");
                 debugmsg("Attack damage: %d %d %d",
                          attack.damage[DAMAGE_BASH],

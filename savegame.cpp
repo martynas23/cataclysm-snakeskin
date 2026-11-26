@@ -372,6 +372,7 @@ bool Game::load_game(std::string world_name)
 
 // Things that are rebuilt rather than saved
   boards.clear();
+  markets.clear();
   wake.clear();
   nav_route.clear();
   if (nav_target >= 0) {

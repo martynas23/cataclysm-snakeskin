@@ -181,6 +181,12 @@ void Game::talk_to_islander(Entity* ent)
       break;
     }
   }
+// Trade gossip
+  std::string tip = price_rumour(here);
+  if (!tip.empty()) {
+    lines.push_back(tip);
+    lines.push_back(tip);   // traders love to talk prices
+  }
   if (lines.empty()) {
     lines.push_back("\"...\"");
   }

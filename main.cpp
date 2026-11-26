@@ -221,6 +221,27 @@ static void dump_world()
   fprintf(f, "home island: %d tiles, mainland: %d tiles, other islands: %d\n",
           home, mainland, islands);
   fprintf(f, "river tiles: %d, lake tiles: %d\n", rivers, lakes);
+// Harbors: each should have open sea (an "ocean" tile) on at least one side
+  {
+    History &hist = world->history;
+    for (int s = 0; s < hist.settlements.size(); s++) {
+      if (hist.settlements[s].state != SETTLEMENT_ALIVE) continue;
+      Point p = hist.settlements[s].pos;
+      int sides = 0;
+      std::string around;
+      const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+      for (int d = 0; d < 4; d++) {
+        Worldmap_tile* t = world->get_tile(p.x + dx[d], p.y + dy[d]);
+        std::string n = t->terrain ? t->terrain->name : "?";
+        if (n == "ocean") sides++;
+        around += n + (d < 3 ? ", " : "");
+      }
+      fprintf(f, "harbor %s at %d,%d: terrain %s, sea sides %d (%s)\n",
+              hist.settlements[s].name.c_str(), p.x, p.y,
+              world->get_tile(p.x, p.y)->terrain->name.c_str(), sides,
+              around.c_str());
+    }
+  }
   fclose(f);
 
 // Political map: who holds each island

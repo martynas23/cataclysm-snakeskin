@@ -123,6 +123,15 @@ The code is in `shipyard.cpp`; `Boat` and `Boat_class` are in `game.h`.
 - **`--test`:** you start with $5000 for trying the shipyard, and sea encounters are 15× more frequent.
 - **Watch out for Windows macros:** `near` and `far` are defined as macros in the Windows headers, so don't use them as variable names.
 
+## Balance pass (2026-11-26)
+- **Delivery pay:** crates × value × 20% + distance × crates + 15 (was 15% / +10).
+- **Fence prices:** fences pay 70% for contract cargo (was 80%). Markets still pay 50%; your own goods sell for 60%, or 70% at a fence.
+- **Starting cash:** $100, so you can afford a repair. `--test` still starts with $5000.
+- **Storms:** waves now hit at 1%/turn and crates go overboard at 0.2%/turn (were 2.5% and 0.4%), which works out to roughly 10 hull and about 1 crate per storm.
+- **Raider skiffs:** speed 205, only a little faster than the starting skiff. Once more than 4 tiles away they give up at 1/60 per turn; patrol cutters give up at 1/80.
+- **Harbors on marsh coasts fixed:** a settlement could fall back to an inland tile on islands rimmed with salt marsh or mangrove, leaving its harbor with no sea and the player starting away from it. Now it takes a marsh or mangrove coast tile if there's no dry coast. `--dump-world` lists each harbor's sea sides; 73 out of 73 checked across 4 worlds touched the sea.
+- **Islands today:** upstream Cataclysm2 land (fields, forests, rocks, beaches), old-world towns of houses and shops with loot, zombies according to danger, and harbor maps (pier, office, job board, crates, and a stockade with a 3-tile gate on the one-side variant). There are **no NPCs** (Cataclysm2 never had them). Settlements are only their harbor tile, and ruins look like ordinary terrain.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

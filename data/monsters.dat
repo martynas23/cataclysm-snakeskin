@@ -405,7 +405,7 @@ name: raider skiff
   glyph: B ltred black
   chance: 0
   hp: 40
-  speed: 215
+  speed: 205
   accuracy: 7
   dodge: 4
   AI:

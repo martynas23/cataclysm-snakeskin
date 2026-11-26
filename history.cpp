@@ -427,14 +427,17 @@ int History::found_settlement(int faction, int island, int population,
   s.state = SETTLEMENT_ALIVE;
   s.ended = -1;
   s.starving = false;
-// Settle on the coast (every settlement has a harbor): the dry tile with
-// open sea beside it that is nearest the island's middle.
+// Settle on the coast (every settlement has a harbor): the tile with open
+// sea beside it that is nearest the island's middle - dry ground if there
+// is any, otherwise marsh or mangrove (some islands are rimmed with them).
   std::vector<Point> pts = world->get_island_points(island);
   Point best = islands[island].center;
   int best_dist = 9999;
+  bool best_dry = false;
   for (int i = 0; i < pts.size(); i++) {
     Worldmap_tile* t = world->get_tile(pts[i]);
-    if (t->has_flag(WTF_WATER)) {
+    bool dry = !t->has_flag(WTF_WATER);
+    if (best_dry && !dry) {
       continue;
     }
     bool sea = false;
@@ -450,9 +453,10 @@ int History::found_settlement(int faction, int island, int population,
       continue;
     }
     int d = rl_dist(pts[i], islands[island].center);
-    if (d < best_dist) {
+    if (d < best_dist || (dry && !best_dry)) {
       best_dist = d;
       best = pts[i];
+      best_dry = dry;
     }
   }
   s.pos = best;

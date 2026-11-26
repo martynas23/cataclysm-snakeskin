@@ -259,7 +259,7 @@ void Game::generate_board(int s)
     c.to = t;
     c.faction = fac;
     int dist = rl_dist(here.pos, h.settlements[t].pos);
-    c.pay = c.crates * c.value * 15 / 100 + dist * c.crates + 10;
+    c.pay = c.crates * c.value * 20 / 100 + dist * c.crates + 15;
     c.deadline = 0;       // set when accepted
     c.overdue = false;
     b.offers.push_back(c);
@@ -537,7 +537,7 @@ void Game::port_menu(int s)
       }
       bool own = (c.faction < 0);
       int price = c.crates * c.value * (own ? (lair ? 7 : 6) :
-                                              (lair ? 8 : 5)) / 10;
+                                              (lair ? 7 : 5)) / 10;
       cash += price;
       if (c.lost > 0) {        // sold what's left; the lost crates stay owed
         contracts[i].crates = 0;

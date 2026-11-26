@@ -159,7 +159,7 @@ bool Game::setup_new_game(int world_index)
   }
 // The economy
   boat = Boat();
-  cash = TESTING_MODE ? 5000 : 60;   // --test: money for trying the shipyard
+  cash = TESTING_MODE ? 5000 : 100;   // --test: money for trying the shipyard
   contracts.clear();
   boards.clear();
   standing.assign(hist.factions.size(), 0);

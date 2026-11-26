@@ -231,10 +231,10 @@ void Game::sea_update()
           }
         }
       }
-      if (rng(1, 1000) <= 25) {
+      if (rng(1, 1000) <= 10) {
         damage_hull(rng(1, 3), "A wave slams into the hull.");
       }
-      if (rng(1, 1000) <= 4 && hold_used() > 0) {
+      if (rng(1, 1000) <= 2 && hold_used() > 0) {
         int lost = lose_cargo(1);
         add_msg("<c=ltred>A crate breaks loose and goes over the side!%s<c=/>",
                 cargo_loss_text(lost).c_str());
@@ -258,7 +258,10 @@ void Game::sea_update()
     } else if (name == "drowned" && aboard && d <= 1 && one_in(8)) {
       damage_hull(1, "A drowned thing claws at the planks.");
     } else if (name == "raider skiff") {
-      if (aboard && d <= 12 && d > 1 && rng(1, 100) <= 6) {
+      if (d > 4 && one_in(60)) {   // a long chase isn't worth their fuel
+        add_msg("The raider skiff sheers off and gives up the chase.");
+        gone = true;
+      } else if (aboard && d <= 12 && d > 1 && rng(1, 100) <= 6) {
         damage_hull(rng(1, 3), "Rifle rounds splinter the gunwale.");
       }
       if (aboard && d <= 1 && one_in(2)) {   // alongside: they board
@@ -281,7 +284,10 @@ void Game::sea_update()
         gone = true;
       }
     } else if (name == "patrol cutter") {
-      if (aboard && d <= 14 && d > 1 && rng(1, 100) <= 5) {
+      if (d > 4 && one_in(80)) {
+        add_msg("The cutter turns back for its harbor.");
+        gone = true;
+      } else if (aboard && d <= 14 && d > 1 && rng(1, 100) <= 5) {
         damage_hull(rng(2, 5), "The cutter's deck gun hammers your hull.");
       }
       if (aboard && d <= 1 && patrol_faction >= 0) {

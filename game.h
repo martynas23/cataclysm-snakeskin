@@ -83,6 +83,9 @@ struct Contract
   int pay;             // paid on delivery
   int deadline;        // turn by which it must arrive
   bool overdue;        // deadline passed: the cargo now counts as stolen
+  int serial;          // ties crate items to this contract (cargo.cpp)
+  Contract() : crates(0), lost(0), value(0), from(-1), to(-1), faction(-1),
+               pay(0), deadline(0), overdue(false), serial(0) { }
 };
 
 // Deadwater: a harbor market's day (see market.cpp)
@@ -93,6 +96,7 @@ struct Market_state
   Market_state() : day(-1) { }
 };
 int commodity_index(const std::string &name);   // -1 if not a market good
+int commodity_value(int c);                      // base price of a good
 
 struct Port_board
 {
@@ -101,6 +105,7 @@ struct Port_board
 };
 
 bool is_islander(Entity* ent);   // Deadwater: settlers and guards
+const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2;
 // Deadwater: tiles (tiles.cpp)
 extern bool TILES_MODE;
 extern int TILE_ZOOM;      // drawn tile size in pixels
@@ -256,12 +261,20 @@ public:
   void draw_tiles_view();
   void refresh_map_view();
   std::map<int, glyph> tile_overlays;   // put_map_glyph() in tiles mode
+  bool check_player_death();            // death screen; true if dead
+  bool player_acting;                   // inside the player's action
+  void sync_cargo();                    // hold <-> crate items (cargo.cpp)
+  void reset_cargo_items();             // after loading
+  std::map<int, int> cargo_synced;      // contract serial -> crates mirrored
+  int next_cargo_serial;
+  void unpack_crate(Item it);           // break open a crate (cargo.cpp)
+  void provoke_islanders(Tripoint where);   // you hurt an islander
   std::set<int> tile_path;              // selector path, highlighted
   bool tile_cursor_on;                  // selector / look cursor
   Tripoint tile_cursor;
   void view_cells(int &cols, int &rows);   // map cells the view shows
   void change_zoom(int dir);               // -1 out, +1 in, 0 cycle
-  void look_around(bool examine);          // x / X: cursor over the map
+  void look_around(bool examine, bool talk = false);  // x / X / c
   void examine_tile(Tripoint pos);         // what x did next to you
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,
@@ -309,11 +322,20 @@ public:
   int cash;
   std::vector<Contract> contracts;   // cargo in the hold
   std::vector<int> standing;         // per faction, -100 .. 100
+// Deadwater: why a faction hates you, so they say the right thing
+  std::vector<int> grudge;           // per faction: GRUDGE_THEFT | GRUDGE_BLOOD
+  void add_grudge(int faction, int kind);
+  std::string grudge_text(int faction, int form);  // see islanders.cpp
   std::map<int, Port_board> boards;  // job boards by settlement
   std::map<int, Market_state> markets; // harbor markets by settlement
   int last_port;                     // for "you come alongside" messages
   int nav_target;                    // settlement marked on the chart, or -1
   std::vector<Point> nav_route;      // suggested sea route (world tiles)
+  int last_sea_spawn;                // uid of the last spawn_sea_monster()
+  std::map<int, int> cutter_faction; // patrol cutter uid -> its faction
+  std::map<int, int> cutter_asked;   // cutter uid -> turn it may ask again
+  Point nav_route_from;             // where it was plotted from
+  void compute_nav_route(Point start);
   Point last_sea_tile;               // for encounter rolls
   int sea_calm;                      // world tiles since the last encounter
   int storm_left, wind_dx, wind_dy;  // storm turns remaining; wind push

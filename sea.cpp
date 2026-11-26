@@ -1,4 +1,6 @@
 #include "game.h"
+#include <queue>
+#include <functional>
 #include "history.h"
 #include "window.h"
 #include "rng.h"
@@ -113,6 +115,7 @@ bool Game::spawn_sea_monster(std::string name, int min_d, int max_d)
   Monster* mon = new Monster(type);
   mon->pos = p;
   entities.add_entity(mon);
+  last_sea_spawn = mon->uid;
   return true;
 }
 
@@ -184,9 +187,11 @@ void Game::sea_encounter()
 
   if ((roll -= w_patrol) <= 0) {
     if (spawn_sea_monster("patrol cutter", 8, 11)) {
+      cutter_faction[last_sea_spawn] = patrol_faction;   // whose cutter it is
       add_msg("<c=yellow>A cutter flying the colours of %s comes up on your "
-              "quarter. \"Heave to, thief!\"<c=/>",
-              h.factions[patrol_faction].name.c_str());
+              "quarter. \"Heave to, %s!\"<c=/>",
+              h.factions[patrol_faction].name.c_str(),
+              grudge_text(patrol_faction, 0).c_str());
     }
     return;
   }
@@ -290,19 +295,25 @@ void Game::sea_update()
       } else if (aboard && d <= 14 && d > 1 && rng(1, 100) <= 5) {
         damage_hull(rng(2, 5), "The cutter's deck gun hammers your hull.");
       }
-      if (aboard && d <= 1 && patrol_faction >= 0) {
-        int fine = 40 + std::max(0, -get_standing(patrol_faction)) * 2;
-        std::string fac = h.factions[patrol_faction].name;
+// Each cutter remembers whose it is, and asks once in a while, not every turn
+      int pf = cutter_faction.count(ent->uid) ? cutter_faction[ent->uid] :
+                                                patrol_faction;
+      bool may_ask = !cutter_asked.count(ent->uid) ||
+                     time.get_turn() >= cutter_asked[ent->uid];
+      if (aboard && d <= 1 && pf >= 0 && may_ask) {
+        int fine = 40 + std::max(0, -get_standing(pf)) * 2;
+        std::string fac = h.factions[pf].name;
         draw_all();
         if (cash >= fine &&
-            query_yn("The cutter comes alongside. %s demand a fine of $%d "
-                     "for your thefts. Pay?", fac.c_str(), fine)) {
+            query_yn("The cutter comes alongside. %s demand $%d for %s. "
+                     "Pay?", fac.c_str(), fine, grudge_text(pf, 2).c_str())) {
           cash -= fine;
-          change_standing(patrol_faction, 25, false);
+          change_standing(pf, 25, false);
           add_msg("You pay %s $%d. They let you go - for now.", fac.c_str(),
                   fine);
           gone = true;
         } else {
+          cutter_asked[ent->uid] = time.get_turn() + 60;
           add_msg("<c=yellow>\"Then we'll take it out of your hide.\"<c=/>");
         }
       }
@@ -545,6 +556,72 @@ void Game::damage_hull(int amount, std::string why)
 // Navigation: mark a harbor on the chart.  The sea route is shown on the
 // world map (M) and the heading on the HUD; you do the sailing.
 
+// The fastest sea route from start to the harbor, in world tiles.  Every
+// move (straight or diagonal) costs the same at sea, so this is a shortest
+// path in moves; among equally short ones it prefers fewer diagonals and
+// keeping off the coast (reefs), so the line you're shown is the one you'd
+// sail.
+void Game::compute_nav_route(Point start)
+{
+  nav_route.clear();
+  if (nav_target < 0) {
+    return;
+  }
+  const int W = WORLDMAP_SIZE;
+  Point goal = worldmap->history.settlements[nav_target].pos;
+  std::vector<int> cost(W * W, 2000000000), from(W * W, -2);
+  std::priority_queue<std::pair<int, int>, std::vector<std::pair<int, int> >,
+                      std::greater<std::pair<int, int> > > open;
+  int s0 = start.x * W + start.y;
+  cost[s0] = 0;
+  from[s0] = -1;
+  open.push(std::make_pair(0, s0));
+  int found = -1;
+  while (!open.empty()) {
+    std::pair<int, int> top = open.top();
+    open.pop();
+    int cur = top.second;
+    if (top.first != cost[cur]) continue;
+    int cx = cur / W, cy = cur % W;
+    if (cur != s0 && rl_dist(Point(cx, cy), goal) <= 1) {
+      found = cur;
+      break;
+    }
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        int nx = cx + dx, ny = cy + dy;
+        if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= W || ny >= W) {
+          continue;
+        }
+        if (worldmap->get_altitude(nx, ny) > 0) {
+          continue;
+        }
+        int step = 1000;                       // one move
+        if (dx != 0 && dy != 0) step += 1;     // tie-break: straighter
+        bool coast = false;
+        for (int ex = -1; ex <= 1 && !coast; ex++) {
+          for (int ey = -1; ey <= 1 && !coast; ey++) {
+            int qx = nx + ex, qy = ny + ey;
+            coast = (qx >= 0 && qy >= 0 && qx < W && qy < W &&
+                     worldmap->get_altitude(qx, qy) > 0);
+          }
+        }
+        if (coast && rl_dist(Point(nx, ny), goal) > 2) step += 3;
+        int n = nx * W + ny;
+        if (cost[cur] + step < cost[n]) {
+          cost[n] = cost[cur] + step;
+          from[n] = cur;
+          open.push(std::make_pair(cost[n], n));
+        }
+      }
+    }
+  }
+  for (int n = found; n != -1 && from[n] != -1; n = from[n]) {
+    nav_route.insert(nav_route.begin(), Point(n / W, n % W));
+  }
+  nav_route_from = start;
+}
+
 bool Game::set_nav_target(int s)
 {
   nav_route.clear();
@@ -553,38 +630,9 @@ bool Game::set_nav_target(int s)
   if (s < 0 || s >= h.settlements.size()) {
     return false;
   }
-  const int W = WORLDMAP_SIZE;
   Point start = player_world_tile(), goal = h.settlements[s].pos;
   nav_target = s;
-// Breadth-first over sea tiles, 8-connected, for the suggested route
-  std::vector<int> from(W * W, -2);
-  std::vector<int> queue;
-  queue.push_back(start.x * W + start.y);
-  from[start.x * W + start.y] = -1;
-  int found = -1;
-  for (int qi = 0; qi < queue.size() && found == -1; qi++) {
-    int cur = queue[qi], cx = cur / W, cy = cur % W;
-    for (int dx = -1; dx <= 1; dx++) {
-      for (int dy = -1; dy <= 1; dy++) {
-        int nx = cx + dx, ny = cy + dy;
-        if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= W || ny >= W) {
-          continue;
-        }
-        int n = nx * W + ny;
-        if (from[n] != -2 || worldmap->get_altitude(nx, ny) > 0) {
-          continue;
-        }
-        from[n] = cur;
-        if (rl_dist(Point(nx, ny), goal) <= 1) {
-          found = n;
-        }
-        queue.push_back(n);
-      }
-    }
-  }
-  for (int n = found; n != -1 && from[n] != -1; n = from[n]) {
-    nav_route.insert(nav_route.begin(), Point(n / W, n % W));
-  }
+  compute_nav_route(start);
   add_msg("<c=ltblue>You mark %s on your chart: %d leagues %s. The world map "
           "(M) shows a route.<c=/>", h.settlements[s].name.c_str(),
           rl_dist(start, goal), direction_to(start, goal).c_str());
@@ -601,6 +649,15 @@ std::string Game::nav_heading()
 // Point at the next part of the route that's a few leagues ahead, so the
 // heading steers you around islands; the last stretch points at the harbor.
   Point aim = h.settlements[nav_target].pos;
+// Off the line (blown off course, a detour)?  Plot again from here, so the
+// heading is always the fastest way from where you are.
+  bool on_route = (here == nav_route_from);
+  for (int i = 0; i < nav_route.size() && !on_route; i++) {
+    on_route = (nav_route[i] == here);
+  }
+  if (!on_route) {
+    compute_nav_route(here);
+  }
   int closest = -1, closest_d = 9999;
   for (int i = 0; i < nav_route.size(); i++) {
     int d = rl_dist(here, nav_route[i]);

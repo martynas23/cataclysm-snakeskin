@@ -99,8 +99,9 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
     int cost_cannon = CANNON_PRICE * price_pct / 100;
     int cost_rounds = 40 * price_pct / 100;     // 50 rounds
     int cost_shells = 60 * price_pct / 100;     // 5 shells
-    int trade_in    = (bc.price + boat.invested) / 2 +
-                      (boat.guns_mg * MG_PRICE + boat.guns_cannon * CANNON_PRICE) / 2;
+// The hull and upgrades; guns move to the new boat if they fit, and only
+// the ones that don't are bought back (at half price)
+    int trade_in    = (bc.price + boat.invested) / 2;
 
     w.clear();
     put(w, 1, 0, c_ltblue, black_market ? "BLACK MARKET - " +
@@ -172,7 +173,8 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
             (nc.mounts == 1 ? " mount" : " mounts") + ", speed " +
             num(5000 / nc.move_cost));
         put(w, 56, y++, price - trade_in > cash ? c_dkgray : c_green,
-            "$" + num(price) + " (net $" + num(std::max(0, price - trade_in)) +
+            "$" + num(price) + " (net " + (price - trade_in < 0 ? "+$" : "$") +
+            num(abs(price - trade_in)) +
             ")");
         put(w, 6, y++, c_dkgray, nc.desc);
       }
@@ -254,7 +256,11 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
                ch - '1' != boat.cls) {
       int k = ch - '1';
       const Boat_class &nc = BOAT_CLASSES[k];
-      int net = std::max(0, nc.price * price_pct / 100 - trade_in);
+      int fit_mg = std::min(boat.guns_mg, nc.mounts);
+      int fit_cannon = std::min(boat.guns_cannon, nc.mounts - fit_mg);
+      int gun_refund = ((boat.guns_mg - fit_mg) * MG_PRICE +
+                        (boat.guns_cannon - fit_cannon) * CANNON_PRICE) / 2;
+      int net = nc.price * price_pct / 100 - trade_in - gun_refund;
       if (cash < net) {
         note = "You can't afford a " + std::string(nc.name) + ", even with "
                "the trade-in.";
@@ -264,11 +270,16 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
         note = "Your cargo won't fit in a " + std::string(nc.name) + "'s hold.";
         continue;
       }
-      if (!query_yn("Trade in the %s for a %s, paying $%d?", boat.name.c_str(),
-                    nc.name, net)) {
+      if (net >= 0 && !query_yn("Trade in the %s for a %s, paying $%d?",
+                                boat.name.c_str(), nc.name, net)) {
         continue;
       }
-      cash -= net;
+      if (net < 0 && !query_yn("Trade in the %s for a %s? The yard pays you "
+                               "$%d on top.", boat.name.c_str(), nc.name,
+                               -net)) {
+        continue;
+      }
+      cash -= net;            // negative: you're paid the difference
 // Guns move across if they fit; the rest are sold with the old boat
       int keep_mg = std::min(boat.guns_mg, nc.mounts);
       int keep_cannon = std::min(boat.guns_cannon, nc.mounts - keep_mg);

@@ -26,6 +26,7 @@ Player::Player()
     current_hp[i] = 100;
     max_hp[i] = 100;
   }
+  killed = false;
 }
 
 Player::~Player()
@@ -616,10 +617,47 @@ void Player::take_damage(Damage_type damtype, int damage, std::string reason,
 }
 
 
+namespace {
+std::string limb_word(HP_part part)
+{
+  std::string n = HP_part_name(part);
+  for (int i = 0; i < n.size(); i++) {
+    if (n[i] >= 'A' && n[i] <= 'Z') n[i] = n[i] - 'A' + 'a';
+  }
+  return n;
+}
+}
+
 void Player::take_damage_no_armor(Damage_type damtype, int damage,
                                   std::string reason, Body_part part)
 {
-  current_hp[ convert_to_HP(part) ] -= damage;
+  if (damage <= 0) {
+    return;
+  }
+  HP_part hp = convert_to_HP(part);
+  if (hp == HP_PART_NULL) {     // no part given: somewhere, mostly the body
+    int r = rng(1, 100);
+    hp = (r <= 10) ? HP_PART_HEAD : (r <= 50) ? HP_PART_TORSO :
+         (r <= 62) ? HP_PART_LEFT_ARM : (r <= 74) ? HP_PART_RIGHT_ARM :
+         (r <= 87) ? HP_PART_LEFT_LEG : HP_PART_RIGHT_LEG;
+  }
+  int before = current_hp[hp];
+  current_hp[hp] -= damage;
+  if (hp != HP_PART_HEAD && hp != HP_PART_TORSO && current_hp[hp] < 0) {
+// A limb can't go below broken; the rest is shock and blood loss
+    int over = -current_hp[hp];
+    current_hp[hp] = 0;
+    current_hp[HP_PART_TORSO] -= (over + 1) / 2;
+  }
+  if (before > 0 && current_hp[hp] <= 0 && hp != HP_PART_HEAD &&
+      hp != HP_PART_TORSO) {
+    GAME.add_msg("<c=ltred>Your %s is broken!<c=/>", limb_word(hp).c_str());
+  }
+  if (!killed && (current_hp[HP_PART_HEAD] <= 0 ||
+                  current_hp[HP_PART_TORSO] <= 0)) {
+    killed = true;
+    killed_by = reason;
+  }
   int min_pain = damage / 2, max_pain = damage;
   if (has_trait(TRAIT_PAIN_RESISTANT)) {
     min_pain /= 2;
@@ -655,6 +693,57 @@ void Player::take_damage_everywhere(Damage_type type, int damage,
   take_damage(type, (damage * 1) / 8, reason, BODY_PART_RIGHT_FOOT);
   take_damage(type, (damage * 3) / 8, reason, BODY_PART_LEFT_LEG);
   take_damage(type, (damage * 3) / 8, reason, BODY_PART_RIGHT_LEG);
+}
+
+bool Player::limb_broken(HP_part part)
+{
+  return part > HP_PART_TORSO && part < HP_PART_MAX && current_hp[part] <= 0;
+}
+
+int Player::get_speed()
+{
+  int ret = Entity::get_speed();
+  int legs = limb_broken(HP_PART_LEFT_LEG) + limb_broken(HP_PART_RIGHT_LEG);
+  if (legs == 1) ret -= 25;
+  if (legs == 2) ret -= 60;
+  return ret < 10 ? 10 : ret;
+}
+
+int Player::hit_roll(int bonus)
+{
+  int arms = limb_broken(HP_PART_LEFT_ARM) + limb_broken(HP_PART_RIGHT_ARM);
+  return Entity::hit_roll(bonus - 3 * arms);
+}
+
+// Wounds mend slowly if you're fed and watered; broken limbs mend slower.
+// Starving or dying of thirst wears the body down instead.
+void Player::natural_healing()
+{
+  if (thirst >= 360 && GAME.minute_timer(30)) {
+    current_hp[HP_PART_TORSO] -= 1;
+    GAME.add_msg("<c=red>You're dying of thirst.<c=/>");
+  }
+  if (hunger >= 960 && GAME.minute_timer(60)) {
+    current_hp[HP_PART_TORSO] -= 1;
+    GAME.add_msg("<c=red>You're starving.<c=/>");
+  }
+  if (!killed && current_hp[HP_PART_TORSO] <= 0) {
+    killed = true;
+    killed_by = (thirst >= 360) ? "thirst" : "starvation";
+    return;
+  }
+  if (thirst >= 240 || hunger >= 480 || !GAME.minute_timer(45)) {
+    return;
+  }
+  for (int i = HP_PART_HEAD; i < HP_PART_MAX; i++) {
+    if (current_hp[i] >= max_hp[i]) continue;
+    if (current_hp[i] <= 0 && !GAME.minute_timer(360)) continue;
+    current_hp[i]++;
+    if (current_hp[i] == 1 && i > HP_PART_TORSO) {
+      GAME.add_msg("Your %s has knit enough to use again.",
+                   limb_word(HP_part(i)).c_str());
+    }
+  }
 }
 
 void Player::heal_damage(int damage, HP_part part)

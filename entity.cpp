@@ -103,10 +103,12 @@ void Entity_plan::generate_path_to_target(Entity_AI AI, Tripoint origin)
 
   path = pf.get_path(PATH_A_STAR, origin, target_point);
 
-  if (path.empty()) {
+// Deadwater: no way to walk there (you're on your boat, say) doesn't mean
+// forgetting you - a rifleman can still shoot, and anyone can hit you if
+// you come alongside.  Only plain places are dropped.
+  if (path.empty() && !target_entity) {
     attention = 0;
     target_point = Tripoint(-1, -1, -1);
-    target_entity = NULL;
   }
 }
 

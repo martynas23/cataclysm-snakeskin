@@ -558,6 +558,193 @@ void draw_cursor(const Canvas &cv, int px, int py, unsigned int col)
   }
 }
 
+// ---- People: paper dolls ----
+// A base body plus clothing and weapon overlays, the way CDDA draws its
+// characters.  You wear what you're actually wearing; islanders get outfits
+// picked from their role, their faction's type, and (for guards) a uniform
+// that differs from one faction to the next.
+
+void draw_overlay(const std::string &id, int px, int py)
+{
+  std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id);
+  if (it != TS.ids.end() && it->second.fg >= 0) {
+    tiles_blit(SHEET_TILES, it->second.fg, TS.tw, TS.th, px, py,
+               TW_DRAW, TH_DRAW, 0);
+  }
+}
+
+// The tile id an item resolves to ("t shirt" -> "tshirt"), or ""
+std::string item_tile_id(Item &it)
+{
+  const std::vector<std::string> &ids = resolve("item", it.get_name());
+  return ids.empty() ? "" : ids[0];
+}
+
+#define PICKV(arr, h) (arr[(h) % (sizeof(arr) / sizeof(arr[0]))])
+
+// Overlays for an islander, bottom layer first.  role: settler, guard,
+// bandit, rifleman.  h is a per-person hash, fh a per-faction one.
+void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
+                int ftype, bool male, std::vector<std::string> &out)
+{
+  const char* tops[] = { "tshirt", "longshirt", "polo_shirt", "hoodie",
+                         "sweater", "jacket_flannel", "coat_rain",
+                         "apron_leather", "dress_shirt", "jacket_jean",
+                         "tank_top", "house_coat" };
+  const char* bottoms[] = { "jeans", "pants", "pants_cargo", "shorts" };
+  const char* dresses[] = { "dress", "sundress", "skirt" };
+  const char* heads[] = { "", "", "", "", "straw_hat", "hat_ball", "hat_cotton",
+                          "bandana", "hat_knit", "cowboy_hat", "fedora",
+                          "hat_hunting" };
+  const char* feet[] = { "sneakers", "boots" };
+  if (role == "settler") {
+    if (!male && (h >> 3) % 10 < 3) {
+      out.push_back(PICKV(dresses, h >> 5));
+    } else {
+      out.push_back(PICKV(bottoms, h >> 5));
+      out.push_back(PICKV(tops, h >> 9));
+    }
+    out.push_back(PICKV(feet, h >> 13));
+    std::string hat = PICKV(heads, h >> 15);
+    if (!hat.empty()) out.push_back(hat);
+    return;
+  }
+  if (role == "bandit" || role == "rifleman") {
+    const char* coats[] = { "armor_nomad", "vest_leather", "coat_rain",
+                            "duster", "jacket_leather" };
+    const char* faces[] = { "keffiyeh", "keffiyeh", "mask_ski", "balclava",
+                            "scarf", "bandana" };
+    const char* blades[] = { "machete", "knife_combat", "bat", "pipe",
+                             "hatchet" };
+    const char* guns[] = { "ak47", "ak47", "ak47", "sks" };
+    out.push_back("pants_cargo");
+    out.push_back("tshirt");
+    out.push_back(PICKV(coats, (fh >> 3) + (h >> 11) % 2));  // gang colours
+    out.push_back("boots_combat");
+    out.push_back(PICKV(faces, (fh >> 7) + (h >> 13) % 2));
+    out.push_back(std::string("wield:") + (role == "rifleman" ?
+                  PICKV(guns, h >> 17) : PICKV(blades, h >> 17)));
+    return;
+  }
+// Guards: a uniform per faction, styled by what kind of faction it is
+  switch (ftype) {
+    case FACTION_MILITARY: {
+      const char* tops2[] = { "jacket_army", "army_top", "jacket_army" };
+      const char* hats2[] = { "helmet_army", "beret", "hat_boonie", "helmet_army" };
+      const char* guns2[] = { "m4a1", "fn_fal", "scar_l", "m4a1" };
+      out.push_back("pants_army");
+      out.push_back(PICKV(tops2, fh >> 3));
+      out.push_back("boots_combat");
+      out.push_back(PICKV(hats2, fh >> 7));
+      out.push_back(std::string("wield:") + PICKV(guns2, (fh >> 11) + (h >> 5) % 2));
+    } break;
+    case FACTION_FAITH: {
+      const char* robes[] = { "cassock", "cloak", "poncho", "kimono" };
+      const char* hats3[] = { "", "hat_knit", "", "bandana" };
+      const char* guns3[] = { "remington_870", "rifle_308", "ruger_mini" };
+      out.push_back("pants");
+      out.push_back(PICKV(robes, fh >> 3));
+      out.push_back("boots");
+      std::string hat = PICKV(hats3, fh >> 7);
+      if (!hat.empty()) out.push_back(hat);
+      out.push_back(std::string("wield:") + PICKV(guns3, (fh >> 11) + (h >> 5) % 2));
+    } break;
+    case FACTION_TRADERS: {
+      const char* coats4[] = { "blazer", "waistcoat", "jacket_leather", "trenchcoat" };
+      const char* hats4[] = { "fedora", "hat_ball", "cowboy_hat", "" };
+      const char* guns4[] = { "uzi", "shotgun_s", "remington_870", "m1911" };
+      out.push_back("pants_cargo");
+      out.push_back("dress_shirt");
+      out.push_back(PICKV(coats4, fh >> 3));
+      out.push_back("boots");
+      std::string hat = PICKV(hats4, fh >> 7);
+      if (!hat.empty()) out.push_back(hat);
+      out.push_back(std::string("wield:") + PICKV(guns4, (fh >> 11) + (h >> 5) % 2));
+    } break;
+    default: {      // settlers' militia: work clothes and hunting guns
+      const char* coats5[] = { "jacket_flannel", "coat_rain", "vest_leather",
+                               "jacket_jean", "hoodie" };
+      const char* hats5[] = { "hat_boonie", "hat_hunting", "cowboy_hat",
+                              "straw_hat", "hat_ball" };
+      const char* guns5[] = { "ruger_mini", "remington_870", "shotgun_d",
+                              "rifle_22" };
+      out.push_back("jeans");
+      out.push_back(PICKV(coats5, fh >> 3));
+      out.push_back("boots");
+      out.push_back(PICKV(hats5, fh >> 7));
+      out.push_back(std::string("wield:") + PICKV(guns5, (fh >> 11) + (h >> 5) % 2));
+    } break;
+  }
+}
+
+void draw_outfit(const std::vector<std::string> &outfit, bool male, int px,
+                 int py)
+{
+  for (int i = 0; i < outfit.size(); i++) {
+    const std::string &o = outfit[i];
+    if (o.compare(0, 6, "wield:") == 0) {
+      draw_overlay("overlay_wielded_" + o.substr(6), px, py);
+    } else {
+      std::string g = male ? "overlay_male_worn_" : "overlay_female_worn_";
+      if (TS.ids.count(g + o)) {
+        draw_overlay(g + o, px, py);
+      } else {
+        draw_overlay("overlay_worn_" + o, px, py);
+      }
+    }
+  }
+}
+
+// An islander, bandit or boat crew member
+void draw_islander(const std::string &role, int uid, int fac, int px, int py)
+{
+  unsigned int h = hash3(uid, uid * 7, 11);
+  unsigned int fh = hash3(fac + 1000, 3, 5);
+  int ftype = -1;
+  if (fac >= 0 && GAME.worldmap && fac < GAME.worldmap->history.factions.size()) {
+    ftype = GAME.worldmap->history.factions[fac].type;
+  }
+  bool male = (role == "settler") ? (h % 2 == 0) : (h % 10 < 7);
+  draw_overlay(male ? "npc_male" : "npc_female", px, py);
+// A little variety in faces
+  if (male && (h >> 21) % 6 == 0) draw_overlay("overlay_mutation_ALBINO", px, py);
+  if (!male && (h >> 21) % 4 == 0) {
+    const char* faces[] = { "overlay_female_mutation_PRETTY",
+                            "overlay_female_mutation_BEAUTIFUL",
+                            "overlay_female_mutation_BEAUTIFUL2" };
+    draw_overlay(PICKV(faces, h >> 23), px, py);
+  }
+  std::vector<std::string> outfit;
+  outfit_for(role, h, fh, ftype, male, outfit);
+  draw_outfit(outfit, male, px, py);
+}
+
+// You: your body, what you're wearing, what's in your hands
+void draw_player_doll(Player* p, bool male, int px, int py)
+{
+  draw_overlay(male ? "player_male" : "player_female", px, py);
+  std::vector<std::string> outfit;
+  for (int i = 0; i < p->items_worn.size(); i++) {
+    std::string id = item_tile_id(p->items_worn[i]);
+    if (!id.empty()) outfit.push_back(id);
+  }
+  if (p->weapon.is_real()) {
+    std::string id = item_tile_id(p->weapon);
+    if (!id.empty()) outfit.push_back("wield:" + id);
+  }
+  draw_outfit(outfit, male, px, py);
+}
+
+// Which islander look a monster gets, or "" for none
+std::string islander_role(const std::string &name)
+{
+  if (name == "settler") return "settler";
+  if (name == "guard") return "guard";
+  if (name == "bandit") return "bandit";
+  if (name == "bandit rifleman") return "rifleman";
+  return "";
+}
+
 } // namespace
 
 bool tiles_ready()
@@ -785,11 +972,15 @@ void Game::draw_tiles_view()
       Entity* ent = entities.entity_at(tx, ty, z);
       if (!ent) continue;
       if (ent->is_player()) {
-        draw_thing("special", player->male ? "player_male" : "player_female",
-                   ent->get_glyph(), px, py);
+        draw_player_doll(player, player->male, px, py);
       } else if (ent->is_monster()) {
         Monster* mon = static_cast<Monster*>(ent);
         std::string name = mon->type ? mon->type->name : "";
+        std::string role = islander_role(name);
+        if (!role.empty()) {
+          draw_islander(role, mon->uid, faction_at(mon->pos), px, py);
+          continue;
+        }
         const std::vector<std::string> &ids = resolve("monster", name);
         if (!ids.empty() && ids[0].compare(0, 5, "boat_") == 0) {
 // A crewed boat: hull pointed at you, crew on deck
@@ -806,8 +997,10 @@ void Game::draw_tiles_view()
           int sx = px + (full - small) / 2 - (int)(hx * full * 0.2f);
           int sy = py + (full - small) / 2 - (int)(hy * full * 0.2f);
           TW_DRAW = TH_DRAW = small;
-          for (int i = 1; i < ids.size(); i++) {
-            draw_id(ids[i], sx, sy, 0);
+          if (patrol) {
+            draw_islander("guard", mon->uid, patrol_faction, sx, sy);
+          } else {
+            draw_islander("rifleman", mon->uid, raider_faction, sx, sy);
           }
           TW_DRAW = TH_DRAW = full;
         } else {

@@ -71,6 +71,11 @@ int hash3(int a, int b, int c)
 
 } // namespace
 
+int commodity_value(int c)
+{
+  return (c >= 0 && c < NUM_COMMODITIES) ? COMMODITIES[c].value : 50;
+}
+
 int commodity_index(const std::string &name)
 {
   for (int i = 0; i < NUM_COMMODITIES; i++) {

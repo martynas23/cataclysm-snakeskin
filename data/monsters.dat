@@ -470,6 +470,12 @@ name: settler
   genus: people
   glyph: @ ltgreen black
   chance: 100
+  attack:
+    verb: swing a work tool at / swings a work tool at
+    speed: 100
+    bash: 6
+    cut: 2
+  done
 done
 
 name: guard

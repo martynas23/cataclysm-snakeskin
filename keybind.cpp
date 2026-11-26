@@ -187,6 +187,7 @@ std::string interface_action_name(Interface_action action)
     case IACTION_FIRE_BOAT:               return "fire_boat_guns";
     case IACTION_TOGGLE_TILES:            return "toggle_tiles";
     case IACTION_ZOOM_IN:                 return "zoom_in";
+    case IACTION_TALK:                    return "talk";
     case IACTION_ZOOM_OUT:                return "zoom_out";
     case IACTION_CYCLE_ZOOM:              return "cycle_zoom";
     case IACTION_CHAR_STATUS:             return "status";

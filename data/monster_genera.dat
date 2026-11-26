@@ -182,9 +182,11 @@ Name: people
     dodge: 4
     senses: sight hearing
     AI:
-      awareness: 2
-      attention: 20
+      awareness: 3
+      attention: 30
       goals:
+        flee
+        attack_enemies
       done
     done
     idle_sound_chance: 5

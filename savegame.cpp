@@ -6,6 +6,7 @@
 #include "globals.h"
 #include <fstream>
 #include <sstream>
+#include <cstdio>
 
 /* Deadwater: saving and loading.
  *
@@ -191,6 +192,11 @@ bool Game::save_game()
     out << " " << standing[i];
   }
   out << "\n";
+  out << "GRUDGE " << grudge.size();
+  for (int i = 0; i < grudge.size(); i++) {
+    out << " " << grudge[i];
+  }
+  out << "\n";
 
 // Monsters around you
   int count = 0;
@@ -337,6 +343,22 @@ bool Game::load_game(std::string world_name)
   for (int i = 0; i < n; i++) {
     in >> standing[i];
   }
+// Grudges came later; older saves don't have them
+  {
+    std::streampos before = in.tellg();
+    std::string tag;
+    grudge.clear();
+    if (in >> tag && tag == "GRUDGE") {
+      in >> n;
+      grudge.assign(n, 0);
+      for (int i = 0; i < n; i++) {
+        in >> grudge[i];
+      }
+    } else {
+      in.clear();
+      in.seekg(before);
+    }
+  }
 
 // The map around the player
   Point wt(pa.x / SUBMAP_SIZE, pa.y / SUBMAP_SIZE);
@@ -382,6 +404,7 @@ bool Game::load_game(std::string world_name)
   last_target = -1;
   new_messages = 0;
   game_over = false;
+  reset_cargo_items();      // crate items are rebuilt from the contracts
   add_msg("<c=ltgreen>Welcome back to %s. It is %s.<c=/>",
           worldmap->get_name().c_str(), time.get_text().c_str());
   return true;
@@ -407,4 +430,61 @@ bool Game::load_menu()
     return false;
   }
   return load_game(names[choice]);
+}
+
+// Deadwater: death.  A head or torso at zero (or thirst, or hunger) ends the
+// run: say how, and the save goes with you - it's a roguelike.
+bool Game::check_player_death()
+{
+  if (!player || !player->killed) {
+    return false;
+  }
+  if (game_over) {
+    return true;
+  }
+  game_over = true;
+  player->action_points = 0;
+  std::string cause = player->killed_by;
+  if (cause.empty()) {
+    cause = "your wounds";
+  }
+  if (cause == "you" || cause == "You") {
+    cause = "your own hand";
+  }
+  if (cause.compare(0, 4, "The ") == 0 || cause.compare(0, 2, "A ") == 0 ||
+      cause.compare(0, 3, "An ") == 0) {
+    cause[0] = cause[0] - 'A' + 'a';      // "killed by the guard"
+  }
+  add_msg("<c=red>You die.<c=/>");
+  draw_all();
+  std::stringstream ss;
+  ss << "You died, killed by " << cause << ".\n\n";
+  ss << "It was " << time.get_text() << ". ";
+
+  if (worldmap) {
+    ss << "Your body lies somewhere in " << worldmap->get_name() << ".\n\n";
+  }
+  ss << "You had $" << cash;
+  if (boat.exists) {
+    ss << " and the " << BOAT_CLASSES[boat.cls].name << " " << boat.name;
+  }
+  ss << ".";
+  int owed = 0;
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].faction >= 0) {
+      owed += contracts[i].crates + contracts[i].lost;
+    }
+  }
+  if (owed > 0) {
+    ss << " " << owed << " crates of other people's cargo will never arrive.";
+  }
+  if (worldmap) {
+    std::string path = save_path(worldmap->get_name());
+    if (std::remove(path.c_str()) == 0) {
+
+      ss << "\n\nYour save is gone with you.";
+    }
+  }
+  popup("%s", ss.str().c_str());
+  return true;
 }

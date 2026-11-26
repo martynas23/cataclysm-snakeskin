@@ -23,6 +23,9 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  last_sea_spawn = -1;
+  next_cargo_serial = 1;
+  player_acting = false;
   tile_cursor_on = false;
   cash      = 0;
   last_port = -1;
@@ -379,6 +382,10 @@ bool Game::main_loop()
   player->gain_action_points();
 // Set all values, incur hunger/thirst, etc.
   player->start_turn();
+  player->natural_healing();
+  if (check_player_death()) {
+    return false;
+  }
   while (player->action_points > 0) {
 // Handle the player's activity (e.g. reloading, crafting, etc)
     handle_player_activity();
@@ -395,7 +402,13 @@ bool Game::main_loop()
 // Fetch the action bound to whatever key we pressed...
       Interface_action act = KEYBINDINGS.bound_to_key(ch);
 // ... and do that action.
+      player_acting = true;
       do_action(act);
+      player_acting = false;
+      sync_cargo();
+    }
+    if (check_player_death()) {
+      return false;
     }
   }
 // Map processes fields after the player
@@ -405,12 +418,16 @@ bool Game::main_loop()
 // Now all other entities get their turn
   move_entities();
 // Maybe a monster killed us
-  if (game_over) {
+  if (game_over || check_player_death()) {
     return false; // This terminates the game
   }
 // Deadwater: deadlines, harbor arrivals, weather and things at sea
   check_contracts();
   sea_update();
+  sync_cargo();
+  if (check_player_death()) {
+    return false;
+  }
 // Advance the turn
   time.increment();
   return true;    // This keeps the game going
@@ -533,6 +550,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
       look_around(false);
       break;
 
+    case IACTION_TALK:
+      look_around(false, true);
+      break;
+
     case IACTION_ZOOM_IN:
       change_zoom(1);
       break;
@@ -601,6 +622,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
           break;
 
         case IACT_APPLY:
+          if (it.get_name().compare(0, 9, "crate of ") == 0) {
+            unpack_crate(it);     // Deadwater: cargo crates (cargo.cpp)
+            break;
+          }
           add_msg( player->apply_item_message(it) );
           player->apply_item_uid(it.get_uid());
           break;
@@ -680,6 +705,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
           break;
 
         case IACT_APPLY:
+          if (it.get_name().compare(0, 9, "crate of ") == 0) {
+            unpack_crate(it);     // Deadwater: cargo crates (cargo.cpp)
+            break;
+          }
 // Need to redraw the map
           add_msg( player->apply_item_message(it) );
           player->apply_item_uid(it.get_uid());
@@ -1161,7 +1190,10 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       int i = 0;
       bool stopped = false;
       while (!stopped && i < path.size()) {
-        if (map->move_cost(path[i].x, path[i].y) == 0) {
+// Deadwater: deep water can't be walked on (move cost 0) but bullets fly
+// over it fine - before this, every shot across open water stopped dead
+        if (map->move_cost(path[i].x, path[i].y) == 0 &&
+            !map->has_flag(TF_WATER, path[i])) {
 // It's a solid tile, so let's try to smash through it!
           map->smash(path[i].x, path[i].y, attack.roll_damage(), false);
           if (map->move_cost(path[i].x, path[i].y) == 0) {
@@ -2290,8 +2322,13 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
       Monster* mon = static_cast<Monster*>(ent);
       line += " (" + health_word(mon) + ")";
     }
-    if (player->is_enemy(ent)) {
+    bool hostile = ent->is_monster() ?
+                   static_cast<Monster*>(ent)->is_enemy(player) :
+                   player->is_enemy(ent);
+    if (hostile) {
       line += " - <c=ltred>hostile<c=/>";
+    } else if (is_islander(ent)) {
+      line += " - <c=ltgreen>friendly<c=/>";
     }
     ret.push_back(line);
   }
@@ -2314,7 +2351,7 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
 
 // x / X / ;: move a cursor over anything in view and see what it is.  With
 // x, Enter on a tile next to you does what examining always did.
-void Game::look_around(bool examine)
+void Game::look_around(bool examine, bool talk)
 {
   if (!player || !map || !w_map) {
     return;
@@ -2322,6 +2359,22 @@ void Game::look_around(bool examine)
   Tripoint cur = player->pos;
   int range = player->sight_range(get_light_level());
   int target_index = -1;
+  if (talk) {         // start on the nearest islander you can see
+    int best = 999;
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      Entity* e = *it;
+      if (is_islander(e) && e->pos.z == player->pos.z &&
+          player->can_sense(e) && rl_dist(player->pos, e->pos) < best) {
+        best = rl_dist(player->pos, e->pos);
+        cur = e->pos;
+      }
+    }
+    if (best == 999) {
+      add_msg("There's nobody in sight to talk to.");
+      return;
+    }
+  }
   while (true) {
     int cols, rows;
     view_cells(cols, rows);
@@ -2349,7 +2402,15 @@ void Game::look_around(bool examine)
 // Text panel at the top or bottom, away from the cursor
     std::vector<std::string> lines = describe_tile(cur, range);
     std::string keys = "<c=dkgray>move: cursor  Tab: next creature  ";
-    if (examine && rl_dist(cur, player->pos) <= 1) {
+    Entity* under = entities.entity_at(cur);
+    bool can_talk = (under && is_islander(under) &&
+                     map->senses(player->pos, cur, range, SENSE_SIGHT));
+    if (can_talk) {
+      keys += "<c=yellow>t<c=dkgray>: talk  ";
+    }
+    if (talk && can_talk) {
+      keys += "<c=yellow>Enter<c=dkgray>: talk";
+    } else if (examine && rl_dist(cur, player->pos) <= 1) {
       keys += "<c=yellow>x/Enter<c=dkgray>: examine";
     } else {
       keys += "Enter: details";
@@ -2361,7 +2422,7 @@ void Game::look_around(bool examine)
     w_map->clear_area(0, top, w_map->sizex() - 1, top + h - 1);
     for (int i = 0; i < lines.size(); i++) {
       w_map->putstr_n(1, top + i + (top == 0 ? 0 : 1), c_ltgray, c_black,
-                      w_map->sizex() - 2, lines[i]);
+                      w_map->sizex() - 2, "%s", lines[i].c_str());
     }
     w_map->refresh();
 
@@ -2390,6 +2451,25 @@ void Game::look_around(bool examine)
     Point p = input_direction(ch);
     bool confirm = (ch == '\n' || ch == '\r' || (examine && ch == 'x') ||
                     (p.x == 0 && p.y == 0));
+// Talk to whoever's under the cursor, if they're close enough to hear
+    if (can_talk && (ch == 't' || ch == 'c' || (talk && confirm))) {
+      tile_cursor_on = false;
+      int d = rl_dist(player->pos, cur);
+      if (d > 15) {
+        add_msg("%s is too far off to hear you.",
+                under->get_name_to_player().c_str());
+      } else if (static_cast<Monster*>(under)->is_enemy(player)) {
+        add_msg("<c=ltred>%s isn't in a talking mood.<c=/>",
+                under->get_name_to_player().c_str());
+      } else {
+        if (d > 3) {
+          add_msg("You call out to %s.", under->get_name_to_player().c_str());
+        }
+        talk_to_islander(under);
+        player->use_ap(100);
+      }
+      return;
+    }
     if (confirm) {
       if (examine && rl_dist(cur, player->pos) <= 1) {
         tile_cursor_on = false;
@@ -2398,7 +2478,7 @@ void Game::look_around(bool examine)
       }
       std::vector<std::string> d = describe_tile(cur, range);
       for (int i = 0; i < d.size(); i++) {
-        add_msg(d[i]);
+        add_msg("%s", d[i].c_str());
       }
       break;
     }

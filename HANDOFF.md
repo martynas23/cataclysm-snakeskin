@@ -204,6 +204,37 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
 - **Audit:** `python tools/tile_audit.py out.png` draws every terrain, furniture, monster, field and item with the tile it resolves to, and lists the ones without one. All 404 resolve at the moment. Items were mapped by hand (books by subject or genre) because CDDA's item ids don't match Cataclysm2's names. Re-run it after adding data.
 - **Gotcha:** the converter must skip blank ids. One empty id in 0.C's config desynced the old stream parser halfway through the index. The loader now reads line by line.
 
+## Done: playtest fixes (death, AI, cargo items, paper dolls, routes)
+- **Death:** a head or torso at 0 kills you (`Player::take_damage_no_armor` sets `killed` / `killed_by`). `Game::check_player_death()` (savegame.cpp) runs after every action, the monsters' turn and the sea update; it shows how you died and deletes that world's .sav (permadeath). Damage with no body part now lands somewhere random instead of vanishing into `HP_PART_NULL`.
+  - **Limbs:** a limb stops at 0 (broken), and half the damage past that goes to the torso. A broken leg costs 25 speed (both 60); a broken arm costs 3 to hit.
+  - **Healing:** `Player::natural_healing()`: 1 HP per part every 45 minutes if you're fed and watered, broken limbs every 6 hours. Dying of thirst (thirst 360+) or starving (hunger 960+) wears the torso down instead.
+- **The AI bug behind "monsters don't fight":** `Entity_plan::generate_path_to_target` dropped the target whenever there was no walking path, so anything that couldn't walk to you (you on the boat, across water) went back to wandering and never shot. It now keeps entity targets without a path.
+- **Projectiles over water:** `launch_projectile` treated deep water (move cost 0) as a wall, so every shot across open water stopped. Water tiles now let bullets through.
+- **Settlements fight back:** settlers (genus `people`) have goals `flee` and `attack_enemies`, plus a work-tool attack. Fleeing is conditional now (`Monster::pick_flee_target`): below 35% HP with an enemy within 12 tiles, they run directly away. Upstream ran to a random map corner always, which crabs also used. Any damage you deal sets `Monster::angry`. Hurting an islander calls `provoke_islanders()`: their faction drops to -60, and every islander within 30 tiles turns on you.
+- **Grudges:** `Game::grudge` records, per faction, theft and/or blood (`add_grudge`). `grudge_text()` words the hostile harbor line, the cutter's hail and the fine to match, so attacking someone no longer gets you called a thief. Saved after standing, under the tag `GRUDGE` (older saves load fine).
+- **Talking at range:** `c` opens the look cursor on the nearest islander, and `t`/Enter talks to whoever is under it (up to 15 tiles; "isn't in a talking mood" if they're hostile). In `x`/`X`, `t` talks too. The look panel shows the creature's real attitude to you.
+- **Cargo as items (`cargo.cpp`):** contracts stay the record of the hold, and your inventory mirrors them with one weightless `crate of X` item per crate (12 item types at the end of items.dat). The crate's `charges` holds its contract's `serial`. `sync_cargo()` runs after every action and sea update: crates you drop, unpack or pick up change their contract (a hired crate leaving the hold counts as `lost`, still owed), and the game's own contract changes add or remove items. Applying a crate (`unpack_crate`) breaks it open into real items (food, water, medicine, guns and ammo...) and asks first if it's hired cargo. After a load, `reset_cargo_items()` rebuilds the crates from the contracts.
+- **Paper dolls (tiles.cpp):** you're drawn as `player_male`/`player_female` with `overlay_worn_<item>` for each worn item and `overlay_wielded_<item>` for your weapon. Islanders get a base body plus an outfit from `outfit_for()`:
+  - settlers: random everyday clothes;
+  - guards: a uniform per faction (hashed from the faction id), styled by faction type (army kit, robes, traders' coats, militia flannel) with a matching rifle;
+  - bandits: keffiyehs, masks and AKs; boat crews look like bandits or guards.
+- **Full-screen menus:** `Window` gives an 80×24/25 window at the origin the whole terminal (it still reports 80×25), so the map and HUD no longer show through the inventory, port or market screens. The harbor key help is now two lines.
+- **Routes:** `compute_nav_route()` (sea.cpp) is Dijkstra: shortest in moves, and among equally short paths it prefers fewer diagonals and keeping off the coast. `nav_heading()` re-plots from your position whenever you're off the line, so the heading is always the fastest way from where you are.
+- **Fixed from a code review:**
+  - the job keys clashed with `c` (pay for lost cargo); offer keys are now `abefgh`;
+  - selling the rest of a partly lost contract cost standing twice;
+  - paying for lost crates brought back full pay;
+  - rerolling a world kept the old world's settlement footprints (`generate()` now clears them);
+  - the trade-in paid for guns that move to the new boat and threw away the surplus when trading down;
+  - the patrol cutter asked every turn and forgot whose cutter it was (`cutter_faction` / `cutter_asked`);
+  - a `%` in the boat name broke the look panel;
+  - container contents (water in bottles, beans in cans) weren't saved (`Item::save_data` now writes `Contents:`);
+  - worlds made with Create World had no history (the .map file now carries `DEADWATER_HISTORY` plus the overrides).
+- **Known, not done:**
+  - markets and job boards reset on load (you can reroll offers by reloading);
+  - sector files are written when you leave a sector, apart from the .sav, so items dropped before a death or reload can be duplicated;
+  - the Cataclysm II personal missions ("drink 2 rum") are still the XP source and should be replaced with Deadwater ones.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

@@ -48,7 +48,7 @@ bool Monster::is_enemy(Entity* ent)
   }
   if (genus_of(this) == "people") {
     if (ent->is_player()) {
-      return GAME.people_hostile_at(pos);
+      return angry || GAME.people_hostile_at(pos);
     }
     return genus_of(ent) != "people";
   }
@@ -95,14 +95,67 @@ bool Game::meet_islander(Entity* ent)
     std::string fname = fac >= 0 ? h.factions[fac].name : "their people";
     if (query_yn("Attack %s? %s won't forgive it.", who.c_str(),
                  fname.c_str())) {
-      if (fac >= 0) {
-        change_standing(fac, -50, true);
-        add_msg("<c=ltred>%s will remember this.<c=/>", fname.c_str());
+      if (ent->is_monster()) {
+        static_cast<Monster*>(ent)->angry = true;
       }
+      provoke_islanders(ent->pos);
       return false;
     }
   }
   return true;
+}
+
+void Game::add_grudge(int faction, int kind)
+{
+  if (faction < 0) {
+    return;
+  }
+  if (faction >= grudge.size()) {
+    grudge.resize(faction + 1, 0);
+  }
+  grudge[faction] |= kind;
+}
+
+// What a faction calls you, by what you did to them.  form 0: what they
+// hail you as ("thief"); 1: why the harbor's shut to you; 2: what a fine is
+// for.
+std::string Game::grudge_text(int faction, int form)
+{
+  int g = (faction >= 0 && faction < grudge.size()) ? grudge[faction] : 0;
+  bool theft = g & GRUDGE_THEFT, blood = g & GRUDGE_BLOOD;
+  if (form == 0) {
+    return (theft && blood) ? "murdering thief" : theft ? "thief" :
+           blood ? "murderer" : "outlaw";
+  }
+  if (form == 1) {
+    return (theft && blood) ? "Thieves and killers aren't welcome" :
+           theft ? "Thieves aren't welcome" :
+           blood ? "Not after the blood you spilled - you're not welcome" :
+                   "Their friends' enemies aren't welcome";
+  }
+  return (theft && blood) ? "your thefts and the blood you spilled" :
+         theft ? "your thefts" : blood ? "the blood you spilled" :
+                 "your crimes against their friends";
+}
+
+// You drew blood on an island: its faction turns on you, and every islander
+// within earshot takes up the fight (or runs, if they're hurt).
+void Game::provoke_islanders(Tripoint where)
+{
+  int fac = faction_at(where);
+  add_grudge(fac, GRUDGE_BLOOD);
+  if (fac >= 0 && get_standing(fac) > -60) {
+    change_standing(fac, -60 - get_standing(fac), true);
+    add_msg("<c=ltred>%s turn on you!<c=/>",
+            worldmap->history.factions[fac].name.c_str());
+  }
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (is_islander(e) && rl_dist(e->pos, where) <= 30) {
+      static_cast<Monster*>(e)->angry = true;
+    }
+  }
 }
 
 void Game::talk_to_islander(Entity* ent)

@@ -869,6 +869,11 @@ bool Worldmap::save_to_name()
     return false;
   }
   fout << save_data();
+// Deadwater: the history and settlement footprints too, so a world made with
+// Create World has its factions, harbors and markets when you start in it
+  fout << std::endl << "DEADWATER_HISTORY" << std::endl;
+  history.save_data(fout);
+  save_overrides(fout);
   fout.close();
   return true;
 }
@@ -936,7 +941,17 @@ bool Worldmap::load_from_file(std::string filename)
     debugmsg("Couldn't open '%s' for reading.", filename.c_str());
     return false;
   }
-  return load_data(fin);
+  if (!load_data(fin)) {
+    return false;
+  }
+  std::string tag;
+  if (fin >> tag && tag == "DEADWATER_HISTORY") {
+    if (!history.load_data(fin, this) || !load_overrides(fin)) {
+      debugmsg("'%s' has a damaged history; it'll play without one.",
+               filename.c_str());
+    }
+  }
+  return true;
 }
 
 bool Worldmap::load_data(std::istream& data)

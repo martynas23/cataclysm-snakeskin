@@ -74,8 +74,8 @@ std::string crates_of(int crates, const std::string &cargo)
   return num(crates) + (crates == 1 ? " crate of " : " crates of ") + cargo;
 }
 
-// Job board keys skip 'd', which is deliver
-const char OFFER_KEYS[] = "abcefg";
+// Job board keys skip c, d, m, o, q, r and y, which are menu commands
+const char OFFER_KEYS[] = "abefgh";
 
 int offer_index(long ch, int count)
 {
@@ -309,7 +309,9 @@ void Game::port_menu(int s)
     int y = 5;
     if (hostile) {
       put(w, 1, y++, c_ltred, "The harbor guards raise their rifles as you "
-          "come in. Thieves aren't welcome at " + set.name + ".");
+          "come in.");
+      put(w, 1, y++, c_ltred, grudge_text(set.faction, 1) + " at " +
+          set.name + ".");
     } else {
       if (!lair) {
         put(w, 1, y++, c_white, "JOB BOARD");
@@ -379,21 +381,24 @@ void Game::port_menu(int s)
         put(w, 1, 21 + i, note_col, lines[i]);
       }
     }
-    std::string keys = "Esc: leave";
+// Two lines of keys: they don't fit in 80 columns any more
+    std::string keys = "Esc: leave", keys2;
     if (!hostile) {
       if (!lair && !no_work && !offers.empty()) keys += "   " +
         std::string(OFFER_KEYS, offers.size()) + ": take a job";
-      keys += "  d:deliver 1-9:sell m:market o:outfitter y:shipyard";
-      if (boat.hull < boat.hull_max) keys += "   r: repair ($" +
-                                            num(repair_cost) + "/pt)";
+      keys += "   d: deliver   1-9: sell";
+      keys2 = "m: market   o: outfitter   y: shipyard";
+      if (boat.hull < boat.hull_max) keys2 += "   r: repair ($" +
+                                              num(repair_cost) + "/pt)";
       bool owes = false;
       for (int i = 0; i < contracts.size(); i++) {
         owes = owes || (contracts[i].lost > 0 &&
                         contracts[i].faction == set.faction);
       }
-      if (owes) keys += "   c: pay for lost cargo";
+      if (owes) keys2 += "   <c=yellow>c: pay for lost cargo<c=/>";
     }
-    put(w, 1, 24, c_dkgray, keys);
+    put(w, 1, 23, c_dkgray, keys);
+    put(w, 1, 24, c_dkgray, keys2);
     w.refresh();
 
     long ch = input();
@@ -507,6 +512,10 @@ void Game::port_menu(int s)
       for (int i = 0; i < contracts.size(); i++) {
         Contract &c = contracts[i];
         if (c.lost > 0 && c.faction == set.faction) {
+// Paid for, not delivered: the fee for those crates is gone for good
+          if (c.crates + c.lost > 0) {
+            c.pay = c.pay * c.crates / (c.crates + c.lost);
+          }
           c.lost = 0;
           if (c.crates == 0) {
             contracts.erase(contracts.begin() + i);
@@ -558,6 +567,9 @@ void Game::port_menu(int s)
       cash += price;
       if (c.lost > 0) {        // sold what's left; the lost crates stay owed
         contracts[i].crates = 0;
+        if (!own) {
+          contracts[i].overdue = true;   // already a thief: no second penalty
+        }
       } else {
         contracts.erase(contracts.begin() + i);
       }
@@ -566,6 +578,7 @@ void Game::port_menu(int s)
       note_col = c_yellow;
       if (!own && !c.overdue) {
         change_standing(c.faction, -40, true);
+        add_grudge(c.faction, GRUDGE_THEFT);
         note += " Word will reach " + h.factions[c.faction].name +
                 " that you're a thief.";
         note_col = c_ltred;
@@ -704,6 +717,7 @@ void Game::check_contracts()
     if (c.faction >= 0 && !c.overdue && time.get_turn() >= c.deadline) {
       c.overdue = true;
       change_standing(c.faction, -40, true);
+      add_grudge(c.faction, GRUDGE_THEFT);
       add_msg("<c=ltred>You've missed the deadline for %s bound for %s. %s "
               "will call you a thief.<c=/>",
               crates_of(c.crates, c.cargo).c_str(),

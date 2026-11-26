@@ -338,3 +338,16 @@ item: plastic bag = bag_plastic
 item: paper box = box_small
 item: flower pot = pot
 item: tarp = sheet
+# cargo crates
+item: crate of food = f_crate_c
+item: crate of fresh water = f_crate_c
+item: crate of seed stock = f_crate_c
+item: crate of tools = f_crate_c
+item: crate of salvage = f_crate_c
+item: crate of fuel = f_crate_c
+item: crate of liquor = f_crate_c
+item: crate of medical supplies = f_crate_c
+item: crate of ammunition = f_crate_c
+item: crate of rifles = f_crate_c
+item: crate of lamp oil = f_crate_c
+item: crate of blankets = f_crate_c

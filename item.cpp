@@ -1100,6 +1100,13 @@ std::string Item::save_data()
   if (corpse) {
     ret << "Corpse: " << corpse->name << std::endl;
   }
+// Deadwater: what's inside (water in its bottle, beans in their can)
+  if (!contents.empty()) {
+    ret << "Contents: " << contents.size() << std::endl;
+    for (int i = 0; i < contents.size(); i++) {
+      ret << contents[i].save_data() << std::endl;
+    }
+  }
   ret << "Done";
 
   return ret.str();
@@ -1131,6 +1138,19 @@ bool Item::load_data(std::istream& data)
       if (!ammo) {
         debugmsg("Unknown Item_type '%s' (ammo)", tmpname.c_str());
         return false;
+      }
+
+    } else if (ident == "contents:") {
+      int n = 0;
+      data >> n;
+      std::getline(data, junk);
+      contents.clear();
+      for (int i = 0; i < n; i++) {
+        Item inner;
+        if (!inner.load_data(data)) {
+          return false;
+        }
+        contents.push_back(inner);
       }
 
     } else if (ident == "count:") {

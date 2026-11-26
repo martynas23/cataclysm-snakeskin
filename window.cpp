@@ -24,9 +24,19 @@ Window::Window()
  WINDOWLIST.push_back(this);
 }
 
+extern int TERM_COLS, TERM_ROWS;   // catacurse.cpp
+
 Window::Window(int posx, int posy, int sizex, int sizey, Window_type ntype)
 {
- w = newwin(sizey, sizex, posy, posx);
+// Deadwater: the terminal can be bigger than 80x25 (FONTDATA).  A full-screen
+// menu written for 80x25 gets a window over the whole terminal, so the map
+// and HUD don't show through around it; it still reports 80x25 to its code.
+ if (posx == 0 && posy == 0 && sizex == 80 && (sizey == 24 || sizey == 25) &&
+     (TERM_COLS > 80 || TERM_ROWS > 25)) {
+  w = newwin(TERM_ROWS, TERM_COLS, 0, 0);
+ } else {
+  w = newwin(sizey, sizex, posy, posx);
+ }
  outlined = false;
  xdim = sizex;
  ydim = sizey;

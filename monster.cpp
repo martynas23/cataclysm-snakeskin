@@ -1,14 +1,17 @@
 #include "monster.h"
 #include "rng.h"
+#include "globals.h"
 #include "game.h"
 #include "player.h"
 #include "monster_ability.h"
 #include <sstream>
+#include <cstdio>
 
 Monster::Monster()
 {
   dead = false;
   killed_by_player = false;
+  angry = false;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -22,6 +25,7 @@ Monster::Monster(std::string name)
 {
   dead = false;
   killed_by_player = false;
+  angry = false;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -36,6 +40,7 @@ Monster::Monster(Monster_type* newtype)
 {
   dead = false;
   killed_by_player = false;
+  angry = false;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -60,6 +65,7 @@ void Monster::set_type(Monster_type* newtype)
 {
   dead = false;
   killed_by_player = false;
+  angry = false;
   type = newtype;
   if (type) {
     current_hp = type->hp_dice.roll();
@@ -257,28 +263,38 @@ bool Monster::pick_attack_victim()
   return true;
 }
 
+// Deadwater: run only when badly hurt and something hostile is in sight,
+// and run away from it (upstream ran to a random map corner, always).
 bool Monster::pick_flee_target()
 {
-// TODO: This could be better.
-  Tripoint flee_target;
-  int map_max = MAP_SIZE * SUBMAP_SIZE - 1;
-  int z_level = (pos.z >= 0 ? 0 : pos.z);
-  switch (rng(1, 4)) {
-    case 1:
-      flee_target = Tripoint(0      , 0      , z_level);
-      break;
-    case 2:
-      flee_target = Tripoint(0      , map_max, z_level);
-      break;
-    case 3:
-      flee_target = Tripoint(map_max, 0      , z_level);
-      break;
-    case 4:
-      flee_target = Tripoint(map_max, map_max, z_level);
-      break;
+  if (max_hp <= 0 || current_hp * 100 / max_hp >= 35) {
+    return false;
   }
+  Entity* threat = NULL;
+  int best = 999;
+  Entity_pool *pool = &(GAME.entities);
+  for (std::list<Entity*>::iterator it = pool->instances.begin();
+       it != pool->instances.end(); it++) {
+    Entity* tmp = (*it);
+    if (is_enemy(tmp) && can_sense(tmp)) {
+      int d = rl_dist(pos, tmp->pos);
+      if (d < best) {
+        best = d;
+        threat = tmp;
+      }
+    }
+  }
+  if (!threat || best > 12) {
+    return false;
+  }
+  int map_max = MAP_SIZE * SUBMAP_SIZE - 1;
+  int dx = pos.x - threat->pos.x, dy = pos.y - threat->pos.y;
+  if (dx == 0 && dy == 0) dx = 1;
+  Tripoint flee_target(pos.x + dx * 8, pos.y + dy * 8, pos.z);
+  flee_target.x = std::max(0, std::min(map_max, flee_target.x));
+  flee_target.y = std::max(0, std::min(map_max, flee_target.y));
   Entity_AI AI = get_AI();
-  plan.set_target( AIGOAL_FLEE, flee_target, AI.attention_span * 3 );
+  plan.set_target( AIGOAL_FLEE, flee_target, AI.attention_span );
   return true;
 }
 
@@ -449,6 +465,14 @@ void Monster::take_damage(Damage_type damtype, int damage, std::string reason,
 void Monster::take_damage_no_armor(Damage_type damtype, int damage,
                                    std::string reason, Body_part part)
 {
+// Deadwater: anything you hurt holds it against you, and islanders call
+// their whole island down on you
+  if (GAME.player_acting && damage > 0) {
+    angry = true;
+    if (is_islander(this)) {
+      GAME.provoke_islanders(pos);
+    }
+  }
   current_hp -= damage;
   if (current_hp <= 0) {
     dead = true;

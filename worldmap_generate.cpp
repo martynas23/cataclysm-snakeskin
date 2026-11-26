@@ -144,6 +144,9 @@ std::vector<int> bfs_distance(const std::vector<bool> &src,
 
 void Worldmap::generate()
 {
+// Deadwater: forget the last world's stamped settlements (a reroll)
+  port_original.clear();
+  footprint.clear();
   for (int x = 0; x < W; x++) {
     for (int y = 0; y < W; y++) {
       biomes[x][y] = NULL;

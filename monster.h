@@ -74,6 +74,7 @@ public:
 
   Monster_type *type;
   int current_hp, max_hp;
+  bool angry;   // Deadwater: hurt by the player; fights them regardless
 
 };
 

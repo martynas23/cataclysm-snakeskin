@@ -107,6 +107,7 @@ struct Tile
 struct Submap
 {
   Tile tiles[SUBMAP_SIZE][SUBMAP_SIZE];
+  void add_reefs(World_terrain* terrain[5]);  // Deadwater
 
 /* spec_used is the Mapgen_spec used to generate this.  It's tracked strictly
  * for debugging purposes.

@@ -69,10 +69,30 @@ The code is in `history.h` and `history.cpp`. `Worldmap::history` (a `History`) 
   - **`d`, deliver:** pays in full and gives standing +6 with the issuer and +3 with the receiver. Late delivery pays half and gives +25 back.
   - **`1-9`, sell:** 50% of value at a market, 80% at a bandit fence. Selling to the issuer or its ally is refused, at −10 standing. Selling contract cargo, or missing the deadline (`check_contracts`, every turn), is theft: −40 with the issuer, a third of that with its allies, and a small gain with its enemies.
   - **Standing bands:** distrusted (≤ −15) means no work, hostile (≤ −40) means the harbor is closed. Bandit lairs give no jobs but fence anything.
-- **`J`, contracts screen:** your cargo with direction, distance and time left, plus standing with every faction. **`1-9`** sets a course for that cargo's harbor, and **`h`** lists every harbor, nearest first, to set a course anywhere.
-- **Autopilot (`set_course` / `autopilot_step`):** a breadth-first search over sea world tiles to the water next to the harbor, then steering a tile per move. It never steps ashore, and any key takes the helm. About 2 seconds of real time per league.
+- **`J`, contracts screen:** your cargo with direction, distance and time left, plus standing with every faction. **`1-9`** marks that cargo's harbor on the chart, and **`h`** lists every harbor, nearest first, so you can mark any of them. The user asked for **no autopilot**, so you sail yourself; marking a harbor only gives you a route and a heading.
 - **HUD:** shows `$cash hold x/6 (J)` in the status box, and the location reads "<Settlement> harbor" at a port. Coming alongside a harbor prints a message.
 - **Not yet:** saving (contracts, standing and cash are lost on quit, like everything else); losing cargo to attacks (comes with sea dangers); hostile factions shooting at you; buying anything (supplies, repairs, upgrades). Ruined settlements have no ruin map yet.
+
+## Done: milestone 4, sea dangers on the map, navigation, sea chart
+Everything happens in the game, not in pop-ups (the user asked for that):
+- **Encounters (`sea.cpp`):** each new world tile you sail into rolls (140 + danger×6)/10000. `--test` multiplies that by 15 for playtesting. There's no trouble in harbor or for 5 tiles after an encounter. The weighted options are:
+  - **storm** (`storm_left`, `wind_dx/dy`): the wind shoves the boat (onto reefs too), waves hit the hull, crates go overboard, light drops to 6, and the HUD shows STORM;
+  - **drowned:** real `drowned` monsters (swimmers) spawn 4–7 tiles away and fight you on deck; they also claw at the hull;
+  - **raiders:** a `raider skiff` (water-only, speed 215, rifle) spawns 8–11 tiles away and shoots the hull. If it comes alongside, the bandits board, take 50–100% of your crates (or half your cash) and leave;
+  - **patrol:** only near a faction that considers you hostile. A `patrol cutter` (deck gun) shoots the hull; alongside, it offers a fine (y/n) that restores +25 standing;
+  - **flotsam:** a `floating crate` furniture appears in the water; sailing onto it hauls in a crate of your own goods (`check_flotsam` runs on every boat step).
+- **Monster pathing:** new `PATHFEAT_SWIMS` and `PATHFEAT_WATER_ONLY` (data: `recognizes: swims` / `water_only`), handled in `Entity::can_move_to`, `Map::get_movement_map` and the movement AP cost. Sea monsters belong to the genus "the sea" (`monster_genera.dat`) and are never placed by biomes. They despawn more than 45 tiles away.
+- **Reefs:** a `reef` terrain (`%` brown, water). `Submap::add_reefs` scatters clusters along ocean-submap edges that touch land, plus 1 in 40 in open sea. Sailing over one costs 2–5 hull.
+- **Lost cargo:** `Contract::lost` crates stay owed; the deadline still makes you a thief. At any of the issuer's harbors, **`c`** pays value × lost to clear it. Short deliveries pay pro rata. Your own goods (`faction -1`) sell at 60%, or 70% at a fence, without theft. Harbors **repair** the hull with **`r`** ($3/pt, $5 at lairs). At hull 0 the boat sinks and the game is over.
+- **Navigation:** `set_nav_target` (breadth-first search over sea world tiles) builds `nav_route`. The HUD shows `<harbor> NNlg, steer DIR`, aiming 4 route tiles ahead of the nearest route point. The target clears when you arrive.
+- **Sea chart (`M`, a rewritten `Worldmap::get_point`):** the map has overlays for you (`@`), the marked harbor (`X`), cargo destinations (`!`) and the route (green `.`, or `:` zoomed out), plus a side panel with what's under the cursor, your target, a legend and the keys. `z` zooms out 4×; Enter marks the harbor under the cursor; `/` finds harbors, islands or terrain; `t` jumps to the target; `0` returns to you; HJKL moves 10. The game fills in `Worldmap::chart_*` before opening it. Upstream's testing-mode teleport from the world map has been removed.
+- **Minimap:** `Game::update_minimap`, centered on the boat, with the route, target and cargo marks.
+- **Water:** `draw_sea_overlay` ripples open-sea `~` by a hash of the world position plus time/5, choosing by terrain name because `Window::glyphat` colours don't map back to nc_color. The boat leaves a 6-tile fading wake.
+- **Fixed a big upstream bug:** map sectors are cached on disk in `SAVE_DIR/<world name>/map.X.Y`. New Game worlds had no name, so every new world loaded the previous world's terrain from `save/`, and the minimap and local map disagreed. New worlds are now named `current_world`, and stale `map.*` files are deleted at game start.
+- **Known rough edges:**
+  - Bumping into land while aboard asks "Go ashore?" every time.
+  - The heading follows the world-scale route, so near harbors you still have to work around piers and coasts.
+  - The local map view is narrow (about 25 columns), so threats appear close.
 
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):

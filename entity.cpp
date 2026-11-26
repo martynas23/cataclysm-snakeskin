@@ -1042,7 +1042,15 @@ bool Entity::can_move_to(Map* map, int x, int y, int z)
   if (!map) {
     return false;
   }
-  if (map->move_cost(x, y, z) == 0) {
+// Deadwater: swimmers cross water, boats keep to it
+  Entity_AI ai = get_AI();
+  bool water = map->has_flag(TF_WATER, x, y, z);
+  if (ai.uses_feature(PATHFEAT_WATER_ONLY) && !water) {
+    return false;
+  }
+  bool swim_here = water && (ai.uses_feature(PATHFEAT_SWIMS) ||
+                             ai.uses_feature(PATHFEAT_WATER_ONLY));
+  if (map->move_cost(x, y, z) == 0 && !swim_here) {
     return false;
   }
   if (GAME.entities.entity_at(x, y, z) != NULL) {
@@ -1134,6 +1142,9 @@ void Entity::move_to(Map* map, int x, int y, int z)
  * if it's 200, movement takes twice as long, etc.
  */
     int base_move_cost = map->move_cost(x, y, z);
+    if (base_move_cost == 0) {   // Deadwater: swimming through deep water
+      base_move_cost = 100;
+    }
     if (has_trait(TRAIT_FLEET) && base_move_cost == 100) {
       base_move_cost = 90;
     }

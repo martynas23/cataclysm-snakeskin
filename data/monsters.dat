@@ -366,3 +366,100 @@ name: blinker
   speed: 100
 done
 
+
+# Deadwater: sea encounters (genus "the sea", see sea.cpp)
+name: drowned
+  name_plural: drowned
+  genus: the sea
+  glyph: Z cyan black
+  chance: 100
+  hp: 3d6 + 18
+  speed: 75
+  AI:
+    awareness: 2
+    attention: 40
+    recognizes: swims
+    goals:
+      attack_enemies
+      attack_neutrals
+    done
+  done
+  attack:
+    verb: claw / claws
+    weight: 10
+    speed: 100
+    cut: 4
+  done
+  attack:
+    verb: bite / bites
+    weight: 3
+    speed: 150
+    to_hit: -2
+    pierce: 7
+  done
+done
+
+name: raider skiff
+  name_plural: raider skiffs
+  genus: the sea
+  glyph: B ltred black
+  chance: 0
+  hp: 40
+  speed: 215
+  accuracy: 7
+  dodge: 4
+  AI:
+    awareness: 6
+    attention: 60
+    recognizes: water_only
+    goals:
+      attack_enemies
+      attack_neutrals
+    done
+  done
+  attack:
+    verb: swing a machete / swings a machete
+    speed: 100
+    cut: 8
+  done
+  ranged_attack:
+    verb: fire a rifle / fires a rifle
+    speed: 120
+    charge: 3
+    range: 12
+    variance: 12d10
+    pierce: 8
+  done
+done
+
+name: patrol cutter
+  name_plural: patrol cutters
+  genus: the sea
+  glyph: B yellow black
+  chance: 0
+  hp: 60
+  speed: 225
+  accuracy: 8
+  dodge: 3
+  AI:
+    awareness: 6
+    attention: 60
+    recognizes: water_only
+    goals:
+      attack_enemies
+    done
+  done
+  attack:
+    verb: club / clubs
+    speed: 100
+    bash: 8
+  done
+  ranged_attack:
+    verb: fire the deck gun / fires the deck gun
+    speed: 140
+    charge: 5
+    range: 14
+    variance: 10d10
+    pierce: 12
+  done
+done

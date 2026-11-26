@@ -253,6 +253,7 @@ void Game::generate_board(int s)
     Contract c;
     c.cargo = kind.name;
     c.crates = rng(1, 4);
+    c.lost = 0;
     c.value = kind.value;
     c.from = s;
     c.to = t;
@@ -301,7 +302,9 @@ void Game::port_menu(int s)
           (st > 0 ? "+" : "") + num(st) + ")");
     }
     put(w, 1, 3, c_yellow, "Cash $" + num(cash) + "    Hold " +
-        num(hold_used()) + "/" + num(boat.hold_max) + " crates");
+        num(hold_used()) + "/" + num(boat.hold_max) + " crates    Hull " +
+        num(boat.hull) + "/" + num(boat.hull_max));
+    int repair_cost = (lair ? 5 : 3);
 
     int y = 5;
     if (hostile) {
@@ -338,11 +341,18 @@ void Game::port_menu(int s)
       }
       for (int i = 0; i < contracts.size() && y < 21; i++) {
         Contract &c = contracts[i];
-        Hist_settlement &d = h.settlements[c.to];
-        std::string line = num(i + 1) + ") " + crates_of(c.crates, c.cargo) +
-                           " for " + d.name;
+        std::string line = num(i + 1) + ") " + crates_of(c.crates, c.cargo);
         nc_color col = c_ltgray;
-        if (c.to == s) {
+        if (c.faction < 0) {
+          put(w, 3, y++, c_ltgray, line + ", your own goods");
+          continue;
+        }
+        Hist_settlement &d = h.settlements[c.to];
+        line += " for " + d.name;
+        if (c.lost > 0) {
+          line += " (" + num(c.lost) + " lost)";
+        }
+        if (c.to == s && c.crates > 0) {
           line += "  - deliver here!";
           col = c_ltgreen;
         } else if (c.overdue) {
@@ -373,7 +383,15 @@ void Game::port_menu(int s)
     if (!hostile) {
       if (!lair && !no_work && !offers.empty()) keys += "   " +
         std::string(OFFER_KEYS, offers.size()) + ": take a job";
-      keys += "   d: deliver   1-9: sell cargo";
+      keys += "   d: deliver   1-9: sell";
+      if (boat.hull < boat.hull_max) keys += "   r: repair ($" +
+                                            num(repair_cost) + "/pt)";
+      bool owes = false;
+      for (int i = 0; i < contracts.size(); i++) {
+        owes = owes || (contracts[i].lost > 0 &&
+                        contracts[i].faction == set.faction);
+      }
+      if (owes) keys += "   c: pay for lost cargo";
     }
     put(w, 1, 24, c_dkgray, keys);
     w.refresh();
@@ -409,10 +427,13 @@ void Game::port_menu(int s)
       int paid = 0, count = 0;
       for (int i = 0; i < contracts.size(); i++) {
         Contract &c = contracts[i];
-        if (c.to != s) {
+        if (c.to != s || c.crates == 0) {
           continue;
         }
         int pay = c.overdue ? c.pay / 2 : c.pay;
+        if (c.lost > 0) {      // short delivery: paid for what arrives
+          pay = pay * c.crates / (c.crates + c.lost);
+        }
         paid += pay;
         count++;
         if (c.overdue) {
@@ -422,6 +443,10 @@ void Game::port_menu(int s)
           if (set.faction != c.faction) {
             change_standing(set.faction, 3, false);
           }
+        }
+        if (c.lost > 0) {      // the rest is still owed
+          c.crates = 0;
+          continue;
         }
         contracts.erase(contracts.begin() + i);
         i--;
@@ -438,29 +463,86 @@ void Game::port_menu(int s)
                 set.name.c_str(), paid);
       }
 
+    } else if (ch == 'r' && boat.hull < boat.hull_max) {
+      int points = std::min(boat.hull_max - boat.hull, cash / repair_cost);
+      if (points <= 0) {
+        note = "You can't afford any repairs.";
+        note_col = c_yellow;
+      } else {
+        boat.hull += points;
+        cash -= points * repair_cost;
+        note = "Shipwrights patch " + num(points) + " points of hull for $" +
+               num(points * repair_cost) + ".";
+        note_col = c_ltgreen;
+      }
+
+    } else if (ch == 'c') {
+      int owed = 0;
+      for (int i = 0; i < contracts.size(); i++) {
+        if (contracts[i].lost > 0 && contracts[i].faction == set.faction) {
+          owed += contracts[i].lost * contracts[i].value;
+        }
+      }
+      if (owed == 0) {
+        continue;
+      }
+      if (cash < owed) {
+        note = "Making good the lost cargo would cost $" + num(owed) +
+               ". You don't have it.";
+        note_col = c_yellow;
+        continue;
+      }
+      cash -= owed;
+      for (int i = 0; i < contracts.size(); i++) {
+        Contract &c = contracts[i];
+        if (c.lost > 0 && c.faction == set.faction) {
+          c.lost = 0;
+          if (c.crates == 0) {
+            contracts.erase(contracts.begin() + i);
+            i--;
+          }
+        }
+      }
+      change_standing(set.faction, -2, false);
+      note = "You pay $" + num(owed) + " for the cargo you lost. The harbor "
+             "master grumbles, but your name stays clean.";
+      note_col = c_ltgreen;
+
     } else if (ch >= '1' && ch <= '9' && ch - '1' < (int)contracts.size()) {
       int i = ch - '1';
       Contract c = contracts[i];
-      if (c.to == s && !c.overdue) {
+      if (c.crates == 0) {
+        note = "There's nothing left of that load to sell.";
+        note_col = c_yellow;
+        continue;
+      }
+      if (c.faction >= 0 && c.to == s && !c.overdue) {
         note = "That cargo is meant for here - press d to deliver it and "
                "get paid.";
         note_col = c_yellow;
         continue;
       }
-      if (!lair && (c.faction == set.faction || fac.allied[c.faction])) {
+      if (!lair && c.faction >= 0 &&
+          (c.faction == set.faction || fac.allied[c.faction])) {
         note = "\"We know whose crates those are.\" The harbor master won't "
                "touch them, and won't forget you tried.";
         note_col = c_ltred;
         change_standing(set.faction, -10, false);
         continue;
       }
-      int price = c.crates * c.value * (lair ? 8 : 5) / 10;
+      bool own = (c.faction < 0);
+      int price = c.crates * c.value * (own ? (lair ? 7 : 6) :
+                                              (lair ? 8 : 5)) / 10;
       cash += price;
-      contracts.erase(contracts.begin() + i);
+      if (c.lost > 0) {        // sold what's left; the lost crates stay owed
+        contracts[i].crates = 0;
+      } else {
+        contracts.erase(contracts.begin() + i);
+      }
       note = "You sell " + crates_of(c.crates, c.cargo) + " for $" +
              num(price) + ".";
       note_col = c_yellow;
-      if (!c.overdue) {
+      if (!own && !c.overdue) {
         change_standing(c.faction, -40, true);
         note += " Word will reach " + h.factions[c.faction].name +
                 " that you're a thief.";
@@ -488,12 +570,23 @@ void Game::contracts_screen()
   }
   for (int i = 0; i < contracts.size() && y < 14; i++) {
     Contract &c = contracts[i];
+    if (c.faction < 0) {
+      put(w, 1, y++, c_white, num(i + 1) + ") " +
+          crates_of(c.crates, c.cargo) + ", your own goods");
+      put(w, 4, y++, c_ltgray, "Sell it at any harbor (better at a fence).");
+      continue;
+    }
     Hist_settlement &d = h.settlements[c.to];
     std::string line = crates_of(c.crates, c.cargo) + " for " + d.name +
                        " (" + h.islands[d.island].name + "), " +
                        num(rl_dist(here, d.pos)) + " lg " +
                        direction_to(here, d.pos);
     put(w, 1, y++, c_white, num(i + 1) + ") " + line);
+    if (c.lost > 0 && !c.overdue) {
+      put(w, 4, y++, c_ltred, num(c.lost) + " lost at sea. " +
+          h.factions[c.faction].name + " will still expect them - pay for "
+          "them at one of their harbors.");
+    }
     if (c.overdue) {
       put(w, 4, y++, c_ltred, "OVERDUE. " + h.factions[c.faction].name +
           " count it as stolen. Late delivery still pays half.");
@@ -519,12 +612,14 @@ void Game::contracts_screen()
     }
   }
   put(w, 1, 24, c_dkgray, std::string(contracts.empty() ? "" :
-      "1-9: set course for that cargo's harbor   ") +
+      "1-9: mark that cargo's harbor on the chart   ") +
       "h: all harbors   other keys: back");
   w.refresh();
   long ch = input();
   if (ch >= '1' && ch <= '9' && ch - '1' < (int)contracts.size()) {
-    set_course(contracts[ch - '1'].to);
+    if (contracts[ch - '1'].to >= 0) {
+      set_nav_target(contracts[ch - '1'].to);
+    }
     return;
   }
   if (ch != 'h' && ch != 'H') {
@@ -545,7 +640,7 @@ void Game::contracts_screen()
       }
     }
   }
-  const char* keys = "abcdefghijklmnopqrstuvw";
+  const char* keys = "abcdefghijklmnopqrstuv";   // 22 fit on screen
   w.clear();
   put(w, 1, 0, c_ltblue, "HARBORS, NEAREST FIRST");
   for (int k = 0; k < ports.size() && keys[k]; k++) {
@@ -563,129 +658,14 @@ void Game::contracts_screen()
       put(w, 54, 1 + k, standing_color(st), standing_text(st));
     }
   }
-  put(w, 1, 24, c_dkgray, "letter: set course   other keys: back");
+  put(w, 1, 24, c_dkgray, "letter: mark it on the chart   other keys: back");
   w.refresh();
   ch = input();
   for (int k = 0; k < ports.size() && keys[k]; k++) {
     if (ch == keys[k]) {
-      set_course(ports[k]);
+      set_nav_target(ports[k]);
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// Autopilot.  Plans a route over open sea (world tiles) to the water beside a
-// harbor, then steers there a tile at a time.  Any keypress takes the helm.
-
-bool Game::set_course(int s)
-{
-  course.clear();
-  course_port = -1;
-  if (!aboard || !boat.exists) {
-    add_msg("You need to be aboard the %s to set a course.", boat.name.c_str());
-    return false;
-  }
-  History &h = worldmap->history;
-  const int W = WORLDMAP_SIZE;
-  Point start = player_world_tile(), goal = h.settlements[s].pos;
-  if (rl_dist(start, goal) <= 1) {
-    add_msg("You're already at %s.", h.settlements[s].name.c_str());
-    return false;
-  }
-// Breadth-first over sea tiles, 8-connected
-  std::vector<int> from(W * W, -2);
-  std::vector<int> queue;
-  queue.push_back(start.x * W + start.y);
-  from[start.x * W + start.y] = -1;
-  int found = -1;
-  for (int qi = 0; qi < queue.size() && found == -1; qi++) {
-    int cur = queue[qi], cx = cur / W, cy = cur % W;
-    for (int dx = -1; dx <= 1; dx++) {
-      for (int dy = -1; dy <= 1; dy++) {
-        int nx = cx + dx, ny = cy + dy;
-        if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= W || ny >= W) {
-          continue;
-        }
-        int n = nx * W + ny;
-        if (from[n] != -2 || worldmap->get_altitude(nx, ny) > 0) {
-          continue;
-        }
-        from[n] = cur;
-        if (rl_dist(Point(nx, ny), goal) <= 1) {
-          found = n;
-        }
-        queue.push_back(n);
-      }
-    }
-  }
-  if (found == -1) {
-    add_msg("You can't find a way by sea to %s.", h.settlements[s].name.c_str());
-    return false;
-  }
-  for (int n = found; n != -1 && from[n] != -1; n = from[n]) {
-    course.insert(course.begin(), Point(n / W, n % W));
-  }
-  course_port = s;
-  add_msg("<c=ltblue>You set a course for %s, %d leagues %s. Press any key to "
-          "take the helm.<c=/>", h.settlements[s].name.c_str(),
-          rl_dist(start, goal), direction_to(start, goal).c_str());
-  return true;
-}
-
-bool Game::autopilot_step()
-{
-  if (course.empty()) {
-    return false;
-  }
-  History &h = worldmap->history;
-// Any key takes the helm back
-  timeout(1);
-  long ch = getch();
-  timeout(-1);
-  if (ch != ERR || !aboard) {
-    course.clear();
-    add_msg("You take the helm.");
-    player->use_ap(player->action_points);
-    return false;
-  }
-  if (course_port != -1 && port_here() == course_port) {
-    course.clear();
-    add_msg("<c=ltblue>The %s comes alongside %s.<c=/>", boat.name.c_str(),
-            h.settlements[course_port].name.c_str());
-    player->use_ap(player->action_points);
-    return false;
-  }
-  Point here = player_world_tile();
-  while (!course.empty() && course[0] == here) {
-    course.erase(course.begin());
-  }
-  if (course.empty()) {
-    player->use_ap(player->action_points);
-    return false;
-  }
-// Steer for the middle of the next waypoint tile
-  Tripoint goal(course[0].x * SUBMAP_SIZE + SUBMAP_SIZE / 2,
-                course[0].y * SUBMAP_SIZE + SUBMAP_SIZE / 2, boat.pos.z);
-  int dx = (goal.x > boat.pos.x) - (goal.x < boat.pos.x);
-  int dy = (goal.y > boat.pos.y) - (goal.y < boat.pos.y);
-  int tries[6][2] = { { dx, dy }, { dx, 0 }, { 0, dy },
-                      { dx, -dy }, { -dx, dy }, { dy, dx } };
-  for (int t = 0; t < 6; t++) {
-    int tx = tries[t][0], ty = tries[t][1];
-    if (tx == 0 && ty == 0) {
-      continue;
-    }
-    int nx = player->pos.x + tx, ny = player->pos.y + ty;
-    if (map->has_flag(TF_WATER, nx, ny, player->pos.z) &&
-        !entities.entity_at(nx, ny, player->pos.z)) {
-      player_move(tx, ty);
-      return true;
-    }
-  }
-  course.clear();
-  add_msg("Something blocks the way. You take the helm.");
-  player->use_ap(player->action_points);
-  return false;
 }
 
 void Game::check_contracts()
@@ -696,7 +676,7 @@ void Game::check_contracts()
   History &h = worldmap->history;
   for (int i = 0; i < contracts.size(); i++) {
     Contract &c = contracts[i];
-    if (!c.overdue && time.get_turn() >= c.deadline) {
+    if (c.faction >= 0 && !c.overdue && time.get_turn() >= c.deadline) {
       c.overdue = true;
       change_standing(c.faction, -40, true);
       add_msg("<c=ltred>You've missed the deadline for %s bound for %s. %s "
@@ -709,6 +689,10 @@ void Game::check_contracts()
   int p = port_here();
   if (p != last_port) {
     last_port = p;
+    if (p != -1 && p == nav_target) {
+      nav_target = -1;
+      nav_route.clear();
+    }
     if (p != -1) {
       Hist_settlement &s = h.settlements[p];
       if (h.factions[s.faction].type == FACTION_BANDITS) {
@@ -718,7 +702,7 @@ void Game::check_contracts()
       } else {
         bool cargo = false;
         for (int i = 0; i < contracts.size(); i++) {
-          cargo = cargo || (contracts[i].to == p);
+          cargo = cargo || (contracts[i].to == p && contracts[i].crates > 0);
         }
         add_msg("You come alongside %s harbor (%s). Press <c=yellow>P<c=/> "
                 "to %s.", s.name.c_str(), h.factions[s.faction].name.c_str(),

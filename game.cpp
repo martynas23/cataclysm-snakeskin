@@ -25,8 +25,12 @@ Game::Game()
   aboard    = false;
   cash      = 0;
   last_port = -1;
-  course.clear();
-  course_port = -1;
+  nav_target = -1;
+  sea_calm = 0;
+  storm_left = 0;
+  wind_dx = 1;
+  wind_dy = 0;
+  raider_faction = patrol_faction = -1;
   last_target = -1;
   new_messages = 0;
   next_item_uid = 0;
@@ -97,6 +101,25 @@ bool Game::setup_new_game(int world_index)
     delete worldmap;
     worldmap = NULL;
     return false;
+  } else {
+/* Deadwater: map sectors are cached on disk in SAVE_DIR/<world name>/.  A
+ * world made here has no name, so every such world used to share SAVE_DIR
+ * itself - and you'd sail through an earlier world's terrain while the
+ * minimap showed this one.  Give it a scratch folder and wipe it (and any
+ * stale sectors left in SAVE_DIR) before play starts.
+ */
+    if (worldmap->get_name().empty()) {
+      worldmap->set_name("current_world");
+    }
+    std::string dirs[2] = { SAVE_DIR, SAVE_DIR + "/" + worldmap->get_name() };
+    for (int d = 0; d < 2; d++) {
+      std::vector<std::string> files = files_in(dirs[d], "map.");
+      for (int i = 0; i < files.size(); i++) {
+        if (files[i].compare(0, 4, "map.") == 0) {
+          remove_file(dirs[d] + "/" + files[i]);
+        }
+      }
+    }
   }
 
 // Need to set time BEFORE creating a new character - because creating a new
@@ -143,7 +166,11 @@ bool Game::setup_new_game(int world_index)
     standing[hist.settlements[hist.islands[0].settlement].faction] = 25;
   }
   last_port = -1;
-  course.clear();
+  nav_target = -1;
+  nav_route.clear();
+  wake.clear();
+  storm_left = 0;
+  sea_calm = 0;
 // Prep our Submap_pool.
 /*
   if (TESTING_MODE) {
@@ -351,10 +378,7 @@ bool Game::main_loop()
     }
 
 // The player doesn't get to give input if they have an active activity.
-    if (!player->activity.is_active() && !course.empty()) {
-// Deadwater: the autopilot has the helm
-      autopilot_step();
-    } else if (!player->activity.is_active()) {
+    if (!player->activity.is_active()) {
       long ch = input();
 // Fetch the action bound to whatever key we pressed...
       Interface_action act = KEYBINDINGS.bound_to_key(ch);
@@ -372,8 +396,9 @@ bool Game::main_loop()
   if (game_over) {
     return false; // This terminates the game
   }
-// Deadwater: deadlines, harbor arrivals
+// Deadwater: deadlines, harbor arrivals, weather and things at sea
   check_contracts();
+  sea_update();
 // Advance the turn
   time.increment();
   return true;    // This keeps the game going
@@ -777,19 +802,21 @@ there.<c=/>", map->get_name(examine).c_str());
 
     case IACTION_VIEW_WORLDMAP: {
       Point p = map->get_center_point();
-      Point got = worldmap->get_point(p.x, p.y);
-// Adjust to match the upper-left corner
-      got.x -= MAP_SIZE / 2;
-      got.y -= MAP_SIZE / 2;
-      if (TESTING_MODE) {
-        int posx = got.x, posy = got.y;
-        posx += MAP_SIZE / 2;
-        posy += MAP_SIZE / 2;
-        SUBMAP_POOL.load_area_centered_on( posx, posy );
-        map->generate(worldmap, got.x, got.y);
-        Point mp = map->get_center_point();
-        //debugmsg("Worldmap %s, map %s", got.str().c_str(), mp.str().c_str());
+// Deadwater: chart overlays
+      worldmap->chart_boat = player_world_tile();
+      worldmap->chart_target = nav_target;
+      worldmap->chart_route = nav_route;
+      worldmap->chart_cargo.clear();
+      for (int i = 0; i < contracts.size(); i++) {
+        if (contracts[i].to >= 0 && contracts[i].crates > 0) {
+          worldmap->chart_cargo.push_back(contracts[i].to);
+        }
       }
+      Point got = worldmap->get_point(worldmap->chart_boat.x,
+                                      worldmap->chart_boat.y);
+      (void)got;   // upstream's testing-mode teleport is gone (it broke the boat)
+      (void)p;
+      erase();     // wipe the chart; the game redraws itself
     }  break;
 
     case IACTION_CHAR_STATUS:
@@ -1332,11 +1359,20 @@ void Game::player_move(int xdif, int ydif)
 // land means going ashore and leaving the boat moored.
   if (aboard && !ent) {
     if (map->has_flag(TF_WATER, newx, newy, player->pos.z)) {
+      wake.push_back(boat.pos);
+      if (wake.size() > 6) {
+        wake.erase(wake.begin());
+      }
       player->pos = target;
       boat.pos = to_absolute(target);
       boat.headx = xdif;
       boat.heady = ydif;
       player->use_ap(boat.move_cost);
+      if (tername == "reef") {
+        damage_hull(rng(2, 5), "The hull grinds over a reef!");
+      }
+      check_flotsam(target);
+      sea_tick();   // Deadwater: storms, the drowned, raiders...
     } else if (player->can_move_to(map, newx, newy)) {
       if (msg_query_yn("Go ashore?")) {
         aboard = false;
@@ -1553,6 +1589,7 @@ void Game::draw_all()
   update_hud();
   int range = player->sight_range( get_light_level() );
   map->draw(w_map, &entities, player->pos, range);
+  draw_sea_overlay();
   draw_boat();
   w_map->refresh();
 }
@@ -1587,7 +1624,13 @@ void Game::update_hud()
                boat.hull << "/" << boat.hull_max << ") " << status;
     status = boat_ss.str();
   }
-// Deadwater: purse and hold
+// Deadwater: weather, heading, purse and hold
+  if (storm_left > 0) {
+    status = "<c=ltblue>STORM<c=/> " + status;
+  }
+  if (nav_target >= 0 && aboard) {
+    status += " <c=ltcyan>" + nav_heading() + "<c=/>";
+  }
   {
     std::stringstream purse;
     purse << " <c=yellow>$" << cash << "<c=/>  hold " << hold_used() << "/" <<
@@ -1602,9 +1645,7 @@ void Game::update_hud()
 // Draw minimap
   cuss::element* minimap = i_hud.find_by_name("draw_minimap");
   if (minimap) {
-    int cornerx = map->posx - minimap->sizex / 2 + MAP_SIZE / 2;
-    int cornery = map->posy - minimap->sizey / 2 + MAP_SIZE / 2;
-    worldmap->draw_minimap(minimap, cornerx, cornery);
+    update_minimap(minimap);   // Deadwater: centered on you, with your route
   }
   if (player->weapon.is_real()) {
     std::stringstream weapon_ss;
@@ -2323,10 +2364,12 @@ void Game::draw_boat()
   Tripoint bow_pos  (b.x + boat.headx, b.y + boat.heady, b.z);
   Tripoint stern_pos(b.x - boat.headx, b.y - boat.heady, b.z);
 // The bow and stern are just paint - only draw them over open water.
-  if (map->has_flag(TF_WATER, stern_pos) && !entities.entity_at(stern_pos)) {
+  if (map->has_flag(TF_WATER, stern_pos) && !entities.entity_at(stern_pos) &&
+      !map->furniture_at(stern_pos)) {
     put_map_glyph(stern_pos, glyph(stern, c_brown, c_black));
   }
-  if (map->has_flag(TF_WATER, bow_pos) && !entities.entity_at(bow_pos)) {
+  if (map->has_flag(TF_WATER, bow_pos) && !entities.entity_at(bow_pos) &&
+      !map->furniture_at(bow_pos)) {
     put_map_glyph(bow_pos, glyph(bow, c_brown, c_black));
   }
   glyph deck;

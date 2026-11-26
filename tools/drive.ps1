@@ -1,4 +1,4 @@
-param([string]$Keys = "", [string]$Out = "", [switch]$Launch, [int]$Wait = 3, [int]$Gap = 250)
+param([string]$Keys = "", [string]$Out = "", [switch]$Launch, [int]$Wait = 3, [int]$Gap = 250, [string]$GameArgs = "")
 Add-Type -AssemblyName System.Drawing
 if (-not ("DW" -as [type])) {
 Add-Type @'
@@ -12,7 +12,8 @@ public struct RECT { public int L,T,R,B; } }
 $exe = "C:\Users\disco\Desktop\Deadwater\deadwater.exe"
 if ($Launch) {
   Get-Process deadwater -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Process $exe -WorkingDirectory "C:\Users\disco\Desktop\Deadwater" | Out-Null
+  if ($GameArgs) { Start-Process $exe -ArgumentList $GameArgs -WorkingDirectory "C:\Users\disco\Desktop\Deadwater" | Out-Null }
+  else { Start-Process $exe -WorkingDirectory "C:\Users\disco\Desktop\Deadwater" | Out-Null }
   Start-Sleep 4
 }
 $p = Get-Process deadwater -ErrorAction SilentlyContinue | Select-Object -First 1

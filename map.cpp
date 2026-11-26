@@ -822,6 +822,10 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     }
     spec->prepare(terrain);
     generate( spec );
+// Deadwater: reefs in the sea, mostly along coasts
+    if (posz == 0 && terrain[0]->get_data_name() == "ocean") {
+      add_reefs(terrain);
+    }
   }
 
 // If we're above ground, DON'T do adjacency maps!
@@ -838,6 +842,47 @@ void Submap::generate(World_terrain* terrain[5], int posz)
         adj->rotate( Direction(i) );
         generate_adjacent( adj );
       }
+    }
+  }
+}
+
+// Deadwater: scatter reef clusters near edges that touch land, and rarely
+// one out in open water.  terrain[1..4] are the N, E, S, W neighbours.
+void Submap::add_reefs(World_terrain* terrain[5])
+{
+  Terrain* reef = TERRAIN.lookup_name("reef");
+  if (!reef) {
+    return;
+  }
+  std::vector<Point> seeds;
+  for (int dir = 1; dir <= 4; dir++) {
+    if (!terrain[dir] || terrain[dir]->has_flag(WTF_WATER)) {
+      continue;   // sea on that side
+    }
+    int clusters = rng(0, 2);
+    for (int c = 0; c < clusters; c++) {
+      int along = rng(2, SUBMAP_SIZE - 3), depth = rng(1, 6);
+      switch (dir) {
+        case 1: seeds.push_back(Point(along, depth)); break;
+        case 2: seeds.push_back(Point(SUBMAP_SIZE - 1 - depth, along)); break;
+        case 3: seeds.push_back(Point(along, SUBMAP_SIZE - 1 - depth)); break;
+        case 4: seeds.push_back(Point(depth, along)); break;
+      }
+    }
+  }
+  if (one_in(40)) {
+    seeds.push_back(Point(rng(4, SUBMAP_SIZE - 5), rng(4, SUBMAP_SIZE - 5)));
+  }
+  for (int i = 0; i < seeds.size(); i++) {
+    Point p = seeds[i];
+    for (int n = rng(3, 9); n > 0; n--) {
+      if (p.x >= 0 && p.x < SUBMAP_SIZE && p.y >= 0 && p.y < SUBMAP_SIZE &&
+          tiles[p.x][p.y].terrain &&
+          tiles[p.x][p.y].terrain->has_flag(TF_WATER)) {
+        tiles[p.x][p.y].set_terrain(reef);
+      }
+      p.x += rng(-1, 1);
+      p.y += rng(-1, 1);
     }
   }
 }
@@ -1729,8 +1774,16 @@ Generic_map Map::get_movement_map(Entity_AI AI,
         int map_y = y - min_y;
         int map_z = z - min_z;
         int cost = move_cost(x, y, z);
+// Deadwater: swimmers and boats
+        bool water = has_flag(TF_WATER, x, y, z);
+        if (AI.uses_feature(PATHFEAT_WATER_ONLY)) {
+          cost = (water ? 100 : 0);
+        } else if (AI.uses_feature(PATHFEAT_SWIMS) && water && cost == 0) {
+          cost = 100;
+        }
 // TODO: If there's a field here, increase cost accordingly
-        if (cost == 0 && is_smashable(x, y, z)) {
+        if (cost == 0 && is_smashable(x, y, z) &&
+            !AI.uses_feature(PATHFEAT_WATER_ONLY)) {
           cost = 500; // TODO: Estimate costs more intelligently
         }
         ret.set_cost(map_x, map_y, map_z, cost);

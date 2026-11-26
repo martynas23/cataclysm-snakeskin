@@ -128,6 +128,8 @@ std::string pathing_feature_name(Pathing_feature feat)
   switch (feat) {
     case PATHFEAT_NULL:   return "NULL";
     case PATHFEAT_FIELDS: return "fields";
+    case PATHFEAT_SWIMS:  return "swims";
+    case PATHFEAT_WATER_ONLY: return "water_only";
     case PATHFEAT_MAX:    return "BUG - PATHFEAT_MAX";
     default:              return "BUG - Unnamed Pathing_feature";
   }

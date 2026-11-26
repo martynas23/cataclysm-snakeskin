@@ -6,6 +6,7 @@
 #include "game.h"
 #include <fstream>
 #include <sstream>
+#include <set>
 
 glyph Worldmap_tile::top_glyph()
 {
@@ -95,7 +96,9 @@ Worldmap::Worldmap() :
   danger     (WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
   island_id  (WORLDMAP_SIZE * WORLDMAP_SIZE, -1),
   mainland_id (-1),
-  mainland_side (0)
+  mainland_side (0),
+  chart_boat (-1, -1),
+  chart_target (-1)
 {
   for (int x = 0; x < WORLDMAP_SIZE; x++) {
     for (int y = 0; y < WORLDMAP_SIZE; y++) {
@@ -292,150 +295,282 @@ World_terrain* Worldmap::random_shop()
 
 Point Worldmap::get_point(int posx, int posy)
 {
-  cuss::interface i_legend;
-  if (!i_legend.load_from_file( CUSS_DIR + "/i_world_map.cuss" )) {
-    return Point(-1, -1);
-  }
-
+/* Deadwater: the sea chart.  The left side is the world map around the
+ * cursor with overlays (your boat, the harbor you've marked, harbors your
+ * cargo is bound for, and a suggested route); the right side is a panel with
+ * what's under the cursor, your heading, a legend and the keys.  The game sets
+ * chart_boat / chart_target / chart_route / chart_cargo before calling this.
+ */
   int xdim, ydim;
   get_screen_dims(xdim, ydim);
-  Window w_worldmap(0, 0, xdim - 20, ydim);
-  Window w_legend(xdim - 20, 0, 20, ydim);
+  const int PANEL = 24;
+  Window w_worldmap(0, 0, xdim - PANEL, ydim);
+  Window w_panel(xdim - PANEL, 0, PANEL, ydim);
 
   int origx = posx, origy = posy;
-// Size of the window
   int winx = w_worldmap.sizex(), winy = w_worldmap.sizey();
-
-  bool done = false;
   std::vector<Point> results;
-  std::string search_term;
   int result_index = 0;
-  i_legend.ref_data("entry_search", &search_term);
-  i_legend.select_none();
+  std::string search_term;
 
+  int zoom = 1;
+  bool done = false;
   while (!done) {
-// Fill out the legend
-    i_legend.set_data("text_terrain_name", get_name(posx, posy));
-    i_legend.set_data("num_distance", rl_dist(origx, origy, posx, posy));
-// TODO: Fill out travel time.
-    i_legend.set_data("num_found", results.size());
+    std::set<int> route;
+    for (int i = 0; i < chart_route.size(); i++) {
+      route.insert(chart_route[i].x * WORLDMAP_SIZE + chart_route[i].y);
+    }
+    std::set<int> cargo;
+    for (int i = 0; i < chart_cargo.size(); i++) {
+      int s = chart_cargo[i];
+      if (s >= 0 && s < history.settlements.size()) {
+        Point p = history.settlements[s].pos;
+        cargo.insert(p.x * WORLDMAP_SIZE + p.y);
+      }
+    }
+    Point target(-9, -9);
+    if (chart_target >= 0 && chart_target < history.settlements.size()) {
+      target = history.settlements[chart_target].pos;
+    }
+
     for (int x = 0; x < winx; x++) {
       for (int y = 0; y < winy; y++) {
-        int terx = posx + x - (winx / 2), tery = posy + y - (winy / 2);
-        glyph sym = get_glyph(terx, tery);
-        if ((terx == posx && tery == posy) ||
-            (terx == origx && tery == origy) ) {
+// Each character covers zoom x zoom world tiles
+        int bx = posx + (x - winx / 2) * zoom, by = posy + (y - winy / 2) * zoom;
+        int land = 0;
+        glyph sym = glyph('~', c_blue, c_black), land_sym = sym, mark = sym;
+        bool has_mark = false, on_route = false, has_cargo = false,
+             has_target = false, has_boat = false, alive_mark = false;
+        for (int dx = 0; dx < zoom; dx++) {
+          for (int dy = 0; dy < zoom; dy++) {
+            int terx = bx + dx, tery = by + dy;
+            bool inb = (terx >= 0 && tery >= 0 && terx < WORLDMAP_SIZE &&
+                        tery < WORLDMAP_SIZE);
+            int key = terx * WORLDMAP_SIZE + tery;
+            glyph g = get_glyph(terx, tery);
+            if (g.symbol == '*') {
+              bool alive = (g.fg != c_dkgray);
+              if (!has_mark || (alive && !alive_mark)) {
+                mark = g;
+                alive_mark = alive;
+              }
+              has_mark = true;
+            } else if (inb && get_altitude(terx, tery) > 0) {
+              if (land == 0) land_sym = g;
+              land++;
+            }
+            if (zoom == 1) sym = g;
+            on_route   = on_route || (inb && route.count(key));
+            has_cargo  = has_cargo || (inb && cargo.count(key));
+            has_target = has_target || (terx == target.x && tery == target.y);
+            has_boat   = has_boat || (terx == chart_boat.x &&
+                                      tery == chart_boat.y);
+          }
+        }
+        if (zoom > 1) {
+          if (has_mark) sym = mark;
+          else if (land * 4 >= zoom * zoom) sym = land_sym;
+          else if (land > 0) sym = glyph('.', c_yellow, c_black);
+        }
+        if (on_route && sym.symbol == '~') {
+          sym = glyph(zoom > 1 ? ':' : '.', c_ltgreen, c_black);
+        }
+        if (has_cargo) {
+          sym = glyph('!', c_yellow, c_black);
+        }
+        if (has_target) {
+          sym = glyph('X', c_pink, c_black);
+        }
+        if (has_boat) {
+          sym = glyph('@', c_white, c_blue);
+        }
+        if (x == winx / 2 && y == winy / 2) {
           sym = sym.invert();
-// Monster spawns are only shown in testing mode
-        } else if (TESTING_MODE && terx >= 0 && tery >= 0 &&
-                   terx < WORLDMAP_SIZE && tery < WORLDMAP_SIZE &&
-                   !tiles[terx][tery].monsters.empty()) {
-          sym = sym.hilite(c_red);
         }
         w_worldmap.putglyph(x, y, sym);
       }
     }
-    if (TESTING_MODE) {
-      w_worldmap.putstr(0, 0, c_red, c_black, "[%d:%d]", posx, posy);
-    }
     w_worldmap.refresh();
-    i_legend.draw(&w_legend);
-// Deadwater: name the island and settlement under the cursor (rows 7-8 of
-// the legend are free space below "Travel Time").
-    {
-      std::string place = "open sea", status = "";
-      nc_color status_col = c_ltgray;
-      int id = get_island_id(posx, posy);
-      Hist_island* isl = history.get_island(id);
-      if (id >= 0 && id == mainland_id) {
-        place = "the mainland";
-        status = "the dead";
-        status_col = c_red;
-      } else if (isl) {
-        place = isl->name;
-        if (isl->settlement != -1) {
-          Hist_settlement &s = history.settlements[isl->settlement];
-          status = s.name;
-          status_col = history.factions[s.faction].color;
-        } else if (isl->last_settlement != -1) {
-          status = "ruins of " + history.settlements[isl->last_settlement].name;
-          status_col = c_dkgray;
-        } else {
-          status = "wild";
-        }
-      }
-      w_legend.putstr_n(1, 7, c_white, c_black, 18, "%s", place.c_str());
-      w_legend.putstr_n(1, 8, status_col, c_black, 18, "%s", status.c_str());
-      w_legend.refresh();
-    }
-    w_legend.refresh();
-    long ch = input();
 
-    if (i_legend.selected()) {  // We've selected something!
-      if (ch == KEY_ESC) {
-        search_term = "";
+// The panel
+    w_panel.clear();
+    for (int y = 0; y < ydim; y++) {
+      w_panel.putch(0, y, c_dkgray, c_black, LINE_XOXO);
+    }
+    int px = 2, pw = PANEL - 3, row = 0;
+    w_panel.putstr_n(px, row++, c_ltblue, c_black, pw, zoom > 1 ?
+                     "SEA CHART  (x4)" : "SEA CHART");
+    row++;
+    w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Under the cursor");
+    std::string place = "open sea", status = "";
+    nc_color status_col = c_ltgray;
+    int id = get_island_id(posx, posy);
+    Hist_island* isl = history.get_island(id);
+    int here_settlement = -1;
+    if (id >= 0 && id == mainland_id) {
+      place = "the mainland";
+      status = "the dead";
+      status_col = c_red;
+    } else if (isl) {
+      place = isl->name;
+      if (isl->settlement != -1) {
+        here_settlement = isl->settlement;
+        Hist_settlement &s = history.settlements[isl->settlement];
+        status = s.name + " harbor";
+        status_col = history.factions[s.faction].color;
+      } else if (isl->last_settlement != -1) {
+        status = "ruins of " + history.settlements[isl->last_settlement].name;
+        status_col = c_dkgray;
+      } else {
+        status = "wild";
+      }
+    }
+    w_panel.putstr_n(px, row++, c_white, c_black, pw, "%s",
+                     get_name(posx, posy).c_str());
+    w_panel.putstr_n(px, row++, c_white, c_black, pw, "%s", place.c_str());
+    w_panel.putstr_n(px, row++, status_col, c_black, pw, "%s", status.c_str());
+    if (chart_boat.x >= 0 && rl_dist(chart_boat, Point(posx, posy)) == 0) {
+      w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "where you are");
+    } else if (chart_boat.x >= 0) {
+      w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%d lg %s of you",
+                       rl_dist(chart_boat, Point(posx, posy)),
+                       GAME.direction_to(chart_boat, Point(posx, posy)).c_str());
+    }
+    row++;
+    w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Bound for");
+    if (target.x != -9) {
+      w_panel.putstr_n(px, row++, c_pink, c_black, pw, "%s",
+                       history.settlements[chart_target].name.c_str());
+      if (chart_boat.x >= 0) {
+        w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%d lg %s",
+                         rl_dist(chart_boat, target),
+                         GAME.direction_to(chart_boat, target).c_str());
+      }
+    } else {
+      w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "nowhere marked");
+    }
+    row++;
+    w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Legend");
+    w_panel.putch(px, row, c_white, c_blue, '@');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "you");
+    w_panel.putch(px, row, c_pink, c_black, 'X');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "marked harbor");
+    w_panel.putch(px, row, c_yellow, c_black, '!');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "cargo bound here");
+    w_panel.putch(px, row, c_ltgreen, c_black, '.');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "suggested route");
+    w_panel.putch(px, row, c_ltcyan, c_black, '*');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2,
+                     "harbor (by owner)");
+    w_panel.putch(px, row, c_dkgray, c_black, '*');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins");
+    w_panel.putch(px, row, c_blue, c_black, '~');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "open sea");
+    row = ydim - 5;
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "arrows, HJKL: move");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
+    w_panel.putstr_n(px, row++, here_settlement != -1 ? c_yellow : c_dkgray,
+                     c_black, pw, here_settlement != -1 ?
+                     "Enter: mark harbor" : "(cursor on a harbor)");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "/: find  < >: next");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "Esc: close");
+    w_panel.refresh();
+
+    long ch = input();
+    switch (ch) {
+      case '/': {
+        search_term = string_input_popup("Find a harbor, island or terrain:");
         results.clear();
         result_index = 0;
-        i_legend.select_none(); // Cancel entry.
-        ch = 0;
-      } else if (i_legend.handle_keypress(ch)) {
-        ch = 0;
-      }
-    }
-
-    switch (ch) {
-      case '/':
-        search_term = "";
-        i_legend.select("entry_search");
-        break;
+        std::string key = search_term;
+        for (int i = 0; i < key.size(); i++) key[i] = tolower(key[i]);
+        if (!key.empty()) {
+          for (int s = 0; s < history.settlements.size(); s++) {
+            std::string n = history.settlements[s].name;
+            for (int i = 0; i < n.size(); i++) n[i] = tolower(n[i]);
+            if (history.settlements[s].state == SETTLEMENT_ALIVE &&
+                n.find(key) != std::string::npos) {
+              results.push_back(history.settlements[s].pos);
+            }
+          }
+          for (int i = 0; i < history.islands.size(); i++) {
+            std::string n = history.islands[i].name;
+            for (int k = 0; k < n.size(); k++) n[k] = tolower(n[k]);
+            if (history.islands[i].size >= 6 && n.find(key) != std::string::npos) {
+              results.push_back(history.islands[i].center);
+            }
+          }
+          if (results.empty()) {
+            results = find_terrain(search_term);
+          }
+        }
+        if (!results.empty()) {
+          posx = results[0].x;
+          posy = results[0].y;
+        }
+      } break;
 
       case '>':
         if (!results.empty()) {
-          result_index++;
-          if (result_index >= results.size()) {
-            result_index = 0;
-          }
+          result_index = (result_index + 1) % results.size();
           posx = results[result_index].x;
           posy = results[result_index].y;
         }
         break;
-          
+
       case '<':
         if (!results.empty()) {
-          result_index--;
-          if (result_index < 0) {
-            result_index = results.size() - 1;
-          }
+          result_index = (result_index + results.size() - 1) % results.size();
           posx = results[result_index].x;
           posy = results[result_index].y;
         }
         break;
-          
+
+      case 't':
+        if (target.x != -9) {
+          posx = target.x;
+          posy = target.y;
+        }
+        break;
+
+      case '\n':
+        if (here_settlement != -1) {
+          GAME.set_nav_target(here_settlement);
+          chart_target = GAME.nav_target;
+          chart_route = GAME.nav_route;
+        }
+        break;
+
 // A bunch of movement
       case 'j':
       case '2':
-      case KEY_DOWN:    posy++; break;
+      case KEY_DOWN:    posy += zoom; break;
       case 'k':
       case '8':
-      case KEY_UP:      posy--; break;
+      case KEY_UP:      posy -= zoom; break;
       case 'h':
       case '4':
-      case KEY_LEFT:    posx--; break;
+      case KEY_LEFT:    posx -= zoom; break;
       case 'l':
       case '6':
-      case KEY_RIGHT:   posx++; break;
+      case KEY_RIGHT:   posx += zoom; break;
       case 'y':
-      case '7': posx--; posy--; break;
+      case '7': posx -= zoom; posy -= zoom; break;
       case 'u':
-      case '9': posx++; posy--; break;
+      case '9': posx += zoom; posy -= zoom; break;
       case 'b':
-      case '1': posx--; posy++; break;
+      case '1': posx -= zoom; posy += zoom; break;
       case 'n':
-      case '3': posx++; posy++; break;
+      case '3': posx += zoom; posy += zoom; break;
+      case 'J': posy += 10 * zoom; break;
+      case 'K': posy -= 10 * zoom; break;
+      case 'H': posx -= 10 * zoom; break;
+      case 'L': posx += 10 * zoom; break;
+      case 'z': zoom = (zoom == 1 ? 4 : 1); break;
 
       case '0':
-        posx = origx;
-        posy = origy;
+        posx = (chart_boat.x >= 0 ? chart_boat.x : origx);
+        posy = (chart_boat.x >= 0 ? chart_boat.y : origy);
         break;
 
       case 'q':
@@ -444,20 +579,6 @@ Point Worldmap::get_point(int posx, int posy)
         done = true;
         posx = origx;
         posy = origy;
-        break;
-
-      case '\n':
-        if (i_legend.selected()) {  // We were entering data!
-          results = find_terrain(search_term);
-          result_index = 0;
-          if (!results.empty()) {
-            posx = results[0].x;
-            posy = results[0].y;
-          }
-          i_legend.select_none();
-        } else {
-          done = true;
-        }
         break;
     }
   }

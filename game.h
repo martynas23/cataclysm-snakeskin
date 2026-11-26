@@ -42,10 +42,11 @@ struct Boat
 struct Contract
 {
   std::string cargo;   // "medical supplies"
-  int crates;
+  int crates;          // still in the hold
+  int lost;            // lost at sea or taken - still owed to the issuer
   int value;           // what one crate is worth to a buyer
   int from, to;        // settlement ids (History::settlements)
-  int faction;         // who hired you
+  int faction;         // who hired you; -1 for your own goods (salvage)
   int pay;             // paid on delivery
   int deadline;        // turn by which it must arrive
   bool overdue;        // deadline passed: the cargo now counts as stolen
@@ -183,8 +184,22 @@ public:
   std::string direction_to(Point from, Point to);
   std::string turns_text(int turns);
   void generate_board(int settlement);
-  bool set_course(int settlement); // autopilot to that harbor
-  bool autopilot_step();           // false when the autopilot stops
+/**** Sea dangers and navigation (sea.cpp) ****/
+  void sea_tick();                 // after each move at sea: encounter rolls
+  void sea_encounter();
+  void sea_update();               // every turn: storms, raiders, flotsam
+  Tripoint find_sea_spot(int min_d, int max_d);
+  bool spawn_sea_monster(std::string name, int min_d, int max_d);
+  void haul_flotsam();
+  void check_flotsam(Tripoint local);  // haul a floating crate if one's here
+  void draw_sea_overlay();             // water ripples and the boat's wake
+  void update_minimap(cuss::element* minimap);
+  int  lose_cargo(int crates);     // random crates overboard; returns count
+  int  seize_cargo(int crates);    // most valuable first; returns count
+  void damage_hull(int amount, std::string why);
+  std::string cargo_loss_text(int lost);
+  bool set_nav_target(int settlement);  // mark a harbor on the chart
+  std::string nav_heading();       // "Bellstead 21lg, steer S"
 
 /**** Contained data ****/
   Boat boat;
@@ -203,8 +218,13 @@ public:
   std::vector<int> standing;         // per faction, -100 .. 100
   std::map<int, Port_board> boards;  // job boards by settlement
   int last_port;                     // for "you come alongside" messages
-  std::vector<Point> course;         // autopilot waypoints (world tiles)
-  int course_port;                   // settlement the autopilot heads for
+  int nav_target;                    // settlement marked on the chart, or -1
+  std::vector<Point> nav_route;      // suggested sea route (world tiles)
+  Point last_sea_tile;               // for encounter rolls
+  int sea_calm;                      // world tiles since the last encounter
+  int storm_left, wind_dx, wind_dy;  // storm turns remaining; wind push
+  std::vector<Tripoint> wake;        // recent boat positions (absolute)
+  int raider_faction, patrol_faction;
 
 // Not used; TODO: Remove this?
   Generic_map scent_map;

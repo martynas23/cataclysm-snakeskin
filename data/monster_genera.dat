@@ -139,3 +139,33 @@ Name: Chiratia
     done
   done
 done
+
+# Deadwater: things at sea.  Not placed by biomes; spawned by sea encounters
+# (see sea.cpp).
+Name: the sea
+  display_name: things at sea
+  Default:
+    size: medium
+    hp: 3d6 + 20
+    speed: 80
+    accuracy: 6
+    dodge: 2
+    senses: sight smell hearing
+    AI:
+      awareness: 2
+      attention: 30
+      goals:
+        attack_enemies
+        attack_neutrals
+      done
+    done
+    idle_sound_chance: 30
+    idle_sound_volume: 6
+    idle_sounds: w:10 gurgle / w:3 splash
+    attack:
+      verb: claw / claws
+      speed: 100
+      cut: 4
+    done
+  done
+done

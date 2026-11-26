@@ -81,6 +81,11 @@ public:
   std::vector<Point> get_island_points(int id);
 
   History history;   // Deadwater: the simulated decades since the Fall
+// Deadwater: sea chart overlays, set by the game before get_point()
+  Point chart_boat;               // world tile of the player's boat
+  int chart_target;               // settlement marked as the destination
+  std::vector<Point> chart_route; // suggested route (world tiles)
+  std::vector<int> chart_cargo;   // settlements cargo is bound for
   void advance_history(int years);  // run history on, then redo danger/monsters
 
   Point random_tile_with_terrain(std::string name,       int island = -1);

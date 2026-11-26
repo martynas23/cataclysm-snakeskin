@@ -110,6 +110,21 @@ name: desk
   Flags: flammable
 done
 
+# Deadwater: a sealed crate bobbing in the sea - sail over it to haul it in
+name: floating crate
+  glyph: = yellow black
+  move_cost:  0
+  height:      30
+  weight:     100
+  HP:          30
+  Smash:
+    failure_sound: "thunk."
+    success_sound: wood splintering.
+  done
+  Components: c:2 wood plank
+  Flags: flammable
+done
+
 # Deadwater: harbor job board - examine it to deal with the harbor
 name: job board
   glyph: # yellow black

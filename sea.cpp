@@ -1,0 +1,615 @@
+#include "game.h"
+#include "history.h"
+#include "window.h"
+#include "rng.h"
+#include "monster.h"
+#include <sstream>
+#include <algorithm>
+
+/* Deadwater: dangers at sea - all of them happen on the map.
+ *
+ * Each time the boat sails into a new world tile there's a chance something
+ * finds you (more in dangerous water near the mainland):
+ *   storm        weather: the wind shoves the boat, waves batter the hull,
+ *                crates go over the side, you can't see far
+ *   drowned      the drowned dead swim out of the dark to drag you down
+ *                (real monsters - fight them from the deck, or outrun them)
+ *   raiders      a bandit skiff comes about and runs you down, shooting; if
+ *                it gets alongside, they board and take your cargo
+ *   patrol       a cutter from a faction that calls you a thief; it shoots,
+ *                and if it catches you, you pay a fine or keep running
+ *   flotsam      a sealed crate (furniture) floating in the water: sail onto
+ *                it to haul it in - yours to sell
+ * Reefs are terrain (see Submap::add_reefs): sailing over one tears the hull.
+ * Lost crates still belong to the contract - miss the deadline and you're a
+ * thief anyway, unless you pay the issuer for them (see port.cpp).
+ * At hull 0 the boat sinks and you drown.
+ */
+
+namespace {
+
+std::string num(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+
+std::string type_name(Entity* ent)
+{
+  if (!ent || !ent->is_monster()) {
+    return "";
+  }
+  Monster* mon = static_cast<Monster*>(ent);
+  return mon->type ? mon->type->name : "";
+}
+
+bool is_sea_thing(const std::string &name)
+{
+  return name == "drowned" || name == "raider skiff" ||
+         name == "patrol cutter";
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Encounters
+
+void Game::sea_tick()
+{
+  if (!aboard || !worldmap) {
+    return;
+  }
+  Point here = player_world_tile();
+  if (here == last_sea_tile) {
+    return;
+  }
+  last_sea_tile = here;
+  sea_calm++;
+  if (port_here() != -1 || worldmap->get_altitude(here.x, here.y) > 0 ||
+      sea_calm < 5) {
+    return;   // no trouble in harbor, over shallows, or right after trouble
+  }
+  int danger = worldmap->get_danger(here.x, here.y);
+  int chance = 140 + danger * 6;      // per 10000
+  if (TESTING_MODE) {
+    chance *= 15;                     // --test: trouble finds you fast
+  }
+  if (rng(1, 10000) > chance) {
+    return;
+  }
+  sea_calm = 0;
+  sea_encounter();
+}
+
+// A water tile (local coords) between min_d and max_d from the boat
+Tripoint Game::find_sea_spot(int min_d, int max_d)
+{
+  for (int tries = 0; tries < 200; tries++) {
+    int d = rng(min_d, max_d);
+    int dx = rng(-d, d), dy = rng(-d, d);
+    if (std::max(abs(dx), abs(dy)) < min_d) {
+      continue;
+    }
+    Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+    if (map->has_flag(TF_WATER, p) && !entities.entity_at(p) &&
+        map->get_name(p) != "reef" && !boat_is_at(p)) {
+      return p;
+    }
+  }
+  return Tripoint(-1, -1, -1);
+}
+
+bool Game::spawn_sea_monster(std::string name, int min_d, int max_d)
+{
+  Monster_type* type = MONSTER_TYPES.lookup_name(name);
+  if (!type) {
+    return false;
+  }
+  Tripoint p = find_sea_spot(min_d, max_d);
+  if (p.x == -1) {
+    return false;
+  }
+  Monster* mon = new Monster(type);
+  mon->pos = p;
+  entities.add_entity(mon);
+  return true;
+}
+
+void Game::sea_encounter()
+{
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  int danger = worldmap->get_danger(here.x, here.y);
+
+// Nearest bandit lair, and any harbor of a faction that wants you hanged
+  int bandit_dist = 999, bandit_fac = -1;
+  patrol_faction = -1;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &set = h.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE) {
+      continue;
+    }
+    int d = rl_dist(here, set.pos);
+    if (h.factions[set.faction].type == FACTION_BANDITS) {
+      if (d < bandit_dist) {
+        bandit_dist = d;
+        bandit_fac = set.faction;
+      }
+    } else if (d <= 25 && get_standing(set.faction) <= -40) {
+      patrol_faction = set.faction;
+    }
+  }
+
+  int w_storm = (storm_left > 0 ? 0 : 22), w_dead = 12 + danger / 2;
+  int w_raid = (bandit_fac == -1) ? 0 : std::max(3, 45 - bandit_dist);
+  int w_patrol = (patrol_faction == -1) ? 0 : 35;
+  int w_flot = 18;
+  int roll = rng(1, w_storm + w_dead + w_raid + w_patrol + w_flot);
+
+  if ((roll -= w_storm) <= 0) {
+    storm_left = rng(HOURS(1) / 2, HOURS(1) + HOURS(1) / 2);
+    const int dirs[8][2] = { {1,0}, {1,1}, {0,1}, {-1,1}, {-1,0}, {-1,-1},
+                             {0,-1}, {1,-1} };
+    int d = rng(0, 7);
+    wind_dx = dirs[d][0];
+    wind_dy = dirs[d][1];
+    add_msg("<c=ltblue>The sky goes the colour of a bruise. A storm is "
+            "coming in hard from the %s!<c=/>",
+            direction_to(Point(wind_dx, wind_dy), Point(0, 0)).c_str());
+    return;
+  }
+
+  if ((roll -= w_dead) <= 0) {
+    int n = rng(2, 3) + danger / 30, made = 0;
+    for (int i = 0; i < n; i++) {
+      made += spawn_sea_monster("drowned", 4, 7) ? 1 : 0;
+    }
+    if (made > 0) {
+      add_msg("<c=ltred>Grey shapes break the surface around you. The "
+              "drowned dead are swimming for the %s.<c=/>", boat.name.c_str());
+    }
+    return;
+  }
+
+  if ((roll -= w_raid) <= 0) {
+    if (spawn_sea_monster("raider skiff", 8, 11)) {
+      raider_faction = bandit_fac;
+      add_msg("<c=ltred>A low skiff full of armed men comes about and races "
+              "for you - %s. Outrun them, or fight them off before they get "
+              "alongside.<c=/>", h.factions[bandit_fac].name.c_str());
+    }
+    return;
+  }
+
+  if ((roll -= w_patrol) <= 0) {
+    if (spawn_sea_monster("patrol cutter", 8, 11)) {
+      add_msg("<c=yellow>A cutter flying the colours of %s comes up on your "
+              "quarter. \"Heave to, thief!\"<c=/>",
+              h.factions[patrol_faction].name.c_str());
+    }
+    return;
+  }
+
+  Tripoint p = find_sea_spot(4, 8);
+  Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
+  if (p.x != -1 && crate) {
+    Furniture f;
+    f.set_type(crate);
+    f.set_uid(get_furniture_uid());
+    map->add_furniture(f, p);
+    add_msg("Wreckage drifts past - and something square bobs among it. A "
+            "sealed crate! (<c=yellow>=<c=/> - sail onto it to haul it in)");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Every turn
+
+void Game::sea_update()
+{
+  if (!worldmap || !player || game_over) {
+    return;
+  }
+  History &h = worldmap->history;
+
+// Storms
+  if (storm_left > 0) {
+    storm_left--;
+    if (storm_left == 0) {
+      add_msg("<c=ltblue>The storm blows itself out.<c=/>");
+    } else if (aboard) {
+      set_temp_light_level(6);
+      if (one_in(4)) {   // the wind shoves the boat
+        int nx = player->pos.x + wind_dx, ny = player->pos.y + wind_dy;
+        Tripoint t(nx, ny, player->pos.z);
+        if (map->has_flag(TF_WATER, t) && !entities.entity_at(t)) {
+          player->pos = t;
+          boat.pos = to_absolute(t);
+          if (map->get_name(t) == "reef") {
+            damage_hull(rng(2, 6), "The wind drives you onto a reef!");
+          }
+        }
+      }
+      if (rng(1, 1000) <= 25) {
+        damage_hull(rng(1, 3), "A wave slams into the hull.");
+      }
+      if (rng(1, 1000) <= 4 && hold_used() > 0) {
+        int lost = lose_cargo(1);
+        add_msg("<c=ltred>A crate breaks loose and goes over the side!%s<c=/>",
+                cargo_loss_text(lost).c_str());
+      }
+    }
+  }
+
+// Things at sea
+  std::list<Entity*>::iterator it = entities.instances.begin();
+  while (it != entities.instances.end()) {
+    Entity* ent = *it;
+    std::string name = type_name(ent);
+    if (!is_sea_thing(name) || ent->dead) {
+      it++;
+      continue;
+    }
+    int d = rl_dist(ent->pos, player->pos);
+    bool gone = false;
+    if (d > 45) {
+      gone = true;            // left behind
+    } else if (name == "drowned" && aboard && d <= 1 && one_in(8)) {
+      damage_hull(1, "A drowned thing claws at the planks.");
+    } else if (name == "raider skiff") {
+      if (aboard && d <= 12 && d > 1 && rng(1, 100) <= 6) {
+        damage_hull(rng(1, 3), "Rifle rounds splinter the gunwale.");
+      }
+      if (aboard && d <= 1 && one_in(2)) {   // alongside: they board
+        std::string gang = (raider_faction >= 0 ?
+                            h.factions[raider_faction].name :
+                            std::string("The raiders"));
+        if (hold_used() > 0) {
+          int taken = seize_cargo(std::max(1, (int)(hold_used() *
+                                                    rng(50, 100) / 100)));
+          add_msg("<c=ltred>%s swarm over the side and take %d %s, then "
+                  "cast off laughing.%s<c=/>", gang.c_str(), taken,
+                  taken == 1 ? "crate" : "crates",
+                  cargo_loss_text(taken).c_str());
+        } else {
+          int taken = cash / 2;
+          cash -= taken;
+          add_msg("<c=ltred>%s board you, find an empty hold, and take $%d "
+                  "instead.<c=/>", gang.c_str(), taken);
+        }
+        gone = true;
+      }
+    } else if (name == "patrol cutter") {
+      if (aboard && d <= 14 && d > 1 && rng(1, 100) <= 5) {
+        damage_hull(rng(2, 5), "The cutter's deck gun hammers your hull.");
+      }
+      if (aboard && d <= 1 && patrol_faction >= 0) {
+        int fine = 40 + std::max(0, -get_standing(patrol_faction)) * 2;
+        std::string fac = h.factions[patrol_faction].name;
+        draw_all();
+        if (cash >= fine &&
+            query_yn("The cutter comes alongside. %s demand a fine of $%d "
+                     "for your thefts. Pay?", fac.c_str(), fine)) {
+          cash -= fine;
+          change_standing(patrol_faction, 25, false);
+          add_msg("You pay %s $%d. They let you go - for now.", fac.c_str(),
+                  fine);
+          gone = true;
+        } else {
+          add_msg("<c=yellow>\"Then we'll take it out of your hide.\"<c=/>");
+        }
+      }
+    }
+    if (gone && !game_over) {
+      it = entities.erase(it);   // keeps the pool's bookkeeping right
+      delete ent;
+    } else {
+      it++;
+    }
+  }
+}
+
+void Game::haul_flotsam()
+{
+  if (hold_used() >= boat.hold_max) {
+    add_msg("Your hold is full; the crate bumps along the hull and drifts "
+            "away.");
+    return;
+  }
+  if (one_in(7)) {
+    add_msg("It isn't a crate. It's the swollen body of whoever was on the "
+            "raft. You push it away with the boathook.");
+    return;
+  }
+  const char* goods[] = { "salvage", "tinned food", "fuel", "medical supplies",
+                          "liquor" };
+  int values[] = { 60, 45, 80, 120, 90 };
+  int k = rng(0, 4);
+  Contract c;
+  c.cargo = goods[k];
+  c.crates = 1;
+  c.lost = 0;
+  c.value = values[k];
+  c.from = c.to = -1;
+  c.faction = -1;
+  c.pay = 0;
+  c.deadline = 2000000000;
+  c.overdue = false;
+  contracts.push_back(c);
+  add_msg("<c=ltgreen>You haul in a crate of %s. Finders keepers - it's "
+          "yours to sell.<c=/>", goods[k]);
+}
+
+void Game::check_flotsam(Tripoint local)
+{
+  Furniture* f = map->furniture_at(local);
+  if (f && f->get_name() == "floating crate") {
+    map->clear_furniture(local);
+    haul_flotsam();
+  }
+}
+
+// Water ripples: vary the sea's glyphs by world position (drifting slowly
+// with time) so you can see yourself moving; and a wake behind the boat.
+void Game::draw_sea_overlay()
+{
+  if (!w_map || !player) {
+    return;
+  }
+  int winx = w_map->sizex(), winy = w_map->sizey();
+  int turn = time.get_turn();
+  for (int x = 0; x < winx; x++) {
+    for (int y = 0; y < winy; y++) {
+      if (w_map->glyphat(x, y).symbol != '~') {
+        continue;   // not showing water here (unseen, or something on it)
+      }
+      Tripoint loc(player->pos.x + x - winx / 2, player->pos.y + y - winy / 2,
+                   player->pos.z);
+// Only open sea gets ripples; take the colour from the terrain itself
+// (glyphat's colours don't map back to nc_color reliably).
+      std::string ter = map->get_name(loc);
+      if (ter != "deep salt water" && ter != "shallow salt water" &&
+          ter != "deep water" && ter != "shallow water") {
+        continue;
+      }
+      Terrain* t = TERRAIN.lookup_name(ter);
+      if (!t) {
+        continue;
+      }
+      glyph g = t->sym;
+      Tripoint a = to_absolute(loc);
+      unsigned int hsh = (unsigned int)(a.x * 73856093) ^
+                         (unsigned int)(a.y * 19349663);
+      int v = (int)((hsh % 1000) + turn / 5) % 9;
+      if (v == 0) {
+        w_map->putglyph(x, y, glyph('~', c_ltcyan, g.bg));
+      } else if (v == 4) {
+        w_map->putglyph(x, y, glyph('-', g.fg, g.bg));
+      } else if (v == 7) {
+        w_map->putglyph(x, y, glyph(' ', g.fg, g.bg));
+      }
+    }
+  }
+  if (!aboard) {
+    return;
+  }
+  for (int i = 0; i < wake.size(); i++) {
+    Tripoint loc = to_local(wake[i]);
+    if (loc.z != player->pos.z || !map->has_flag(TF_WATER, loc) ||
+        entities.entity_at(loc) || map->furniture_at(loc)) {
+      continue;
+    }
+    bool fresh = (i >= (int)wake.size() - 3);
+    put_map_glyph(loc, glyph(fresh ? '~' : '-', fresh ? c_white : c_ltgray,
+                             c_black));
+  }
+}
+
+// The HUD minimap, centered on you, with harbors, your route and target
+void Game::update_minimap(cuss::element* minimap)
+{
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  int sx = minimap->sizex, sy = minimap->sizey;
+  int cx = here.x - sx / 2, cy = here.y - sy / 2;
+  Point target(-9, -9);
+  if (nav_target >= 0) {
+    target = h.settlements[nav_target].pos;
+  }
+  for (int x = 0; x < sx; x++) {
+    for (int y = 0; y < sy; y++) {
+      int tx = cx + x, ty = cy + y;
+      glyph g = worldmap->get_glyph(tx, ty);
+      Point p(tx, ty);
+      if (g.symbol == '~') {
+        for (int i = 0; i < nav_route.size(); i++) {
+          if (nav_route[i] == p) {
+            g = glyph('.', c_ltgreen, c_black);
+            break;
+          }
+        }
+      }
+      for (int i = 0; i < contracts.size(); i++) {
+        if (contracts[i].to >= 0 && contracts[i].crates > 0 &&
+            h.settlements[contracts[i].to].pos == p) {
+          g = glyph('!', c_yellow, c_black);
+        }
+      }
+      if (p == target) {
+        g = glyph('X', c_pink, c_black);
+      }
+      if (tx == here.x && ty == here.y) {
+        g = glyph('@', c_white, aboard ? c_blue : c_black);
+      }
+      minimap->set_data(g, x, y);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cargo and hull
+
+int Game::lose_cargo(int crates)
+{
+  int lost = 0;
+  while (crates > 0 && hold_used() > 0) {
+    std::vector<int> stacks;
+    for (int i = 0; i < contracts.size(); i++) {
+      if (contracts[i].crates > 0) stacks.push_back(i);
+    }
+    Contract &c = contracts[stacks[rng(0, stacks.size() - 1)]];
+    c.crates--;
+    c.lost++;
+    crates--;
+    lost++;
+  }
+// Your own goods simply vanish; contract cargo stays owed
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].faction < 0 && contracts[i].crates == 0) {
+      contracts.erase(contracts.begin() + i);
+      i--;
+    }
+  }
+  return lost;
+}
+
+// Take the most valuable crates first (raiders know what they want)
+int Game::seize_cargo(int crates)
+{
+  int taken = 0;
+  while (crates > 0 && hold_used() > 0) {
+    int best = -1;
+    for (int i = 0; i < contracts.size(); i++) {
+      if (contracts[i].crates > 0 &&
+          (best == -1 || contracts[i].value > contracts[best].value)) {
+        best = i;
+      }
+    }
+    contracts[best].crates--;
+    contracts[best].lost++;
+    crates--;
+    taken++;
+  }
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].faction < 0 && contracts[i].crates == 0) {
+      contracts.erase(contracts.begin() + i);
+      i--;
+    }
+  }
+  return taken;
+}
+
+std::string Game::cargo_loss_text(int lost)
+{
+  bool owed = false;
+  for (int i = 0; i < contracts.size(); i++) {
+    owed = owed || (contracts[i].lost > 0 && contracts[i].faction >= 0);
+  }
+  if (lost <= 0 || !owed) {
+    return "";
+  }
+  return std::string(" Whoever hired you will still expect ") +
+         (lost == 1 ? "it." : "them.");
+}
+
+void Game::damage_hull(int amount, std::string why)
+{
+  if (game_over) {
+    return;
+  }
+  boat.hull -= amount;
+  add_msg("<c=ltred>%s The %s takes %d damage (hull %d/%d).<c=/>", why.c_str(),
+          boat.name.c_str(), amount, std::max(0, boat.hull), boat.hull_max);
+  if (boat.hull <= 0) {
+    boat.hull = 0;
+    draw_all();
+    popup("Water pours through the broken hull faster than you can bail. The "
+          "%s rolls over and sinks, taking everything in her hold with her. "
+          "The shore is too far. The cold takes you before the dead do.",
+          boat.name.c_str());
+    add_msg("<c=red>The %s goes down. You drown.<c=/>", boat.name.c_str());
+    game_over = true;
+    player->action_points = 0;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Navigation: mark a harbor on the chart.  The sea route is shown on the
+// world map (M) and the heading on the HUD; you do the sailing.
+
+bool Game::set_nav_target(int s)
+{
+  nav_route.clear();
+  nav_target = -1;
+  History &h = worldmap->history;
+  if (s < 0 || s >= h.settlements.size()) {
+    return false;
+  }
+  const int W = WORLDMAP_SIZE;
+  Point start = player_world_tile(), goal = h.settlements[s].pos;
+  nav_target = s;
+// Breadth-first over sea tiles, 8-connected, for the suggested route
+  std::vector<int> from(W * W, -2);
+  std::vector<int> queue;
+  queue.push_back(start.x * W + start.y);
+  from[start.x * W + start.y] = -1;
+  int found = -1;
+  for (int qi = 0; qi < queue.size() && found == -1; qi++) {
+    int cur = queue[qi], cx = cur / W, cy = cur % W;
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        int nx = cx + dx, ny = cy + dy;
+        if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= W || ny >= W) {
+          continue;
+        }
+        int n = nx * W + ny;
+        if (from[n] != -2 || worldmap->get_altitude(nx, ny) > 0) {
+          continue;
+        }
+        from[n] = cur;
+        if (rl_dist(Point(nx, ny), goal) <= 1) {
+          found = n;
+        }
+        queue.push_back(n);
+      }
+    }
+  }
+  for (int n = found; n != -1 && from[n] != -1; n = from[n]) {
+    nav_route.insert(nav_route.begin(), Point(n / W, n % W));
+  }
+  add_msg("<c=ltblue>You mark %s on your chart: %d leagues %s. The world map "
+          "(M) shows a route.<c=/>", h.settlements[s].name.c_str(),
+          rl_dist(start, goal), direction_to(start, goal).c_str());
+  return true;
+}
+
+std::string Game::nav_heading()
+{
+  if (nav_target < 0 || !worldmap) {
+    return "";
+  }
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+// Point at the next part of the route that's a few leagues ahead, so the
+// heading steers you around islands; the last stretch points at the harbor.
+  Point aim = h.settlements[nav_target].pos;
+  int closest = -1, closest_d = 9999;
+  for (int i = 0; i < nav_route.size(); i++) {
+    int d = rl_dist(here, nav_route[i]);
+    if (d <= closest_d) {     // <= : prefer the furthest-along of equals
+      closest_d = d;
+      closest = i;
+    }
+  }
+  if (closest != -1) {
+    if (closest_d > 3) {
+      aim = nav_route[closest];             // get back on the route
+    } else {
+      aim = nav_route[std::min((int)nav_route.size() - 1, closest + 4)];
+    }
+  }
+  return h.settlements[nav_target].name + " " +
+         num(rl_dist(here, h.settlements[nav_target].pos)) + "lg, steer " +
+         direction_to(here, aim);
+}

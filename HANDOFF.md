@@ -1,0 +1,53 @@
+# Deadwater: handoff prompt
+
+Paste everything below the line into a new Claude Code session opened in `C:\Users\disco\Desktop\Deadwater`.
+
+---
+
+I'm building **Deadwater** (working title), an ASCII roguelike about sailing and boat-building with zombies. It's forked from Whales/Cataclysm2 (C++, GPLv3, last upstream commit 2016) and lives in `C:\Users\disco\Desktop\Deadwater`, a git repo on branch master with 2 commits so far. I love Cataclysm2's ASCII look, colours and screen layout, so keep them.
+
+## The game I want
+An open-ended sandbox. The world is a random map that's mostly ocean, islands and archipelagos. You take quests to deliver cargo from one place to another, earn money, and upgrade your boat. There are dangers both on the islands (zombies and the like) and in the water.
+
+## Done so far (milestone 1, commit 5d9af1f)
+- **World generation** (`worldmap_generate.cpp`): `Worldmap::generate()` places a home island (id 0) near the centre, then about 40–60 bounded islands, some in chains, using the new `Worldmap::draw_islet()`. The original `draw_island()` flood-fills the whole map, so don't use it for this. In `data/world_terrain.dat`, ocean now has `no_road`, `Road_cost: 100000` and `Spread_cost: 100000` (no bridges across the sea, and biome bonuses can't spread over water). About 20% of the map is land.
+- **The boat** (`game.h` / `game.cpp`): `struct Boat` (exists, pos, name "Gull", hull, hull_max, move_cost 50, headx/heady). `Game::boat` and `Game::aboard`. The boat's position is in world-absolute coordinates: `worldmap tile * SUBMAP_SIZE(25) + offset`. The helpers `to_absolute()` / `to_local()` use `map->posx/posy`, which is the upper-left submap of the 13×13 loaded map, so map shifts never need handling.
+  - **Movement** (`Game::player_move`): aboard, you can move onto any `TF_WATER` tile. Moving onto land asks "Go ashore?". Walking onto the moored boat boards it.
+  - **Drawing** (`Game::draw_boat()` and `put_map_glyph()`, an overlay drawn after `map->draw`): a 3-tile hull, with a bow `> < ^ v / \` pointing along the heading, the deck `@` white on brown, and a stern `= H #`. The bow and stern are cosmetic and only drawn over water.
+  - **HUD:** shows "Aboard the Gull (hull x/y)".
+- **Start:** `setup_new_game()` centres the map on a beach of island 0, and `place_boat_near_player()` puts you aboard on the nearest deep water.
+- **Prompts:** `msg_query_yn` accepts y or Y; any other key means no.
+- **Other:** the window title says "Deadwater", the exe is `deadwater.exe`, and there's a dev flag `--dump-world` that writes the generated world as ASCII to `worlddump.txt` (useful for tuning world generation).
+
+## Engine fixes already made (needed for modern GCC and Windows)
+`catacurse.cpp` (the Windows GDI version of curses):
+- the colour-pair table held 50 entries but 64 are used (heap overflow)
+- `wresize` deleted the window and left the caller with a dangling pointer
+- `newwin(0, 0, ...)` must mean full screen (menus were drawn into a 0×0 window)
+- `waddch` writes are now bounds-checked
+- `flushinp()` added
+- `delete[]` is used for array allocations
+
+Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-bounds read), `mapgen.cpp` (a false "item chance 0" warning). `map.cpp` and `map.h` were reverted to the commit before upstream's broken last one.
+
+## Build and test
+- **Toolchain:** WinLibs GCC 16 (installed via winget), in `%LOCALAPPDATA%\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin`. Add it to PATH first.
+- **Build:** `mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 deadwater.exe`
+  - **Always use -O2.** GCC 16 turns on libstdc++ assertions in unoptimized builds, and they abort on the engine's old latent bugs.
+  - Header dependencies are tracked (`-MMD`). If a build behaves strangely, do a clean rebuild with `rm -rf objwin`.
+  - Close a running `deadwater.exe` before relinking, or the link fails with "Permission denied".
+- **Playtesting:** `tools/drive.ps1` launches the game, sends keystrokes via PostMessage, and saves a screenshot of the window:
+  - Example: `& tools\drive.ps1 -Launch -Keys "n{1}llll>> >Test>y{18}llll" -Out shot.png`
+  - `{N}` waits N seconds and `~` is Enter. That key string creates a character and starts a game; world generation takes about 15 seconds.
+  - Read the PNG to check the result.
+- **Crash debugging:** `_NO_DEBUG_HEAP=1 gdb -batch -ex run -ex bt ./deadwater.exe` (the debug heap hides heap corruption).
+- **Engine notes:** the Makefile has no Linux build changes. The data is in `data/*.dat`, the map layout templates in `data/mapgen/*.map`, and the UI layouts in `cuss/*.cuss` (edit them with `cussed.exe`).
+
+## Not done yet (roadmap)
+1. **Ports and cargo quests with money:** ports or docks on islands, a job board, cargo in the hold, payment on delivery.
+2. **Save/load:** Cataclysm2 never had it. "Load Character" is a stub, and the save key does nothing. `Worldmap` has partial `save_data`/`load_data`. A sandbox needs this.
+3. **Shipyard upgrades:** hull, speed, cargo capacity, maybe a multi-tile boat.
+4. **Sea dangers:** sea zombies, storms, reefs, hull damage. Re-theme island monsters (there are only 13 types today).
+5. **Polish:** the title screen still shows the Cataclysm II banner (`cuss/i_starting_menu.cuss`), and the starting missions are leftovers ("take some codeine"). The Help menu's Key Commands, Item Index and Monster Index pages were never implemented upstream (`help.cpp`). Long sea trips are slow (about 25 tiles per world tile); consider autopilot on the world map.
+
+Build in playable milestones, test each one with drive.ps1 screenshots, show me the screenshots, and commit when a milestone works. Start by asking me which milestone to do next, or do #1 (ports and cargo) if I don't say.

@@ -223,6 +223,44 @@ static void dump_world()
   fprintf(f, "river tiles: %d, lake tiles: %d\n", rivers, lakes);
   fclose(f);
 
+// Political map: who holds each island
+  FILE* pm = fopen("worlddump_political.txt", "w");
+  if (pm) {
+    History &hist = world->history;
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      for (int x = 0; x < WORLDMAP_SIZE; x++) {
+        int id = world->get_island_id(x, y);
+        char c = '~';
+        if (id >= 0) {
+          switch (hist.island_state(id)) {
+            case ISLAND_MAINLAND: c = 'M'; break;
+            case ISLAND_RUINS:    c = 'x'; break;
+            case ISLAND_WILD:     c = ','; break;
+            default: {
+              Hist_island* isl = hist.get_island(id);
+              c = 'A' + hist.settlements[isl->settlement].faction;
+            }
+          }
+        }
+        fputc(c, pm);
+      }
+      fputc('\n', pm);
+    }
+    for (int f = 0; f < hist.factions.size(); f++) {
+      if (hist.factions[f].ended == -1) {
+        fprintf(pm, "legend %c %d %s\n", 'A' + f, (int)hist.factions[f].color,
+                hist.factions[f].name.c_str());
+      }
+    }
+    fclose(pm);
+  }
+
+  FILE* h = fopen("worldhistory.txt", "w");
+  if (h) {
+    fputs(world->history.chronicle().c_str(), h);
+    fclose(h);
+  }
+
 // Colour data for rendering a picture: symbol fg per tile
   FILE* c = fopen("worlddump_color.txt", "w");
   if (c) {

@@ -1,0 +1,181 @@
+#ifndef _HISTORY_H_
+#define _HISTORY_H_
+
+/* Deadwater world history (Dwarf Fortress-style, layer 2).
+ *
+ * After the physical world is generated, History::simulate() runs the decades
+ * since the Fall year by year: survivor flotillas flee the mainland and found
+ * settlements on islands, settlements grow, starve, wall themselves in, found
+ * colonies and get overrun; factions form, split, ally, go to war and raid
+ * each other; bandits prey on everyone; leaders rise and die.  Every event is
+ * logged.  The end state decides who holds which island, which islands are
+ * ruins, and feeds back into the world's danger map.
+ */
+
+#include "geometry.h"
+#include "glyph.h"
+#include <string>
+#include <vector>
+#include <map>
+
+class Worldmap;
+
+enum Faction_type
+{
+  FACTION_SETTLERS = 0, // fishing families, co-ops: grow well, fight badly
+  FACTION_MILITARY,     // remnants of the coast guard / army: strong, proud
+  FACTION_FAITH,        // congregations and cults: cohesive, zealous
+  FACTION_TRADERS,      // yacht clubs, shipping firms, salvagers: rich
+  FACTION_BANDITS,      // raiders with stolen rifles: live off everyone else
+  FACTION_MAX
+};
+
+std::string faction_type_name(Faction_type type);
+
+enum Settlement_state
+{
+  SETTLEMENT_ALIVE = 0,
+  SETTLEMENT_OVERRUN,   // the dead took it
+  SETTLEMENT_RAZED,     // burned by raiders
+  SETTLEMENT_ABANDONED  // everyone left or starved
+};
+
+enum Island_state
+{
+  ISLAND_WILD = 0,      // never settled
+  ISLAND_SETTLED,       // a living settlement
+  ISLAND_LAIR,          // a living bandit lair
+  ISLAND_RUINS,         // settled once; its settlement is gone
+  ISLAND_MAINLAND
+};
+
+struct Hist_figure
+{
+  int id;
+  std::string name;
+  std::string title;   // "Commander", "Mother", ...
+  int faction;
+  int born;            // year
+  int died;            // year, or -1 if alive
+  std::string fate;    // how they died, if they did
+
+  std::string full_name() const { return title + " " + name; }
+};
+
+struct Hist_faction
+{
+  int id;
+  std::string name;
+  Faction_type type;
+  nc_color color;
+  int founded;
+  int ended;           // year, or -1 if it still exists
+  int leader;          // figure id, -1 if none
+  int parent;          // faction it split from, -1 if none
+  int wealth;
+  std::vector<int> relations;  // -100 .. 100, indexed by faction id
+  std::vector<int> war_since;  // year war began, or -1; indexed by faction id
+  std::vector<bool> allied;
+};
+
+struct Hist_settlement
+{
+  int id;
+  std::string name;
+  int island;
+  Point pos;           // world tile
+  int faction;
+  int founded;
+  int population;
+  int defense;         // 0 .. 70, walls and watchtowers (percent)
+  Settlement_state state;
+  int ended;           // year it fell / was abandoned, or -1
+  bool starving;
+};
+
+struct Hist_island
+{
+  int id;
+  std::string name;
+  int size;
+  Point center;
+  int danger;          // average danger, 0..100
+  int capacity;        // how many people it can feed
+  int settlement;      // current living settlement, or -1
+  int last_settlement; // most recent settlement ever, or -1
+};
+
+struct Hist_event
+{
+  int year;
+  std::string text;
+};
+
+class History
+{
+public:
+  History();
+
+  void clear();
+  void simulate(Worldmap* world);
+
+// Results
+  int fall_year;       // calendar year of the Fall
+  int present_year;    // the year the game starts
+  std::string mainland_city;
+
+  std::vector<Hist_figure>     figures;
+  std::vector<Hist_faction>    factions;
+  std::vector<Hist_settlement> settlements;
+  std::vector<Hist_island>     islands;   // indexed by Worldmap island id
+  std::vector<Hist_event>      events;
+
+  Island_state island_state(int island_id);
+  Hist_island* get_island(int island_id);
+// Overlay for the world map: true (and sets sym) if a settlement marker is here
+  bool marker_at(int x, int y, glyph &sym);
+
+  std::string chronicle();   // the full history as readable text
+
+private:
+  Worldmap* world;
+  int year;                  // years since the Fall during simulate()
+  std::map<int, int> marker; // world tile index -> settlement id
+
+  void setup_islands();
+  void the_fall();
+  void arrivals();
+  void tend_settlements();
+  void faction_affairs();
+  void diplomacy();
+  void raid(int attacker, int defender);
+  void bury_dead_factions();
+  bool bandits_alive();
+  void spawn_bandits();
+  void finish();
+
+  int  new_faction(Faction_type type, int parent, std::string place);
+  int  new_figure(int faction, int age);
+  int  found_settlement(int faction, int island, int population, int founder);
+  void settlement_falls(int s, Settlement_state how, std::string text);
+  void kill_figure(int f, std::string fate);
+  void ensure_leader(int faction);
+  int  pick_island(int faction, Point from, int range, bool reclaim);
+
+  int  faction_population(int faction);
+  std::vector<int> faction_settlements(int faction);
+  int  island_distance(int a, int b);
+  std::string island_ref(int island);  // "Tern Island"
+  std::string year_str();
+  void log(std::string text);
+  bool name_taken(std::string name);
+
+  std::string place_name();
+  std::string island_name();
+  std::string person_name();
+  std::string city_name();
+  std::string faction_name(Faction_type type, std::string place);
+  std::string title_for(Faction_type type);
+};
+
+#endif

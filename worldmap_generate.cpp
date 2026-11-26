@@ -170,7 +170,31 @@ void Worldmap::generate()
   }
 
   compute_danger();
+  history.simulate(this);
+  apply_history();
   place_monsters();
+}
+
+// Settled islands have been cleared of the dead; ruins are crawling with them.
+void Worldmap::apply_history()
+{
+  for (int i = 0; i < W * W; i++) {
+    int id = island_id[i];
+    if (id < 0) {
+      continue;
+    }
+    switch (history.island_state(id)) {
+      case ISLAND_SETTLED:
+      case ISLAND_LAIR:
+        danger[i] = std::max(2, danger[i] * 35 / 100);
+        break;
+      case ISLAND_RUINS:
+        danger[i] = std::min(95, danger[i] + 25);
+        break;
+      default:
+        break;
+    }
+  }
 }
 
 void Worldmap::generate_landforms(Point &home)

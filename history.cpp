@@ -1,0 +1,1399 @@
+#include "history.h"
+#include "worldmap.h"
+#include "rng.h"
+#include "time.h"     // STARTING_YEAR
+#include <sstream>
+#include <algorithm>
+#include <math.h>
+
+/* See history.h for the overview.  Tuning knobs are the numbers inline; the
+ * dev tool `deadwater.exe --dump-world` writes the result to worldhistory.txt.
+ */
+
+namespace {
+
+const char* FIRST_NAMES[] = {
+  "Ada", "Abel", "Agnes", "Amos", "Ana", "Arlo", "Bea", "Bram", "Cal", "Cora",
+  "Dale", "Dora", "Eli", "Edda", "Ezra", "Faye", "Finn", "Gil", "Greta",
+  "Hal", "Hana", "Ike", "Iris", "Jude", "Juno", "Kai", "Kit", "Lars", "Lena",
+  "Mae", "Mira", "Ned", "Nell", "Odo", "Opal", "Pete", "Pia", "Quinn", "Ray",
+  "Rhea", "Sam", "Sade", "Tam", "Tess", "Ugo", "Una", "Vic", "Vera", "Wade",
+  "Wren", "Yuri", "Zara", "Marek", "Ines", "Tomas", "Ruth", "Oskar", "Lidia",
+  "Mateo", "Noor", "Dmitri", "Ilse", "Kofi", "Aiko", "Sven", "Rosa", "Emil"
+};
+const char* SURNAMES[] = {
+  "Abbott", "Barlow", "Calder", "Crane", "Dunmore", "Ellery", "Fenwick",
+  "Garrow", "Hale", "Harrow", "Ives", "Jessop", "Keel", "Lowell", "Marsh",
+  "Mercer", "Nash", "Orme", "Pike", "Quill", "Rook", "Salter", "Shaw",
+  "Teague", "Vance", "Wick", "Yarrow", "Brandt", "Okafor", "Novak", "Reyes",
+  "Lindqvist", "Moreau", "Tanaka", "Kowal", "Haddad", "Silva", "Byrne",
+  "Ostrova", "Achebe", "Duarte", "Larsen", "Mendez", "Petrov", "Sato"
+};
+const char* PLACE_PRE[] = {
+  "Gull", "Salt", "Drift", "Kelp", "Tide", "Gray", "Storm", "Brine", "Heron",
+  "Rook", "Wreck", "Lantern", "Anchor", "Fog", "Mist", "Pike", "Cod", "Eel",
+  "Oyster", "Seal", "Tern", "Crane", "Ash", "Cinder", "Black", "Red", "White",
+  "Long", "Low", "High", "Cold", "Bitter", "Rust", "Shell", "Gannet", "Skerry",
+  "Wind", "Bell", "Crow", "Whale"
+};
+const char* PLACE_SUF[] = {
+  "haven", "port", "ford", "wick", "holm", "rock", "mouth", "point", "reach",
+  "hold", "watch", "cove", "stead", "mere", "gate", "landing", "bay", "head"
+};
+const char* PLACE_WHOLE[] = {
+  "Last Landing", "Mercy Point", "Fort Hope", "Little Refuge", "Second Chance",
+  "Saint Elmo", "New Dawn", "Lighthouse Rock", "Quarantine", "Keepsafe",
+  "Shelter Bay", "Good Harbor", "Deliverance", "Patience", "Low Tide"
+};
+const char* ISLAND_KIND[] = {
+  "Island", "Isle", "Key", "Cay", "Holm", "Skerry", "Rock"
+};
+const char* HOLY[] = {
+  "Rising Water", "Last Lantern", "Drowned Saint", "Second Flood",
+  "Quiet Dead", "Burning Sea", "Morning Star", "Ark", "Deep Mercy"
+};
+const char* BANDIT_COLOR[] = {
+  "Black", "Red", "Rust", "Gray", "Salt", "Bone", "Blood"
+};
+const char* BANDIT_BEAST[] = {
+  "Gulls", "Knives", "Wolves", "Sharks", "Crows", "Eels", "Hounds", "Jackals"
+};
+const char* ILLNESS[] = {
+  "a fever", "the flux", "an old bite gone bad", "a winter cough", "infection"
+};
+
+#define PICK(arr) arr[rng(0, sizeof(arr) / sizeof(arr[0]) - 1)]
+
+const nc_color FACTION_COLORS[] = {
+  c_ltcyan, c_yellow, c_ltgreen, c_magenta, c_pink, c_ltblue, c_white,
+  c_cyan, c_green, c_brown
+};
+
+// Settlers 35%, military 20%, faith 20%, traders 25%
+Faction_type random_civil_type()
+{
+  int r = rng(1, 100);
+  if (r <= 35) return FACTION_SETTLERS;
+  if (r <= 55) return FACTION_MILITARY;
+  if (r <= 75) return FACTION_FAITH;
+  return FACTION_TRADERS;
+}
+
+int clamp_int(int v, int lo, int hi)
+{
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+} // namespace
+
+std::string faction_type_name(Faction_type type)
+{
+  switch (type) {
+    case FACTION_SETTLERS: return "settlers";
+    case FACTION_MILITARY: return "military remnant";
+    case FACTION_FAITH:    return "faith";
+    case FACTION_TRADERS:  return "traders";
+    case FACTION_BANDITS:  return "bandits";
+    default:               return "unknown";
+  }
+}
+
+History::History()
+{
+  clear();
+}
+
+void History::clear()
+{
+  figures.clear();
+  factions.clear();
+  settlements.clear();
+  islands.clear();
+  events.clear();
+  marker.clear();
+  fall_year = present_year = STARTING_YEAR;
+  mainland_city = "";
+  world = NULL;
+  year = 0;
+}
+
+// ---------------------------------------------------------------------------
+// Names
+
+bool History::name_taken(std::string name)
+{
+  for (int i = 0; i < settlements.size(); i++) {
+    if (settlements[i].name == name) return true;
+  }
+  for (int i = 0; i < factions.size(); i++) {
+    if (factions[i].name == name) return true;
+  }
+  for (int i = 0; i < islands.size(); i++) {
+    if (islands[i].name == name) return true;
+  }
+  return (name == mainland_city);
+}
+
+std::string History::place_name()
+{
+  std::string ret;
+  for (int tries = 0; tries < 50; tries++) {
+    if (one_in(6)) {
+      ret = PICK(PLACE_WHOLE);
+    } else {
+      ret = std::string(PICK(PLACE_PRE)) + PICK(PLACE_SUF);
+    }
+    if (!name_taken(ret)) {
+      break;
+    }
+  }
+  return ret;
+}
+
+std::string History::island_name()
+{
+  std::string ret;
+  for (int tries = 0; tries < 50; tries++) {
+    std::string pre = PICK(PLACE_PRE);
+    switch (rng(1, 4)) {
+      case 1:  ret = pre + " " + PICK(ISLAND_KIND); break;
+      case 2:  ret = std::string(PICK(SURNAMES)) + " " + PICK(ISLAND_KIND); break;
+      case 3:  ret = pre + "holm"; break;
+      default: ret = pre + " " + PICK(ISLAND_KIND); break;
+    }
+    if (!name_taken(ret)) {
+      break;
+    }
+  }
+  return ret;
+}
+
+std::string History::person_name()
+{
+  return std::string(PICK(FIRST_NAMES)) + " " + PICK(SURNAMES);
+}
+
+std::string History::city_name()
+{
+  std::string s = PICK(SURNAMES);
+  switch (rng(1, 4)) {
+    case 1:  return "Port " + s;
+    case 2:  return s + " City";
+    case 3:  return "New " + s;
+    default: return "Saint " + std::string(PICK(FIRST_NAMES));
+  }
+}
+
+std::string History::faction_name(Faction_type type, std::string place)
+{
+  std::string ret;
+  for (int tries = 0; tries < 50; tries++) {
+    switch (type) {
+      case FACTION_SETTLERS:
+        switch (rng(1, 4)) {
+          case 1:  ret = "the " + place + " Compact"; break;
+          case 2:  ret = "the Free Families of " + place; break;
+          case 3:  ret = "the " + place + " Fishers' Union"; break;
+          default: ret = "the " + place + " Co-operative"; break;
+        }
+        break;
+      case FACTION_MILITARY:
+        switch (rng(1, 3)) {
+          case 1:  ret = "the " + place + " Garrison"; break;
+          case 2:  ret = "the Coastal Command"; break;
+          default: ret = "the Harbor Guard of " + place; break;
+        }
+        break;
+      case FACTION_FAITH:
+        switch (rng(1, 3)) {
+          case 1:  ret = "the Church of the " + std::string(PICK(HOLY)); break;
+          case 2:  ret = "the Children of the " + std::string(PICK(HOLY)); break;
+          default: ret = "the Congregation of " + place; break;
+        }
+        break;
+      case FACTION_TRADERS:
+        switch (rng(1, 4)) {
+          case 1:  ret = "the " + place + " Yacht Club"; break;
+          case 2:  ret = "the " + std::string(PICK(SURNAMES)) +
+                         " Shipping Company"; break;
+          case 3:  ret = "the Salvage Guild of " + place; break;
+          default: ret = "the " + place + " Exchange"; break;
+        }
+        break;
+      case FACTION_BANDITS:
+      default:
+        switch (rng(1, 6)) {
+          case 1:
+          case 2:  ret = "the " + std::string(PICK(BANDIT_COLOR)) + " " +
+                         PICK(BANDIT_BEAST); break;
+          case 3:  ret = std::string(PICK(SURNAMES)) + "'s Raiders"; break;
+          case 4:  ret = "the " + std::string(PICK(PLACE_PRE)) +
+                         "knife Company"; break;
+          case 5:  ret = "the Brotherhood of the " +
+                         std::string(PICK(BANDIT_COLOR)) + " Flag"; break;
+          default: ret = "the Free Gunmen of " + place; break;
+        }
+        break;
+    }
+    if (!name_taken(ret)) {
+      break;
+    }
+    place = place_name();
+  }
+  return ret;
+}
+
+std::string History::title_for(Faction_type type)
+{
+  switch (type) {
+    case FACTION_SETTLERS: return one_in(2) ? "Elder" : "Speaker";
+    case FACTION_MILITARY: return one_in(2) ? "Commander" : "Captain";
+    case FACTION_FAITH:    return one_in(2) ? "Prophet" : "Reverend";
+    case FACTION_TRADERS:  return one_in(2) ? "Director" : "Commodore";
+    case FACTION_BANDITS:  return one_in(2) ? "Boss" : "Warlord";
+    default:               return "Leader";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+
+std::string History::year_str()
+{
+  std::stringstream ss;
+  ss << (fall_year + year);
+  return ss.str();
+}
+
+void History::log(std::string text)
+{
+  Hist_event ev;
+  ev.year = fall_year + year;
+  if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') {
+    text[0] = text[0] - 'a' + 'A';
+  }
+  ev.text = text;
+  events.push_back(ev);
+}
+
+std::string History::island_ref(int island)
+{
+  if (island < 0 || island >= islands.size()) {
+    return "the sea";
+  }
+  return islands[island].name;
+}
+
+Hist_island* History::get_island(int island_id)
+{
+  if (island_id < 0 || island_id >= islands.size()) {
+    return NULL;
+  }
+  return &(islands[island_id]);
+}
+
+int History::island_distance(int a, int b)
+{
+  return rl_dist(islands[a].center, islands[b].center);
+}
+
+int History::faction_population(int faction)
+{
+  int ret = 0;
+  for (int i = 0; i < settlements.size(); i++) {
+    if (settlements[i].faction == faction &&
+        settlements[i].state == SETTLEMENT_ALIVE) {
+      ret += settlements[i].population;
+    }
+  }
+  return ret;
+}
+
+std::vector<int> History::faction_settlements(int faction)
+{
+  std::vector<int> ret;
+  for (int i = 0; i < settlements.size(); i++) {
+    if (settlements[i].faction == faction &&
+        settlements[i].state == SETTLEMENT_ALIVE) {
+      ret.push_back(i);
+    }
+  }
+  return ret;
+}
+
+int History::new_figure(int faction, int age)
+{
+  Hist_figure f;
+  f.id = figures.size();
+  f.name = person_name();
+  f.title = faction >= 0 ? title_for(factions[faction].type) : "";
+  f.faction = faction;
+  f.born = fall_year + year - age;
+  f.died = -1;
+  figures.push_back(f);
+  return f.id;
+}
+
+void History::kill_figure(int f, std::string fate)
+{
+  if (f < 0 || f >= figures.size() || figures[f].died != -1) {
+    return;
+  }
+  figures[f].died = fall_year + year;
+  figures[f].fate = fate;
+  int fac = figures[f].faction;
+  if (fac >= 0 && factions[fac].leader == f) {
+    factions[fac].leader = -1;
+  }
+}
+
+void History::ensure_leader(int faction)
+{
+  Hist_faction &fac = factions[faction];
+  if (fac.ended != -1 || fac.leader != -1) {
+    return;
+  }
+  int f = new_figure(faction, rng(28, 55));
+  fac.leader = f;
+  log(figures[f].full_name() + " takes command of " + fac.name + ".");
+}
+
+int History::new_faction(Faction_type type, int parent, std::string place)
+{
+  Hist_faction fac;
+  fac.id = factions.size();
+  fac.type = type;
+  fac.name = faction_name(type, place);
+  fac.founded = fall_year + year;
+  fac.ended = -1;
+  fac.leader = -1;
+  fac.parent = parent;
+  fac.wealth = rng(5, 20) + (type == FACTION_TRADERS ? 30 : 0);
+  if (type == FACTION_BANDITS) {
+    fac.color = one_in(2) ? c_ltred : c_red;
+  } else {
+    int ncol = sizeof(FACTION_COLORS) / sizeof(FACTION_COLORS[0]);
+    fac.color = FACTION_COLORS[fac.id % ncol];
+    for (int c = 0; c < ncol; c++) {
+      bool used = false;
+      for (int i = 0; i < factions.size(); i++) {
+        if (factions[i].ended == -1 && factions[i].color == FACTION_COLORS[c]) {
+          used = true;
+        }
+      }
+      if (!used) {
+        fac.color = FACTION_COLORS[c];
+        break;
+      }
+    }
+  }
+// Grow everyone's relation tables
+  for (int i = 0; i < factions.size(); i++) {
+    int rel = rng(-20, 20);
+    if (factions[i].type == type) {
+      rel += 20;
+    }
+    if (type == FACTION_BANDITS || factions[i].type == FACTION_BANDITS) {
+      rel = -100;
+    }
+    factions[i].relations.push_back(rel);
+    factions[i].war_since.push_back(-1);
+    factions[i].allied.push_back(false);
+    fac.relations.push_back(rel);
+    fac.war_since.push_back(-1);
+    fac.allied.push_back(false);
+  }
+  fac.relations.push_back(100);    // ourselves
+  fac.war_since.push_back(-1);
+  fac.allied.push_back(false);
+  factions.push_back(fac);
+  int id = fac.id;
+  factions[id].leader = new_figure(id, rng(30, 55));
+  return id;
+}
+
+int History::found_settlement(int faction, int island, int population,
+                              int founder)
+{
+  Hist_settlement s;
+  s.id = settlements.size();
+  s.name = place_name();
+  s.island = island;
+  s.faction = faction;
+  s.founded = fall_year + year;
+  s.population = population;
+  s.defense = (factions[faction].type == FACTION_MILITARY ? 15 :
+               factions[faction].type == FACTION_BANDITS  ? 45 : 0);
+  s.state = SETTLEMENT_ALIVE;
+  s.ended = -1;
+  s.starving = false;
+// Settle the island tile nearest its middle that isn't water
+  std::vector<Point> pts = world->get_island_points(island);
+  Point best = islands[island].center;
+  int best_dist = 9999;
+  for (int i = 0; i < pts.size(); i++) {
+    Worldmap_tile* t = world->get_tile(pts[i]);
+    if (t->has_flag(WTF_WATER)) {
+      continue;
+    }
+    int d = rl_dist(pts[i], islands[island].center);
+    if (d < best_dist) {
+      best_dist = d;
+      best = pts[i];
+    }
+  }
+  s.pos = best;
+  settlements.push_back(s);
+  islands[island].settlement = s.id;
+  islands[island].last_settlement = s.id;
+  (void)founder;
+  return s.id;
+}
+
+void History::settlement_falls(int s, Settlement_state how, std::string text)
+{
+  Hist_settlement &set = settlements[s];
+  set.state = how;
+  set.ended = fall_year + year;
+  set.population = 0;
+  if (islands[set.island].settlement == s) {
+    islands[set.island].settlement = -1;
+  }
+  log(text);
+}
+
+// Pick an island for a faction to settle, near `from`.  Returns -1 if none.
+int History::pick_island(int faction, Point from, int range, bool reclaim)
+{
+  std::vector<int> options;
+  std::vector<int> weights;
+  int total = 0;
+  bool bandit = (factions[faction].type == FACTION_BANDITS);
+  for (int i = 0; i < islands.size(); i++) {
+    Hist_island &isl = islands[i];
+    if (isl.size < 6 || isl.settlement != -1 || i == world->get_mainland_id()) {
+      continue;
+    }
+    if (isl.last_settlement != -1 && !reclaim) {
+      continue;
+    }
+    if (isl.last_settlement != -1 &&
+        settlements[isl.last_settlement].ended > fall_year + year - 5) {
+      continue;   // too soon to go back
+    }
+    int d = rl_dist(from, isl.center);
+    if (range > 0 && d > range) {
+      continue;
+    }
+    int w;
+    if (bandit) {      // bandits like small, out-of-the-way rocks
+      w = 2000 / (isl.size + 20) + 10;
+    } else {
+      w = isl.capacity * 10 / (d + 8);
+      w = w * (150 - isl.danger) / 150;
+    }
+    if (w <= 0) {
+      continue;
+    }
+    options.push_back(i);
+    weights.push_back(w);
+    total += w;
+  }
+  if (total <= 0) {
+    return -1;
+  }
+  int roll = rng(1, total);
+  for (int i = 0; i < options.size(); i++) {
+    roll -= weights[i];
+    if (roll <= 0) {
+      return options[i];
+    }
+  }
+  return options.back();
+}
+
+// ---------------------------------------------------------------------------
+// The simulation
+
+void History::simulate(Worldmap* w)
+{
+  clear();
+  world = w;
+  int years = rng(45, 70);
+  present_year = STARTING_YEAR;
+  fall_year = present_year - years;
+
+  setup_islands();
+  the_fall();
+  for (year = 0; year <= years; year++) {
+    arrivals();
+    tend_settlements();
+    faction_affairs();
+    diplomacy();
+    bury_dead_factions();
+  }
+  year = years;
+  finish();
+}
+
+void History::setup_islands()
+{
+  std::vector<int> ids = world->get_island_ids();
+  int max_id = 0;
+  for (int i = 0; i < ids.size(); i++) {
+    max_id = std::max(max_id, ids[i]);
+  }
+  islands.resize(max_id + 1);
+  for (int k = 0; k < ids.size(); k++) {
+    int id = ids[k];
+    Hist_island &isl = islands[id];
+    isl.id = id;
+    isl.settlement = isl.last_settlement = -1;
+    std::vector<Point> pts = world->get_island_points(id);
+    isl.size = pts.size();
+    long sx = 0, sy = 0, danger = 0;
+    int farmland = 0, town = 0;
+    for (int i = 0; i < pts.size(); i++) {
+      sx += pts[i].x;
+      sy += pts[i].y;
+      danger += world->get_danger(pts[i].x, pts[i].y);
+      Worldmap_tile* t = world->get_tile(pts[i]);
+      if (t->terrain) {
+        std::string n = t->terrain->name;
+        if (n == "field" || n == "forest" || n == "farm plot" || n == "beach") {
+          farmland++;
+        } else if (t->has_flag(WTF_SHOP) || n == "house" || n == "road") {
+          town++;
+        }
+      }
+    }
+    isl.danger = pts.empty() ? 0 : danger / (int)pts.size();
+    isl.capacity = farmland * 14 + town * 8 + isl.size * 2;
+// Center: the island tile closest to the centroid
+    Point cen(pts.empty() ? 0 : sx / (int)pts.size(),
+              pts.empty() ? 0 : sy / (int)pts.size());
+    isl.center = cen;
+    int best = 9999;
+    for (int i = 0; i < pts.size(); i++) {
+      int d = rl_dist(pts[i], cen);
+      if (d < best) {
+        best = d;
+        isl.center = pts[i];
+      }
+    }
+    if (id == world->get_mainland_id()) {
+      isl.name = "the mainland";
+    } else if (isl.size >= 6) {
+      isl.name = island_name();
+    } else {
+      isl.name = "a nameless rock";
+    }
+  }
+}
+
+void History::the_fall()
+{
+  mainland_city = city_name();
+  year = 0;
+  log("The Fall. The dead rise across the mainland and " + mainland_city +
+      " is overrun within a month.");
+  log("Whoever can find a boat flees for the islands.");
+
+// Four to six flotillas.  At least one band of settlers, and always one
+// band of deserters who keep their rifles and take to raiding.
+  int count = rng(4, 6);
+  for (int i = 0; i < count; i++) {
+    Faction_type type;
+    if (i == 0) {
+      type = FACTION_SETTLERS;
+    } else if (i == 1) {
+      type = FACTION_BANDITS;
+    } else {
+      type = random_civil_type();
+    }
+    int fac = new_faction(type, -1, place_name());
+    factions[fac].founded = fall_year;   // all set sail in the year of the Fall
+  }
+}
+
+void History::arrivals()
+{
+  Point mainland_pt(-1, -1);
+  if (world->get_mainland_id() >= 0 &&
+      world->get_mainland_id() < islands.size()) {
+    mainland_pt = islands[world->get_mainland_id()].center;
+  }
+
+// The first flotillas make landfall in the first two years
+  if (year <= 2) {
+    for (int f = 0; f < factions.size(); f++) {
+      Hist_faction &fac = factions[f];
+      bool landed = false;
+      for (int s = 0; !landed && s < settlements.size(); s++) {
+        landed = (settlements[s].faction == f);
+      }
+      if (fac.parent != -1 || landed || fac.ended != -1) {
+        continue;
+      }
+      if (year < 2 && !one_in(2)) {
+        continue;    // still at sea
+      }
+      int island;
+// The first settlers find the home island; it stays the player's harbor
+      if (f == 0 && islands[0].settlement == -1) {
+        island = 0;
+      } else {
+        island = pick_island(f, mainland_pt, 0, false);
+      }
+      if (island == -1) {
+        continue;
+      }
+      int pop = (fac.type == FACTION_BANDITS ? rng(70, 130) : rng(60, 220));
+      int s = found_settlement(f, island, pop, fac.leader);
+      Hist_settlement &set = settlements[s];
+      std::stringstream ss;
+      if (fac.type == FACTION_BANDITS) {
+        ss << "Deserters with stolen rifles, led by " <<
+              figures[fac.leader].full_name() << ", call themselves " <<
+              fac.name << " and make a lair at " << set.name << " on " <<
+              island_ref(island) << ".";
+      } else {
+        ss << figures[fac.leader].full_name() << " brings " << pop <<
+              " survivors ashore on " << island_ref(island) <<
+              " and founds " << set.name << ". They call themselves " <<
+              fac.name << ".";
+      }
+      log(ss.str());
+    }
+  }
+
+// Stragglers keep coming for a while
+  if (year >= 2 && year <= 15 && one_in(4)) {
+    std::vector<int> alive;
+    for (int i = 0; i < settlements.size(); i++) {
+      if (settlements[i].state == SETTLEMENT_ALIVE &&
+          factions[settlements[i].faction].type != FACTION_BANDITS) {
+        alive.push_back(i);
+      }
+    }
+    if (!alive.empty()) {
+      int s = alive[rng(0, alive.size() - 1)];
+      int n = rng(10, 60);
+      settlements[s].population += n;
+      std::stringstream ss;
+      ss << "A boat of " << n << " refugees from " << mainland_city <<
+            " limps into " << settlements[s].name << ".";
+      log(ss.str());
+    }
+  }
+
+// There are always bandits.  When one gang dies, another rises.
+  if (!bandits_alive() && year >= 4 && one_in(6)) {
+    spawn_bandits();
+  }
+
+// Late in the first decade, a new group may form out at sea
+  if (year >= 3 && year <= 20 && one_in(12)) {
+    Faction_type type = one_in(4) ? FACTION_BANDITS : random_civil_type();
+    int f = new_faction(type, -1, place_name());
+    int island = pick_island(f, mainland_pt, 0, true);
+    if (island == -1) {
+      factions[f].ended = fall_year + year;
+    } else {
+      int s = found_settlement(f, island, rng(30, 90), factions[f].leader);
+      log(figures[factions[f].leader].full_name() +
+          " leads a late flotilla to " + island_ref(island) + ", founding " +
+          settlements[s].name + " as " + factions[f].name + ".");
+    }
+  }
+}
+
+bool History::bandits_alive()
+{
+  for (int f = 0; f < factions.size(); f++) {
+    if (factions[f].type == FACTION_BANDITS && factions[f].ended == -1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A new gang breaks off from some settlement and takes to the sea.
+void History::spawn_bandits()
+{
+  std::vector<int> alive;
+  for (int i = 0; i < settlements.size(); i++) {
+    if (settlements[i].state == SETTLEMENT_ALIVE) {
+      alive.push_back(i);
+    }
+  }
+  if (!alive.empty()) {
+    int from = alive[rng(0, alive.size() - 1)];
+    int f = new_faction(FACTION_BANDITS, -1, place_name());
+    int island = pick_island(f, islands[settlements[from].island].center,
+                             50, true);
+    if (island == -1) {
+      factions[f].ended = fall_year + year;
+    } else {
+      int n = rng(40, 80);
+      settlements[from].population = std::max(10,
+                                       settlements[from].population - n);
+      int s = found_settlement(f, island, n, factions[f].leader);
+      const char* why[] = { "Exiles", "Deserters", "Smugglers",
+                            "Mutineers", "Debtors" };
+      log(std::string(PICK(why)) + " from " + settlements[from].name +
+          " steal boats and rifles and follow " +
+          figures[factions[f].leader].full_name() + " to " +
+          island_ref(island) + ". They call themselves " +
+          factions[f].name + ".");
+      (void)s;
+    }
+  }
+}
+
+void History::tend_settlements()
+{
+  for (int s = 0; s < settlements.size(); s++) {
+    if (settlements[s].state != SETTLEMENT_ALIVE ||
+        settlements[s].founded == fall_year + year) {
+      continue;
+    }
+    Hist_settlement &set = settlements[s];
+    Hist_island &isl = islands[set.island];
+    Hist_faction &fac = factions[set.faction];
+    bool bandit = (fac.type == FACTION_BANDITS);
+    int cap = bandit ? isl.capacity / 3 + 60 : isl.capacity;
+    if (fac.type == FACTION_SETTLERS) {
+      cap = cap * 5 / 4;
+    }
+
+// Growth, or famine
+    if (set.population > cap) {
+      int lost = (set.population - cap) / 3 + 1;
+      set.population -= lost;
+      if (!set.starving) {
+        std::stringstream ss;
+        ss << "Famine on " << island_ref(set.island) << ": " << set.name <<
+              " cannot feed its " << set.population + lost << " people.";
+        log(ss.str());
+      }
+      set.starving = true;
+    } else {
+      float rate = (bandit ? 0.015f : 0.045f) *
+                   (1.0f - (float)set.population / cap);
+      set.population += (int)(set.population * rate) + rng(-2, 3);
+      set.starving = false;
+    }
+    if (set.island == 0 && set.population < 25) {
+      set.population = 25;    // the home harbor always hangs on
+    }
+    if (set.population < 8) {
+      settlement_falls(s, SETTLEMENT_ABANDONED, "The last families leave " +
+                       set.name + " on " + island_ref(set.island) +
+                       "; it stands empty.");
+      continue;
+    }
+
+// Small things
+    if (year == 1 + (set.founded - fall_year) && !bandit && one_in(3)) {
+      log("The first child is born in " + set.name + ".");
+    }
+    if (rng(1, 1000) <= 6 && set.population > 60) {
+      int lost = set.population * rng(5, 12) / 100;
+      set.population -= lost;
+      std::stringstream ss;
+      ss << "A storm wrecks the fishing boats of " << set.name << "; " <<
+            lost << " drown.";
+      log(ss.str());
+    }
+    if (rng(1, 1000) <= 4 && !bandit && set.population > 150) {
+      const char* works[] = { "relights the old lighthouse",
+                              "digs a deep well", "builds a schoolhouse",
+                              "rigs a windmill", "opens a market",
+                              "salvages a ferry and makes it a hall",
+                              "starts a radio station" };
+      log(set.name + " " + PICK(works) + ".");
+    }
+
+// Walls
+    if (set.defense < 70 && set.population >= 120 &&
+        rng(1, 100) <= 4 + isl.danger / 10) {
+      set.defense += rng(8, 15);
+      if (set.defense > 70) set.defense = 70;
+      if (one_in(2) || set.defense <= 25) {
+        const char* works[] = { "a palisade", "a seawall", "watchtowers",
+                                "a ring of barbed wire", "gun platforms" };
+        log(set.name + " raises " + PICK(works) + " against the dead.");
+      }
+    }
+
+// The dead.  The home island's settlement never falls to them.
+    if (set.island != 0) {
+      float d = isl.danger / 100.0f;
+      float p = 0.002f + 0.10f * d * d * (1.0f - set.defense / 100.0f);
+      if (set.population < 100) {
+        p *= 1.5f;
+      }
+      if (rng(1, 100000) <= (int)(p * 100000)) {
+        int survivors = set.population * rng(0, 30) / 100;
+        std::string how;
+        switch (rng(1, 4)) {
+          case 1:  how = "A horde crosses the shallows at low tide"; break;
+          case 2:  how = "Someone hid a bite"; break;
+          case 3:  how = "The dead wash ashore after a storm"; break;
+          default: how = "The walls fail in the night"; break;
+        }
+        int home = set.faction;
+        std::stringstream ss;
+        ss << how << ": " << set.name << " on " << island_ref(set.island) <<
+              " is overrun.";
+        if (survivors > 0) {
+          ss << " " << survivors << " escape by boat.";
+        } else {
+          ss << " No one escapes.";
+        }
+        int old_island = set.island;
+        settlement_falls(s, SETTLEMENT_OVERRUN, ss.str());
+        if (one_in(3) && factions[home].leader != -1) {
+          int f = factions[home].leader;
+          std::vector<int> others = faction_settlements(home);
+          if (others.empty()) {
+            kill_figure(f, "died when " + settlements[s].name + " fell");
+          }
+        }
+// Survivors go to the nearest settlement of their own faction
+        if (survivors > 0) {
+          int best = -1, best_d = 9999;
+          std::vector<int> own = faction_settlements(home);
+          for (int i = 0; i < own.size(); i++) {
+            int d = island_distance(old_island, settlements[own[i]].island);
+            if (d < best_d) {
+              best_d = d;
+              best = own[i];
+            }
+          }
+          if (best != -1) {
+            settlements[best].population += survivors;
+          } else if (survivors >= 15) {
+            int island = pick_island(home, isl.center, 40, true);
+            if (island != -1) {
+              int ns = found_settlement(home, island, survivors, -1);
+              log("The survivors of " + settlements[s].name +
+                  " start again at " + settlements[ns].name + " on " +
+                  island_ref(island) + ".");
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+void History::faction_affairs()
+{
+  int nfac = factions.size();
+  for (int f = 0; f < nfac; f++) {
+    if (factions[f].ended != -1) {
+      continue;
+    }
+    std::vector<int> own = faction_settlements(f);
+    if (own.empty()) {
+      continue;
+    }
+    Faction_type type = factions[f].type;
+
+// Leaders age and die
+    int ldr = factions[f].leader;
+    if (ldr != -1) {
+      int age = fall_year + year - figures[ldr].born;
+      int p = 2 + (age > 60 ? (age - 60) : 0);
+      if (rng(1, 100) <= p) {
+        std::string fate = (age > 65 && one_in(2)) ? "of old age" :
+                           PICK(ILLNESS);
+        std::stringstream ss;
+        ss << figures[ldr].full_name() << " of " << factions[f].name <<
+              " dies of " << fate << " at " << age << ".";
+        if (fate == "of old age") {
+          ss.str("");
+          ss << figures[ldr].full_name() << " of " << factions[f].name <<
+                " dies of old age at " << age << ".";
+        }
+        log(ss.str());
+        kill_figure(ldr, fate == "of old age" ? "died of old age" :
+                                                 "died of " + fate);
+      }
+    }
+    ensure_leader(f);
+
+// Colonies
+    for (int k = 0; k < own.size(); k++) {
+      Hist_settlement &set = settlements[own[k]];
+      int cap = islands[set.island].capacity;
+      bool bandit = (type == FACTION_BANDITS);
+      int need = bandit ? 140 : 200;
+      if (set.population >= need &&
+          (bandit || set.population * 10 >= cap * 4 ||
+           set.population >= 600) && one_in(5)) {
+        int island = pick_island(f, islands[set.island].center,
+                                 bandit ? 45 : 40, true);
+        if (island == -1) {
+          continue;
+        }
+        int moving = std::max(25, set.population / 5);
+        set.population -= moving;
+        int old = islands[island].last_settlement;   // ruins, if any
+        std::string from = set.name;
+        int ns = found_settlement(f, island, moving, -1);
+        std::stringstream ss;
+        if (old != -1) {
+          ss << moving << " settlers from " << from << " return to " <<
+                island_ref(island) << ", building " << settlements[ns].name <<
+                " on the ruins of " << settlements[old].name << ".";
+        } else if (bandit) {
+          ss << factions[f].name << " open a new lair at " <<
+                settlements[ns].name << " on " << island_ref(island) << ".";
+        } else {
+          ss << moving << " settlers from " << from << " found " <<
+                settlements[ns].name << " on " << island_ref(island) << ".";
+        }
+        log(ss.str());
+      }
+    }
+
+// Expeditions into the dead city
+    if (type != FACTION_BANDITS && faction_population(f) >= 300 &&
+        rng(1, 100) <= 3) {
+      int leader = new_figure(f, rng(22, 45));
+      figures[leader].title = "Captain";
+      std::string who = figures[leader].full_name();
+      int roll = rng(1, 100);
+      if (roll <= 50) {
+        log(who + " of " + factions[f].name + " leads an expedition into " +
+            mainland_city + ". None of them come back.");
+        kill_figure(leader, "lost in " + mainland_city);
+      } else if (roll <= 85) {
+        factions[f].wealth += rng(15, 40);
+        log(who + " of " + factions[f].name + " returns from " +
+            mainland_city + " with fuel, medicine and guns.");
+      } else {
+        int s = own[rng(0, own.size() - 1)];
+        log(who + " of " + factions[f].name + " returns from " +
+            mainland_city + " with something worse than salvage.");
+        kill_figure(leader, "turned, after an expedition to " +
+                    mainland_city);
+        if (settlements[s].island != 0) {
+          settlement_falls(s, SETTLEMENT_OVERRUN, "The sickness spreads, and " +
+                           settlements[s].name + " on " +
+                           island_ref(settlements[s].island) +
+                           " is overrun from within.");
+        } else {
+          settlements[s].population = settlements[s].population * 2 / 3;
+          log("A third of " + settlements[s].name +
+              " die before the outbreak is burned out.");
+        }
+      }
+    }
+
+// Schisms
+    own = faction_settlements(f);
+    if (own.size() >= 3 && type != FACTION_BANDITS && rng(1, 100) <= 3) {
+      int capital = own[0];
+      int farthest = -1, far_dist = -1;
+      for (int k = 1; k < own.size(); k++) {
+        int d = island_distance(settlements[capital].island,
+                                settlements[own[k]].island);
+        if (d > far_dist) {
+          far_dist = d;
+          farthest = own[k];
+        }
+      }
+      if (farthest != -1 && settlements[farthest].island != 0) {
+        Faction_type nt = type;
+        if (one_in(4)) {
+          nt = random_civil_type();
+        }
+        int nf = new_faction(nt, f, settlements[farthest].name);
+        std::string leaver = settlements[farthest].name;
+        settlements[farthest].faction = nf;
+        for (int k = 1; k < own.size(); k++) {
+          if (own[k] != farthest && settlements[own[k]].island != 0 &&
+              island_distance(settlements[own[k]].island,
+                              settlements[farthest].island) <= 12) {
+            settlements[own[k]].faction = nf;
+          }
+        }
+        factions[nf].relations[f] = factions[f].relations[nf] = -40;
+        log(leaver + " breaks away from " + factions[f].name + " under " +
+            figures[factions[nf].leader].full_name() + ", proclaiming " +
+            factions[nf].name + ".");
+      }
+    }
+
+// Hard times breed pirates
+    if (type == FACTION_MILITARY && year >= 10 && rng(1, 1000) <= 8 &&
+        faction_population(f) < 200) {
+      std::string old = factions[f].name;
+      factions[f].type = FACTION_BANDITS;
+      factions[f].color = c_ltred;
+      for (int o = 0; o < factions.size(); o++) {
+        if (o != f) {
+          factions[f].relations[o] = factions[o].relations[f] = -100;
+          factions[f].allied[o] = factions[o].allied[f] = false;
+        }
+      }
+      log("Starving and desperate, " + old + " turn to piracy.");
+    }
+  }
+}
+
+void History::diplomacy()
+{
+  int n = factions.size();
+  for (int a = 0; a < n; a++) {
+    if (factions[a].ended != -1 || faction_settlements(a).empty()) {
+      continue;
+    }
+    for (int b = a + 1; b < n; b++) {
+      if (factions[b].ended != -1 || faction_settlements(b).empty()) {
+        continue;
+      }
+      Hist_faction &A = factions[a], &B = factions[b];
+      bool bandits = (A.type == FACTION_BANDITS || B.type == FACTION_BANDITS);
+      if (bandits) {
+        A.relations[b] = B.relations[a] = -100;
+        if (A.war_since[b] == -1) {
+          A.war_since[b] = B.war_since[a] = fall_year + year;
+        }
+        continue;
+      }
+// Neighbours rub each other the wrong way
+      int rel = A.relations[b] + rng(-5, 5);
+      std::vector<int> sa = faction_settlements(a),
+                       sb = faction_settlements(b);
+      bool close = false;
+      for (int i = 0; !close && i < sa.size(); i++) {
+        for (int j = 0; !close && j < sb.size(); j++) {
+          if (island_distance(settlements[sa[i]].island,
+                              settlements[sb[j]].island) <= 18) {
+            close = true;
+          }
+        }
+      }
+      if (close) {
+        rel -= 3;
+      }
+      if (A.type == B.type) {
+        rel += 1;
+      }
+      rel = clamp_int(rel, -100, 100);
+      A.relations[b] = B.relations[a] = rel;
+
+      if (A.war_since[b] == -1) {
+        if (rel <= -35 && one_in(3)) {
+          A.war_since[b] = B.war_since[a] = fall_year + year;
+          A.allied[b] = B.allied[a] = false;
+          log("War breaks out between " + A.name + " and " + B.name + ".");
+        } else if (rel >= 60 && !A.allied[b]) {
+          A.allied[b] = B.allied[a] = true;
+          log(A.name + " and " + B.name + " swear an alliance.");
+        } else if (rel < 30 && A.allied[b]) {
+          A.allied[b] = B.allied[a] = false;
+          log("The alliance between " + A.name + " and " + B.name +
+              " quietly ends.");
+        }
+      } else {
+        int length = fall_year + year - A.war_since[b];
+        if (length >= 3 && rng(1, 100) <= 10 + length * 2) {
+          A.war_since[b] = B.war_since[a] = -1;
+          A.relations[b] = B.relations[a] = -10;
+          std::vector<int> towns = faction_settlements(rng(0, 1) ? a : b);
+          std::string where = towns.empty() ? "at sea" :
+                              "at " + settlements[towns[0]].name;
+          log(A.name + " and " + B.name + " make peace " + where + ".");
+        }
+      }
+    }
+  }
+
+// Raids
+  for (int a = 0; a < n; a++) {
+    if (factions[a].ended != -1 || faction_settlements(a).empty()) {
+      continue;
+    }
+    bool bandit = (factions[a].type == FACTION_BANDITS);
+    std::vector<int> enemies;
+    for (int b = 0; b < n; b++) {
+      if (b != a && factions[a].war_since[b] != -1 &&
+          factions[b].ended == -1 && !faction_settlements(b).empty()) {
+        enemies.push_back(b);
+      }
+    }
+    if (enemies.empty()) {
+      continue;
+    }
+    if (rng(1, 100) <= (bandit ? 55 : 35)) {
+      raid(a, enemies[rng(0, enemies.size() - 1)]);
+    }
+  }
+}
+
+void History::raid(int a, int b)
+{
+  std::vector<int> mine = faction_settlements(a),
+                   theirs = faction_settlements(b);
+  if (mine.empty() || theirs.empty()) {
+    return;
+  }
+// Strike the enemy settlement closest to any of ours
+  int target = -1, base = -1, best = 9999;
+  for (int i = 0; i < mine.size(); i++) {
+    for (int j = 0; j < theirs.size(); j++) {
+      int d = island_distance(settlements[mine[i]].island,
+                              settlements[theirs[j]].island);
+      if (d < best) {
+        best = d;
+        base = mine[i];
+        target = theirs[j];
+      }
+    }
+  }
+  if (best > 60) {
+    return;    // too far to sail to
+  }
+  Hist_faction &A = factions[a], &B = factions[b];
+  Hist_settlement &T = settlements[target];
+// Bandit lairs are hidden; most hunts find nothing
+  if (B.type == FACTION_BANDITS && A.type != FACTION_BANDITS && rng(1, 100) <= 60) {
+    return;
+  }
+  float mil;
+  switch (A.type) {
+    case FACTION_MILITARY: mil = 1.6f; break;
+    case FACTION_BANDITS:  mil = 2.2f; break;
+    case FACTION_FAITH:    mil = 1.1f; break;
+    case FACTION_TRADERS:  mil = 0.9f; break;
+    default:               mil = 0.8f; break;
+  }
+  float attack = faction_population(a) * 0.25f * mil * rng(60, 140) / 100.0f +
+                 A.wealth / 2;
+  float defend = T.population * (1.0f + T.defense / 40.0f) * 0.5f;
+  if (B.type == FACTION_MILITARY) {
+    defend *= 1.3f;
+  }
+  std::string verb = (A.type == FACTION_BANDITS ? "raid" : "attack");
+  std::stringstream ss;
+
+  if (attack > defend * 1.6f && T.island != 0 && one_in(2)) {
+    if (A.type == FACTION_BANDITS || one_in(3)) {
+      int dead = T.population;
+      settlement_falls(target, SETTLEMENT_RAZED, "");
+      events.pop_back();
+      ss << A.name << " " << verb << " " << T.name << " on " <<
+            island_ref(T.island) << " and burn it to the waterline. " <<
+            dead << " are killed or carried off.";
+      log(ss.str());
+      A.wealth += 20;
+      if (A.type == FACTION_BANDITS) {
+        settlements[base].population += dead / 10;
+      }
+    } else {
+      T.faction = a;
+      T.population = T.population * 3 / 4;
+      ss << A.name << " storm " << T.name << " on " << island_ref(T.island) <<
+            "; it now flies their flag.";
+      log(ss.str());
+    }
+    if (B.leader != -1 && one_in(4)) {
+      int l = B.leader;
+      log(figures[l].full_name() + " of " + B.name + " is killed defending " +
+          T.name + ".");
+      kill_figure(l, "killed defending " + T.name);
+    }
+  } else if (attack > defend) {
+    int lost = T.population * rng(8, 22) / 100;
+    T.population -= lost;
+    A.wealth += 8;
+    B.wealth = std::max(0, B.wealth - 8);
+    if (A.type == FACTION_BANDITS) {
+      settlements[base].population += lost / 5;
+    }
+    if (one_in(3)) {   // don't log every successful raid
+      ss << A.name << " " << verb << " " << T.name << ", taking food and " <<
+            "fuel; " << lost << " defenders die.";
+      log(ss.str());
+    }
+  } else {
+    int lost = settlements[base].population * rng(5, 20) / 100;
+    settlements[base].population -= lost;
+    if (one_in(2)) {
+      ss << "The defenders of " << T.name << " drive off " << A.name << ".";
+      log(ss.str());
+    }
+    if (A.leader != -1 && one_in(8)) {
+      int l = A.leader;
+      log(figures[l].full_name() + " of " + A.name + " dies in the failed " +
+          verb + " on " + T.name + ".");
+      kill_figure(l, "killed attacking " + T.name);
+    }
+  }
+}
+
+void History::bury_dead_factions()
+{
+  for (int f = 0; f < factions.size(); f++) {
+    if (factions[f].ended != -1 || factions[f].founded == fall_year + year) {
+      continue;
+    }
+    if (faction_settlements(f).empty() && (year > 2 || factions[f].parent != -1)) {
+      factions[f].ended = fall_year + year;
+      if (factions[f].leader != -1) {
+        kill_figure(factions[f].leader, "vanished with " + factions[f].name);
+      }
+      log(factions[f].name + " are no more.");
+      for (int o = 0; o < factions.size(); o++) {
+        if (o != f && o < factions[f].war_since.size()) {
+          factions[f].war_since[o] = -1;
+          factions[o].war_since[f] = -1;
+        }
+      }
+    }
+  }
+}
+
+void History::finish()
+{
+  if (!bandits_alive()) {
+    spawn_bandits();
+  }
+  marker.clear();
+  for (int s = 0; s < settlements.size(); s++) {
+    Point p = settlements[s].pos;
+    int key = p.x * WORLDMAP_SIZE + p.y;
+// A living settlement takes precedence over older ruins on the same tile
+    if (marker.count(key) == 0 || settlements[s].state == SETTLEMENT_ALIVE) {
+      marker[key] = s;
+    }
+  }
+}
+
+Island_state History::island_state(int island_id)
+{
+  if (world && island_id == world->get_mainland_id()) {
+    return ISLAND_MAINLAND;
+  }
+  Hist_island* isl = get_island(island_id);
+  if (!isl) {
+    return ISLAND_WILD;
+  }
+  if (isl->settlement != -1) {
+    return (factions[settlements[isl->settlement].faction].type ==
+            FACTION_BANDITS ? ISLAND_LAIR : ISLAND_SETTLED);
+  }
+  if (isl->last_settlement != -1) {
+    return ISLAND_RUINS;
+  }
+  return ISLAND_WILD;
+}
+
+bool History::marker_at(int x, int y, glyph &sym)
+{
+  std::map<int, int>::iterator it = marker.find(x * WORLDMAP_SIZE + y);
+  if (it == marker.end()) {
+    return false;
+  }
+  Hist_settlement &s = settlements[it->second];
+  if (s.state == SETTLEMENT_ALIVE) {
+    sym = glyph('*', factions[s.faction].color, c_black);
+  } else {
+    sym = glyph('*', c_dkgray, c_black);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Output
+
+std::string History::chronicle()
+{
+  std::stringstream ss;
+  ss << "THE CHRONICLE OF THE ISLANDS\n";
+  ss << "The Fall of " << mainland_city << " (" << fall_year << ") to the " <<
+        "present day (" << present_year << ")\n\n";
+
+  int last_year = -9999;
+  for (int i = 0; i < events.size(); i++) {
+    if (events[i].text.empty()) {
+      continue;
+    }
+    if (events[i].year != last_year) {
+      ss << "\n" << events[i].year << " (year " <<
+            events[i].year - fall_year << ")\n";
+      last_year = events[i].year;
+    }
+    ss << "  " << events[i].text << "\n";
+  }
+
+  ss << "\n\nFACTIONS\n";
+  for (int f = 0; f < factions.size(); f++) {
+    Hist_faction &fac = factions[f];
+    ss << "\n" << fac.name << " (" << faction_type_name(fac.type) << ")\n";
+    ss << "  founded " << fac.founded;
+    if (fac.parent != -1) {
+      ss << ", splitting from " << factions[fac.parent].name;
+    }
+    if (fac.ended != -1) {
+      ss << "; destroyed " << fac.ended << "\n";
+      continue;
+    }
+    ss << "\n  leader: " << (fac.leader != -1 ?
+                               figures[fac.leader].full_name() : "none") <<
+          "\n  people: " << faction_population(f) << ", wealth " <<
+          fac.wealth << "\n  holds: ";
+    std::vector<int> own = faction_settlements(f);
+    for (int k = 0; k < own.size(); k++) {
+      ss << (k ? ", " : "") << settlements[own[k]].name << " (" <<
+            island_ref(settlements[own[k]].island) << ", " <<
+            settlements[own[k]].population << ")";
+    }
+    ss << "\n  at war with: ";
+    bool any = false;
+    for (int o = 0; o < factions.size(); o++) {
+      if (o != f && fac.war_since[o] != -1 && factions[o].ended == -1) {
+        ss << (any ? ", " : "") << factions[o].name;
+        any = true;
+      }
+    }
+    ss << (any ? "" : "no one") << "\n  allies: ";
+    any = false;
+    for (int o = 0; o < factions.size(); o++) {
+      if (o != f && fac.allied[o] && factions[o].ended == -1) {
+        ss << (any ? ", " : "") << factions[o].name;
+        any = true;
+      }
+    }
+    ss << (any ? "" : "none") << "\n";
+  }
+
+  ss << "\n\nISLANDS (named, by size)\n";
+  const char* state_names[] = { "wild", "settled", "bandit lair", "ruins",
+                                "mainland" };
+  for (int i = 0; i < islands.size(); i++) {
+    if (islands[i].size < 6) {
+      continue;
+    }
+    ss << "  " << islands[i].name << " [" << i << "] size " <<
+          islands[i].size << ", danger " << islands[i].danger << ": " <<
+          state_names[island_state(i)];
+    if (islands[i].settlement != -1) {
+      Hist_settlement &s = settlements[islands[i].settlement];
+      ss << " - " << s.name << " of " << factions[s.faction].name << " (" <<
+            s.population << ")";
+    } else if (islands[i].last_settlement != -1) {
+      Hist_settlement &s = settlements[islands[i].last_settlement];
+      const char* how[] = { "", "overrun", "razed", "abandoned" };
+      ss << " - " << s.name << ", " << how[s.state] << " in " << s.ended;
+    }
+    ss << "\n";
+  }
+  return ss.str();
+}

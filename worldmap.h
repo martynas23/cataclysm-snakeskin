@@ -8,6 +8,7 @@
 #include "cuss.h"
 #include "pathfind.h"
 #include "monster_spawn.h"
+#include "history.h"
 #include <string>
 #include <istream>
 
@@ -71,6 +72,8 @@ public:
   std::vector<int> get_island_ids();
   std::vector<Point> get_island_points(int id);
 
+  History history;   // Deadwater: the simulated decades since the Fall
+
   Point random_tile_with_terrain(std::string name,       int island = -1);
   Point random_tile_with_terrain(World_terrain* terrain, int island = -1);
 
@@ -91,6 +94,7 @@ private:
                      const std::vector<bool> &lake);
   void place_cities();
   void compute_danger();
+  void apply_history();
   int  idx(int x, int y) { return x * WORLDMAP_SIZE + y; }
   void add_point_to_island(Point p, int id);
 

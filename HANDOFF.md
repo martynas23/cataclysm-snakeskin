@@ -33,6 +33,23 @@ An open-ended sandbox. The world is a random map that's mostly ocean, islands an
 - **`--dump-world`:** writes `worlddump.txt` (terrain plus altitude, temperature, rainfall and danger layers, and stats) and `worlddump_color.txt`. `python tools/render_world.py worlddump_color.txt out.png 6` renders the colour file as a PNG.
 - **Running exe tools:** the exe is a GUI-subsystem program, so bash doesn't wait for it. Use PowerShell `Start-Process .\deadwater.exe -ArgumentList "--dump-world" -Wait`.
 
+## Done: milestone 2b, history simulation (DF-style, layer 2)
+The code is in `history.h` and `history.cpp`. `Worldmap::history` (a `History`) runs at the end of `generate()`, after `compute_danger()` and before `place_monsters()`.
+- **Timeline:** the Fall is `STARTING_YEAR` minus 45–70 years. The mainland city gets a name (`mainland_city`), and named islands come from `setup_islands()`, which also records size, centre, average danger and capacity (based on farmland and old-town tiles).
+- **Founding:** four to six flotillas sail in the year of the Fall. Faction 0 is always settlers and always takes the home island. Faction 1 is always rifle-armed deserters (bandits). The rest are weighted: settlers 35%, military 20%, faith 20%, traders 25%.
+- **Each year:**
+  - stragglers and late flotillas arrive;
+  - settlements grow or starve, small events happen (first child, storms, lighthouses), walls go up, and the dead may overrun them (more likely with high island danger, less with walls);
+  - leaders age and die and successors take over; colonies are founded or ruins reclaimed;
+  - expeditions go into the dead city: they're lost, come back with salvage, or come back with an outbreak;
+  - factions split off (schisms) and starving military factions turn to piracy;
+  - diplomacy shifts (neighbours grow tense; alliances, wars and peace), followed by raids (repelled, looted, captured or razed).
+- **Bandits:** their lairs are hidden (60% of hunts find nothing) and fortified. When every gang is gone, a new one breaks off from some settlement, and at least one exists in the present day.
+- **Home settlement:** it never falls to the dead, can't be razed and never empties.
+- **Results:** `island_state(id)` gives wild, settled, lair, ruins or mainland. `apply_history()` cuts danger on held islands by 65% and adds 25 on ruins. `marker_at()` draws a `*` in the faction's colour (dark gray for ruins) through `Worldmap::get_glyph`, so markers show on the world map and the minimap.
+- **`--dump-world`:** also writes `worldhistory.txt` (the chronicle, factions and islands) and `worlddump_political.txt`. `python tools/render_world.py worlddump_color.txt out.png 6 worlddump_political.txt` draws a political map with a legend.
+- **Not done yet:** History is not saved in `.map` files, so worlds loaded from the world menu have no history; do this with save/load. The world map's info panel doesn't name islands or settlements yet (planned for layer 3, and it needs `cuss/i_world_map.cuss` edited in cussed). Settlements have no real map content (docks, NPCs, walls) yet; that comes with ports.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)
@@ -66,8 +83,7 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 - Worldgen and history like Dwarf Fortress, drawn in Cataclysm2's ASCII look.
 
 ## Not done yet (roadmap)
-0. **History simulation (DF-style, layer 2):** year 0 is the Fall. Simulate decades of survivor groups founding named settlements on islands, factions, raids, wars, settlements being overrun, and named leaders. The end state sets island types and ownership. Output a readable history dump.
-0b. **Worldgen screen and legends browser (layer 3):** an animated map with a ticking year counter, accept or reroll the world, and pages for events, factions, settlements and figures.
+0. **Worldgen screen and legends browser (layer 3):** an animated map with a ticking year counter, accept or reroll the world, and pages for events, factions, settlements and figures.
 1. **Ports and cargo quests with money:** ports or docks on islands, a job board, cargo in the hold, payment on delivery.
 2. **Save/load:** Cataclysm2 never had it. "Load Character" is a stub, and the save key does nothing. `Worldmap` has partial `save_data`/`load_data`. A sandbox needs this.
 3. **Shipyard upgrades:** hull, speed, cargo capacity, maybe a multi-tile boat.

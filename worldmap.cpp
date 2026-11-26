@@ -556,7 +556,11 @@ glyph Worldmap::get_glyph(int x, int y)
   if (!tile) {
     return glyph();
   }
-  glyph ret = tile->top_glyph();
+  glyph ret;
+  if (history.marker_at(x, y, ret)) {   // settlements and ruins
+    return ret;
+  }
+  ret = tile->top_glyph();
   if (tile->terrain->has_flag(WTF_LINE_DRAWING)) {
     bool north = (get_tile(x, y - 1)->terrain->has_flag(WTF_LINE_DRAWING));
     bool  east = (get_tile(x + 1, y)->terrain->has_flag(WTF_LINE_DRAWING));

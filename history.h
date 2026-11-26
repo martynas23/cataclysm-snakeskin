@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <istream>
+#include <ostream>
 
 class Worldmap;
 
@@ -137,6 +139,11 @@ public:
   bool marker_at(int x, int y, glyph &sym);
 
   std::string chronicle();   // the full history as readable text
+
+// Save/load (see savegame.cpp for the string encoding)
+  void save_data(std::ostream& out);
+  bool load_data(std::istream& in, Worldmap* w);
+  void rebuild_markers();
 
 private:
   Worldmap* world;

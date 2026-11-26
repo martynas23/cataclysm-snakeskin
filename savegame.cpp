@@ -1,0 +1,409 @@
+#include "game.h"
+#include "history.h"
+#include "files.h"
+#include "window.h"
+#include "monster.h"
+#include "globals.h"
+#include <fstream>
+#include <sstream>
+
+/* Deadwater: saving and loading.
+ *
+ * A save is one text file, SAVE_DIR/saves/<world name>.sav:
+ *   DEADWATER_SAVE <version>
+ *   the world        (Worldmap::save_data - terrain, spawns, biomes, layers)
+ *   HISTORY ...      (History::save_data)
+ *   OVERRIDES / FOOTPRINT (what the history did to the map)
+ *   GAME ...         (clock, player, boat, money, cargo, standing, weather,
+ *                     navigation, and the monsters around you)
+ * The local map itself lives in SAVE_DIR/<world name>/map.X.Y sector files,
+ * which the submap pool already reads and writes; saving flushes them.
+ *
+ * S saves and quits.  "Load" on the start menu lists the saves.  A save is
+ * not deleted when you die - load it again if you like.
+ */
+
+const int SAVE_VERSION = 1;
+
+// Strings as single tokens: spaces become '|', empty becomes '~'
+std::string save_str(const std::string &s)
+{
+  if (s.empty()) {
+    return "~";
+  }
+  std::string r = s;
+  for (int i = 0; i < r.size(); i++) {
+    if (r[i] == ' ' || r[i] == '\n' || r[i] == '\t') {
+      r[i] = '|';
+    }
+  }
+  return r;
+}
+
+std::string load_str(std::istream &in)
+{
+  std::string r;
+  in >> r;
+  if (r == "~") {
+    return "";
+  }
+  for (int i = 0; i < r.size(); i++) {
+    if (r[i] == '|') {
+      r[i] = ' ';
+    }
+  }
+  return r;
+}
+
+namespace {
+
+void save_item(std::ostream &out, Item &it)
+{
+  out << it.save_data() << "\n";
+}
+
+Item load_item(std::istream &in)
+{
+  Item it;
+  it.load_data(in);
+  return it;
+}
+
+void save_items(std::ostream &out, std::vector<Item> &items)
+{
+  out << items.size() << "\n";
+  for (int i = 0; i < items.size(); i++) {
+    save_item(out, items[i]);
+  }
+}
+
+std::vector<Item> load_items(std::istream &in)
+{
+  std::vector<Item> ret;
+  int n;
+  in >> n;
+  for (int i = 0; i < n && in.good(); i++) {
+    Item it = load_item(in);
+    if (it.is_real()) {
+      ret.push_back(it);
+    }
+  }
+  return ret;
+}
+
+std::string save_path(const std::string &world)
+{
+  return SAVE_DIR + "/saves/" + world + ".sav";
+}
+
+} // namespace
+
+bool Game::save_game()
+{
+  if (!worldmap || !player || !map) {
+    return false;
+  }
+  std::string dir = SAVE_DIR + "/saves";
+  if (!directory_exists(dir) && !create_directory(dir)) {
+    popup("Couldn't create %s.", dir.c_str());
+    return false;
+  }
+  SUBMAP_POOL.save_all();    // the local map, as it is now
+
+  std::ofstream out(save_path(worldmap->get_name()).c_str());
+  if (!out.is_open()) {
+    popup("Couldn't write the save file.");
+    return false;
+  }
+  out << "DEADWATER_SAVE " << SAVE_VERSION << "\n";
+  out << worldmap->save_data() << "\n";
+  worldmap->history.save_data(out);
+  worldmap->save_overrides(out);
+
+  out << "GAME " << SAVE_VERSION << "\n";
+  out << time.save_data() << "\n";
+  out << next_item_uid << " " << next_furniture_uid << "\n";
+
+// The player
+  Player* p = player;
+  Tripoint pa = to_absolute(p->pos);
+  out << save_str(p->name) << " " << (p->male ? 1 : 0) << " " <<
+         save_str(p->profession ? p->profession->name : "") << "\n";
+  out << pa.x << " " << pa.y << " " << pa.z << "\n";
+  Stats &st = p->stats;
+  out << st.strength << " " << st.dexterity << " " << st.intelligence << " " <<
+         st.perception << " " << st.strength_max << " " << st.dexterity_max <<
+         " " << st.intelligence_max << " " << st.perception_max << "\n";
+  out << p->skills.save_data() << "\n";
+  out << p->traits.size();
+  for (int i = 0; i < p->traits.size(); i++) {
+    out << " " << (p->traits[i] ? 1 : 0);
+  }
+  out << "\n";
+  out << p->experience << " " << p->hunger << " " << p->thirst << " " <<
+         p->fatigue << " " << p->stomach_food << " " << p->stomach_water <<
+         " " << p->pain << " " << p->painkill << " " << p->morale << "\n";
+  for (int i = 0; i < HP_PART_MAX; i++) {
+    out << p->current_hp[i] << " " << p->max_hp[i] << " ";
+  }
+  out << "\n" << p->effects.size() << "\n";
+  for (int i = 0; i < p->effects.size(); i++) {
+    Status_effect &e = p->effects[i];
+    out << int(e.type) << " " << e.duration << " " << e.level << " " <<
+           e.step_down.size();
+    for (int k = 0; k < e.step_down.size(); k++) {
+      out << " " << e.step_down[k];
+    }
+    out << "\n";
+  }
+  out << p->chapters_read.size();
+  for (std::map<std::string, int>::iterator it = p->chapters_read.begin();
+       it != p->chapters_read.end(); it++) {
+    out << " " << save_str(it->first) << " " << it->second;
+  }
+  out << "\n";
+  save_item(out, p->weapon);
+  save_items(out, p->inventory);
+  save_items(out, p->items_worn);
+
+// The boat
+  out << (aboard ? 1 : 0) << " " << (boat.exists ? 1 : 0) << " " <<
+         boat.pos.x << " " << boat.pos.y << " " << boat.pos.z << " " <<
+         save_str(boat.name) << " " << boat.cls << " " << boat.plating << " " <<
+         boat.engine << " " << boat.hold_level << " " << boat.invested << " " <<
+         boat.guns_mg << " " << boat.guns_cannon << " " << boat.mg_ammo <<
+         " " << boat.shells << " " << boat.cannon_ready << " " << boat.hull <<
+         " " << boat.headx << " " << boat.heady << "\n";
+
+// Money, cargo, standing, weather, navigation
+  out << cash << " " << last_port << " " << nav_target << " " << storm_left <<
+         " " << wind_dx << " " << wind_dy << " " << raider_faction << " " <<
+         patrol_faction << " " << sea_calm << "\n";
+  out << contracts.size() << "\n";
+  for (int i = 0; i < contracts.size(); i++) {
+    Contract &c = contracts[i];
+    out << save_str(c.cargo) << " " << c.crates << " " << c.lost << " " <<
+           c.value << " " << c.from << " " << c.to << " " << c.faction << " " <<
+           c.pay << " " << c.deadline << " " << (c.overdue ? 1 : 0) << "\n";
+  }
+  out << standing.size();
+  for (int i = 0; i < standing.size(); i++) {
+    out << " " << standing[i];
+  }
+  out << "\n";
+
+// Monsters around you
+  int count = 0;
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    if ((*it)->is_monster() && !(*it)->dead) count++;
+  }
+  out << count << "\n";
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    if (!(*it)->is_monster() || (*it)->dead) continue;
+    Monster* mon = static_cast<Monster*>(*it);
+    Tripoint a = to_absolute(mon->pos);
+    out << save_str(mon->type ? mon->type->name : "") << " " << a.x << " " <<
+           a.y << " " << a.z << " " << mon->current_hp << "\n";
+  }
+  out << "END\n";
+  out.close();
+  return true;
+}
+
+bool Game::load_game(std::string world_name)
+{
+  std::ifstream in(save_path(world_name).c_str());
+  if (!in.is_open()) {
+    popup("Couldn't open the save for %s.", world_name.c_str());
+    return false;
+  }
+  std::string tag;
+  int version;
+  in >> tag >> version;
+  std::getline(in, tag);   // rest of the header line
+  if (version != SAVE_VERSION) {
+    popup("That save is from a different version of Deadwater.");
+    return false;
+  }
+
+  worldmap = new Worldmap;
+  if (!worldmap->load_data(in) ||
+      !worldmap->history.load_data(in, worldmap) ||
+      !worldmap->load_overrides(in)) {
+    popup("The save file is damaged (world).");
+    return false;
+  }
+
+  in >> tag >> version;
+  if (tag != "GAME") {
+    popup("The save file is damaged (game).");
+    return false;
+  }
+  time.load_data(in);
+  in >> next_item_uid >> next_furniture_uid;
+
+// The player
+  player = new Player;
+  player->prep_new_character();
+  Player* p = player;
+  int male;
+  p->name = load_str(in);
+  in >> male;
+  p->male = (male != 0);
+  std::string prof = load_str(in);
+  p->profession = prof.empty() ? NULL : PROFESSIONS.lookup_name(prof);
+  Tripoint pa;
+  in >> pa.x >> pa.y >> pa.z;
+  Stats &st = p->stats;
+  in >> st.strength >> st.dexterity >> st.intelligence >> st.perception >>
+        st.strength_max >> st.dexterity_max >> st.intelligence_max >>
+        st.perception_max;
+  p->skills.load_data(in);
+  int n;
+  in >> n;
+  p->traits.assign(n, false);
+  for (int i = 0; i < n; i++) {
+    int t;
+    in >> t;
+    p->traits[i] = (t != 0);
+  }
+  in >> p->experience >> p->hunger >> p->thirst >> p->fatigue >>
+        p->stomach_food >> p->stomach_water >> p->pain >> p->painkill >>
+        p->morale;
+  for (int i = 0; i < HP_PART_MAX; i++) {
+    in >> p->current_hp[i] >> p->max_hp[i];
+  }
+  in >> n;
+  p->effects.clear();
+  for (int i = 0; i < n; i++) {
+    Status_effect e;
+    int type, steps;
+    in >> type >> e.duration >> e.level >> steps;
+    e.type = Status_effect_type(type);
+    e.step_down.clear();
+    for (int k = 0; k < steps; k++) {
+      int sd;
+      in >> sd;
+      e.step_down.push_back(sd);
+    }
+    p->effects.push_back(e);
+  }
+  in >> n;
+  p->chapters_read.clear();
+  for (int i = 0; i < n; i++) {
+    std::string book = load_str(in);
+    int ch;
+    in >> ch;
+    p->chapters_read[book] = ch;
+  }
+  p->weapon = load_item(in);
+  p->inventory = load_items(in);
+  p->items_worn = load_items(in);
+  p->missions.clear();     // the leftover upstream missions don't persist
+
+// The boat
+  int ab, ex;
+  in >> ab >> ex >> boat.pos.x >> boat.pos.y >> boat.pos.z;
+  boat.name = load_str(in);
+  in >> boat.cls >> boat.plating >> boat.engine >> boat.hold_level >>
+        boat.invested >> boat.guns_mg >> boat.guns_cannon >> boat.mg_ammo >>
+        boat.shells >> boat.cannon_ready >> boat.hull >> boat.headx >>
+        boat.heady;
+  aboard = (ab != 0);
+  boat.exists = (ex != 0);
+  int hull = boat.hull;
+  boat.hull_max = boat.hull = 1;
+  boat.recompute();
+  boat.hull = std::min(hull, boat.hull_max);
+
+// Money, cargo, standing, weather, navigation
+  in >> cash >> last_port >> nav_target >> storm_left >> wind_dx >> wind_dy >>
+        raider_faction >> patrol_faction >> sea_calm;
+  in >> n;
+  contracts.clear();
+  for (int i = 0; i < n; i++) {
+    Contract c;
+    int od;
+    c.cargo = load_str(in);
+    in >> c.crates >> c.lost >> c.value >> c.from >> c.to >> c.faction >>
+          c.pay >> c.deadline >> od;
+    c.overdue = (od != 0);
+    contracts.push_back(c);
+  }
+  in >> n;
+  standing.assign(n, 0);
+  for (int i = 0; i < n; i++) {
+    in >> standing[i];
+  }
+
+// The map around the player
+  Point wt(pa.x / SUBMAP_SIZE, pa.y / SUBMAP_SIZE);
+  SUBMAP_POOL.reset();
+  SUBMAP_POOL.load_area_centered_on(wt.x, wt.y);
+  map = new Map;
+  map->generate(worldmap, wt.x - MAP_SIZE / 2, wt.y - MAP_SIZE / 2, 0);
+  entities.clear();
+  entities.add_entity(player);
+  player->pos = to_local(pa);
+
+// Monsters
+  in >> n;
+  for (int i = 0; i < n; i++) {
+    std::string type = load_str(in);
+    Tripoint a;
+    int hp;
+    in >> a.x >> a.y >> a.z >> hp;
+    Monster_type* mt = MONSTER_TYPES.lookup_name(type);
+    Tripoint loc = to_local(a);
+    if (!mt || entities.entity_at(loc)) {
+      continue;
+    }
+    Monster* mon = new Monster(mt);
+    mon->pos = loc;
+    mon->current_hp = hp;
+    entities.add_entity(mon);
+  }
+  if (in.fail()) {
+    popup("The save file is damaged (end).");
+    return false;
+  }
+
+// Things that are rebuilt rather than saved
+  boards.clear();
+  wake.clear();
+  nav_route.clear();
+  if (nav_target >= 0) {
+    int t = nav_target;
+    set_nav_target(t);
+  }
+  last_target = -1;
+  new_messages = 0;
+  game_over = false;
+  add_msg("<c=ltgreen>Welcome back to %s. It is %s.<c=/>",
+          worldmap->get_name().c_str(), time.get_text().c_str());
+  return true;
+}
+
+// The start menu's "Load": pick a save.  Returns true if one was loaded.
+bool Game::load_menu()
+{
+  std::vector<std::string> files = files_in(SAVE_DIR + "/saves", ".sav");
+  std::vector<std::string> names;
+  for (int i = 0; i < files.size(); i++) {
+    if (files[i].size() > 4 && files[i].substr(files[i].size() - 4) == ".sav") {
+      names.push_back(files[i].substr(0, files[i].size() - 4));
+    }
+  }
+  if (names.empty()) {
+    popup("No saved games yet.");
+    return false;
+  }
+  names.push_back("Cancel");
+  int choice = menu_vec("Load which game?", names);
+  if (choice < 0 || choice >= names.size() - 1) {
+    return false;
+  }
+  return load_game(names[choice]);
+}

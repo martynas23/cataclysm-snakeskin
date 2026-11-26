@@ -1396,6 +1396,52 @@ void Submap_pool::remove_submap(Submap* sm)
   instances.remove(sm);
 }
 
+// Deadwater: on save, write every sector we hold (without unloading it)
+void Submap_pool::save_all()
+{
+  if (sector.x == -1) {
+    return;
+  }
+  std::string map_dir = SAVE_DIR + "/" + GAME.worldmap->get_name();
+  if (!directory_exists(map_dir) && !create_directory(map_dir)) {
+    debugmsg("Couldn't create directory '%s'.", map_dir.c_str());
+    return;
+  }
+  for (int sx = sector.x; sx < sector.x + 3; sx++) {
+    for (int sy = sector.y; sy < sector.y + 3; sy++) {
+      std::stringstream filename;
+      filename << map_dir << "/map." << sx << "." << sy;
+      std::ofstream fout(filename.str().c_str());
+      if (!fout.is_open()) {
+        debugmsg("Couldn't open '%s' for writing.", filename.str().c_str());
+        return;
+      }
+      int start_x = sx * SECTOR_SIZE, start_y = sy * SECTOR_SIZE;
+      for (int mx = start_x; mx < start_x + SECTOR_SIZE; mx++) {
+        for (int my = start_y; my < start_y + SECTOR_SIZE; my++) {
+          Tripoint curpos(mx, my, 0);
+          while (point_map.count(curpos) > 0) {
+            fout << curpos.x << " " << curpos.y << " " << curpos.z <<
+                    std::endl << point_map[curpos]->save_data() << std::endl;
+            curpos.z++;
+          }
+        }
+      }
+    }
+  }
+}
+
+// Deadwater: forget every loaded submap (they're re-read from disk as needed)
+void Submap_pool::reset()
+{
+  while (!instances.empty()) {
+    delete instances.front();
+    instances.pop_front();
+  }
+  point_map.clear();
+  sector = Point(-1, -1);
+}
+
 void Submap_pool::clear_submaps(int sector_x, int sector_y)
 {
   std::string map_dir = SAVE_DIR + "/" + GAME.worldmap->get_name();

@@ -154,6 +154,23 @@ The code is in `shipyard.cpp`; `Boat` and `Boat_class` are in `game.h`.
 - **Hostility (`islanders.cpp`):** `Monster::is_enemy` makes people hostile to every monster outside their genus, but to the player only when `people_hostile_at` (standing with the island's faction ≤ −40). Zombies and bandits treat people as enemies through the normal genus rule, so villages fight off whatever turns up.
 - **Talking:** walking into a friendly islander gives a choice of (t)alk, (a)ttack or leave (`meet_islander`). Talking gives a random line (`talk_to_islander`): a welcome, a guard's warning, job board advice, a chronicle event about this place or faction ("my grandmother used to talk about 2041..."), where the nearest bandit lair is, or a nearby unresettled ruin worth scavenging. Attacking, once confirmed, costs −50 standing with the faction (spreading to its allies and enemies) and then attacks normally.
 
+## Done: milestone 7, save and load
+- **Saving:** **`S`** saves and quits (`IACTION_SAVE` → `Game::save_game`).
+- **Loading:** **Load Character** on the start menu lists `save/saves/*.sav` (`Game::load_menu` → `load_game`).
+- **Death:** a save is *not* deleted when you die.
+- **The save file, `save/saves/<world>.sav`, in order:**
+  - a `DEADWATER_SAVE <version>` header;
+  - `Worldmap::save_data`: terrain, spawn lists, biomes, layers;
+  - `History::save_data`: islands, figures, factions with relations, wars and alliances, settlements, events;
+  - `Worldmap::save_overrides`: `port_original` and `footprint`, so that advancing history or rebuilding works after a load;
+  - `GAME`: the clock (`Time::save_data`), item and furniture uids, the player (name, sex, profession, absolute position, stats, `Skill_set::save_data`, traits, needs, HP, status effects, chapters read, weapon, inventory and worn items through `Item::save_data`), the boat (everything), cash, last port, nav target, storm and wind, contracts, standing, and the monsters around you (type, absolute position, HP).
+- **Strings:** written as single tokens with `save_str`/`load_str` (spaces become `|`, empty becomes `~`).
+- **Rebuilt on load rather than saved:** job boards, the wake, the nav route (`set_nav_target`), and history markers. Upstream missions are dropped.
+- **The local map:** lives in `save/<world>/map.X.Y` sector files. `Submap_pool::save_all()` flushes the loaded sectors on save, and `Submap_pool::reset()` clears the pool for a new game or a load.
+- **World names:** every New Game world now gets a unique `randomize_name()` name, so each has its own sector folder and save. The old shared `current_world` folder is no longer used.
+- **Access:** `Player` and `Entity` declare `friend class Game` for this.
+- **Checked:** saved at a harbor with a contract, a machine gun, a marked target and $4620, quit, relaunched and loaded. Position, HUD, contract, standing and chronicle all matched.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)
@@ -187,7 +204,6 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 - Worldgen and history like Dwarf Fortress, drawn in Cataclysm2's ASCII look.
 
 ## Not done yet (roadmap)
-2. **Save/load:** Cataclysm2 never had it. "Load Character" is a stub, and the save key does nothing. `Worldmap` has partial `save_data`/`load_data`. A sandbox needs this.
 4. **Sea dangers:** sea zombies, storms, reefs, hull damage. Re-theme island monsters (there are only 13 types today).
 5. **Polish:** the title screen still shows the Cataclysm II banner (`cuss/i_starting_menu.cuss`), and the starting missions are leftovers ("take some codeine"). The Help menu's Key Commands, Item Index and Monster Index pages were never implemented upstream (`help.cpp`). Long sea trips are slow (about 25 tiles per world tile); consider autopilot on the world map.
 

@@ -223,6 +223,11 @@ public:
   void fire_boat_guns();
   Tripoint aim_boat_gun(int range, std::string gun);
   void draw_boat_hull(Tripoint deck);
+/**** Save / load (savegame.cpp) ****/
+  bool save_game();
+  bool load_game(std::string world_name);
+  bool load_menu();
+
 /**** Island people (islanders.cpp) ****/
   int  faction_at(Tripoint local);        // faction holding that island, or -1
   bool people_hostile_at(Tripoint local);

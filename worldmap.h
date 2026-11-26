@@ -112,6 +112,11 @@ private:
   std::map<int, World_terrain*> port_original; // tile idx -> terrain under a port
   std::map<int, int> footprint;  // tile idx -> settlement whose village/camp/ruins it is
   void place_people();           // islanders, bandits and the dead in footprints
+public:
+// Deadwater save/load of what apply_history() did to the map
+  void save_overrides(std::ostream& out);
+  bool load_overrides(std::istream& in);
+private:
   int  idx(int x, int y) { return x * WORLDMAP_SIZE + y; }
   void add_point_to_island(Point p, int id);
 

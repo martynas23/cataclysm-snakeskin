@@ -1,3 +1,5 @@
+#include <sstream>
+#include <istream>
 #include "skill.h"
 #include "stringfunc.h"
 #include "window.h" // For debugmsg()
@@ -244,4 +246,23 @@ bool is_skill_mental(Skill_type type)
   }
   debugmsg("ERROR - Escaped is_skill_mental() switch!");
   return false;
+}
+
+// Deadwater: save/load
+std::string Skill_set::save_data()
+{
+  std::stringstream ret;
+  for (int i = 0; i < SKILL_MAX; i++) {
+    ret << level[i] << " " << max_level[i] << " " << (unlocked[i] ? 1 : 0) << " ";
+  }
+  return ret.str();
+}
+
+void Skill_set::load_data(std::istream& data)
+{
+  for (int i = 0; i < SKILL_MAX; i++) {
+    int u;
+    data >> level[i] >> max_level[i] >> u;
+    unlocked[i] = (u != 0);
+  }
 }

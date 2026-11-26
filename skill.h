@@ -2,6 +2,7 @@
 #define _SKILL_H_
 
 #include <string>
+#include <istream>
 
 enum Skill_type
 {
@@ -69,6 +70,9 @@ struct Skill_set
   int  improve_cost(Skill_type type);
   bool is_unlocked(Skill_type type) const;
   bool maxed_out(Skill_type type) const;  // true if level >= max_level
+// Deadwater: save/load
+  std::string save_data();
+  void load_data(std::istream& data);
 
 private:
   int     level[SKILL_MAX];

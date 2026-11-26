@@ -1305,6 +1305,11 @@ void History::finish()
   if (!bandits_alive()) {
     spawn_bandits();
   }
+  rebuild_markers();
+}
+
+void History::rebuild_markers()
+{
   marker.clear();
   for (int s = 0; s < settlements.size(); s++) {
     Point p = settlements[s].pos;
@@ -1436,4 +1441,131 @@ std::string History::chronicle()
     ss << "\n";
   }
   return ss.str();
+}
+
+// ---------------------------------------------------------------------------
+// Save/load.  Strings go through save_str/load_str (savegame.cpp), which turn
+// spaces into '|' so every value is a single token.
+
+std::string save_str(const std::string &s);
+std::string load_str(std::istream &in);
+
+void History::save_data(std::ostream& out)
+{
+  out << "HISTORY 1\n";
+  out << fall_year << " " << present_year << " " << year << " " <<
+         save_str(mainland_city) << "\n";
+  out << islands.size() << "\n";
+  for (int i = 0; i < islands.size(); i++) {
+    Hist_island &isl = islands[i];
+    out << isl.id << " " << save_str(isl.name) << " " << isl.size << " " <<
+           isl.center.x << " " << isl.center.y << " " << isl.danger << " " <<
+           isl.capacity << " " << isl.settlement << " " <<
+           isl.last_settlement << "\n";
+  }
+  out << figures.size() << "\n";
+  for (int i = 0; i < figures.size(); i++) {
+    Hist_figure &f = figures[i];
+    out << f.id << " " << save_str(f.name) << " " << save_str(f.title) <<
+           " " << f.faction << " " << f.born << " " << f.died << " " <<
+           save_str(f.fate) << "\n";
+  }
+  out << factions.size() << "\n";
+  for (int i = 0; i < factions.size(); i++) {
+    Hist_faction &f = factions[i];
+    out << f.id << " " << save_str(f.name) << " " << int(f.type) << " " <<
+           int(f.color) << " " << f.founded << " " << f.ended << " " <<
+           f.leader << " " << f.parent << " " << f.wealth << " " <<
+           f.relations.size();
+    for (int k = 0; k < f.relations.size(); k++) {
+      out << " " << f.relations[k] << " " << f.war_since[k] << " " <<
+             (f.allied[k] ? 1 : 0);
+    }
+    out << "\n";
+  }
+  out << settlements.size() << "\n";
+  for (int i = 0; i < settlements.size(); i++) {
+    Hist_settlement &s = settlements[i];
+    out << s.id << " " << save_str(s.name) << " " << s.island << " " <<
+           s.pos.x << " " << s.pos.y << " " << s.faction << " " << s.founded <<
+           " " << s.population << " " << s.defense << " " << int(s.state) <<
+           " " << s.ended << " " << (s.starving ? 1 : 0) << "\n";
+  }
+  out << events.size() << "\n";
+  for (int i = 0; i < events.size(); i++) {
+    out << events[i].year << " " << save_str(events[i].text) << "\n";
+  }
+}
+
+bool History::load_data(std::istream& in, Worldmap* w)
+{
+  clear();
+  world = w;
+  std::string tag;
+  int version, n;
+  in >> tag >> version;
+  if (tag != "HISTORY") {
+    return false;
+  }
+  in >> fall_year >> present_year >> year;
+  mainland_city = load_str(in);
+  in >> n;
+  islands.resize(n);
+  for (int i = 0; i < n; i++) {
+    Hist_island &isl = islands[i];
+    in >> isl.id;
+    isl.name = load_str(in);
+    in >> isl.size >> isl.center.x >> isl.center.y >> isl.danger >>
+          isl.capacity >> isl.settlement >> isl.last_settlement;
+  }
+  in >> n;
+  figures.resize(n);
+  for (int i = 0; i < n; i++) {
+    Hist_figure &f = figures[i];
+    in >> f.id;
+    f.name = load_str(in);
+    f.title = load_str(in);
+    in >> f.faction >> f.born >> f.died;
+    f.fate = load_str(in);
+  }
+  in >> n;
+  factions.resize(n);
+  for (int i = 0; i < n; i++) {
+    Hist_faction &f = factions[i];
+    int type, color, rels;
+    in >> f.id;
+    f.name = load_str(in);
+    in >> type >> color >> f.founded >> f.ended >> f.leader >> f.parent >>
+          f.wealth >> rels;
+    f.type = Faction_type(type);
+    f.color = nc_color(color);
+    f.relations.resize(rels);
+    f.war_since.resize(rels);
+    f.allied.resize(rels);
+    for (int k = 0; k < rels; k++) {
+      int al;
+      in >> f.relations[k] >> f.war_since[k] >> al;
+      f.allied[k] = (al != 0);
+    }
+  }
+  in >> n;
+  settlements.resize(n);
+  for (int i = 0; i < n; i++) {
+    Hist_settlement &s = settlements[i];
+    int state, starving;
+    in >> s.id;
+    s.name = load_str(in);
+    in >> s.island >> s.pos.x >> s.pos.y >> s.faction >> s.founded >>
+          s.population >> s.defense >> state >> s.ended >> starving;
+    s.state = Settlement_state(state);
+    s.starving = (starving != 0);
+  }
+  in >> n;
+  events.resize(n);
+  for (int i = 0; i < n; i++) {
+    in >> events[i].year;
+    events[i].text = load_str(in);
+  }
+  rebuild_markers();
+  return !in.fail();
 }

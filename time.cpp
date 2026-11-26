@@ -414,3 +414,19 @@ std::string season_name(Season season)
   }
   return "BUG - Escaped season_name switch";
 }
+
+// Deadwater: save/load
+std::string Time::save_data()
+{
+  std::stringstream ret;
+  ret << year << " " << int(season) << " " << day << " " << hour << " " <<
+         minute << " " << second << " " << turn;
+  return ret.str();
+}
+
+void Time::load_data(std::istream& data)
+{
+  int s;
+  data >> year >> s >> day >> hour >> minute >> second >> turn;
+  season = Season(s);
+}

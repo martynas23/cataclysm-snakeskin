@@ -109,8 +109,16 @@ bool Game::setup_new_game(int world_index)
  * stale sectors left in SAVE_DIR) before play starts.
  */
     if (worldmap->get_name().empty()) {
-      worldmap->set_name("current_world");
+// Every new world gets its own name (and so its own sector folder and save)
+      for (int tries = 0; tries < 50; tries++) {
+        worldmap->randomize_name();
+        if (!directory_exists(SAVE_DIR + "/" + worldmap->get_name()) &&
+            !file_exists(SAVE_DIR + "/saves/" + worldmap->get_name() + ".sav")) {
+          break;
+        }
+      }
     }
+    SUBMAP_POOL.reset();   // nothing from an earlier game in this session
     std::string dirs[2] = { SAVE_DIR, SAVE_DIR + "/" + worldmap->get_name() };
     for (int d = 0; d < 2; d++) {
       std::vector<std::string> files = files_in(dirs[d], "map.");
@@ -232,8 +240,10 @@ bool Game::starting_menu()
       }
 
     } else if (ch == 'l' || ch == 'L') {
-// TODO: Load character here
-      return true;
+// Deadwater: load a saved game
+      if (load_menu()) {
+        return true;
+      }
 
     } else if (ch == 'w' || ch == 'W') {
       current_world = world_screen();
@@ -838,6 +848,17 @@ there.<c=/>", map->get_name(examine).c_str());
 --test flag.");
       } else {
         debug_command();
+      }
+      break;
+
+    case IACTION_SAVE:
+      if (query_yn("Save and quit?")) {
+        if (save_game()) {
+          popup("Saved. Your world, %s, will be waiting.",
+                worldmap->get_name().c_str());
+          game_over = true;
+          player->action_points = 0;
+        }
       }
       break;
 

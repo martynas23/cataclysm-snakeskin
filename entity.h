@@ -354,6 +354,7 @@ public:
 // Furniture dragged
   std::vector<Furniture_pos> dragged;
 private:
+  friend class Game;   // Deadwater: save/load (savegame.cpp)
   std::map<std::string, int> chapters_read;
   int morale;
 };

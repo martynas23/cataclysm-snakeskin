@@ -178,6 +178,8 @@ public:
  * which will place [center_x][center_y] in the center sector.
  */
   void load_area_centered_on(int center_x, int center_y);
+  void save_all();   // Deadwater: write every loaded sector to disk (keep them)
+  void reset();      // Deadwater: drop everything (new game / load)
 
   int size();
   std::string all_size();

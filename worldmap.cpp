@@ -997,3 +997,47 @@ bool Worldmap::load_data(std::istream& data)
 
   return true;
 }
+
+// Deadwater: the terrain under harbors/villages/ruins, and which settlement
+// each footprint tile belongs to, so a loaded world can be re-built later.
+void Worldmap::save_overrides(std::ostream& out)
+{
+  out << "OVERRIDES " << port_original.size();
+  for (std::map<int, World_terrain*>::iterator it = port_original.begin();
+       it != port_original.end(); it++) {
+    out << " " << it->first << " " << (it->second ? it->second->uid : -1);
+  }
+  out << "\nFOOTPRINT " << footprint.size();
+  for (std::map<int, int>::iterator it = footprint.begin();
+       it != footprint.end(); it++) {
+    out << " " << it->first << " " << it->second;
+  }
+  out << "\n";
+}
+
+bool Worldmap::load_overrides(std::istream& in)
+{
+  std::string tag;
+  int n;
+  in >> tag >> n;
+  if (tag != "OVERRIDES") {
+    return false;
+  }
+  port_original.clear();
+  for (int i = 0; i < n; i++) {
+    int key, uid;
+    in >> key >> uid;
+    port_original[key] = (uid == -1 ? NULL : WORLD_TERRAIN.lookup_uid(uid));
+  }
+  in >> tag >> n;
+  if (tag != "FOOTPRINT") {
+    return false;
+  }
+  footprint.clear();
+  for (int i = 0; i < n; i++) {
+    int key, s;
+    in >> key >> s;
+    footprint[key] = s;
+  }
+  return !in.fail();
+}

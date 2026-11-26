@@ -84,6 +84,7 @@ public:
   int max_hp    [HP_PART_MAX];
 
 private:
+  friend class Game;   // Deadwater: save/load (savegame.cpp)
   std::string name;
   bool male;
   Profession* profession;

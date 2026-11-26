@@ -33,8 +33,28 @@ struct Boat
   int hull, hull_max;
   int move_cost;   // Action points spent per tile while sailing
   int headx, heady; // Direction of travel, for drawing the bow
+  int hold_max;     // Cargo crates the hold can take
   Boat() : exists(false), name("Gull"), hull(60), hull_max(60),
-           move_cost(50), headx(1), heady(0) { }
+           move_cost(50), headx(1), heady(0), hold_max(6) { }
+};
+
+// Deadwater: a cargo contract from a harbor's job board (see port.cpp).
+struct Contract
+{
+  std::string cargo;   // "medical supplies"
+  int crates;
+  int value;           // what one crate is worth to a buyer
+  int from, to;        // settlement ids (History::settlements)
+  int faction;         // who hired you
+  int pay;             // paid on delivery
+  int deadline;        // turn by which it must arrive
+  bool overdue;        // deadline passed: the cargo now counts as stolen
+};
+
+struct Port_board
+{
+  int turn_made;
+  std::vector<Contract> offers;
 };
 
 class Game
@@ -149,6 +169,23 @@ public:
   void draw_boat();
   void put_map_glyph(Tripoint local, glyph g);
 
+/**** Ports and cargo (port.cpp) ****/
+  Point player_world_tile();     // world tile of the boat if aboard, else player
+  int  port_here();              // settlement whose harbor we're at, or -1
+  void port_menu(int settlement);
+  void contracts_screen();
+  void check_contracts();        // deadlines and arrival messages, every turn
+  int  get_standing(int faction);
+  void change_standing(int faction, int amount, bool spread);
+  std::string standing_text(int value);
+  nc_color standing_color(int value);
+  int  hold_used();
+  std::string direction_to(Point from, Point to);
+  std::string turns_text(int turns);
+  void generate_board(int settlement);
+  bool set_course(int settlement); // autopilot to that harbor
+  bool autopilot_step();           // false when the autopilot stops
+
 /**** Contained data ****/
   Boat boat;
   bool aboard;
@@ -159,6 +196,15 @@ public:
   Entity_pool entities;
 
   Time time;
+
+// Deadwater economy
+  int cash;
+  std::vector<Contract> contracts;   // cargo in the hold
+  std::vector<int> standing;         // per faction, -100 .. 100
+  std::map<int, Port_board> boards;  // job boards by settlement
+  int last_port;                     // for "you come alongside" messages
+  std::vector<Point> course;         // autopilot waypoints (world tiles)
+  int course_port;                   // settlement the autopilot heads for
 
 // Not used; TODO: Remove this?
   Generic_map scent_map;

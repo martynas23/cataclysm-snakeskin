@@ -5,6 +5,17 @@ Name: ocean
   Spread_cost: 100000
 Done
 
+# Deadwater: a settlement's harbor, placed on its island's coast by the
+# history simulation.  Relational, so its map turns to face the sea.
+Name: port
+  Display_name: harbor
+  Glyph: H ltcyan black
+  Flags: relational no_river
+  Connector: ocean
+  Road_cost: 150
+  Spread_cost: 100
+Done
+
 Name: field
   Glyph: . green black
   Beach: beach

@@ -59,6 +59,21 @@ The code is in `history.h` and `history.cpp`. `Worldmap::history` (a `History`) 
 - **World map (`M`):** the info panel names the island and settlement under the cursor (drawn straight onto rows 7–8 of the legend window), and Esc now closes the map.
 - **Known issue:** the local map draws a few columns into the HUD area. This is upstream and predates Deadwater.
 
+## Done: milestone 3, ports, cargo contracts, reputation, autopilot
+- **Harbors:** every living settlement sits on its island's coast (`History::found_settlement` picks the dry tile next to open sea that is nearest the island's middle). `Worldmap::apply_history` stamps a `port` world terrain there and puts the old terrain back when a settlement falls (`port_original`). `port` is relational with `Connector: ocean`, and `data/mapgen/port.map` has specs for 0/1/11/2/3/4 sea sides, rotated by the engine. Each has piers, a harbor office with a `job board` furniture, and crates; the one-side variant also has a stockade. Don't use `=` as a mapgen tile character; the parser uses it as the separator. You now start moored at your home harbor.
+- **Economy (`port.cpp`, Game members):**
+  - `cash` (start $60) and the `Boat::hold_max` hold (6 crates).
+  - `contracts` (cargo in the hold), `standing` per faction (home faction starts at +25), and `boards` (job boards per settlement, refreshed every 12 game hours).
+- **Port screen** (**`P`** at a harbor, or examine the job board):
+  - **Jobs:** keys `abcefg` (skipping `d`). Destinations are weighted toward nearby harbors, never bandits or enemies of the issuer. Pay = crates × value × 15% + distance × crates + 10. Time allowed = 3× the sailing estimate + 2 hours.
+  - **`d`, deliver:** pays in full and gives standing +6 with the issuer and +3 with the receiver. Late delivery pays half and gives +25 back.
+  - **`1-9`, sell:** 50% of value at a market, 80% at a bandit fence. Selling to the issuer or its ally is refused, at −10 standing. Selling contract cargo, or missing the deadline (`check_contracts`, every turn), is theft: −40 with the issuer, a third of that with its allies, and a small gain with its enemies.
+  - **Standing bands:** distrusted (≤ −15) means no work, hostile (≤ −40) means the harbor is closed. Bandit lairs give no jobs but fence anything.
+- **`J`, contracts screen:** your cargo with direction, distance and time left, plus standing with every faction. **`1-9`** sets a course for that cargo's harbor, and **`h`** lists every harbor, nearest first, to set a course anywhere.
+- **Autopilot (`set_course` / `autopilot_step`):** a breadth-first search over sea world tiles to the water next to the harbor, then steering a tile per move. It never steps ashore, and any key takes the helm. About 2 seconds of real time per league.
+- **HUD:** shows `$cash hold x/6 (J)` in the status box, and the location reads "<Settlement> harbor" at a port. Coming alongside a harbor prints a message.
+- **Not yet:** saving (contracts, standing and cash are lost on quit, like everything else); losing cargo to attacks (comes with sea dangers); hostile factions shooting at you; buying anything (supplies, repairs, upgrades). Ruined settlements have no ruin map yet.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)
@@ -92,7 +107,6 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 - Worldgen and history like Dwarf Fortress, drawn in Cataclysm2's ASCII look.
 
 ## Not done yet (roadmap)
-1. **Ports and cargo quests with money:** ports or docks on islands, a job board, cargo in the hold, payment on delivery.
 2. **Save/load:** Cataclysm2 never had it. "Load Character" is a stub, and the save key does nothing. `Worldmap` has partial `save_data`/`load_data`. A sandbox needs this.
 3. **Shipyard upgrades:** hull, speed, cargo capacity, maybe a multi-tile boat.
 4. **Sea dangers:** sea zombies, storms, reefs, hull damage. Re-theme island monsters (there are only 13 types today).

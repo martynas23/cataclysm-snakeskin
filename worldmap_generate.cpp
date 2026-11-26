@@ -208,6 +208,26 @@ void Worldmap::advance_history(int years)
 // Settled islands have been cleared of the dead; ruins are crawling with them.
 void Worldmap::apply_history()
 {
+// Harbors: put back whatever was under old ports, then build a port at every
+// living settlement (bandit lairs too - they have their own sort of dock).
+  World_terrain* port = WORLD_TERRAIN.lookup_name("port");
+  for (std::map<int, World_terrain*>::iterator it = port_original.begin();
+       it != port_original.end(); it++) {
+    tiles[it->first / W][it->first % W].terrain = it->second;
+  }
+  port_original.clear();
+  for (int s = 0; port && s < history.settlements.size(); s++) {
+    Hist_settlement &set = history.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE) {
+      continue;
+    }
+    int i = idx(set.pos.x, set.pos.y);
+    if (port_original.count(i) == 0) {
+      port_original[i] = tiles[set.pos.x][set.pos.y].terrain;
+    }
+    tiles[set.pos.x][set.pos.y].terrain = port;
+  }
+
   for (int i = 0; i < W * W; i++) {
     int id = island_id[i];
     if (id < 0) {

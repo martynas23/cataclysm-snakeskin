@@ -23,6 +23,10 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  cash      = 0;
+  last_port = -1;
+  course.clear();
+  course_port = -1;
   last_target = -1;
   new_messages = 0;
   next_item_uid = 0;
@@ -113,13 +117,33 @@ bool Game::setup_new_game(int world_index)
   }
 // entities[0] should always be the player!
   entities.add_entity(player);
-// The second argument of 0 means "on the main island"
-  Point start = worldmap->random_tile_with_terrain("beach", 0);
-  if (start.x == -1) {  // Home island has no beach?  Use any beach.
-    start = worldmap->random_tile_with_terrain("beach");
+// Deadwater: start moored at the home island's harbor, if it has one.
+  History &hist = worldmap->history;
+  Point start(-1, -1);
+  bool at_port = false;
+  if (!hist.islands.empty() && hist.islands[0].settlement != -1) {
+    start = hist.settlements[hist.islands[0].settlement].pos;
+    at_port = true;
   }
+  if (start.x == -1) {
+// The second argument of 0 means "on the main island"
+    start = worldmap->random_tile_with_terrain("beach", 0);
+    if (start.x == -1) {  // Home island has no beach?  Use any beach.
+      start = worldmap->random_tile_with_terrain("beach");
+    }
 // Set the starting point to a shipwreck beach!
-  worldmap->set_terrain(start.x, start.y, "beach_shipwreck");
+    worldmap->set_terrain(start.x, start.y, "beach_shipwreck");
+  }
+// The economy
+  cash = 60;
+  contracts.clear();
+  boards.clear();
+  standing.assign(hist.factions.size(), 0);
+  if (at_port) {
+    standing[hist.settlements[hist.islands[0].settlement].faction] = 25;
+  }
+  last_port = -1;
+  course.clear();
 // Prep our Submap_pool.
 /*
   if (TESTING_MODE) {
@@ -144,7 +168,9 @@ bool Game::setup_new_game(int world_index)
              map->get_range_text().c_str());
   }
 */
-  worldmap->set_terrain(start.x, start.y, "beach");
+  if (!at_port) {
+    worldmap->set_terrain(start.x, start.y, "beach");
+  }
 
 
   last_target = -1;
@@ -325,7 +351,10 @@ bool Game::main_loop()
     }
 
 // The player doesn't get to give input if they have an active activity.
-    if (!player->activity.is_active()) {
+    if (!player->activity.is_active() && !course.empty()) {
+// Deadwater: the autopilot has the helm
+      autopilot_step();
+    } else if (!player->activity.is_active()) {
       long ch = input();
 // Fetch the action bound to whatever key we pressed...
       Interface_action act = KEYBINDINGS.bound_to_key(ch);
@@ -343,6 +372,8 @@ bool Game::main_loop()
   if (game_over) {
     return false; // This terminates the game
   }
+// Deadwater: deadlines, harbor arrivals
+  check_contracts();
 // Advance the turn
   time.increment();
   return true;    // This keeps the game going
@@ -474,6 +505,12 @@ there.<c=/>", map->get_name(examine).c_str());
           pickup_items(examine);
         }
 
+        Furniture* furn = map->furniture_at(examine);
+        if (furn && furn->get_name() == "job board" && port_here() != -1) {
+          port_menu(port_here());
+          erase();
+          break;
+        }
         std::stringstream description;
         description << "That is " << map->get_name_indefinite(examine) << ".";
         if (map->furniture_at(examine)) {
@@ -716,6 +753,21 @@ there.<c=/>", map->get_name(examine).c_str());
 
     case IACTION_MESSAGES_SCROLL_FORWARD:
       i_hud.add_data("text_messages",  1);
+      break;
+
+    case IACTION_PORT: {
+      int p = port_here();
+      if (p == -1) {
+        add_msg("There's no harbor here. Sail up to one (they show as * on the world map) and try again.");
+      } else {
+        port_menu(p);
+        erase();
+      }
+    } break;
+
+    case IACTION_CONTRACTS:
+      contracts_screen();
+      erase();
       break;
 
     case IACTION_LEGENDS:
@@ -1515,7 +1567,13 @@ void Game::update_hud()
   Submap* sm = map->get_center_submap();
 // TODO: This prints the DATA name of the World_ter; we want the DISPLAY name
   if (sm) {
-    i_hud.set_data("text_location", sm->get_world_ter_name());
+    int port = port_here();
+    if (port != -1) {
+      i_hud.set_data("text_location", worldmap->history.settlements[port].name +
+                     " harbor");
+    } else {
+      i_hud.set_data("text_location", sm->get_world_ter_name());
+    }
   }
 // Update speed
   i_hud.set_data("num_speed", player->get_speed());
@@ -1528,6 +1586,16 @@ void Game::update_hud()
     boat_ss << "<c=ltblue>Aboard the " << boat.name << "<c=/> (hull " <<
                boat.hull << "/" << boat.hull_max << ") " << status;
     status = boat_ss.str();
+  }
+// Deadwater: purse and hold
+  {
+    std::stringstream purse;
+    purse << " <c=yellow>$" << cash << "<c=/>  hold " << hold_used() << "/" <<
+             boat.hold_max;
+    if (!contracts.empty()) {
+      purse << " <c=ltgray>(J)<c=/>";
+    }
+    status += purse.str();
   }
   //std::string status = player->get_hunger_text() + " " + player->get_thirst_text();
   i_hud.set_data("text_status", status);

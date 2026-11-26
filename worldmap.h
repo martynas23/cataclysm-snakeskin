@@ -104,6 +104,7 @@ private:
   void place_cities();
   void compute_danger();
   void apply_history();
+  std::map<int, World_terrain*> port_original; // tile idx -> terrain under a port
   int  idx(int x, int y) { return x * WORLDMAP_SIZE + y; }
   void add_point_to_island(Point p, int id);
 

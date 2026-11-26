@@ -5,373 +5,683 @@
 #include "window.h"
 #include <math.h>
 #include <sstream>
+#include <queue>
+#include <algorithm>
+#include <functional>
+
+/* Deadwater world generation.
+ *
+ * The world is built the way a physical world would be, in stages:
+ *   1. Landforms: one fractal height field.  One edge of the map rises into the
+ *      mainland; elsewhere only the high points break the sea, as islands and
+ *      island arcs.  A shallow shelf off the mainland makes islands denser there.
+ *   2. Islands: connected landmasses get ids (0 = home, 1 = mainland).
+ *   3. Climate: temperature from latitude and altitude; rainfall from noise,
+ *      distance to the sea and altitude.
+ *   4. Hydrology: depressions are filled (priority flood), water flows
+ *      downhill to the sea, and tiles with enough upstream rain become river.
+ *      Deep depressions become lakes; a few big rivers enter from inland.
+ *   5. Biomes from climate, then coasts (beach / mangrove / salt marsh).
+ *   6. Old-world towns: one great city on the mainland coast, towns inland and
+ *      on the larger islands, roads within each landmass.
+ *   7. Danger: rises toward the mainland; it drives monster placement.
+ */
+
+namespace {
+
+const int W = WORLDMAP_SIZE;
+
+struct Value_noise
+{
+  int period;
+  std::vector<float> lattice;
+
+  Value_noise(int P = 256) : period(P), lattice(P * P)
+  {
+    for (int i = 0; i < lattice.size(); i++) {
+      lattice[i] = rng(0, 20000) / 10000.0f - 1.0f;
+    }
+  }
+
+  float v(int i, int j)
+  {
+    i = ((i % period) + period) % period;
+    j = ((j % period) + period) % period;
+    return lattice[i * period + j];
+  }
+
+  float at(float x, float y)
+  {
+    int x0 = (int)floor(x), y0 = (int)floor(y);
+    float fx = x - x0, fy = y - y0;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    float a = v(x0, y0)     + (v(x0 + 1, y0)     - v(x0, y0))     * fx;
+    float b = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * fx;
+    return a + (b - a) * fy;
+  }
+
+// Fractal sum of octaves; result is roughly in [-0.7, 0.7]
+  float fbm(float x, float y, float freq, int octaves)
+  {
+    float sum = 0, amp = 1, norm = 0;
+    for (int o = 0; o < octaves; o++) {
+      sum  += amp * at(x * freq + o * 17.31f, y * freq + o * 31.77f);
+      norm += amp;
+      amp  *= 0.5f;
+      freq *= 2.0f;
+    }
+    return sum / norm;
+  }
+};
+
+bool inbounds(int x, int y)
+{
+  return (x >= 0 && x < W && y >= 0 && y < W);
+}
+
+const int DX4[4] = { -1, 1,  0, 0 };
+const int DY4[4] = {  0, 0, -1, 1 };
+
+// Distance from the mainland edge, and position along it.
+void edge_coords(int side, int x, int y, int &depth, int &along)
+{
+  switch (side) {
+    case 0:  depth = y;         along = x; break;
+    case 1:  depth = W - 1 - x; along = y; break;
+    case 2:  depth = W - 1 - y; along = x; break;
+    default: depth = x;         along = y; break;
+  }
+}
+
+// Multi-source BFS distance (4-connected) from every tile where src is true,
+// moving only through tiles where pass is true.  Unreached tiles get 9999.
+std::vector<int> bfs_distance(const std::vector<bool> &src,
+                              const std::vector<bool> &pass, bool diagonal)
+{
+  std::vector<int> dist(W * W, 9999);
+  std::queue<int> q;
+  for (int i = 0; i < W * W; i++) {
+    if (src[i]) {
+      dist[i] = 0;
+      q.push(i);
+    }
+  }
+  while (!q.empty()) {
+    int i = q.front();
+    q.pop();
+    int x = i / W, y = i % W;
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        if ((dx == 0 && dy == 0) || (!diagonal && dx != 0 && dy != 0)) {
+          continue;
+        }
+        int nx = x + dx, ny = y + dy;
+        if (!inbounds(nx, ny)) {
+          continue;
+        }
+        int n = nx * W + ny;
+        if (pass[n] && dist[n] > dist[i] + 1) {
+          dist[n] = dist[i] + 1;
+          q.push(n);
+        }
+      }
+    }
+  }
+  return dist;
+}
+
+} // namespace
 
 void Worldmap::generate()
 {
-// Points_live is used below to track which points to update
-  std::vector<Point> points_live;
-// Used below when deciding when to turn lakes into ocean
-  Lake_status lake[WORLDMAP_SIZE][WORLDMAP_SIZE];
-  City_status city[WORLDMAP_SIZE][WORLDMAP_SIZE];
-  std::vector<Point> lake_seeds;
-  std::vector<Point> city_seeds;
-  for (int x = 0; x < WORLDMAP_SIZE; x++) {
-    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
       biomes[x][y] = NULL;
-      lake[x][y] = LAKE_NOTLAKE;
-      city[x][y] = CITY_NOTCITY;
-    }
-  }
-// Randomly seed biomes
-  for (std::list<Biome*>::iterator it = BIOMES.instances.begin();
-       it != BIOMES.instances.end();
-       it++) {
-    for (int n = 0; n < WORLDMAP_SIZE / 10; n++) {
-      Point p( rng(0, WORLDMAP_SIZE - 1), rng(0, WORLDMAP_SIZE - 1) );
-      points_live.push_back(p);
-      if ((*it)->has_flag(BIOME_FLAG_LAKE)) {
-        lake_seeds.push_back(p);
-        lake[p.x][p.y] = LAKE_UNCHECKED;
-      }
-      if ((*it)->has_flag(BIOME_FLAG_CITY)) {
-        city_seeds.push_back(p);
-        city[p.x][p.y] = CITY_HUB;
-      }
-      biomes[p.x][p.y] = (*it);
+      tiles[x][y].terrain = NULL;
+      tiles[x][y].monsters.clear();
     }
   }
 
-  while (!points_live.empty()) {
-    std::vector<Point> new_points;
-    //std::vector<Point> points_copy = points_live;
-    int i = rng(0, points_live.size() - 1);
-    std::vector<Point> valid_growth;
-    Point p = points_live[i];
-    if (p.x > 0 && biomes[p.x - 1][p.y] == NULL) {
-      valid_growth.push_back( Point(p.x - 1, p.y) );
-    }
-    if (p.y > 0 && biomes[p.x][p.y - 1] == NULL) {
-      valid_growth.push_back( Point(p.x, p.y - 1) );
-    }
-    if (p.x < WORLDMAP_SIZE - 1 && biomes[p.x + 1][p.y] == NULL) {
-      valid_growth.push_back( Point(p.x + 1, p.y) );
-    }
-    if (p.y < WORLDMAP_SIZE - 1 && biomes[p.x][p.y + 1] == NULL) {
-      valid_growth.push_back( Point(p.x, p.y + 1) );
-    }
-    if (valid_growth.empty()) { // No valid points - this point is dead!
-      points_live.erase(points_live.begin() + i);
-      i--;
-    } else {
-      Point growth = valid_growth[rng(0, valid_growth.size() - 1)];
-      biomes[growth.x][growth.y] = biomes[p.x][p.y];
-      lake[growth.x][growth.y] = lake[p.x][p.y];
-      if (city[p.x][p.y] == CITY_HUB) {
-        city[growth.x][growth.y] = CITY_RAW;
-      } else {
-        city[growth.x][growth.y] = city[p.x][p.y];
-      }
-      points_live.push_back( growth );
+// The home island must not be joined to the mainland; reroll if it is.
+  for (int attempt = 1; attempt <= 20; attempt++) {
+    Point home;
+    generate_landforms(home);
+    if (find_islands(home, attempt < 20)) {
+      break;
     }
   }
 
-// Now look at the biomes and randomly select a terrain for each
-  for (int x = 0; x < WORLDMAP_SIZE; x++) {
-    for (int y = 0; y < WORLDMAP_SIZE; y++) {
-      if (biomes[x][y]) {
-        tiles[x][y].terrain = biomes[x][y]->pick_terrain();
-      } else {
-        tiles[x][y].set_terrain("ocean");
+  generate_climate();
+
+  std::vector<bool> river(W * W, false), lake(W * W, false);
+  generate_hydrology(river, lake);
+  assign_biomes(river, lake);
+  place_cities();
+
+// Add some bonuses / road bonuses
+// See worldmap.h for BONUS_SPACING definition
+  for (int x = BONUS_SPACING; x < W; x += BONUS_SPACING) {
+    for (int y = BONUS_SPACING; y < W; y += BONUS_SPACING) {
+      if (!one_in(3)) {
+        add_bonus(x, y);
       }
     }
   }
 
-/* At this point, we have a lot of blobs of terrain, but no ocean!
- * The draw_island function sets altitude to 100 at its center and randomly
- * slopes down in a way that introduces penisulas &c
- */
+  compute_danger();
+  place_monsters();
+}
 
-  std::vector<std::vector<int> > altitude;
-  std::vector<int> tmpvec;
-  for (int x = 0; x < WORLDMAP_SIZE; x++) {
-    tmpvec.push_back(0);
+void Worldmap::generate_landforms(Point &home)
+{
+  Value_noise base, ridge, coast, region;
+  mainland_side = rng(0, 3);
+
+  std::vector<float> elev(W * W);
+  std::vector<bool> open_sea(W * W, false);  // used to pick the sea level
+  const float coast_depth = W * 0.14f;
+
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int depth, along;
+      edge_coords(mainland_side, x, y, depth, along);
+// The mainland coast wanders in and out along the edge
+      float cline = coast_depth + 14.0f * coast.fbm(along, 0.5f, 1 / 22.0f, 3);
+      float mainland = 1.0f / (1.0f + exp(-(cline - depth) / 2.5f));
+      float off = depth - cline;
+      float shelf = (off > 0 ? exp(-off / 14.0f) : 1.0f);
+
+      float n = base.fbm(x, y, 1 / 9.0f, 4);
+      float g = region.fbm(x, y, 1 / 48.0f, 2);  // archipelagos vs open sea
+      float r = 1.0f - fabs(ridge.fbm(x, y, 1 / 40.0f, 3)) * 1.6f;
+      if (r < 0) {
+        r = 0;
+      }
+      r = r * r * r;                // sharp ridges: island arcs
+      float e = 0.60f * n + 0.30f * r + 0.28f * g +
+                0.50f * mainland + 0.12f * shelf;
+
+// Keep the three other edges of the world open sea
+      int de = W;
+      for (int s = 0; s < 4; s++) {
+        if (s == mainland_side) {
+          continue;
+        }
+        int d2, a2;
+        edge_coords(s, x, y, d2, a2);
+        if (d2 < de) {
+          de = d2;
+        }
+      }
+      if (de < 9) {
+        e -= (9 - de) / 9.0f * 0.9f * (1.0f - mainland);
+      }
+
+      elev[x * W + y] = e;
+      open_sea[x * W + y] = (off > 10 && de >= 9);
+    }
   }
-  for (int x = 0; x < WORLDMAP_SIZE; x++) {
-    altitude.push_back(tmpvec);
+
+// Sea level: about this fraction of the open-sea area becomes island
+  std::vector<float> sample;
+  for (int i = 0; i < W * W; i++) {
+    if (open_sea[i]) {
+      sample.push_back(elev[i]);
+    }
   }
+  std::sort(sample.begin(), sample.end());
+  float sea = sample.empty() ? 0.5f : sample[(int)(sample.size() * 0.86f)];
 
-/* Deadwater: an archipelago instead of one continent.
- * Island 0 is the home island near the middle of the map; around it we scatter
- * dozens of smaller islands, some of them in chains.  draw_islet() is bounded,
- * so islands only grow while their altitude stays above sea level.
- */
-  int center = WORLDMAP_SIZE / 2, shift = WORLDMAP_SIZE / 15;
-  Point home( rng(center - shift, center + shift),
-              rng(center - shift, center + shift) );
-  std::vector<Point> island_centers;
-  island_centers.push_back(home);
-  draw_islet(altitude, home, 70, 0);
-
-  const int margin = 6, min_spacing = 11;
-  int next_id = 1;
-  for (int attempt = 0; attempt < 600 && next_id < 60; attempt++) {
-    Point c( rng(margin, WORLDMAP_SIZE - 1 - margin),
-             rng(margin, WORLDMAP_SIZE - 1 - margin) );
-    bool too_close = false;
-    for (int i = 0; !too_close && i < island_centers.size(); i++) {
-      if (rl_dist(c, island_centers[i]) < min_spacing) {
-        too_close = true;
+// The home island: a guaranteed rise near the middle of the map
+  int center = W / 2, shift = W / 15;
+  int hx = rng(center - shift, center + shift),
+      hy = rng(center - shift, center + shift);
+  float bump = sea - elev[hx * W + hy];
+  if (bump < 0) {
+    bump = 0;
+  }
+  bump += 0.10f;
+  for (int x = hx - 15; x <= hx + 15; x++) {
+    for (int y = hy - 15; y <= hy + 15; y++) {
+      if (inbounds(x, y)) {
+        float d2 = (x - hx) * (x - hx) + (y - hy) * (y - hy);
+        elev[x * W + y] += bump * exp(-d2 / (2 * 3.5f * 3.5f));
       }
     }
-    if (too_close) {
+  }
+
+  for (int i = 0; i < W * W; i++) {
+    int a = (int)((elev[i] - sea) * 1000);
+    if (a == 0) {
+      a = (elev[i] > sea ? 1 : -1);
+    }
+    altitude[i] = a;
+  }
+  home = Point(hx, hy);
+}
+
+// With strict == false (the last attempt) we accept whatever we got.
+bool Worldmap::find_islands(Point home_point, bool strict)
+{
+  int home = home_point.x * W + home_point.y;
+  islands.clear();
+  mainland_id = -1;
+  std::fill(island_id.begin(), island_id.end(), -1);
+
+// Label every 4-connected landmass
+  std::vector<int> comp(W * W, -1);
+  std::vector< std::vector<int> > members;
+  for (int i = 0; i < W * W; i++) {
+    if (altitude[i] <= 0 || comp[i] != -1) {
       continue;
     }
-    island_centers.push_back(c);
-    int size;
-    switch (rng(1, 10)) {
-      case 1:  size = rng(60, 85); break;  // big island
-      case 2:
-      case 3:
-      case 4:  size = rng(35, 60); break;  // medium
-      default: size = rng(12, 35); break;  // islet / rock
-    }
-    draw_islet(altitude, c, size, next_id);
-// Sometimes trail off into a chain of smaller islets
-    if (one_in(4)) {
-      Point link = c;
-      int link_size = size;
-      int dx = rng(-1, 1), dy = rng(-1, 1);
-      if (dx == 0 && dy == 0) {
-        dx = 1;
-      }
-      for (int n = rng(2, 4); n > 0 && link_size > 10; n--) {
-        link.x += dx * rng(3, 5);
-        link.y += dy * rng(3, 5);
-        link_size = link_size * rng(55, 80) / 100;
-        if (link.x < margin || link.x >= WORLDMAP_SIZE - margin ||
-            link.y < margin || link.y >= WORLDMAP_SIZE - margin) {
-          break;
-        }
-        draw_islet(altitude, link, link_size, next_id);
-      }
-    }
-    next_id++;
-  }
-
-// Now find all lake biomes that are ocean-adjacent and make them shallows.
-// Also, all the surviving lakes should become a river seed
-  std::vector<Point> river_seeds;
-  for (int i = 0; i < lake_seeds.size(); i++) {
-    std::vector<Point> lake_points;
-    std::vector<Point> live_points;
-    lake_points.push_back( lake_seeds[i] );
-    live_points.push_back( lake_seeds[i] );
-    bool ocean = false;
-    while (!live_points.empty()) {
-      Point p = live_points[0];
-      for (int x = p.x - 1; x <= p.x + 1; x++) {
-        for (int y = p.y - 1; y <= p.y + 1; y++) {
-          if (x >= 0 && x < WORLDMAP_SIZE && y >= 0 && y < WORLDMAP_SIZE) {
-            if (lake[x][y] == LAKE_UNCHECKED) {
-              lake_points.push_back( Point(x, y) );
-              live_points.push_back( Point(x, y) );
-              lake[x][y] = LAKE_CHECKED;
-            } else if (!ocean && altitude[x][y] <= 0) {
-              ocean = true;
-            }
-          }
-        }
-      }
-      live_points.erase(live_points.begin());
-    }
-    if (ocean) {
-      for (int i = 0; i < lake_points.size(); i++) {
-        Point p = lake_points[i];
-        altitude[p.x][p.y] = 0;
-        //set_terrain(p.x, p.y, "tester");
-      }
-    } else {
-      river_seeds.push_back( lake_seeds[i] );
-    }
-  }
-
-// For each river seed, draw a river that *tends* to slope down until it hits
-// ocean.
-
-  for (int i = 0; i < river_seeds.size(); i++) {
-    Point rp = river_seeds[i];
-    bool done = false;
-// TODO: This occasionally fails to terminate.
-    while (!done) {
-      if (!tiles[rp.x][rp.y].terrain->has_flag(WTF_NO_RIVER) &&
-          !tiles[rp.x][rp.y].terrain->has_flag(WTF_WATER)      ) {
-        tiles[rp.x][rp.y].set_terrain("river");
-      }
-      std::vector<Point> next;
-      std::vector<int> chances;
-      int total_chance = 0;
-      for (int n = 1; n <= 4; n++) {
-        int x, y;
-        switch (n) {
-          case 1: x = rp.x - 1; y = rp.y    ; break;
-          case 2: x = rp.x + 1; y = rp.y    ; break;
-          case 3: x = rp.x    ; y = rp.y - 1; break;
-          case 4: x = rp.x    ; y = rp.y + 1; break;
-        }
-        if (x < 0 || x >= WORLDMAP_SIZE || y < 0 || y >= WORLDMAP_SIZE ||    
-            tiles[x][y].terrain->has_flag(WTF_SALTY) || altitude[x][y] <= 0) {
-          done = true;
-// no_river tiles are only acceptable if it has the water flag too
-        } else if (!tiles[x][y].terrain->has_flag(WTF_NO_RIVER) ||
-                   tiles[x][y].terrain->has_flag(WTF_WATER)) {
-          next.push_back( Point(x, y) );
-          int chance;
-          if (altitude[x][y] > altitude[rp.x][rp.y]) {
-            //chance = 100 + altitude[rp.x][rp.y] - altitude[x][y];
-            chance = 5;
-          } else { // Better chance for places we slope down to
-            //chance = 150 + altitude[rp.x][rp.y] - altitude[x][y];
-            chance = 20;
-          }
-          if (tiles[x][y].terrain->has_flag(WTF_WATER)) {
-            chance += 7;
-          }
-          chances.push_back(chance);
-          total_chance += chance;
-        }
-      }
-      if (chances.empty()) {
-        done = true;
-      }
-// Now pick from among those options.
-      if (!done) {
-        int index = rng(1, total_chance);
-        bool pick_done = false;
-        for (int i = 0; !pick_done && i < chances.size(); i++) {
-          index -= chances[i];
-          if (index <= 0) {
-            rp = next[i];
-            pick_done = true;
+    int c = members.size();
+    members.push_back(std::vector<int>());
+    std::vector<int> stack(1, i);
+    comp[i] = c;
+    while (!stack.empty()) {
+      int t = stack.back();
+      stack.pop_back();
+      members[c].push_back(t);
+      int x = t / W, y = t % W;
+      for (int d = 0; d < 4; d++) {
+        int nx = x + DX4[d], ny = y + DY4[d];
+        if (inbounds(nx, ny)) {
+          int n = nx * W + ny;
+          if (altitude[n] > 0 && comp[n] == -1) {
+            comp[n] = c;
+            stack.push_back(n);
           }
         }
       }
     }
   }
+  if (comp[home] == -1) {   // can't happen (the bump guarantees land)
+    altitude[home] = 1;
+    comp[home] = members.size();
+    members.push_back(std::vector<int>(1, home));
+  }
 
-// Take everything with altitude <= 0 and set it to be ocean.
-  for (int x = 0; x < WORLDMAP_SIZE; x++) {
-    for (int y = 0; y < WORLDMAP_SIZE; y++) {
-      if (altitude[x][y] <= 0 && !biomes[x][y]->has_flag(BIOME_FLAG_NO_OCEAN)) {
-        tiles[x][y].set_terrain("ocean");
-        biomes[x][y] = BIOMES.lookup_name("ocean");
-// If it's a hub, i.e. a city_seed, try to reposition it within 5 tiles
-        if (city[x][y] == CITY_HUB) {
-          for (int i = 0; i < city_seeds.size(); i++) {
-            if (city_seeds[i].x == x && city_seeds[i].y == y) {
-              i = city_seeds.size();
-              bool done = false;
-              for (int rad = 1; !done && rad <= 5; rad++) {
-                for (int rx = x - rad; !done && rx <= x + rad; rx++) {
-                  int ry = y - rad;
-                  if (rx >= 0 && rx < WORLDMAP_SIZE &&
-                      ry >= 0 && ry < WORLDMAP_SIZE &&
-                      altitude[rx][ry] > 0 && city[rx][ry] != CITY_NOTCITY &&
-                      !done) {
-                    city[rx][ry] = CITY_RAW;
-                    city_seeds.push_back( Point(rx, ry) );
-                    done = true;
-                  }
-                  ry = y + rad;
-                  if (rx >= 0 && rx < WORLDMAP_SIZE &&
-                      ry >= 0 && ry < WORLDMAP_SIZE &&
-                      altitude[rx][ry] > 0 && city[rx][ry] != CITY_NOTCITY &&
-                      !done) {
-                    city[rx][ry] = CITY_RAW;
-                    city_seeds.push_back( Point(rx, ry) );
-                    done = true;
-                  }
-                }
-                for (int ry = y - rad; !done && ry <= y + rad; ry++) {
-                  int rx = x - rad;
-                  if (rx >= 0 && rx < WORLDMAP_SIZE &&
-                      ry >= 0 && ry < WORLDMAP_SIZE &&
-                      altitude[rx][ry] > 0 && city[rx][ry] != CITY_NOTCITY &&
-                      !done) {
-                    city[rx][ry] = CITY_RAW;
-                    city_seeds.push_back( Point(rx, ry) );
-                    done = true;
-                  }
-                  rx = x + rad;
-                  if (rx >= 0 && rx < WORLDMAP_SIZE &&
-                      ry >= 0 && ry < WORLDMAP_SIZE &&
-                      altitude[rx][ry] > 0 && city[rx][ry] != CITY_NOTCITY &&
-                      !done) {
-                    city[rx][ry] = CITY_RAW;
-                    city_seeds.push_back( Point(rx, ry) );
-                    done = true;
-                  }
-                }
-              }
-            }
-          }
-        }
-        city[x][y] = CITY_NOTCITY;
+// The mainland is the biggest landmass touching the mainland edge
+  int main_comp = -1;
+  for (int c = 0; c < members.size(); c++) {
+    bool edge = false;
+    for (int k = 0; !edge && k < members[c].size(); k++) {
+      int depth, along;
+      edge_coords(mainland_side, members[c][k] / W, members[c][k] % W,
+                  depth, along);
+      edge = (depth == 0);
+    }
+    if (edge && (main_comp == -1 ||
+                 members[c].size() > members[main_comp].size())) {
+      main_comp = c;
+    }
+  }
+  if (main_comp == comp[home]) {
+    if (strict) {
+      return false;
+    }
+    main_comp = -1;
+  }
+// The home island should be a real island, not a rock or a continent
+  if (strict && (main_comp == -1 || members[comp[home]].size() < 40 ||
+                 members[comp[home]].size() > 300)) {
+    return false;
+  }
+
+// Ids: home 0, mainland 1, then the rest from biggest to smallest
+  std::vector<int> order;
+  for (int c = 0; c < members.size(); c++) {
+    if (c != main_comp && c != comp[home]) {
+      order.push_back(c);
+    }
+  }
+  for (int a = 0; a < order.size(); a++) {   // simple selection sort by size
+    for (int b = a + 1; b < order.size(); b++) {
+      if (members[order[b]].size() > members[order[a]].size()) {
+        std::swap(order[a], order[b]);
+      }
+    }
+  }
+  if (main_comp != -1) {
+    order.insert(order.begin(), main_comp);
+  }
+  order.insert(order.begin(), comp[home]);
+  for (int id = 0; id < order.size(); id++) {
+    std::vector<int> &m = members[order[id]];
+    for (int k = 0; k < m.size(); k++) {
+      island_id[m[k]] = id;
+      add_point_to_island(Point(m[k] / W, m[k] % W), id);
+    }
+  }
+  mainland_id = (main_comp != -1 ? 1 : -1);
+  return true;
+}
+
+void Worldmap::generate_climate()
+{
+  Value_noise heat, rain;
+  std::vector<bool> sea(W * W), land(W * W);
+  for (int i = 0; i < W * W; i++) {
+    sea[i]  = (altitude[i] <= 0);
+    land[i] = !sea[i];
+  }
+  std::vector<int> coastdist = bfs_distance(sea, land, false);
+
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int i = idx(x, y);
+      int alt = altitude[i] > 0 ? altitude[i] : 0;
+// North is cold, south is warm; height cools.
+      float t = 4.0f + 23.0f * y / (W - 1) - alt / 110.0f +
+                3.0f * heat.fbm(x, y, 1 / 30.0f, 2);
+      temperature[i] = (int)floor(t + 0.5f);
+
+      float r = 52.0f + 45.0f * rain.fbm(x, y, 1 / 42.0f, 3);
+      int cd = coastdist[i] == 9999 ? 0 : coastdist[i];
+      if (cd < 5) {
+        r += (5 - cd) * 3;         // sea air
       } else {
-        if (city[x][y] == CITY_HUB) {
-          city[x][y] = CITY_RAW;
+        r -= (cd - 5) * 1.1f;      // the mainland interior dries out
+      }
+      r += alt / 70.0f;            // hills catch rain
+      if (r < 0) {
+        r = 0;
+      } else if (r > 100) {
+        r = 100;
+      }
+      rainfall[i] = (int)r;
+    }
+  }
+}
+
+void Worldmap::generate_hydrology(std::vector<bool> &river,
+                                  std::vector<bool> &lake)
+{
+// Priority flood: water reaches every land tile from the sea along a path
+// that never goes uphill (after filling pits).  down[] points downstream.
+  std::vector<int> filled(W * W), down(W * W, -1), order;
+  std::vector<bool> done(W * W, false);
+  typedef std::pair<int, int> Entry;
+  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry> > pq;
+  for (int i = 0; i < W * W; i++) {
+    if (altitude[i] <= 0) {
+      filled[i] = altitude[i];
+      done[i] = true;
+      pq.push(Entry(filled[i], i));
+    }
+  }
+  while (!pq.empty()) {
+    Entry e = pq.top();
+    pq.pop();
+    int i = e.second, x = i / W, y = i % W;
+    for (int d = 0; d < 4; d++) {
+      int nx = x + DX4[d], ny = y + DY4[d];
+      if (!inbounds(nx, ny)) {
+        continue;
+      }
+      int n = nx * W + ny;
+      if (done[n]) {
+        continue;
+      }
+      done[n] = true;
+      filled[n] = std::max(altitude[n], filled[i] + 1);
+      down[n] = i;
+      order.push_back(n);
+      pq.push(Entry(filled[n], n));
+    }
+  }
+
+// Flow accumulation, upstream first
+  std::vector<int> acc(W * W, 0);
+  for (int i = 0; i < W * W; i++) {
+    if (altitude[i] > 0) {
+      acc[i] = rainfall[i];
+    }
+  }
+// One or two great rivers flow in from the mainland interior, off the map
+  int big_rivers = rng(1, 2);
+  for (int b = 0; b < big_rivers; b++) {
+    int along = rng(W / 6, W - W / 6), x, y;
+    switch (mainland_side) {
+      case 0:  x = along; y = 0;     break;
+      case 1:  x = W - 1; y = along; break;
+      case 2:  x = along; y = W - 1; break;
+      default: x = 0;     y = along; break;
+    }
+    if (altitude[idx(x, y)] > 0) {
+      acc[idx(x, y)] += rng(6000, 12000);
+    }
+  }
+  for (int k = order.size() - 1; k >= 0; k--) {
+    int n = order[k];
+    if (down[n] >= 0 && altitude[down[n]] > 0) {
+      acc[down[n]] += acc[n];
+    }
+  }
+
+  for (int i = 0; i < W * W; i++) {
+    if (altitude[i] <= 0) {
+      continue;
+    }
+    if (filled[i] - altitude[i] >= 70) {
+      lake[i] = true;
+    } else if (acc[i] >= 2600) {
+      river[i] = true;
+    }
+  }
+}
+
+void Worldmap::assign_biomes(const std::vector<bool> &river,
+                             const std::vector<bool> &lake)
+{
+  Biome *b_ocean  = BIOMES.lookup_name("ocean"),
+        *b_grass  = BIOMES.lookup_name("grassland"),
+        *b_forest = BIOMES.lookup_name("forest"),
+        *b_swamp  = BIOMES.lookup_name("swamp"),
+        *b_fungus = BIOMES.lookup_name("mushroom forest"),
+        *b_rocky  = BIOMES.lookup_name("rocky"),
+        *b_lake   = BIOMES.lookup_name("lake");
+  Value_noise blight;
+
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int i = idx(x, y);
+      int alt = altitude[i], t = temperature[i], r = rainfall[i];
+      Biome* b;
+      if (alt <= 0) {
+        b = b_ocean;
+      } else if (lake[i]) {
+        b = b_lake;
+      } else if (alt > 620 || (alt > 420 && r < 35)) {
+        b = b_rocky;
+      } else if (t >= 17 && r >= 66 && alt < 140) {
+        b = b_swamp;
+      } else if (r >= 50 && blight.fbm(x, y, 1 / 14.0f, 2) > 0.47f) {
+        b = b_fungus;
+      } else if (r >= 46 || (t < 9 && r >= 38)) {
+        b = b_forest;
+      } else {
+        b = b_grass;
+      }
+      biomes[x][y] = b;
+      tiles[x][y].terrain = b->pick_terrain();
+      if (river[i]) {
+        tiles[x][y].set_terrain("river");
+      }
+    }
+  }
+
+// Coasts
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int i = idx(x, y);
+      if (altitude[i] <= 0 || lake[i] || river[i]) {
+        continue;
+      }
+      bool coastal = false;
+      for (int dx = -1; !coastal && dx <= 1; dx++) {
+        for (int dy = -1; !coastal && dy <= 1; dy++) {
+          coastal = (inbounds(x + dx, y + dy) &&
+                     altitude[idx(x + dx, y + dy)] <= 0);
         }
-        int range = tiles[x][y].terrain->beach_range;
-        if (range != -1) {
-          for (int xn = x - range; xn <= x + range; xn++) {
-            for (int yn = y - range; yn <= y + range; yn++) {
-              if (xn >= 0 && xn < WORLDMAP_SIZE &&
-                  yn >= 0 && yn < WORLDMAP_SIZE && altitude[xn][yn] <= 0) {
-                tiles[x][y].terrain = make_into_beach(tiles[x][y].terrain);
-              }
-            }
+      }
+      if (!coastal) {
+        continue;
+      }
+      Biome* b = biomes[x][y];
+      if (b == b_rocky) {
+        continue;                                  // sea cliffs
+      } else if (b == b_swamp) {
+        tiles[x][y].set_terrain("salt marsh");
+      } else if (b == b_forest && temperature[i] >= 20) {
+        tiles[x][y].set_terrain("mangrove");
+      } else {
+        tiles[x][y].set_terrain("beach");
+      }
+    }
+  }
+}
+
+void Worldmap::place_cities()
+{
+  std::vector< std::vector<City_status> >
+    city(W, std::vector<City_status>(W, CITY_NOTCITY));
+  std::vector<Point> city_seeds;
+  std::vector<int> city_radius;
+  Biome* b_city = BIOMES.lookup_name("city");
+
+  std::vector<bool> sea(W * W), land(W * W);
+  for (int i = 0; i < W * W; i++) {
+    sea[i]  = (altitude[i] <= 0);
+    land[i] = !sea[i];
+  }
+  std::vector<int> coastdist = bfs_distance(sea, land, false);
+
+// The great city of the old world, on the mainland coast
+  {
+    int target = rng(W / 4, W - W / 4);
+    Point best(-1, -1);
+    int best_score = 99999;
+    for (int x = 0; x < W; x++) {
+      for (int y = 0; y < W; y++) {
+        int i = idx(x, y);
+        if (island_id[i] != mainland_id || coastdist[i] < 4 ||
+            coastdist[i] > 9 || tiles[x][y].terrain->has_flag(WTF_WATER)) {
+          continue;
+        }
+        int depth, along;
+        edge_coords(mainland_side, x, y, depth, along);
+        int score = abs(along - target) * 4 + depth;
+        if (score < best_score) {
+          best_score = score;
+          best = Point(x, y);
+        }
+      }
+    }
+    if (best.x != -1) {
+      city_seeds.push_back(best);
+      city_radius.push_back(rng(12, 15));
+    }
+  }
+
+// Smaller towns: a few more on the mainland, and on the bigger islands
+  std::vector<int> ids = get_island_ids();
+  for (int k = 0; k < ids.size(); k++) {
+    int id = ids[k];
+    std::vector<Point> &pts = islands[id];
+    int towns = 0, radius = 0;
+    if (id == mainland_id) {
+      towns = rng(3, 5);
+    } else if (pts.size() >= 70) {
+      towns = (rng(1, 10) <= 7 ? 1 : 0);
+    } else if (pts.size() >= 30) {
+      towns = (rng(1, 10) <= 3 || id == 0 ? 1 : 0);
+    }
+    for (int t = 0; t < towns; t++) {
+      Point best(-1, -1);
+      for (int tries = 0; tries < 60 && best.x == -1; tries++) {
+        Point p = pts[rng(0, pts.size() - 1)];
+        int i = idx(p.x, p.y);
+        if (coastdist[i] < 2 || tiles[p.x][p.y].terrain->has_flag(WTF_WATER)) {
+          continue;
+        }
+        bool too_close = false;
+        for (int s = 0; s < city_seeds.size(); s++) {
+          if (rl_dist(p, city_seeds[s]) < city_radius[s] + 10) {
+            too_close = true;
           }
         }
+        if (!too_close) {
+          best = p;
+        }
+      }
+      if (best.x != -1) {
+        city_seeds.push_back(best);
+        if (id == mainland_id) {
+          city_radius.push_back(rng(4, 7));
+        } else if (pts.size() >= 70) {
+          city_radius.push_back(rng(3, 5));
+        } else {
+          city_radius.push_back(rng(2, 3));
+        }
       }
     }
   }
 
-// Erase any remaining below-water cities
+// Mark the ground each town will grow over
+  for (int s = 0; s < city_seeds.size(); s++) {
+    Point c = city_seeds[s];
+    int id = island_id[idx(c.x, c.y)], rad = city_radius[s];
+    for (int x = c.x - rad; x <= c.x + rad; x++) {
+      for (int y = c.y - rad; y <= c.y + rad; y++) {
+        if (!inbounds(x, y) || island_id[idx(x, y)] != id ||
+            tiles[x][y].terrain->has_flag(WTF_WATER)) {
+          continue;
+        }
+        int dx = x - c.x, dy = y - c.y;
+        if (dx * dx + dy * dy <= rad * rad + rng(-rad, rad)) {
+          city[x][y] = CITY_RAW;
+          biomes[x][y] = b_city;
+          tiles[x][y].set_terrain("town square");
+        }
+      }
+    }
+    city[c.x][c.y] = CITY_RAW;
+  }
+
+// Roads: each town to the nearest other town on the same landmass
   for (int i = 0; i < city_seeds.size(); i++) {
-    Point p = city_seeds[i];
-    if (tiles[p.x][p.y].terrain->road_cost <= 0 ||
-        altitude[p.x][p.y] <= 0) {
-      city_seeds.erase(city_seeds.begin() + i);
-      i--;
-    }
-  }
-// Draw some roads between cities.
-  if (city_seeds.size() > 1) {
-    for (int i = 0; i < city_seeds.size(); i++) {
-      Generic_map gmap = get_generic_map();
-      Pathfinder pf(gmap);
-      pf.set_allow_diagonal(false);
-      pf.set_bounds(20);
-      Point from = city_seeds[i];
-// This is a roll to get any index EXCEPT the current one;
-// If we roll the current one, use the last one (which the roll skips)
-      int index = rng(0, city_seeds.size() - 2);
-      if (index == i) {
-        index = city_seeds.size() - 1;
+    Point from = city_seeds[i];
+    int id = island_id[idx(from.x, from.y)];
+    int best = -1, best_dist = 99999;
+    for (int j = 0; j < city_seeds.size(); j++) {
+      Point to = city_seeds[j];
+      if (j != i && island_id[idx(to.x, to.y)] == id &&
+          rl_dist(from, to) < best_dist) {
+        best = j;
+        best_dist = rl_dist(from, to);
       }
-      Point to = city_seeds[index];
-
-      Path path = pf.get_path(PATH_A_STAR, from, to);
-      if (path.get_cost() <= 150000) {
-        for (int n = 0; n < path.size(); n++) {
-          Tripoint p = path[n];
-          if (!tiles[p.x][p.y].terrain->has_flag(WTF_NO_ROAD)) {
-            if (tiles[p.x][p.y].terrain->has_flag(WTF_BRIDGE)) {
-              tiles[p.x][p.y].set_terrain("bridge");
-            } else {
-              tiles[p.x][p.y].set_terrain("road");
-              if (city[p.x][p.y] != CITY_NOTCITY) {
-                city[p.x][p.y] = CITY_ROAD;
-              }
+    }
+    if (best == -1) {
+      continue;
+    }
+    Generic_map gmap = get_generic_map();
+    Pathfinder pf(gmap);
+    pf.set_allow_diagonal(false);
+    pf.set_bounds(20);
+    Path path = pf.get_path(PATH_A_STAR, from, city_seeds[best]);
+    if (path.get_cost() <= 150000) {
+      for (int n = 0; n < path.size(); n++) {
+        Tripoint p = path[n];
+        if (!tiles[p.x][p.y].terrain->has_flag(WTF_NO_ROAD)) {
+          if (tiles[p.x][p.y].terrain->has_flag(WTF_BRIDGE)) {
+            tiles[p.x][p.y].set_terrain("bridge");
+          } else {
+            tiles[p.x][p.y].set_terrain("road");
+            if (city[p.x][p.y] != CITY_NOTCITY) {
+              city[p.x][p.y] = CITY_ROAD;
             }
           }
         }
@@ -476,39 +786,61 @@ void Worldmap::generate()
     }
   }
 
-// Take any usued city tiles and make them field
-  for (int x = 0; x < WORLDMAP_SIZE; x++) {
-    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+// Any town ground left unbuilt becomes open field
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
       if (city[x][y] == CITY_RAW) {
-        tiles[x][y].set_terrain("field");
         biomes[x][y] = BIOMES.lookup_name("grassland");
-        int range = tiles[x][y].terrain->beach_range;
-        for (int xn = x - range; xn <= x + range; xn++) {
-          for (int yn = y - range; yn <= y + range; yn++) {
-            if (xn >= 0 && xn < WORLDMAP_SIZE &&
-                yn >= 0 && yn < WORLDMAP_SIZE && altitude[xn][yn] <= 0) {
-              tiles[x][y].terrain = make_into_beach(tiles[x][y].terrain);
+        bool coastal = false;
+        for (int dx = -1; dx <= 1; dx++) {
+          for (int dy = -1; dy <= 1; dy++) {
+            if (inbounds(x + dx, y + dy) &&
+                altitude[idx(x + dx, y + dy)] <= 0) {
+              coastal = true;
             }
           }
         }
+        tiles[x][y].set_terrain(coastal ? "beach" : "field");
       }
     }
   }
-// Add some bonuses / road bonuses
-// See worldmap.h for BONUS_SPACING definition
-  for (int x = BONUS_SPACING; x < WORLDMAP_SIZE; x += BONUS_SPACING) {
-    for (int y = BONUS_SPACING; y < WORLDMAP_SIZE; y += BONUS_SPACING) {
-      if (!one_in(3)) {
-        add_bonus(x, y);
-      }
+}
+
+void Worldmap::compute_danger()
+{
+  std::vector<bool> src(W * W), all(W * W, true);
+  for (int i = 0; i < W * W; i++) {
+    src[i] = (island_id[i] == mainland_id);
+  }
+  std::vector<int> dist = bfs_distance(src, all, true);
+  int home_dist = 9999;
+  for (int i = 0; i < W * W; i++) {
+    if (island_id[i] == 0 && dist[i] < home_dist) {
+      home_dist = dist[i];
     }
   }
-// Finally, place mosnters!
-  place_monsters();
+  if (home_dist < 1 || home_dist == 9999) {
+    home_dist = W / 3;
+  }
+// Home waters are quiet; danger climbs toward the mainland.  The far side of
+// the world, away from both, is wild but not deadly.
+  for (int i = 0; i < W * W; i++) {
+    if (island_id[i] == mainland_id) {
+      danger[i] = 100;
+    } else if (island_id[i] == 0) {
+      danger[i] = 3;
+    } else if (dist[i] <= home_dist) {
+      float f = 1.0f - (float)dist[i] / home_dist;
+      danger[i] = 8 + (int)(82 * pow(f, 1.5f));
+    } else {
+      danger[i] = 8 + std::min(12, (dist[i] - home_dist) / 4);
+    }
+  }
 }
 
 void Worldmap::place_monsters()
 {
+  Monster_genus* zombies = MONSTER_GENERA.lookup_name("zombies");
   for (int x = 0; x < WORLDMAP_SIZE; x++) {
     for (int y = 0; y < WORLDMAP_SIZE; y++) {
       if (biomes[x][y]) {
@@ -528,6 +860,19 @@ void Worldmap::place_monsters()
             }
           }
         }
+      }
+// Deadwater: the dead get thicker toward the mainland
+      int i = idx(x, y);
+      if (zombies && altitude[i] > 0 && danger[i] > 0 &&
+          !tiles[x][y].terrain->has_flag(WTF_WATER) &&
+          rng(1, 100) <= danger[i]) {
+        Monster_spawn tmpspawn;
+        tmpspawn.genus = zombies;
+        tmpspawn.population = rng(1, 1 + danger[i] / 12);
+        if (biomes[x][y] && biomes[x][y]->has_flag(BIOME_FLAG_CITY)) {
+          tmpspawn.population += danger[i] / 10;
+        }
+        tiles[x][y].monsters.push_back(tmpspawn);
       }
     }
   }
@@ -582,6 +927,10 @@ void Worldmap::add_bonus(int x, int y, bool debug)
     by = 0;
   } else if (by >= WORLDMAP_SIZE) {
     by = WORLDMAP_SIZE - 1;
+  }
+// Deadwater: never drop a bonus into the sea, a lake or a river
+  if (tiles[bx][by].terrain && tiles[bx][by].terrain->has_flag(WTF_WATER)) {
+    return;
   }
 // We've got our spot!  But what biome is it in...?
   Biome* bonus_biome = biomes[bx][by];
@@ -852,62 +1201,5 @@ void Worldmap::add_point_to_island(Point p, int id)
     islands[id] = tmp;
   } else {
     islands[id].push_back(p);
-  }
-}
-
-/* Bounded island stamp: altitude spreads outward from center, dropping a
- * random amount per step, and stops once it reaches sea level.  Overlapping
- * islands merge (we keep the higher altitude).
- */
-void Worldmap::draw_islet(std::vector<std::vector<int> > &altitude,
-                          Point center, int height, int id)
-{
-  if (center.x < 1 || center.x >= WORLDMAP_SIZE - 1 ||
-      center.y < 1 || center.y >= WORLDMAP_SIZE - 1) {
-    return;
-  }
-  if (altitude[center.x][center.y] < height) {
-    altitude[center.x][center.y] = height;
-  }
-  add_point_to_island(center, id);
-  std::vector<Point> active;
-  active.push_back(center);
-  while (!active.empty()) {
-    int index = rng(0, active.size() - 1);
-    Point p = active[index];
-    active.erase(active.begin() + index);
-    for (int i = 0; i < 4; i++) {
-      int x = p.x, y = p.y;
-      switch (i) {
-        case 0: x--; break;
-        case 1: x++; break;
-        case 2: y--; break;
-        case 3: y++; break;
-      }
-      if (x < 1 || x >= WORLDMAP_SIZE - 1 || y < 1 || y >= WORLDMAP_SIZE - 1) {
-        continue;
-      }
-      int dist_from_edge = x;
-      if (WORLDMAP_SIZE - 1 - x < dist_from_edge) dist_from_edge = WORLDMAP_SIZE - 1 - x;
-      if (y < dist_from_edge) dist_from_edge = y;
-      if (WORLDMAP_SIZE - 1 - y < dist_from_edge) dist_from_edge = WORLDMAP_SIZE - 1 - y;
-
-      int drop;
-      if (dist_from_edge < 4) {
-        drop = rng(30, 100);     // keep the world's rim open sea
-      } else if (one_in(25)) {
-        drop = rng(20, 60);      // bays and inlets
-      } else if (one_in(7)) {
-        drop = 0;                // peninsulas
-      } else {
-        drop = rng(4, 16);
-      }
-      int alt = altitude[p.x][p.y] - drop;
-      if (alt > 0 && alt > altitude[x][y]) {
-        altitude[x][y] = alt;
-        add_point_to_island(Point(x, y), id);
-        active.push_back(Point(x, y));
-      }
-    }
   }
 }

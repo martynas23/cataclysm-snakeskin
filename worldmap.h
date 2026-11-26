@@ -60,6 +60,17 @@ public:
 
   Generic_map get_generic_map();  // For road drawing and long-travel
 
+// Deadwater: physical-world layers filled in by generate().
+  int  get_altitude   (int x, int y); // relative to sea level; <= 0 is sea
+  int  get_temperature(int x, int y); // mean temperature, degrees C
+  int  get_rainfall   (int x, int y); // 0 (desert) .. 100 (rainforest)
+  int  get_danger     (int x, int y); // 0 (home waters) .. 100 (mainland)
+  int  get_island_id  (int x, int y); // -1 for sea
+  int  get_mainland_id();
+  int  get_mainland_side(); // 0 = north, 1 = east, 2 = south, 3 = west
+  std::vector<int> get_island_ids();
+  std::vector<Point> get_island_points(int id);
+
   Point random_tile_with_terrain(std::string name,       int island = -1);
   Point random_tile_with_terrain(World_terrain* terrain, int island = -1);
 
@@ -71,8 +82,16 @@ public:
 private:
   void draw_island(std::vector<std::vector<int> > &altitude,
                    Point center, int height, int edge_dist, int id);
-  void draw_islet(std::vector<std::vector<int> > &altitude,
-                  Point center, int height, int id);
+// Deadwater generation stages, see worldmap_generate.cpp
+  void generate_landforms(Point &home);
+  bool find_islands(Point home, bool strict);
+  void generate_climate();
+  void generate_hydrology(std::vector<bool> &river, std::vector<bool> &lake);
+  void assign_biomes(const std::vector<bool> &river,
+                     const std::vector<bool> &lake);
+  void place_cities();
+  void compute_danger();
+  int  idx(int x, int y) { return x * WORLDMAP_SIZE + y; }
   void add_point_to_island(Point p, int id);
 
   Worldmap_tile tiles[WORLDMAP_SIZE][WORLDMAP_SIZE];
@@ -81,6 +100,11 @@ private:
   Worldmap_tile tile_oob;
 
   std::map< int, std::vector<Point> > islands;
+
+// Deadwater layers; vectors (heap) because Worldmap sometimes lives on the
+// stack.  Indexed with idx(x, y).
+  std::vector<int> altitude, temperature, rainfall, danger, island_id;
+  int mainland_id, mainland_side;
 // shops and shop_count are ONLY used in generation
   std::vector<World_terrain*> shops;
   std::map<World_terrain*,int> shop_count;

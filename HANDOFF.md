@@ -19,6 +19,20 @@ An open-ended sandbox. The world is a random map that's mostly ocean, islands an
 - **Prompts:** `msg_query_yn` accepts y or Y; any other key means no.
 - **Other:** the window title says "Deadwater", the exe is `deadwater.exe`, and there's a dev flag `--dump-world` that writes the generated world as ASCII to `worlddump.txt` (useful for tuning world generation).
 
+## Done: milestone 2a, physical world (DF-style worldgen, layer 1)
+`Worldmap::generate()` in `worldmap_generate.cpp` is now staged, and `draw_islet()` has been removed:
+- **`generate_landforms`:** one fractal height field built from value-noise fbm, plus ridged noise for island arcs and a low-frequency "archipelago region" field. A random edge (`mainland_side`, 0=N 1=E 2=S 3=W) rises into the mainland along a wandering coast, and a shelf off it makes islands denser nearby. The other three edges are kept as open sea. Sea level is a percentile, so about 14% of the open sea is land. A bump guarantees a home island near the centre.
+- **`find_islands`:** labels 4-connected landmasses. Id 0 is home, id 1 is the mainland, and the rest are numbered by size. Generation rerolls if home touches the mainland or isn't 40–300 tiles.
+- **`generate_climate`:** temperature from latitude (north is cold) and altitude. Rainfall from noise, distance to the sea and altitude.
+- **`generate_hydrology`:** fills depressions with a priority flood, then accumulates flow downstream. Tiles with enough upstream rain become river, and deep pits become lakes. One or two big rivers flow in from off-map at the mainland edge.
+- **`assign_biomes`:** picks biomes from climate (rocky, swamp, mushroom forest, forest, grassland), then coasts become beach, mangrove (warm forest), salt marsh (swamp) or cliffs (rocky).
+- **`place_cities`:** a great city of radius 12–15 on the mainland coast, 3–5 mainland towns, and towns on bigger islands, with roads within each landmass. It reuses the upstream block-fill code.
+- **`compute_danger`:** the mainland is 100, home is 3, and danger rises toward the mainland, with 8–20 on the far side. `place_monsters` adds zombies with probability equal to danger, and more of them in cities.
+- The layers are `get_altitude/temperature/rainfall/danger/island_id`. They're stored as heap vectors (Worldmap sometimes lives on the stack) and saved after the biomes in `.map` files; older files simply don't have them.
+- **Monster tiles:** the world map view (`M`) highlights them in red only in `--test`/`--debug` mode.
+- **`--dump-world`:** writes `worlddump.txt` (terrain plus altitude, temperature, rainfall and danger layers, and stats) and `worlddump_color.txt`. `python tools/render_world.py worlddump_color.txt out.png 6` renders the colour file as a PNG.
+- **Running exe tools:** the exe is a GUI-subsystem program, so bash doesn't wait for it. Use PowerShell `Start-Process .\deadwater.exe -ArgumentList "--dump-world" -Wait`.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)
@@ -43,7 +57,17 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 - **Crash debugging:** `_NO_DEBUG_HEAP=1 gdb -batch -ex run -ex bt ./deadwater.exe` (the debug heap hides heap corruption).
 - **Engine notes:** the Makefile has no Linux build changes. The data is in `data/*.dat`, the map layout templates in `data/mapgen/*.map`, and the UI layouts in `cuss/*.cuss` (edit them with `cussed.exe`).
 
+## Vision additions (from the user)
+- Different island types: overrun islands, human settlements, faction strongholds.
+- Boat weapons: a machine gun for limb damage, a cannon to breach walls.
+- Factions and reputation: if you steal a cargo (or lose it to an attack), that faction becomes your enemy.
+- The finite map's edge is the deadly overrun mainland.
+- A bandit faction with AKs. Base them on an in-world identity, not a real ethnicity.
+- Worldgen and history like Dwarf Fortress, drawn in Cataclysm2's ASCII look.
+
 ## Not done yet (roadmap)
+0. **History simulation (DF-style, layer 2):** year 0 is the Fall. Simulate decades of survivor groups founding named settlements on islands, factions, raids, wars, settlements being overrun, and named leaders. The end state sets island types and ownership. Output a readable history dump.
+0b. **Worldgen screen and legends browser (layer 3):** an animated map with a ticking year counter, accept or reroll the world, and pages for events, factions, settlements and figures.
 1. **Ports and cargo quests with money:** ports or docks on islands, a job board, cargo in the hold, payment on delivery.
 2. **Save/load:** Cataclysm2 never had it. "Load Character" is a stub, and the save key does nothing. `Worldmap` has partial `save_data`/`load_data`. A sandbox needs this.
 3. **Shipyard upgrades:** hull, speed, cargo capacity, maybe a multi-tile boat.

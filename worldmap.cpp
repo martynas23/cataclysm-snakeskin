@@ -88,7 +88,14 @@ void Worldmap_tile::load_data(std::istream& data)
   }
 }
 
-Worldmap::Worldmap()
+Worldmap::Worldmap() :
+  altitude   (WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
+  temperature(WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
+  rainfall   (WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
+  danger     (WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
+  island_id  (WORLDMAP_SIZE * WORLDMAP_SIZE, -1),
+  mainland_id (-1),
+  mainland_side (0)
 {
   for (int x = 0; x < WORLDMAP_SIZE; x++) {
     for (int y = 0; y < WORLDMAP_SIZE; y++) {
@@ -319,8 +326,8 @@ Point Worldmap::get_point(int posx, int posy)
         if ((terx == posx && tery == posy) ||
             (terx == origx && tery == origy) ) {
           sym = sym.invert();
-// TODO: Remove this (except for testing mode)
-        } else if (terx >= 0 && tery >= 0 &&
+// Monster spawns are only shown in testing mode
+        } else if (TESTING_MODE && terx >= 0 && tery >= 0 &&
                    terx < WORLDMAP_SIZE && tery < WORLDMAP_SIZE &&
                    !tiles[terx][tery].monsters.empty()) {
           sym = sym.hilite(c_red);
@@ -588,6 +595,64 @@ bool Worldmap::has_flag(World_terrain_flag flag, int x, int y)
   return tile->has_flag(flag);
 }
 
+static bool layer_inbounds(int x, int y)
+{
+  return (x >= 0 && x < WORLDMAP_SIZE && y >= 0 && y < WORLDMAP_SIZE);
+}
+
+int Worldmap::get_altitude(int x, int y)
+{
+  return layer_inbounds(x, y) ? altitude[idx(x, y)] : -100;
+}
+
+int Worldmap::get_temperature(int x, int y)
+{
+  return layer_inbounds(x, y) ? temperature[idx(x, y)] : 0;
+}
+
+int Worldmap::get_rainfall(int x, int y)
+{
+  return layer_inbounds(x, y) ? rainfall[idx(x, y)] : 0;
+}
+
+int Worldmap::get_danger(int x, int y)
+{
+  return layer_inbounds(x, y) ? danger[idx(x, y)] : 0;
+}
+
+int Worldmap::get_island_id(int x, int y)
+{
+  return layer_inbounds(x, y) ? island_id[idx(x, y)] : -1;
+}
+
+int Worldmap::get_mainland_id()
+{
+  return mainland_id;
+}
+
+int Worldmap::get_mainland_side()
+{
+  return mainland_side;
+}
+
+std::vector<int> Worldmap::get_island_ids()
+{
+  std::vector<int> ret;
+  for (std::map< int, std::vector<Point> >::iterator it = islands.begin();
+       it != islands.end(); it++) {
+    ret.push_back(it->first);
+  }
+  return ret;
+}
+
+std::vector<Point> Worldmap::get_island_points(int id)
+{
+  if (islands.count(id) == 0) {
+    return std::vector<Point>();
+  }
+  return islands[id];
+}
+
 Generic_map Worldmap::get_generic_map()
 {
   Generic_map ret(WORLDMAP_SIZE, WORLDMAP_SIZE);
@@ -693,6 +758,17 @@ std::string Worldmap::save_data()
     }
   }
 
+// Deadwater: the physical layers (older saves simply stop before this).
+  ret << std::endl << "layers " << mainland_id << " " << mainland_side;
+  std::vector<int>* layers[5] = { &altitude, &temperature, &rainfall, &danger,
+                                  &island_id };
+  for (int l = 0; l < 5; l++) {
+    ret << std::endl;
+    for (int i = 0; i < layers[l]->size(); i++) {
+      ret << (*layers[l])[i] << " ";
+    }
+  }
+
 // And we're done!  Relatively painless...
   return ret.str();
 }
@@ -745,8 +821,21 @@ bool Worldmap::load_data(std::istream& data)
       } else {
         biomes[x][y] = BIOMES.lookup_uid(biome_uid);
         if (!biomes[x][y]) {
-          debugmsg("Failed to find Biome of UID %s.", biome_uid);
+          debugmsg("Failed to find Biome of UID %d.", biome_uid);
         }
+      }
+    }
+  }
+
+// Deadwater layers, if present.
+  std::string tag;
+  if (data >> tag && tag == "layers") {
+    data >> mainland_id >> mainland_side;
+    std::vector<int>* layers[5] = { &altitude, &temperature, &rainfall,
+                                    &danger, &island_id };
+    for (int l = 0; l < 5; l++) {
+      for (int i = 0; i < layers[l]->size(); i++) {
+        data >> (*layers[l])[i];
       }
     }
   }

@@ -9,6 +9,7 @@
 #include <getopt.h>
 #include <unistd.h> // Required for getopt??
 #include <string>
+#include <algorithm>
 
 //#include "stringfunc.h"
 
@@ -167,18 +168,71 @@ static void dump_world()
   if (!f) {
     return;
   }
-  int land = 0;
+  const char* side_names[4] = { "north", "east", "south", "west" };
+  fprintf(f, "mainland side: %s\n", side_names[world->get_mainland_side()]);
+  int land = 0, mainland = 0, islands = 0, rivers = 0, lakes = 0, home = 0;
+  std::vector<int> ids = world->get_island_ids();
+  for (int i = 0; i < ids.size(); i++) {
+    int n = world->get_island_points(ids[i]).size();
+    if (ids[i] == 0) home = n;
+    else if (ids[i] == world->get_mainland_id()) mainland = n;
+    else islands++;
+  }
+// Layer 1: terrain glyphs
+  fprintf(f, "\n== terrain ==\n");
   for (int y = 0; y < WORLDMAP_SIZE; y++) {
     for (int x = 0; x < WORLDMAP_SIZE; x++) {
       Worldmap_tile* t = world->get_tile(x, y);
-      char c = (char)t->top_glyph().symbol;
-      if (!t->has_flag(WTF_SALTY)) {
-        land++;
-      }
-      fputc(c, f);
+      std::string name = t->terrain ? t->terrain->name : "";
+      if (world->get_altitude(x, y) > 0) land++;
+      if (name == "river") rivers++;
+      if (name == "fresh water") lakes++;
+      fputc((char)t->top_glyph().symbol, f);
     }
     fputc('\n', f);
   }
-  fprintf(f, "land tiles: %d of %d\n", land, WORLDMAP_SIZE * WORLDMAP_SIZE);
+// Numeric layers as single characters
+  const char* titles[4] = { "altitude (0-9, ~ sea)", "temperature (C/3)",
+                            "rainfall (0-9)", "danger (0-9)" };
+  for (int l = 0; l < 4; l++) {
+    fprintf(f, "\n== %s ==\n", titles[l]);
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      for (int x = 0; x < WORLDMAP_SIZE; x++) {
+        int v;
+        char c;
+        switch (l) {
+          case 0: v = world->get_altitude(x, y);
+                  c = (v <= 0 ? '~' : '0' + std::min(9, v / 80)); break;
+          case 1: v = world->get_temperature(x, y);
+                  c = '0' + std::max(0, std::min(9, v / 3)); break;
+          case 2: v = world->get_rainfall(x, y);
+                  c = '0' + std::min(9, v / 10); break;
+          default: v = world->get_danger(x, y);
+                  c = '0' + std::min(9, v / 10); break;
+        }
+        fputc(c, f);
+      }
+      fputc('\n', f);
+    }
+  }
+  fprintf(f, "\nland tiles: %d of %d (%d%%)\n", land,
+          WORLDMAP_SIZE * WORLDMAP_SIZE,
+          land * 100 / (WORLDMAP_SIZE * WORLDMAP_SIZE));
+  fprintf(f, "home island: %d tiles, mainland: %d tiles, other islands: %d\n",
+          home, mainland, islands);
+  fprintf(f, "river tiles: %d, lake tiles: %d\n", rivers, lakes);
   fclose(f);
+
+// Colour data for rendering a picture: symbol fg per tile
+  FILE* c = fopen("worlddump_color.txt", "w");
+  if (c) {
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      for (int x = 0; x < WORLDMAP_SIZE; x++) {
+        glyph g = world->get_glyph(x, y);
+        fprintf(c, "%ld,%d,%d ", g.symbol, (int)g.fg, (int)g.bg);
+      }
+      fputc('\n', c);
+    }
+    fclose(c);
+  }
 }

@@ -4,3 +4,5 @@ obj/
 save/
 screenshot*.png
 worlddump.txt
+worlddump_color.txt
+worlddump.png

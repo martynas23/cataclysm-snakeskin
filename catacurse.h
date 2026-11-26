@@ -156,7 +156,8 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,u_int32_t Msg,WPARAM wParam, LPARA
 // Deadwater: tile sprites drawn into the back buffer (see catacurse.cpp)
 bool tiles_load_sheet(int which, const char* path);
 void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
-                int dw, int dh);
+                int dw, int dh, int rot = 0);
+unsigned int* tiles_buffer(int &w, int &h);
 void tiles_fill(int px, int py, int w, int h, unsigned int rgb);
 void tiles_dim(int px, int py, int w, int h);
 void get_font_size(int &w, int &h);

@@ -6,10 +6,13 @@ Writes <dir>/tiles.idx:
     TILESIZE <w> <h>
     TILESHEET <file> <tiles per row>
     FALLBACK <file> <tiles per row>
-    <id> <fg> <bg>          (one per tile id; -1 = none)
-fg/bg are indices into the tile sheet (row * tiles_per_row + col).  For
-multitile entries (walls, furniture that joins up) the "unconnected" or
-"center" piece is used; for entries with several variant sprites, the first.
+    <id> <fg> <bg> <rotates>       (one per tile id; -1 = none)
+    <id>@<piece> <fg> <bg> 1        (multitile pieces: center, corner, edge,
+                                     end_piece, t_connection, unconnected)
+fg/bg are indices into the tile sheet (row * tiles_per_row + col).  Pieces
+are drawn for things that join up with their neighbours (walls, fences,
+water, grass); tiles.cpp picks the piece and turns it.  For entries with
+several variant sprites, the first is used.
 """
 import json
 import os
@@ -52,18 +55,22 @@ for sheet in cfg["tiles-new"]:
     lines.append("TILESHEET %s %d" % (f, per_row))
     for t in sheet.get("tiles", []):
         fg, bg = first(t.get("fg", -1)), first(t.get("bg", -1))
+        rot = 1 if t.get("rotates") else 0
+        subs = []
         if t.get("multitile"):
-            subs = {s["id"]: s for s in t.get("additional_tiles", [])}
-            for key in ("unconnected", "center"):
-                if key in subs and fg == -1:
-                    fg = first(subs[key].get("fg", -1))
-                    if bg == -1:
-                        bg = first(subs[key].get("bg", -1))
+            for sub in t.get("additional_tiles", []):
+                sfg = first(sub.get("fg", -1))
+                sbg = first(sub.get("bg", -1))
+                if sbg == -1:
+                    sbg = bg      # pieces without ground keep the parent's
+                subs.append((sub["id"], sfg, sbg))
         ids = t["id"] if isinstance(t["id"], list) else [t["id"]]
         for i in ids:
             if not i or not i.strip() or " " in i:
                 continue  # blank / malformed ids would break the index
-            lines.append("%s %d %d" % (i, fg, bg))
+            lines.append("%s %d %d %d" % (i, fg, bg, rot))
+            for sid, sfg, sbg in subs:
+                lines.append("%s@%s %d %d 1" % (i, sid, sfg, sbg))
             count += 1
 
 open(os.path.join(d, "tiles.idx"), "w", encoding="utf-8").write("\n".join(lines) + "\n")

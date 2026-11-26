@@ -410,6 +410,12 @@ name: wood floor
   flags: floor indoors
 done
 
+name: wooden pier
+  glyph: = brown black
+  movecost: 100
+  flags: floor
+done
+
 name: stone path
   glyph: . ltgray black
   movecost: 100

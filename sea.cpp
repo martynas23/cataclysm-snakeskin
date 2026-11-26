@@ -398,7 +398,7 @@ void Game::draw_sea_overlay()
       }
     }
   }
-  if (!aboard) {
+  if (!aboard || tiles) {    // tiles draw the wake as foam
     return;
   }
   for (int i = 0; i < wake.size(); i++) {

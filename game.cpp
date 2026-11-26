@@ -23,6 +23,7 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  tile_cursor_on = false;
   cash      = 0;
   last_port = -1;
   nav_target = -1;
@@ -524,45 +525,25 @@ there.<c=/>", map->get_name(player->pos).c_str());
       }
     } break;
 
-    case IACTION_EXAMINE: {
-      add_msg("<c=ltgreen>Examine where? (Press direction key)<c=/>");
-      draw_all();
-      Point dir = input_direction(input());
-      if (dir.x == -2) { // Error
-        add_msg("Invalid direction.");
-      } else {
-        Tripoint examine = player->pos + dir;
-// Can't pick up items if we're sealed
-        if (map->has_flag(TF_SEALED, examine)) {
-          add_msg("<c=dkgray>That %s is sealed; you cannot retrieve items \
-there.<c=/>", map->get_name(examine).c_str());
+    case IACTION_EXAMINE:
+      look_around(true);
+      break;
 
-        } else if (map->item_count(examine) > 0) {
-          pickup_items(examine);
-        }
+    case IACTION_LOOK:
+      look_around(false);
+      break;
 
-        Furniture* furn = map->furniture_at(examine);
-        if (furn && furn->get_name() == "job board" && port_here() != -1) {
-          port_menu(port_here());
-          erase();
-          break;
-        }
-        std::stringstream description;
-        description << "That is " << map->get_name_indefinite(examine) << ".";
-        if (map->furniture_at(examine)) {
-          description << "  You can drag it using the <c=yellow>grab<c=/> " <<
-                         "command (<c=yellow>" <<
-                         KEYBINDINGS.describe_bindings_for(IACTION_GRAB) <<
-                         "<c=/>).";
-          if (TESTING_MODE) {
-            add_msg("<c=pink>Furniture uid %d.<c=/>",
-                    map->furniture_at(examine)->get_uid());
-          }
-        }
+    case IACTION_ZOOM_IN:
+      change_zoom(1);
+      break;
 
-        add_msg(description.str());
-      }
-    } break;
+    case IACTION_ZOOM_OUT:
+      change_zoom(-1);
+      break;
+
+    case IACTION_CYCLE_ZOOM:
+      change_zoom(0);
+      break;
 
     case IACTION_GRAB: {
       if (player->dragged.empty()) {
@@ -1633,6 +1614,8 @@ void Game::draw_all()
   if (TILES_MODE && tiles_ready()) {
 // Deadwater: tiles - blank the text map, gather overlays, draw sprites
     tile_overlays.clear();
+    tile_path.clear();
+    tile_cursor_on = false;
     w_map->clear();
     w_map->refresh();
     draw_sea_overlay();      // records the wake
@@ -2151,30 +2134,7 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
 
 // First draw; we need to draw the path since we might auto-target
   ret = map->line_of_sight(player->pos, target);
-  map->draw_area(w_map, &entities, player->pos, minx, miny, maxx, maxy);
-  if (show_path) {
-    for (int i = 0; i < ret.size(); i++) {
-      map->draw_tile(w_map, &entities, ret[i].x, ret[i].y,
-                     player->pos.x, player->pos.y, true); // true==inverted
-    }
-  } else {
-// Just do the last tile
-    map->draw_tile(w_map, &entities, ret.back().x, ret.back().y,
-                   player->pos.x, player->pos.y, true);
-  }
-
-// TODO: No no no remove this!  Won't work for tiles!
-  Entity* ent_targeted = entities.entity_at(target);
-  if (ent_targeted) {
-    w_map->putglyph(w_map->sizex() / 2 - player->pos.x + target.x,
-                    w_map->sizey() / 2 - player->pos.y + target.y,
-                    ent_targeted->get_glyph().invert());
-  } else {
-    w_map->putglyph(w_map->sizex() / 2 - player->pos.x + target.x,
-                    w_map->sizey() / 2 - player->pos.y + target.y,
-                    glyph('*', c_red, c_black));
-  }
-  w_map->refresh();
+  draw_selector(ret, target, show_path, minx, miny, maxx, maxy);
 
   while (true) {
     long ch = input();
@@ -2226,27 +2186,266 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
 
     if (redraw) {
       ret = map->line_of_sight(player->pos, target);
-      map->draw_area(w_map, &entities, player->pos, minx, miny, maxx, maxy);
-      if (show_path) {
-        for (int i = 0; i < ret.size(); i++) {
-          map->draw_tile(w_map, &entities, ret[i].x, ret[i].y,
-                         player->pos.x, player->pos.y, true);// true==inverted
-        }
-      }
-// TODO: No no no remove this!  Won't work for tiles!
-      ent_targeted = entities.entity_at(target);
-      if (ent_targeted) {
-        w_map->putglyph(w_map->sizex() / 2 - player->pos.x + target.x,
-                        w_map->sizey() / 2 - player->pos.y + target.y,
-                        ent_targeted->get_glyph().invert());
-      } else {
-        w_map->putglyph(w_map->sizex() / 2 - player->pos.x + target.x,
-                        w_map->sizey() / 2 - player->pos.y + target.y,
-                        glyph('*', c_red, c_black));
-      }
-      w_map->refresh();
+      draw_selector(ret, target, show_path, minx, miny, maxx, maxy);
     }
   }
+}
+
+// Deadwater: what x does to a tile next to you - pick up, use the job board,
+// or say what's there.
+void Game::examine_tile(Tripoint examine)
+{
+// Can't pick up items if we're sealed
+  if (map->has_flag(TF_SEALED, examine)) {
+    add_msg("<c=dkgray>That %s is sealed; you cannot retrieve items \
+there.<c=/>", map->get_name(examine).c_str());
+
+  } else if (map->item_count(examine) > 0) {
+    pickup_items(examine);
+  }
+
+  Furniture* furn = map->furniture_at(examine);
+  if (furn && furn->get_name() == "job board" && port_here() != -1) {
+    port_menu(port_here());
+    erase();
+    return;
+  }
+  std::stringstream description;
+  description << "That is " << map->get_name_indefinite(examine) << ".";
+  if (map->furniture_at(examine)) {
+    description << "  You can drag it using the <c=yellow>grab<c=/> " <<
+                   "command (<c=yellow>" <<
+                   KEYBINDINGS.describe_bindings_for(IACTION_GRAB) <<
+                   "<c=/>).";
+  }
+  add_msg(description.str());
+}
+
+namespace {
+std::string health_word(Monster* mon)
+{
+  if (mon->max_hp <= 0) return "";
+  int pct = mon->current_hp * 100 / mon->max_hp;
+  if (pct >= 100) return "unhurt";
+  if (pct > 66)   return "scratched";
+  if (pct > 33)   return "hurt";
+  if (pct > 10)   return "badly hurt";
+  return "almost dead";
+}
+
+std::string compass(int dx, int dy)
+{
+  if (dx == 0 && dy == 0) return "here";
+  std::string d;
+  if (dy < 0) d += "N";
+  if (dy > 0) d += "S";
+  if (dx > 0) d += "E";
+  if (dx < 0) d += "W";
+  int dist = std::max(abs(dx), abs(dy));
+  std::stringstream ss;
+  ss << dist << " " << d;
+  return ss.str();
+}
+}
+
+// Lines describing a map tile, for the look cursor
+std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
+{
+  std::vector<std::string> ret;
+  std::string where = "<c=dkgray>[" + compass(pos.x - player->pos.x,
+                                              pos.y - player->pos.y) + "]<c=/> ";
+  if (!map->senses(player->pos, pos, range, SENSE_SIGHT)) {
+    ret.push_back(where + "<c=dkgray>You can't see there.<c=/>");
+    return ret;
+  }
+  std::string what = "<c=white>" + map->get_name(pos) + "<c=/>";
+  Furniture* furn = map->furniture_at(pos);
+  if (furn) {
+    what += ", <c=yellow>" + furn->get_name() + "<c=/>";
+  }
+  Tile* t = map->get_tile(pos);
+  if (t && t->field.is_valid()) {
+    what += ", <c=ltred>" + t->field.get_name() + "<c=/>";
+  }
+// Your boat
+  Tripoint deck = to_local(boat.pos);
+  if (boat.exists && deck.z == pos.z) {
+    int half = boat.length / 2;
+    for (int i = -half; i <= half; i++) {
+      if (pos.x == deck.x + boat.headx * i && pos.y == deck.y + boat.heady * i) {
+        what += ", <c=ltblue>your " + std::string(BOAT_CLASSES[boat.cls].name) +
+                " " + boat.name + (i == half ? " (bow)" :
+                                   i == -half ? " (stern)" : "") + "<c=/>";
+        break;
+      }
+    }
+  }
+  ret.push_back(where + what);
+  Entity* ent = entities.entity_at(pos);
+  if (ent && ent->is_player()) {
+    ret.push_back("That's you.");
+  } else if (ent) {
+    std::string line = "<c=ltgreen>" + ent->get_name() + "<c=/>";
+    if (ent->is_monster()) {
+      Monster* mon = static_cast<Monster*>(ent);
+      line += " (" + health_word(mon) + ")";
+    }
+    if (player->is_enemy(ent)) {
+      line += " - <c=ltred>hostile<c=/>";
+    }
+    ret.push_back(line);
+  }
+  if (t && !t->items.empty()) {
+    std::stringstream ss;
+    if (t->items.size() == 1) {
+      ss << "On the ground: " << t->items[0].get_name_full();
+    } else {
+      ss << t->items.size() << " items: ";
+      for (int i = 0; i < t->items.size() && i < 4; i++) {
+        if (i) ss << ", ";
+        ss << t->items[i].get_name();
+      }
+      if (t->items.size() > 4) ss << "...";
+    }
+    ret.push_back(ss.str());
+  }
+  return ret;
+}
+
+// x / X / ;: move a cursor over anything in view and see what it is.  With
+// x, Enter on a tile next to you does what examining always did.
+void Game::look_around(bool examine)
+{
+  if (!player || !map || !w_map) {
+    return;
+  }
+  Tripoint cur = player->pos;
+  int range = player->sight_range(get_light_level());
+  int target_index = -1;
+  while (true) {
+    int cols, rows;
+    view_cells(cols, rows);
+    int minx = player->pos.x - cols / 2, miny = player->pos.y - rows / 2;
+    if (cur.x < minx) cur.x = minx;
+    if (cur.y < miny) cur.y = miny;
+    if (cur.x >= minx + cols) cur.x = minx + cols - 1;
+    if (cur.y >= miny + rows) cur.y = miny + rows - 1;
+
+    bool tiles = (TILES_MODE && tiles_ready());
+    if (tiles) {
+      tile_overlays.clear();
+      tile_path.clear();
+      w_map->clear();
+      w_map->refresh();
+      tile_cursor_on = true;
+      tile_cursor = cur;
+      draw_tiles_view();
+    } else {
+      map->draw(w_map, &entities, player->pos, range);
+      draw_boat();
+      map->draw_tile(w_map, &entities, cur.x, cur.y, player->pos.x,
+                     player->pos.y, true);
+    }
+// Text panel at the top or bottom, away from the cursor
+    std::vector<std::string> lines = describe_tile(cur, range);
+    std::string keys = "<c=dkgray>move: cursor  Tab: next creature  ";
+    if (examine && rl_dist(cur, player->pos) <= 1) {
+      keys += "<c=yellow>x/Enter<c=dkgray>: examine";
+    } else {
+      keys += "Enter: details";
+    }
+    keys += "  Esc: done<c=/>";
+    lines.push_back(keys);
+    int h = lines.size() + 1;
+    int top = (cur.y >= player->pos.y) ? 0 : w_map->sizey() - h;
+    w_map->clear_area(0, top, w_map->sizex() - 1, top + h - 1);
+    for (int i = 0; i < lines.size(); i++) {
+      w_map->putstr_n(1, top + i + (top == 0 ? 0 : 1), c_ltgray, c_black,
+                      w_map->sizex() - 2, lines[i]);
+    }
+    w_map->refresh();
+
+    long ch = input();
+    if (ch == KEY_ESC || ch == 'q' || ch == 'Q' || ch == ' ') {
+      break;
+    }
+    if (ch == '\t') {        // next creature you can see, nearest first
+      std::vector<Entity*> seen;
+      for (std::list<Entity*>::iterator it = entities.instances.begin();
+           it != entities.instances.end(); it++) {
+        Entity* e = *it;
+        if (e != player && e->pos.z == player->pos.z && player->can_sense(e)) {
+          int d = rl_dist(player->pos, e->pos);
+          int k = 0;
+          while (k < seen.size() && rl_dist(player->pos, seen[k]->pos) <= d) k++;
+          seen.insert(seen.begin() + k, e);
+        }
+      }
+      if (!seen.empty()) {
+        target_index = (target_index + 1) % seen.size();
+        cur = seen[target_index]->pos;
+      }
+      continue;
+    }
+    Point p = input_direction(ch);
+    bool confirm = (ch == '\n' || ch == '\r' || (examine && ch == 'x') ||
+                    (p.x == 0 && p.y == 0));
+    if (confirm) {
+      if (examine && rl_dist(cur, player->pos) <= 1) {
+        tile_cursor_on = false;
+        examine_tile(cur);
+        return;
+      }
+      std::vector<std::string> d = describe_tile(cur, range);
+      for (int i = 0; i < d.size(); i++) {
+        add_msg(d[i]);
+      }
+      break;
+    }
+    if (p.x != -2 && p.y != -2) {
+      cur += p;
+    }
+  }
+  tile_cursor_on = false;
+}
+
+// Draw the targeting selector: the path, and the target under a cursor
+void Game::draw_selector(std::vector<Tripoint> &path, Tripoint target,
+                         bool show_path, int minx, int miny, int maxx, int maxy)
+{
+  if (TILES_MODE && tiles_ready()) {
+    tile_path.clear();
+    if (show_path) {
+      for (int i = 0; i < path.size(); i++) {
+        tile_path.insert(path[i].x * 100000 + path[i].y);
+      }
+    }
+    tile_cursor_on = true;
+    tile_cursor = target;
+    draw_tiles_view();
+    return;
+  }
+  map->draw_area(w_map, &entities, player->pos, minx, miny, maxx, maxy);
+  if (show_path) {
+    for (int i = 0; i < path.size(); i++) {
+      map->draw_tile(w_map, &entities, path[i].x, path[i].y,
+                     player->pos.x, player->pos.y, true); // true==inverted
+    }
+  } else if (!path.empty()) {
+    map->draw_tile(w_map, &entities, path.back().x, path.back().y,
+                   player->pos.x, player->pos.y, true);
+  }
+  Entity* ent_targeted = entities.entity_at(target);
+  if (ent_targeted) {
+    w_map->putglyph(w_map->sizex() / 2 - player->pos.x + target.x,
+                    w_map->sizey() / 2 - player->pos.y + target.y,
+                    ent_targeted->get_glyph().invert());
+  } else {
+    w_map->putglyph(w_map->sizex() / 2 - player->pos.x + target.x,
+                    w_map->sizey() / 2 - player->pos.y + target.y,
+                    glyph('*', c_red, c_black));
+  }
+  w_map->refresh();
 }
 
 int Game::get_item_uid()

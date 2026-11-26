@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <map>
+#include <cmath>
 
 /* Deadwater: tiles.
  *
@@ -13,20 +14,32 @@
  * text.  gfx/<set>/tiles.idx comes from tools/convert_tileset.py.
  *
  * What gets which tile: data/tiles_map.txt maps Deadwater names to tile ids
- * ("terrain: deep salt water = t_swater_dp").  Anything not listed tries the
- * obvious CDDA id (t_<name>, f_<name>, mon_<name>, fd_<name>, <item name>),
- * and anything still without a tile is drawn as its usual letter from the
- * tileset's ASCII sheet.  ` toggles tiles and ASCII.
+ * ("terrain: deep salt water = t_swater_dp").  An alias can stack layers with
+ * '+' ("t_swater_sh+f_rubble_rock") or be "none" (draw nothing).  Anything not
+ * listed tries the obvious CDDA id (t_<name>, f_<name>, mon_<name>,
+ * fd_<name>, <item name>), and anything still without a tile is drawn as its
+ * usual letter from the tileset's ASCII sheet.  tools/tile_audit.py lists
+ * what every thing resolves to.
+ *
+ * Things that join up (walls, fences, water, grass, docks) use the tileset's
+ * multitile pieces, picked and turned from their neighbours, the way CDDA
+ * does it.  Doors and windows turn to sit in their wall, and "_h" ids switch
+ * to their "_v" twin in north-south runs.  Boats, the wake and ripples are
+ * drawn by hand, since the tileset has no boats.
+ *
+ * ` toggles tiles and ASCII; [ ] and z zoom.
  */
 
 bool TILES_MODE = false;
+int TILE_ZOOM = 24;
 
 namespace {
 
 struct Tile_ref
 {
   int fg, bg;
-  Tile_ref(int F = -1, int B = -1) : fg(F), bg(B) { }
+  bool rotates;
+  Tile_ref(int F = -1, int B = -1, bool R = false) : fg(F), bg(B), rotates(R) { }
 };
 
 struct Tileset
@@ -34,8 +47,8 @@ struct Tileset
   bool loaded;
   int tw, th;
   std::map<std::string, Tile_ref> ids;
-  std::map<std::string, std::string> alias;   // "kind:name" -> tile id
-  std::map<std::string, Tile_ref> cache;      // "kind:name" -> resolved
+  std::map<std::string, std::string> alias;   // "kind:name" -> tile id(s)
+  std::map<std::string, std::vector<std::string> > cache;  // "kind:name" ->
   Tileset() : loaded(false), tw(24), th(24) { }
 };
 
@@ -80,9 +93,472 @@ int fallback_index(long sym, nc_color fg)
   return offset[fg & 15] + sym;
 }
 
-} // namespace
+// Which things join up with which.  0 = only with the same thing.
+int connect_group(const std::string &name)
+{
+  if (name.find("water") != std::string::npos || name == "reef") return 1;
+  if (name.find("fence") != std::string::npos ||
+      name.find("railing") != std::string::npos) return 2;
+  if (name.find("wall") != std::string::npos ||
+      name.find("door") != std::string::npos ||
+      name.find("window") != std::string::npos ||
+      name.find("column") != std::string::npos) return 3;
+  return 0;
+}
 
-bool tile_for(const std::string &kind, const std::string &name, int &fg, int &bg);
+// Resolve a Deadwater thing to the tile ids drawn for it (bottom first).
+// An empty list means "no tile, draw the letter"; a list holding "" means
+// "draw nothing".
+const std::vector<std::string>& resolve(const std::string &kind,
+                                        const std::string &name)
+{
+  std::string key = kind + ":" + name;
+  std::map<std::string, std::vector<std::string> >::iterator c =
+    TS.cache.find(key);
+  if (c != TS.cache.end()) {
+    return c->second;
+  }
+  std::vector<std::string> found;
+  std::vector<std::string> tries;
+  if (TS.alias.count(key)) {
+    tries.push_back(TS.alias[key]);
+  }
+  std::string n = norm(name);
+  if (kind == "terrain")   tries.push_back("t_" + n);
+  if (kind == "furniture") tries.push_back("f_" + n);
+  if (kind == "monster")   tries.push_back("mon_" + n);
+  if (kind == "field")     tries.push_back("fd_" + n);
+  if (kind == "item" || kind == "special") tries.push_back(n);
+  for (int i = 0; i < tries.size() && found.empty(); i++) {
+    if (tries[i] == "none") {
+      found.push_back("");
+      break;
+    }
+    std::vector<std::string> layers;
+    std::string t = tries[i];
+    bool ok = true;
+    size_t start = 0;
+    while (start <= t.size()) {
+      size_t plus = t.find('+', start);
+      std::string id = t.substr(start, plus == std::string::npos ?
+                                       std::string::npos : plus - start);
+      if (!TS.ids.count(id) && id.compare(0, 5, "boat_") != 0) {
+        ok = false;
+      }
+      layers.push_back(id);
+      if (plus == std::string::npos) break;
+      start = plus + 1;
+    }
+    if (ok) {
+      found = layers;
+    }
+  }
+  return TS.cache.insert(std::make_pair(key, found)).first->second;
+}
+
+int TW_DRAW = 24, TH_DRAW = 24;   // drawn size of a tile, in pixels
+
+void blit_ref(const Tile_ref &r, int px, int py, int rot)
+{
+  if (r.bg >= 0) tiles_blit(SHEET_TILES, r.bg, TS.tw, TS.th, px, py,
+                            TW_DRAW, TH_DRAW, 0);
+  if (r.fg >= 0) tiles_blit(SHEET_TILES, r.fg, TS.tw, TS.th, px, py,
+                            TW_DRAW, TH_DRAW, rot);
+}
+
+// Neighbour bits: 1 north, 2 east, 4 south, 8 west.
+// Pick the multitile piece and its quarter turns (clockwise).  The pieces are
+// drawn as: end_piece joining south, edge running north-south, corner joining
+// south and east, t_connection open to south, east and west.
+void piece_for(int mask, std::string &piece, int &rot)
+{
+  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
+  int count = n + e + s + w;
+  rot = 0;
+  if (count == 0) {
+    piece = "unconnected";
+  } else if (count == 4) {
+    piece = "center";
+  } else if (count == 1) {
+    piece = "end_piece";
+    rot = s ? 0 : w ? 1 : n ? 2 : 3;
+  } else if (count == 2 && n == s) {
+    piece = "edge";
+    rot = (n && s) ? 0 : 1;
+  } else if (count == 2) {
+    piece = "corner";
+    rot = (s && e) ? 0 : (s && w) ? 1 : (n && w) ? 2 : 3;
+  } else {
+    piece = "t_connection";
+    rot = !n ? 0 : !e ? 1 : !s ? 2 : 3;
+  }
+}
+
+// Draw one tile id, joined to its neighbours (mask) where it can be
+void draw_id(const std::string &id_in, int px, int py, int mask)
+{
+  if (id_in.empty()) {
+    return;
+  }
+  std::string id = id_in;
+  bool ns_run = (mask & 5) && !(mask & 10);
+  bool swapped = false;
+// "_h" ids have a "_v" twin for north-south runs
+  if (ns_run && id.size() > 2 && id.compare(id.size() - 2, 2, "_h") == 0) {
+    std::string v = id.substr(0, id.size() - 2) + "_v";
+    if (TS.ids.count(v)) {
+      id = v;
+      swapped = true;
+    }
+  }
+  std::map<std::string, Tile_ref>::iterator it =
+    TS.ids.find(id + "@center");
+  if (it != TS.ids.end()) {          // multitile
+    std::string piece;
+    int rot;
+    piece_for(mask, piece, rot);
+    it = TS.ids.find(id + "@" + piece);
+    if (it == TS.ids.end()) {
+      it = TS.ids.find(id);
+      rot = 0;
+    }
+    if (it != TS.ids.end()) {
+      blit_ref(it->second, px, py, rot);
+    }
+    return;
+  }
+  it = TS.ids.find(id);
+  if (it == TS.ids.end()) {
+    return;
+  }
+// Doors and windows are drawn sitting in an east-west wall; turn them for a
+// north-south one.
+  int rot = (it->second.rotates && ns_run && !swapped) ? 1 : 0;
+  blit_ref(it->second, px, py, rot);
+}
+
+void draw_glyph(glyph g, int px, int py)
+{
+  if (g.bg != c_black && g.bg != c_null) {
+    tiles_blit(SHEET_FALLBACK, fallback_index(219, g.bg), TS.tw, TS.th, px, py,
+               TW_DRAW, TH_DRAW);   // solid block in the background colour
+  }
+  tiles_blit(SHEET_FALLBACK, fallback_index(g.symbol, g.fg), TS.tw, TS.th,
+             px, py, TW_DRAW, TH_DRAW);
+}
+
+// Draw a thing: its tile(s) if it has any, otherwise its glyph
+void draw_thing(const std::string &kind, const std::string &name, glyph g,
+                int px, int py, int mask = 0)
+{
+  const std::vector<std::string> &ids = resolve(kind, name);
+  if (ids.empty()) {
+    draw_glyph(g, px, py);
+    return;
+  }
+// Lower layers are ground under the thing (water under a pier, dirt under
+// a boulder), so they're drawn as their plain middle piece
+  for (int i = 0; i < ids.size(); i++) {
+    draw_id(ids[i], px, py, (i + 1 < ids.size()) ? 15 : mask);
+  }
+}
+
+// ---- Hand-drawn things: boats, foam, ripples, cursors ----
+
+unsigned int hash3(int x, int y, int k)
+{
+  unsigned int h = (unsigned int)(x * 73856093) ^ (unsigned int)(y * 19349663) ^
+                   (unsigned int)(k * 83492791);
+  h ^= h >> 13;
+  h *= 0x5bd1e995;
+  h ^= h >> 15;
+  return h;
+}
+
+struct Canvas
+{
+  unsigned int *px;
+  int w, h;
+  int clip_w, clip_h;          // the map view; never draw over the HUD
+  const std::vector<char> *seen;
+  int cols, rows, ox, oy;
+  bool visible(int x, int y) const
+  {
+    if (x < 0 || y < 0 || x >= clip_w || y >= clip_h) return false;
+    int cx = (x - ox) / TW_DRAW, cy = (y - oy) / TH_DRAW;
+    if (x < ox || y < oy || cx >= cols || cy >= rows) return false;
+    return (*seen)[cx * rows + cy];
+  }
+  void blend(int x, int y, unsigned int rgb, int a) const
+  {
+    if (a <= 0 || !visible(x, y)) return;
+    if (a > 255) a = 255;
+    unsigned int &d = px[y * w + x];
+    unsigned int r = (((rgb >> 16) & 255) * a + ((d >> 16) & 255) * (255 - a)) / 255;
+    unsigned int g = (((rgb >> 8) & 255) * a + ((d >> 8) & 255) * (255 - a)) / 255;
+    unsigned int b = ((rgb & 255) * a + (d & 255) * (255 - a)) / 255;
+    d = (r << 16) | (g << 8) | b;
+  }
+  void darken(int x, int y, int a) const
+  {
+    blend(x, y, 0x0A1620, a);
+  }
+};
+
+unsigned int rgb(int r, int g, int b)
+{
+  if (r < 0) r = 0; if (r > 255) r = 255;
+  if (g < 0) g = 0; if (g > 255) g = 255;
+  if (b < 0) b = 0; if (b > 255) b = 255;
+  return (r << 16) | (g << 8) | b;
+}
+
+// Soft round blob (foam, spray)
+void soft_disc(const Canvas &cv, float cx, float cy, float rad,
+               unsigned int col, int alpha)
+{
+  int x0 = (int)(cx - rad - 1), x1 = (int)(cx + rad + 1);
+  int y0 = (int)(cy - rad - 1), y1 = (int)(cy + rad + 1);
+  for (int y = y0; y <= y1; y++) {
+    for (int x = x0; x <= x1; x++) {
+      float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      float d2 = (dx * dx + dy * dy) / (rad * rad);
+      if (d2 < 1.0f) {
+        cv.blend(x, y, col, (int)(alpha * (1.0f - d2)));
+      }
+    }
+  }
+}
+
+enum Hull_style { HULL_PLAYER, HULL_RAIDER, HULL_PATROL };
+
+struct Hull_paint
+{
+  int r, g, b;          // deck planks
+  int er, eg, eb;       // outline
+  int rr, rg, rb;       // gunwale stripe
+  bool seams;
+};
+
+Hull_paint paint_for(Hull_style st, bool armoured)
+{
+  Hull_paint p;
+  if (st == HULL_RAIDER) {
+    p.r = 92; p.g = 70; p.b = 52;  p.er = 30; p.eg = 20; p.eb = 16;
+    p.rr = 150; p.rg = 42; p.rb = 30; p.seams = true;
+  } else if (st == HULL_PATROL) {
+    p.r = 128; p.g = 134; p.b = 138;  p.er = 40; p.eg = 44; p.eb = 48;
+    p.rr = 210; p.rg = 170; p.rb = 40; p.seams = false;
+  } else {
+    p.r = 138; p.g = 94; p.b = 52;  p.er = 52; p.eg = 32; p.eb = 18;
+    p.rr = armoured ? 150 : 178; p.rg = armoured ? 152 : 128; p.rb = armoured ? 156 : 74;
+    p.seams = true;
+  }
+  return p;
+}
+
+// Half-width of the hull at u (along the keel, -L..L), as a fraction of the
+// beam: a pointed bow, straight sides, a slightly rounded flat stern.
+float hull_width(float u, float L)
+{
+  float bow = L * 0.42f;
+  if (u > L - bow) {
+    float t = (u - (L - bow)) / bow;
+    if (t > 1.0f) return -1.0f;
+    return 1.0f - t * t;
+  }
+  float stern = L * 0.18f;
+  if (u < -L + stern) {
+    float t = ((-L + stern) - u) / stern;
+    if (t > 1.0f) return -1.0f;
+    return 1.0f - 0.3f * t * t;
+  }
+  return 1.0f;
+}
+
+// A boat seen from above.  (cx, cy) is the centre in pixels, (hx, hy) the
+// unit heading, L the half length and W the half beam in pixels.
+void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
+               float L, float W, Hull_style st, int cls, int mg, int cannon,
+               bool armoured)
+{
+  Hull_paint p = paint_for(st, armoured);
+  float scale = TW_DRAW / 24.0f;
+  float px_x = -hy, px_y = hx;           // across the deck (to starboard)
+  float reach = L + W + 4;
+  int x0 = (int)(cx - reach), x1 = (int)(cx + reach);
+  int y0 = (int)(cy - reach), y1 = (int)(cy + reach);
+  float edge = 1.6f * scale, rim = 1.8f * scale;
+  float plank = 3.6f * scale;
+// Shadow on the water first, offset down and right
+  float sh = 2.5f * scale;
+  for (int y = y0; y <= y1 + 4; y++) {
+    for (int x = x0; x <= x1 + 4; x++) {
+      float dx = x + 0.5f - cx - sh, dy = y + 0.5f - cy - sh;
+      float u = dx * hx + dy * hy, v = dx * px_x + dy * px_y;
+      float wf = hull_width(u, L);
+      if (wf > 0 && fabs(v) <= W * wf) {
+        cv.darken(x, y, 90);
+      }
+    }
+  }
+  for (int y = y0; y <= y1; y++) {
+    for (int x = x0; x <= x1; x++) {
+      float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      float u = dx * hx + dy * hy, v = dx * px_x + dy * px_y;
+      float wf = hull_width(u, L);
+      if (wf <= 0) continue;
+      float half = W * wf;
+      float av = fabs(v);
+      if (av > half) continue;
+      float in_side = half - av;                 // distance to the side
+      float in_end = std::min(L * 0.999f - u, u + L);   // to stern / bow tip
+      float inner = std::min(in_side, in_end < 0 ? 0 : in_end);
+      unsigned int col;
+      if (inner < edge) {
+        col = rgb(p.er, p.eg, p.eb);
+      } else if (inner < edge + rim) {
+        int lit = (v < 0) ? 18 : -8;             // sun from the port side
+        col = rgb(p.rr + lit, p.rg + lit, p.rb + lit);
+      } else {
+        float across = v + W;
+        int k = (int)(across / plank);
+        float f = across - k * plank;
+        int shade = (k % 2) ? -10 : 0;
+        shade += (int)((hash3(k, cls, 7) % 9)) - 4;
+        if (v < 0) shade += 8;
+        col = rgb(p.r + shade, p.g + shade, p.b + shade);
+        if (p.seams) {
+          float joint = fmodf(u + L * 3 + (hash3(k, 3, cls) % 17) * scale,
+                              15.0f * scale);
+          if (f < 0.9f * scale || joint < 0.9f * scale) {
+            col = rgb(p.r - 38, p.g - 30, p.b - 22);
+          }
+        }
+      }
+      cv.blend(x, y, col, 255);
+    }
+  }
+// Fittings: wheelhouse for the bigger boats, a mast, guns on the foredeck
+  if (st == HULL_PLAYER && cls >= 2) {          // trawler, coaster: cabin
+    float cu0 = -L * 0.62f, cu1 = -L * 0.12f, cw = W * 0.62f;
+    for (int y = y0; y <= y1; y++) {
+      for (int x = x0; x <= x1; x++) {
+        float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+        float u = dx * hx + dy * hy, v = dx * px_x + dy * px_y;
+        if (u < cu0 || u > cu1 || fabs(v) > cw) continue;
+        bool rim_px = (u - cu0 < 1.4f * scale || cu1 - u < 1.4f * scale ||
+                       cw - fabs(v) < 1.4f * scale);
+        cv.blend(x, y, rim_px ? rgb(70, 62, 54) :
+                       rgb(196 + (v < 0 ? 10 : -6), 188, 170), 255);
+      }
+    }
+  }
+  if (st == HULL_PLAYER && (cls == 1 || cls == 3)) {   // cutter, coaster: mast
+    float mu = (cls == 3) ? L * 0.25f : L * 0.1f;
+    soft_disc(cv, cx + hx * mu + 1, cy + hy * mu + 1, 3.0f * scale, 0x101010, 120);
+    soft_disc(cv, cx + hx * mu, cy + hy * mu, 2.4f * scale, rgb(74, 50, 30), 255);
+    soft_disc(cv, cx + hx * mu - 0.6f, cy + hy * mu - 0.6f, 1.0f * scale,
+              rgb(150, 110, 70), 255);
+  }
+  int guns = mg + cannon;
+  for (int i = 0; i < guns; i++) {
+    bool is_cannon = (i >= mg);
+    float gu = L * (0.48f - 0.3f * (i / 2)), gv = (guns == 1) ? 0 :
+               ((i % 2) ? 1 : -1) * W * 0.42f;
+    float gx = cx + hx * gu + px_x * gv, gy = cy + hy * gu + px_y * gv;
+    float r = (is_cannon ? 2.8f : 2.0f) * scale;
+    soft_disc(cv, gx, gy, r + 0.8f, 0x101010, 200);
+    soft_disc(cv, gx, gy, r, is_cannon ? rgb(48, 50, 54) : rgb(96, 100, 104), 255);
+    float blen = (is_cannon ? 6.0f : 7.0f) * scale;
+    for (float t = 0; t < blen; t += 0.5f) {
+      float bx = gx + hx * t, by = gy + hy * t;
+      cv.blend((int)bx, (int)by, is_cannon ? rgb(30, 30, 34) : rgb(60, 62, 66), 255);
+      if (is_cannon) cv.blend((int)(bx + px_x), (int)(by + px_y), rgb(30, 30, 34), 255);
+    }
+  }
+}
+
+void normalize(float &x, float &y)
+{
+  float l = sqrt(x * x + y * y);
+  if (l > 0.0001f) {
+    x /= l;
+    y /= l;
+  } else {
+    x = 1;
+    y = 0;
+  }
+}
+
+// Wake foam: fresh foam is bright and tight, older foam spreads and fades
+void draw_foam(const Canvas &cv, int px, int py, int ax, int ay, int age,
+               int turn)
+{
+  float s = TW_DRAW / 24.0f;
+  int blobs = 6;
+  for (int j = 0; j < blobs; j++) {
+    unsigned int h = hash3(ax, ay, j * 31 + 5);
+    float fx = 0.15f + (h % 70) / 100.0f, fy = 0.15f + ((h >> 8) % 70) / 100.0f;
+    float rad = (2.0f + ((h >> 16) % 30) / 10.0f + age * 0.7f) * s;
+    int alpha = 190 - age * 22 - (int)((h >> 24) % 40);
+    if (alpha < 25) continue;
+    soft_disc(cv, px + fx * TW_DRAW, py + fy * TH_DRAW, rad, 0xEEF6FA, alpha);
+  }
+}
+
+// A sea ripple: a short light wave crest that drifts with the turns
+void draw_ripple(const Canvas &cv, int px, int py, int ax, int ay, int turn,
+                 bool deep)
+{
+  unsigned int h = hash3(ax, ay, 1);
+  int phase = (int)((h % 1000) + turn / 2) % 6;
+  if (phase > 1) return;
+  float s = TW_DRAW / 24.0f;
+  float y0 = py + (0.25f + ((h >> 10) % 50) / 100.0f) * TH_DRAW;
+  float xa = px + (0.12f + ((h >> 4) % 20) / 100.0f) * TW_DRAW;
+  float xb = xa + 0.5f * TW_DRAW;
+  int alpha = (phase == 0) ? 95 : 55;
+  if (!deep) alpha -= 15;
+  for (float x = xa; x < xb; x += 0.5f) {
+    float t = (x - xa) / (xb - xa);
+    float y = y0 - sin(t * 3.14159f) * 2.2f * s;
+    int a = (int)(alpha * sin(t * 3.14159f));
+    cv.blend((int)x, (int)y, 0xD8EEFF, a);
+    if (s >= 1.0f) cv.blend((int)x, (int)y + 1, 0x7FA9C0, a / 3);
+  }
+}
+
+void draw_cursor(const Canvas &cv, int px, int py, unsigned int col)
+{
+  int len = TW_DRAW / 3, t = TW_DRAW >= 24 ? 2 : 1;
+  for (int i = 0; i < len; i++) {
+    for (int k = 0; k < t; k++) {
+      int x0 = px + i, x1 = px + TW_DRAW - 1 - i;
+      int y0 = py + i, y1 = py + TH_DRAW - 1 - i;
+      int pyk0 = py + k, pyk1 = py + TH_DRAW - 1 - k;
+      int pxk0 = px + k, pxk1 = px + TW_DRAW - 1 - k;
+      if (pyk0 >= 0 && pyk0 < cv.clip_h) {
+        if (x0 < cv.clip_w) cv.px[pyk0 * cv.w + x0] = col;
+        if (x1 < cv.clip_w) cv.px[pyk0 * cv.w + x1] = col;
+      }
+      if (pyk1 >= 0 && pyk1 < cv.clip_h) {
+        if (x0 < cv.clip_w) cv.px[pyk1 * cv.w + x0] = col;
+        if (x1 < cv.clip_w) cv.px[pyk1 * cv.w + x1] = col;
+      }
+      if (pxk0 >= 0 && pxk0 < cv.clip_w) {
+        if (y0 < cv.clip_h) cv.px[y0 * cv.w + pxk0] = col;
+        if (y1 < cv.clip_h) cv.px[y1 * cv.w + pxk0] = col;
+      }
+      if (pxk1 >= 0 && pxk1 < cv.clip_w) {
+        if (y0 < cv.clip_h) cv.px[y0 * cv.w + pxk1] = col;
+        if (y1 < cv.clip_h) cv.px[y1 * cv.w + pxk1] = col;
+      }
+    }
+  }
+}
+
+} // namespace
 
 bool tiles_ready()
 {
@@ -109,7 +585,11 @@ bool tiles_init()
       ss >> fallback;
     } else {
       Tile_ref r;
-      if (ss >> r.fg >> r.bg) TS.ids[word] = r;
+      int rot = 0;
+      if (ss >> r.fg >> r.bg) {
+        if (ss >> rot) r.rotates = (rot != 0);
+        TS.ids[word] = r;
+      }
     }
   }
   if (!tiles_load_sheet(SHEET_TILES, (dir + "/" + sheet).c_str()) ||
@@ -137,75 +617,48 @@ bool tiles_init()
   return true;
 }
 
-// Resolve a Deadwater thing to a tile.  kind is terrain / furniture / monster
-// / field / item / special.
-bool tile_for(const std::string &kind, const std::string &name, int &fg, int &bg)
-{
-  std::string key = kind + ":" + name;
-  std::map<std::string, Tile_ref>::iterator c = TS.cache.find(key);
-  if (c == TS.cache.end()) {
-    Tile_ref found;
-    std::vector<std::string> tries;
-    if (TS.alias.count(key)) {
-      tries.push_back(TS.alias[key]);
-    }
-    std::string n = norm(name);
-    if (kind == "terrain")   tries.push_back("t_" + n);
-    if (kind == "furniture") tries.push_back("f_" + n);
-    if (kind == "monster")   tries.push_back("mon_" + n);
-    if (kind == "field")     tries.push_back("fd_" + n);
-    if (kind == "item" || kind == "special") tries.push_back(n);
-    for (int i = 0; i < tries.size(); i++) {
-      std::map<std::string, Tile_ref>::iterator it = TS.ids.find(tries[i]);
-      if (it != TS.ids.end()) {
-        found = it->second;
-        break;
-      }
-    }
-    c = TS.cache.insert(std::make_pair(key, found)).first;
-  }
-  fg = c->second.fg;
-  bg = c->second.bg;
-  return fg >= 0 || bg >= 0;
-}
-
-namespace {
-
-int TW_DRAW = 24, TH_DRAW = 24;   // drawn size of a tile, in pixels
-
-void draw_ref(int fg, int bg, int px, int py)
-{
-  if (bg >= 0) tiles_blit(SHEET_TILES, bg, TS.tw, TS.th, px, py, TW_DRAW, TH_DRAW);
-  if (fg >= 0) tiles_blit(SHEET_TILES, fg, TS.tw, TS.th, px, py, TW_DRAW, TH_DRAW);
-}
-
-void draw_glyph(glyph g, int px, int py)
-{
-  if (g.bg != c_black && g.bg != c_null) {
-    tiles_blit(SHEET_FALLBACK, fallback_index(219, g.bg), TS.tw, TS.th, px, py,
-               TW_DRAW, TH_DRAW);   // solid block in the background colour
-  }
-  tiles_blit(SHEET_FALLBACK, fallback_index(g.symbol, g.fg), TS.tw, TS.th,
-             px, py, TW_DRAW, TH_DRAW);
-}
-
-// Draw a thing: its tile if it has one, otherwise its glyph
-void draw_thing(const std::string &kind, const std::string &name, glyph g,
-                int px, int py)
-{
-  int fg, bg;
-  if (tile_for(kind, name, fg, bg)) {
-    draw_ref(fg, bg, px, py);
-  } else {
-    draw_glyph(g, px, py);
-  }
-}
-
-} // namespace
-
 void Game::record_overlay(Tripoint local, glyph g)
 {
   tile_overlays[local.x * 100000 + local.y] = g;
+}
+
+// How many map cells the view shows, in either mode
+void Game::view_cells(int &cols, int &rows)
+{
+  if (TILES_MODE && TS.loaded) {
+    int fw, fh;
+    get_font_size(fw, fh);
+    cols = w_map->sizex() * fw / TILE_ZOOM;
+    rows = w_map->sizey() * fh / TILE_ZOOM;
+  } else {
+    cols = w_map->sizex();
+    rows = w_map->sizey();
+  }
+}
+
+void Game::change_zoom(int dir)
+{
+  const int levels[] = { 12, 16, 24, 32, 48 };
+  const int n = 5;
+  if (!TILES_MODE || !TS.loaded) {
+    add_msg("Zoom works in tiles mode (` switches to tiles).");
+    return;
+  }
+  int cur = 2;
+  for (int i = 0; i < n; i++) {
+    if (levels[i] == TILE_ZOOM) cur = i;
+  }
+  if (dir == 0) {                       // cycle, smaller first
+    cur = (cur == 0) ? n - 1 : cur - 1;
+  } else {
+    cur += dir;
+    if (cur < 0) cur = 0;
+    if (cur >= n) cur = n - 1;
+  }
+  TILE_ZOOM = levels[cur];
+  int cols, rows;
+  view_cells(cols, rows);
+  add_msg("Zoom: %d px tiles (%d x %d view).", TILE_ZOOM, cols, rows);
 }
 
 // The local map view, as tiles, in the w_map rectangle
@@ -217,20 +670,31 @@ void Game::draw_tiles_view()
   int fw, fh;
   get_font_size(fw, fh);
   int pw = w_map->sizex() * fw, ph = w_map->sizey() * fh;
-  TW_DRAW = TS.tw;
-  TH_DRAW = TS.th;
+  TW_DRAW = TH_DRAW = TILE_ZOOM;
   int cols = pw / TW_DRAW, rows = ph / TH_DRAW;
   int ox = (pw - cols * TW_DRAW) / 2, oy = (ph - rows * TH_DRAW) / 2;
   tiles_fill(0, 0, pw, ph, 0);
 
   int range = player->sight_range(get_light_level());
   int z = player->pos.z;
-  Tripoint deck = to_local(boat.pos);
-  int half = boat.length / 2;
+  int x0 = player->pos.x - cols / 2, y0 = player->pos.y - rows / 2;
+  int turn = time.get_turn();
+  std::vector<char> seen(cols * rows, 0);
 
+  Canvas cv;
+  cv.px = tiles_buffer(cv.w, cv.h);
+  cv.clip_w = pw;
+  cv.clip_h = ph;
+  cv.seen = &seen;
+  cv.cols = cols;
+  cv.rows = rows;
+  cv.ox = ox;
+  cv.oy = oy;
+
+// Pass 1: ground, furniture, items, fields
   for (int cx = 0; cx < cols; cx++) {
     for (int cy = 0; cy < rows; cy++) {
-      int tx = player->pos.x + cx - cols / 2, ty = player->pos.y + cy - rows / 2;
+      int tx = x0 + cx, ty = y0 + cy;
       int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
       if (!map->senses(player->pos.x, player->pos.y, z, tx, ty, z, range,
                        SENSE_SIGHT)) {
@@ -240,30 +704,20 @@ void Game::draw_tiles_view()
       if (!t || !t->terrain) {
         continue;
       }
-// Ground
-      draw_thing("terrain", t->terrain->name, t->terrain->sym, px, py);
-// The boat: wooden frame tiles along her length
-      if (boat.exists && deck.z == z) {
-        int ix = tx - deck.x, iy = ty - deck.y;
-        for (int i = -half; i <= half; i++) {
-          if (ix == boat.headx * i && iy == boat.heady * i) {
-            bool horiz = (boat.headx != 0 && boat.heady == 0);
-            bool vert = (boat.headx == 0);
-            std::string part = (i == 0) ? "vp_frame_wood_cross" :
-                               horiz ? "vp_frame_wood_horizontal2" :
-                               vert ? "vp_frame_wood_vertical2" :
-                                      "vp_frame_wood_cross";
-            int fg, bg;
-            if (tile_for("special", part, fg, bg)) {
-              draw_ref(fg, -1, px, py);
-            }
-          }
+      seen[cx * rows + cy] = 1;
+      std::string ter = t->terrain->name;
+      int group = connect_group(ter);
+      int mask = 0;
+      const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+      for (int d = 0; d < 4; d++) {
+        Tile* n = map->get_tile(tx + dx[d], ty + dy[d], z);
+        if (!n || !n->terrain) continue;
+        const std::string &nn = n->terrain->name;
+        if (nn == ter || (group != 0 && connect_group(nn) == group)) {
+          mask |= (1 << d);
         }
       }
-// Fields, then furniture or the top item
-      if (t->field.is_valid()) {
-        draw_thing("field", t->field.get_name(), t->field.top_glyph(), px, py);
-      }
+      draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
       if (t->furniture.is_real()) {
         draw_thing("furniture", t->furniture.get_name(),
                    t->furniture.get_glyph(), px, py);
@@ -271,25 +725,128 @@ void Game::draw_tiles_view()
         Item &it = t->items.back();
         draw_thing("item", it.get_name(), it.top_glyph(), px, py);
       }
-// Whoever's standing here
-      Entity* ent = entities.entity_at(tx, ty, z);
-      if (ent) {
-        if (ent->is_player()) {
-          draw_thing("special", player->male ? "player_male" : "player_female",
-                     ent->get_glyph(), px, py);
-        } else if (ent->is_monster()) {
-          Monster* mon = static_cast<Monster*>(ent);
-          draw_thing("monster", mon->type ? mon->type->name : "",
-                     ent->get_glyph(), px, py);
-        } else {
-          draw_glyph(ent->get_glyph(), px, py);
-        }
+      if (t->field.is_valid()) {
+        draw_thing("field", t->field.get_name(), t->field.top_glyph(), px, py);
       }
-// Overlays: the wake, aiming lines, markers
+    }
+  }
+
+// Pass 2: the sea moving - ripples on open water, foam in the wake
+  for (int cx = 0; cx < cols; cx++) {
+    for (int cy = 0; cy < rows; cy++) {
+      if (!seen[cx * rows + cy]) continue;
+      int tx = x0 + cx, ty = y0 + cy;
+      Tile* t = map->get_tile(tx, ty, z);
+      if (!t || !t->terrain || t->furniture.is_real()) continue;
+      const std::string &ter = t->terrain->name;
+      bool deep = (ter == "deep salt water" || ter == "deep water");
+      if (deep || ter == "shallow salt water" || ter == "shallow water") {
+        Tripoint a = to_absolute(Tripoint(tx, ty, z));
+        draw_ripple(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, a.x, a.y, turn,
+                    deep);
+      }
+    }
+  }
+  if (aboard) {
+    for (int i = 0; i < wake.size(); i++) {
+      Tripoint loc = to_local(wake[i]);
+      int cx = loc.x - x0, cy = loc.y - y0;
+      if (loc.z != z || cx < 0 || cy < 0 || cx >= cols || cy >= rows ||
+          !map->has_flag(TF_WATER, loc)) {
+        continue;
+      }
+      int age = (int)wake.size() - 1 - i;
+      draw_foam(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, wake[i].x, wake[i].y,
+                age, turn);
+    }
+  }
+
+// Pass 3: boats - yours, then any boat-crewed monsters
+  Tripoint deck = to_local(boat.pos);
+  if (boat.exists && deck.z == z) {
+    float hx = boat.headx, hy = boat.heady;
+    float diag = (hx != 0 && hy != 0) ? 1.41421f : 1.0f;
+    normalize(hx, hy);
+    int half = boat.length / 2;
+    float L = ((half + 0.5f) * diag - 0.08f) * TW_DRAW;
+    float W = (0.30f + 0.04f * boat.cls) * TW_DRAW;
+    float ccx = ox + (deck.x - x0 + 0.5f) * TW_DRAW;
+    float ccy = oy + (deck.y - y0 + 0.5f) * TH_DRAW;
+    draw_hull(cv, ccx, ccy, hx, hy, L, W, HULL_PLAYER, boat.cls,
+              boat.guns_mg, boat.guns_cannon, boat.plating > 0);
+  }
+
+// Pass 4: whoever's standing where
+  for (int cx = 0; cx < cols; cx++) {
+    for (int cy = 0; cy < rows; cy++) {
+      if (!seen[cx * rows + cy]) continue;
+      int tx = x0 + cx, ty = y0 + cy;
+      int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
+      Entity* ent = entities.entity_at(tx, ty, z);
+      if (!ent) continue;
+      if (ent->is_player()) {
+        draw_thing("special", player->male ? "player_male" : "player_female",
+                   ent->get_glyph(), px, py);
+      } else if (ent->is_monster()) {
+        Monster* mon = static_cast<Monster*>(ent);
+        std::string name = mon->type ? mon->type->name : "";
+        const std::vector<std::string> &ids = resolve("monster", name);
+        if (!ids.empty() && ids[0].compare(0, 5, "boat_") == 0) {
+// A crewed boat: hull pointed at you, crew on deck
+          float hx = player->pos.x - tx, hy = player->pos.y - ty;
+          normalize(hx, hy);
+          bool patrol = (ids[0] == "boat_patrol");
+          draw_hull(cv, px + TW_DRAW * 0.5f, py + TH_DRAW * 0.5f, hx, hy,
+                    (patrol ? 1.15f : 0.98f) * TW_DRAW,
+                    (patrol ? 0.40f : 0.36f) * TW_DRAW,
+                    patrol ? HULL_PATROL : HULL_RAIDER, patrol ? 1 : 0,
+                    1, 0, false);
+// Crew drawn a size smaller, a little aft, so the hull shows around them
+          int full = TW_DRAW, small = TW_DRAW * 3 / 4;
+          int sx = px + (full - small) / 2 - (int)(hx * full * 0.2f);
+          int sy = py + (full - small) / 2 - (int)(hy * full * 0.2f);
+          TW_DRAW = TH_DRAW = small;
+          for (int i = 1; i < ids.size(); i++) {
+            draw_id(ids[i], sx, sy, 0);
+          }
+          TW_DRAW = TH_DRAW = full;
+        } else {
+          draw_thing("monster", name, ent->get_glyph(), px, py);
+        }
+      } else {
+        draw_glyph(ent->get_glyph(), px, py);
+      }
+    }
+  }
+
+// Pass 5: overlays (aiming marks, markers), the selector path and cursor
+  for (int cx = 0; cx < cols; cx++) {
+    for (int cy = 0; cy < rows; cy++) {
+      int tx = x0 + cx, ty = y0 + cy;
+      int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
       std::map<int, glyph>::iterator ov = tile_overlays.find(tx * 100000 + ty);
       if (ov != tile_overlays.end()) {
         draw_glyph(ov->second, px, py);
       }
+      if (tile_path.count(tx * 100000 + ty)) {
+        for (int y = py; y < py + TH_DRAW; y++) {
+          for (int x = px; x < px + TW_DRAW; x++) {
+            if (x < pw && y < ph) {
+              unsigned int &d = cv.px[y * cv.w + x];
+              unsigned int r = (((d >> 16) & 255) * 3 + 255) / 4;
+              unsigned int g = (((d >> 8) & 255) * 3 + 200) / 4;
+              unsigned int b = ((d & 255) * 3 + 40) / 4;
+              d = (r << 16) | (g << 8) | b;
+            }
+          }
+        }
+      }
+    }
+  }
+  if (tile_cursor_on) {
+    int cx = tile_cursor.x - x0, cy = tile_cursor.y - y0;
+    if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {
+      draw_cursor(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, 0xFFE040);
     }
   }
 }

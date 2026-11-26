@@ -1,6 +1,7 @@
 #if (defined __MINGW32__ || defined _WIN32 || defined WINDOWS)
 #include "catacurse.h"
 #include <vector>
+#include <map>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <cstdlib>
@@ -938,28 +939,87 @@ bool tiles_load_sheet(int which, const char* path)
     return true;
 }
 
-// Draw tile `index` (tile_w x tile_h cells, per_row per sheet row) from sheet
-// `which` at pixel (px, py), scaled to dw x dh.  tint != 0 multiplies colours
-// (used to grey out remembered/dim tiles).
+// Deadwater: sheets resampled to another tile size (zoom), built on first
+// use.  Each output pixel averages a 4x4 grid of source samples with
+// premultiplied alpha, so shrinking stays smooth instead of dropping pixels.
+std::map<long long, Sprite_sheet> scaled_sheets;
+
+Sprite_sheet* scaled_sheet(int which, int tile_w, int tile_h, int dw, int dh)
+{
+    Sprite_sheet &src = sheets[which];
+    long long key = ((long long)which << 40) | ((long long)dw << 20) | dh;
+    std::map<long long, Sprite_sheet>::iterator it = scaled_sheets.find(key);
+    if (it != scaled_sheets.end()) return &it->second;
+    Sprite_sheet &dst = scaled_sheets[key];
+    int per_row = src.w / tile_w, rows = src.h / tile_h;
+    dst.w = per_row * dw;
+    dst.h = rows * dh;
+    dst.px.assign(dst.w * dst.h, 0);
+    const int K = 4;
+    for (int ty = 0; ty < rows; ty++) {
+        for (int tx = 0; tx < per_row; tx++) {
+            for (int y = 0; y < dh; y++) {
+                for (int x = 0; x < dw; x++) {
+                    unsigned int r = 0, g = 0, b = 0, a = 0;
+                    for (int sy = 0; sy < K; sy++) {
+                        int yy = ty * tile_h + ((y * K + sy) * tile_h) / (dh * K);
+                        for (int sx = 0; sx < K; sx++) {
+                            int xx = tx * tile_w + ((x * K + sx) * tile_w) / (dw * K);
+                            unsigned int p = src.px[yy * src.w + xx];
+                            unsigned int pa = p >> 24;
+                            a += pa;
+                            r += ((p >> 16) & 255) * pa;
+                            g += ((p >> 8) & 255) * pa;
+                            b += (p & 255) * pa;
+                        }
+                    }
+                    unsigned int out = 0;
+                    if (a > 0) {
+                        out = ((a / (K * K)) << 24) | ((r / a) << 16) |
+                              ((g / a) << 8) | (b / a);
+                    }
+                    dst.px[(ty * dh + y) * dst.w + tx * dw + x] = out;
+                }
+            }
+        }
+    }
+    return &dst;
+}
+
+// Draw tile `index` (tile_w x tile_h cells in the sheet) from sheet `which`
+// at pixel (px, py), drawn at dw x dh and turned `rot` quarter turns
+// clockwise.  Tiles are square, so rotation keeps the size.
 void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
-                int dw, int dh)
+                int dw, int dh, int rot)
 {
     if (which < 0 || which >= 4 || index < 0) return;
-    Sprite_sheet &sh = sheets[which];
-    if (sh.w == 0) return;
-    int per_row = sh.w / tile_w;
-    int sx0 = (index % per_row) * tile_w, sy0 = (index / per_row) * tile_h;
-    if (sy0 + tile_h > sh.h) return;
-    for (int y = 0; y < dh; y++) {
+    if (sheets[which].w == 0) return;
+    Sprite_sheet *sh = &sheets[which];
+    int tw = tile_w, th = tile_h;
+    if (dw != tile_w || dh != tile_h) {
+        sh = scaled_sheet(which, tile_w, tile_h, dw, dh);
+        tw = dw;
+        th = dh;
+    }
+    int per_row = sh->w / tw;
+    int sx0 = (index % per_row) * tw, sy0 = (index / per_row) * th;
+    if (sy0 + th > sh->h) return;
+    rot &= 3;
+    for (int y = 0; y < th; y++) {
         int dy = py + y;
         if (dy < 0 || dy >= WindowHeight) continue;
-        int sy = sy0 + y * tile_h / dh;
         unsigned int *dst = &dcbits[dy * WindowWidth];
-        const unsigned int *src = &sh.px[sy * sh.w];
-        for (int x = 0; x < dw; x++) {
+        for (int x = 0; x < tw; x++) {
             int dx = px + x;
             if (dx < 0 || dx >= WindowWidth) continue;
-            unsigned int s = src[sx0 + x * tile_w / dw];
+            int sx, sy;
+            switch (rot) {
+                case 1:  sx = y;          sy = th - 1 - x; break;
+                case 2:  sx = tw - 1 - x; sy = th - 1 - y; break;
+                case 3:  sx = tw - 1 - y; sy = x;          break;
+                default: sx = x;          sy = y;          break;
+            }
+            unsigned int s = sh->px[(sy0 + sy) * sh->w + sx0 + sx];
             unsigned int a = s >> 24;
             if (a == 0) continue;
             if (a == 255) {
@@ -973,6 +1033,14 @@ void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
             }
         }
     }
+}
+
+// Direct access to the back buffer, for things drawn pixel by pixel
+unsigned int* tiles_buffer(int &w, int &h)
+{
+    w = WindowWidth;
+    h = WindowHeight;
+    return dcbits;
 }
 
 void tiles_fill(int px, int py, int w, int h, unsigned int rgb)

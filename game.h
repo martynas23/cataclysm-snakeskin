@@ -2,6 +2,7 @@
 #define _GAME_H_
 
 #include "map.h"
+#include <set>
 #include "cuss.h"
 #include "worldmap.h"
 #include "monster.h"
@@ -102,6 +103,7 @@ struct Port_board
 bool is_islander(Entity* ent);   // Deadwater: settlers and guards
 // Deadwater: tiles (tiles.cpp)
 extern bool TILES_MODE;
+extern int TILE_ZOOM;      // drawn tile size in pixels
 bool tiles_init();
 bool tiles_ready();
 
@@ -254,6 +256,16 @@ public:
   void draw_tiles_view();
   void refresh_map_view();
   std::map<int, glyph> tile_overlays;   // put_map_glyph() in tiles mode
+  std::set<int> tile_path;              // selector path, highlighted
+  bool tile_cursor_on;                  // selector / look cursor
+  Tripoint tile_cursor;
+  void view_cells(int &cols, int &rows);   // map cells the view shows
+  void change_zoom(int dir);               // -1 out, +1 in, 0 cycle
+  void look_around(bool examine);          // x / X: cursor over the map
+  void examine_tile(Tripoint pos);         // what x did next to you
+  std::vector<std::string> describe_tile(Tripoint pos, int range);
+  void draw_selector(std::vector<Tripoint> &path, Tripoint target,
+                     bool show_path, int minx, int miny, int maxx, int maxy);
 
 /**** Save / load (savegame.cpp) ****/
   bool save_game();

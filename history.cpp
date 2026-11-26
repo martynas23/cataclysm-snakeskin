@@ -526,17 +526,37 @@ void History::simulate(Worldmap* w)
   setup_islands();
   the_fall();
   for (year = 0; year <= years; year++) {
-    arrivals();
-    tend_settlements();
-    faction_affairs();
-    diplomacy();
-    bury_dead_factions();
-    if (WORLDGEN_PROGRESS) {
-      WORLDGEN_PROGRESS(world, "", fall_year + year);
-    }
+    run_year();
   }
   year = years;
   finish();
+}
+
+// Keep the same history going for more years; the present moves forward.
+void History::advance(Worldmap* w, int years)
+{
+  if (events.empty()) {
+    return;   // nothing to continue (e.g. a world loaded without history)
+  }
+  world = w;
+  for (int i = 0; i < years; i++) {
+    year++;
+    run_year();
+  }
+  present_year = fall_year + year;
+  finish();
+}
+
+void History::run_year()
+{
+  arrivals();
+  tend_settlements();
+  faction_affairs();
+  diplomacy();
+  bury_dead_factions();
+  if (WORLDGEN_PROGRESS) {
+    WORLDGEN_PROGRESS(world, "", fall_year + year);
+  }
 }
 
 void History::setup_islands()

@@ -97,7 +97,13 @@ bool Game::setup_new_game(int world_index)
 
 // Need to set time BEFORE creating a new character - because creating a new
 // character uses time to set mission deadlines!
-  time = Time(0, 0, 8, 1, SEASON_SPRING, STARTING_YEAR);
+// Deadwater: the game starts in the world's present day, which moves on if
+// the player let history run longer at worldgen.
+  int start_year = STARTING_YEAR;
+  if (!worldmap->history.events.empty()) {
+    start_year = worldmap->history.present_year;
+  }
+  time = Time(0, 0, 8, 1, SEASON_SPRING, start_year);
   map = new Map;
   player = new Player;
   player->prep_new_character();

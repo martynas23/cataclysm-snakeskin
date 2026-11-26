@@ -512,8 +512,9 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
                                            h.factions[0].color, PANEL_W - 3,
                                            l[i]);
   }
-  y = SCREEN_Y - 6;
+  y = SCREEN_Y - 7;
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Enter  play this world");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "a      advance 10 years");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "r      reroll");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "l      read the legends");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "p      political map");
@@ -701,6 +702,12 @@ bool worldgen_screen(Worldmap* world)
         legends_browser(world);
       } else if (ch == 'p' || ch == 'P') {
         political_page(world);
+      } else if (ch == 'a' || ch == 'A') {   // let history run on
+        gen_skip = false;
+        WORLDGEN_PROGRESS = gen_progress;
+        world->advance_history(10);
+        WORLDGEN_PROGRESS = NULL;
+        collect_events(world->history);
       }
     }
   }

@@ -118,6 +118,7 @@ public:
 
   void clear();
   void simulate(Worldmap* world);
+  void advance(Worldmap* world, int years);  // continue for more years
 
 // Results
   int fall_year;       // calendar year of the Fall
@@ -142,6 +143,7 @@ private:
   int year;                  // years since the Fall during simulate()
   std::map<int, int> marker; // world tile index -> settlement id
 
+  void run_year();
   void setup_islands();
   void the_fall();
   void arrivals();

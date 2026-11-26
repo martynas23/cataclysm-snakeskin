@@ -81,6 +81,7 @@ public:
   std::vector<Point> get_island_points(int id);
 
   History history;   // Deadwater: the simulated decades since the Fall
+  void advance_history(int years);  // run history on, then redo danger/monsters
 
   Point random_tile_with_terrain(std::string name,       int island = -1);
   Point random_tile_with_terrain(World_terrain* terrain, int island = -1);

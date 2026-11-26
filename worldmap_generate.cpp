@@ -191,6 +191,20 @@ void Worldmap::generate()
   place_monsters();
 }
 
+void Worldmap::advance_history(int years)
+{
+  history.advance(this, years);
+// Danger and monsters depend on who holds what, so rebuild them
+  compute_danger();
+  apply_history();
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      tiles[x][y].monsters.clear();
+    }
+  }
+  place_monsters();
+}
+
 // Settled islands have been cleared of the dead; ruins are crawling with them.
 void Worldmap::apply_history()
 {

@@ -1,0 +1,840 @@
+#include "worldgen_ui.h"
+#include "worldmap.h"
+#include "history.h"
+#include <sstream>
+#include <algorithm>
+
+/* See worldgen_ui.h.  The screen is 80x25: the world overview takes the left
+ * 50 columns (each character covers about 5x10 world tiles, which looks square
+ * with 8x16 fonts) and a 30-column panel sits on the right.
+ */
+
+namespace {
+
+const int SCREEN_X = 80, SCREEN_Y = 25;
+const int MAP_COLS = 50, MAP_ROWS = 25;
+const int PANEL_X = 50, PANEL_W = 30;
+
+struct Line
+{
+  std::string text;
+  nc_color color;
+  Line(std::string T = "", nc_color C = c_ltgray) : text(T), color(C) { }
+};
+
+std::vector<std::string> wrap(const std::string &text, int width)
+{
+  std::vector<std::string> ret;
+  std::stringstream words(text);
+  std::string word, line;
+  while (words >> word) {
+    if (!line.empty() && line.size() + 1 + word.size() > width) {
+      ret.push_back(line);
+      line = "";
+    }
+    line += (line.empty() ? "" : " ") + word;
+    while (line.size() > width) {
+      ret.push_back(line.substr(0, width));
+      line = line.substr(width);
+    }
+  }
+  if (!line.empty()) {
+    ret.push_back(line);
+  }
+  return ret;
+}
+
+void add_wrapped(std::vector<Line> &lines, const std::string &text,
+                 nc_color color, int width, int indent = 0)
+{
+  std::vector<std::string> w = wrap(text, width - indent);
+  for (int i = 0; i < w.size(); i++) {
+    lines.push_back(Line(std::string(indent, ' ') + w[i], color));
+  }
+}
+
+std::string lower(std::string s)
+{
+  for (int i = 0; i < s.size(); i++) {
+    if (s[i] >= 'A' && s[i] <= 'Z') {
+      s[i] = s[i] - 'A' + 'a';
+    }
+  }
+  return s;
+}
+
+// "the Salt Gulls" -> "salt gulls", for case-insensitive searching
+std::string search_key(const std::string &name)
+{
+  std::string key = lower(name);
+  if (key.compare(0, 4, "the ") == 0) {
+    key = key.substr(4);
+  }
+  return key;
+}
+
+std::string num(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+
+void put(Window &w, int x, int y, nc_color fg, int maxlen, const std::string &s)
+{
+  w.putstr_n(x, y, fg, c_black, maxlen, "%s", s.c_str());
+}
+
+// Every event in the chronicle that mentions `name`
+void add_events_about(std::vector<Line> &lines, History &h,
+                      const std::string &name, int width)
+{
+  std::string key = search_key(name);
+  int found = 0;
+  lines.push_back(Line(""));
+  lines.push_back(Line("History", c_yellow));
+  for (int i = 0; i < h.events.size(); i++) {
+    if (lower(h.events[i].text).find(key) != std::string::npos) {
+      add_wrapped(lines, num(h.events[i].year) + ": " + h.events[i].text,
+                  c_ltgray, width, 2);
+      found++;
+    }
+  }
+  if (found == 0) {
+    lines.push_back(Line("  Nothing recorded.", c_dkgray));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Generic list and text pages
+
+// A scrolling list; returns the chosen index or -1 for Esc.
+int list_menu(const std::string &title, const std::string &subtitle,
+              const std::vector<Line> &items, int &sel)
+{
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  int top = 0, rows = SCREEN_Y - 4;
+  if (items.empty()) {
+    sel = 0;
+  }
+  while (true) {
+    w.clear();
+    put(w, 1, 0, c_ltblue, SCREEN_X - 2, title);
+    put(w, 1, 1, c_dkgray, SCREEN_X - 2, subtitle);
+    if (sel < top) top = sel;
+    if (sel >= top + rows) top = sel - rows + 1;
+    for (int i = 0; i < rows && top + i < items.size(); i++) {
+      int n = top + i;
+      nc_color fg = items[n].color;
+      if (n == sel) {
+        w.putstr_n(1, 2 + i, c_black, c_ltgray, SCREEN_X - 2, "%s",
+                   items[n].text.c_str());
+      } else {
+        put(w, 1, 2 + i, fg, SCREEN_X - 2, items[n].text);
+      }
+    }
+    if (items.empty()) {
+      put(w, 1, 3, c_dkgray, 40, "Nothing here.");
+    }
+    put(w, 1, SCREEN_Y - 1, c_dkgray, SCREEN_X - 2,
+        "j/k or arrows: move   space/-: page   Enter: open   Esc: back");
+    w.refresh();
+    long ch = input();
+    int count = items.size();
+    if (ch == KEY_ESC || ch == 'q') {
+      return -1;
+    } else if ((ch == '\n' || ch == 'l' || ch == KEY_RIGHT) && count > 0) {
+      return sel;
+    } else if (ch == 'j' || ch == KEY_DOWN || ch == '2') {
+      sel = std::min(count - 1, sel + 1);
+    } else if (ch == 'k' || ch == KEY_UP || ch == '8') {
+      sel = std::max(0, sel - 1);
+    } else if (ch == ' ' || ch == '>') {
+      sel = std::min(count - 1, sel + rows);
+    } else if (ch == '-' || ch == '<') {
+      sel = std::max(0, sel - rows);
+    }
+    if (sel < 0) sel = 0;
+  }
+}
+
+void text_page(const std::string &title, nc_color title_color,
+               const std::vector<Line> &lines)
+{
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  int top = 0, rows = SCREEN_Y - 3;
+  int max_top = std::max(0, (int)lines.size() - rows);
+  while (true) {
+    w.clear();
+    put(w, 1, 0, title_color, SCREEN_X - 2, title);
+    for (int i = 0; i < rows && top + i < lines.size(); i++) {
+      put(w, 1, 1 + i, lines[top + i].color, SCREEN_X - 2,
+          lines[top + i].text);
+    }
+    std::string hint = "j/k: scroll   space/-: page   Esc: back";
+    if (lines.size() > rows) {
+      hint += "   (" + num(top + 1) + "-" +
+              num(std::min((int)lines.size(), top + rows)) + " of " +
+              num(lines.size()) + ")";
+    }
+    put(w, 1, SCREEN_Y - 1, c_dkgray, SCREEN_X - 2, hint);
+    w.refresh();
+    long ch = input();
+    if (ch == KEY_ESC || ch == 'q' || ch == 'h' || ch == KEY_LEFT) {
+      return;
+    } else if (ch == 'j' || ch == KEY_DOWN || ch == '2') {
+      top = std::min(max_top, top + 1);
+    } else if (ch == 'k' || ch == KEY_UP || ch == '8') {
+      top = std::max(0, top - 1);
+    } else if (ch == ' ' || ch == '>' || ch == '\n') {
+      top = std::min(max_top, top + rows);
+    } else if (ch == '-' || ch == '<') {
+      top = std::max(0, top - rows);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Legends pages
+
+const char* STATE_NAMES[] = { "wild", "settled", "bandit lair", "ruins",
+                              "mainland" };
+const char* FATE_NAMES[] = { "standing", "overrun", "razed", "abandoned" };
+
+std::string faction_years(Hist_faction &f)
+{
+  return num(f.founded) + "-" + (f.ended == -1 ? std::string("") :
+                                  num(f.ended));
+}
+
+void figure_page(History &h, int id);
+
+void faction_page(History &h, int id)
+{
+  Hist_faction &f = h.factions[id];
+  std::vector<Line> lines;
+  int W = SCREEN_X - 2;
+  lines.push_back(Line(faction_type_name(f.type), c_ltgray));
+  std::string founded = "Founded in " + num(f.founded);
+  if (f.parent != -1) {
+    founded += ", breaking away from " + h.factions[f.parent].name;
+  }
+  add_wrapped(lines, founded + ".", c_ltgray, W);
+  if (f.ended != -1) {
+    lines.push_back(Line("Destroyed in " + num(f.ended) + ".", c_ltred));
+  } else {
+    if (f.leader != -1) {
+      lines.push_back(Line("Led by " + h.figures[f.leader].full_name() + ".",
+                           c_white));
+    }
+    int people = 0;
+    std::vector<int> held;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].faction == id &&
+          h.settlements[s].state == SETTLEMENT_ALIVE) {
+        people += h.settlements[s].population;
+        held.push_back(s);
+      }
+    }
+    lines.push_back(Line(num(people) + " people, wealth " + num(f.wealth) +
+                         ".", c_ltgray));
+    lines.push_back(Line(""));
+    lines.push_back(Line("Holds", c_yellow));
+    for (int k = 0; k < held.size(); k++) {
+      Hist_settlement &s = h.settlements[held[k]];
+      lines.push_back(Line("  " + s.name + " on " +
+                           h.islands[s.island].name + " (" +
+                           num(s.population) + " people)", f.color));
+    }
+    std::string wars, allies;
+    for (int o = 0; o < h.factions.size(); o++) {
+      if (o == id || h.factions[o].ended != -1) {
+        continue;
+      }
+      if (f.war_since[o] != -1) {
+        wars += (wars.empty() ? "" : ", ") + h.factions[o].name;
+      }
+      if (f.allied[o]) {
+        allies += (allies.empty() ? "" : ", ") + h.factions[o].name;
+      }
+    }
+    lines.push_back(Line(""));
+    add_wrapped(lines, "At war with: " + (wars.empty() ? "no one" : wars),
+                wars.empty() ? c_ltgray : c_ltred, W);
+    add_wrapped(lines, "Allies: " + (allies.empty() ? "none" : allies),
+                allies.empty() ? c_ltgray : c_ltgreen, W);
+  }
+  lines.push_back(Line(""));
+  lines.push_back(Line("People of note", c_yellow));
+  for (int i = 0; i < h.figures.size(); i++) {
+    Hist_figure &p = h.figures[i];
+    if (p.faction != id) {
+      continue;
+    }
+    std::string t = "  " + p.full_name() + " (" + num(p.born) + "-" +
+                    (p.died == -1 ? std::string("") : num(p.died)) + ")";
+    if (p.died != -1 && !p.fate.empty()) {
+      t += ", " + p.fate;
+    }
+    add_wrapped(lines, t, p.died == -1 ? c_white : c_ltgray, W, 0);
+  }
+  add_events_about(lines, h, f.name, W);
+  text_page(f.name, f.ended == -1 ? f.color : c_dkgray, lines);
+}
+
+void settlement_page(History &h, int id)
+{
+  Hist_settlement &s = h.settlements[id];
+  Hist_faction &f = h.factions[s.faction];
+  std::vector<Line> lines;
+  int W = SCREEN_X - 2;
+  lines.push_back(Line("On " + h.islands[s.island].name + ", founded in " +
+                       num(s.founded) + ".", c_ltgray));
+  if (s.state == SETTLEMENT_ALIVE) {
+    lines.push_back(Line("Held by " + f.name + ".", f.color));
+    lines.push_back(Line(num(s.population) + " people. Walls: " +
+                         (s.defense == 0 ? std::string("none") :
+                          num(s.defense) + "%") + ".", c_ltgray));
+  } else {
+    lines.push_back(Line(std::string("Last held by ") + f.name + ".",
+                         c_ltgray));
+    lines.push_back(Line(std::string(FATE_NAMES[s.state]) + " in " +
+                         num(s.ended) + ".", c_ltred));
+  }
+  add_events_about(lines, h, s.name, W);
+  text_page(s.name, s.state == SETTLEMENT_ALIVE ? f.color : c_dkgray, lines);
+}
+
+void island_page(History &h, int id)
+{
+  Hist_island &isl = h.islands[id];
+  std::vector<Line> lines;
+  int W = SCREEN_X - 2;
+  lines.push_back(Line("Size " + num(isl.size) + " (world tiles). Danger " +
+                       num(isl.danger) + " of 100.", c_ltgray));
+  lines.push_back(Line(std::string("Now: ") + STATE_NAMES[h.island_state(id)] +
+                       ".", c_white));
+  lines.push_back(Line(""));
+  lines.push_back(Line("Settlements", c_yellow));
+  bool any = false;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &set = h.settlements[s];
+    if (set.island != id) {
+      continue;
+    }
+    any = true;
+    std::string t = "  " + set.name + " (" + num(set.founded) + "-" +
+                    (set.ended == -1 ? std::string("") : num(set.ended)) +
+                    "), " + h.factions[set.faction].name;
+    if (set.state != SETTLEMENT_ALIVE) {
+      t += ", " + std::string(FATE_NAMES[set.state]);
+    }
+    add_wrapped(lines, t, set.state == SETTLEMENT_ALIVE ?
+                h.factions[set.faction].color : c_ltgray, W);
+  }
+  if (!any) {
+    lines.push_back(Line("  None, ever.", c_dkgray));
+  }
+  if (isl.name != "the mainland") {
+    add_events_about(lines, h, isl.name, W);
+  }
+  text_page(isl.name, c_white, lines);
+}
+
+void figure_page(History &h, int id)
+{
+  Hist_figure &p = h.figures[id];
+  std::vector<Line> lines;
+  int W = SCREEN_X - 2;
+  if (p.faction >= 0) {
+    lines.push_back(Line("Of " + h.factions[p.faction].name + ".",
+                         h.factions[p.faction].color));
+  }
+  lines.push_back(Line("Born " + num(p.born) + ".", c_ltgray));
+  if (p.died == -1) {
+    lines.push_back(Line("Alive, aged " + num(h.present_year - p.born) + ".",
+                         c_white));
+  } else {
+    add_wrapped(lines, "Died " + num(p.died) + " aged " +
+                num(p.died - p.born) + (p.fate.empty() ? "" : ": " + p.fate) +
+                ".", c_ltred, W);
+  }
+  add_events_about(lines, h, p.name, W);
+  text_page(p.full_name(), c_white, lines);
+}
+
+void chronicle_page(History &h)
+{
+  std::vector<Line> lines;
+  int W = SCREEN_X - 2, last = -99999;
+  for (int i = 0; i < h.events.size(); i++) {
+    if (h.events[i].text.empty()) {
+      continue;
+    }
+    if (h.events[i].year != last) {
+      if (last != -99999) {
+        lines.push_back(Line(""));
+      }
+      last = h.events[i].year;
+      lines.push_back(Line(num(last) + "  (year " +
+                           num(last - h.fall_year) + ")", c_yellow));
+    }
+    add_wrapped(lines, h.events[i].text, c_ltgray, W, 2);
+  }
+  text_page("The Chronicle of the Islands", c_ltblue, lines);
+}
+
+void political_page(Worldmap* world)
+{
+  History &h = world->history;
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  w.clear();
+  draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, true);
+  put(w, PANEL_X + 1, 0, c_ltblue, PANEL_W - 2, "Who holds the islands");
+  int y = 2;
+  for (int f = 0; f < h.factions.size() && y < SCREEN_Y - 6; f++) {
+    if (h.factions[f].ended != -1) {
+      continue;
+    }
+    w.putch(PANEL_X + 1, y, h.factions[f].color, c_black, '#');
+    std::vector<std::string> nm = wrap(h.factions[f].name, PANEL_W - 4);
+    for (int k = 0; k < nm.size() && y < SCREEN_Y - 6; k++) {
+      put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, nm[k]);
+    }
+  }
+  y++;
+  w.putch(PANEL_X + 1, y, c_red, c_black, '#');
+  put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, "the mainland (dead)");
+  w.putch(PANEL_X + 1, y, c_dkgray, c_black, '#');
+  put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, "ruins");
+  w.putch(PANEL_X + 1, y, c_ltgray, c_black, '#');
+  put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, "wild, never settled");
+  put(w, PANEL_X + 1, SCREEN_Y - 1, c_dkgray, PANEL_W - 2, "Any key: back");
+  w.refresh();
+  input();
+}
+
+// ---------------------------------------------------------------------------
+// The worldgen screen
+
+Window* gen_win = NULL;
+bool gen_skip = false;
+int gen_seen = 0;
+std::string gen_stage;
+std::vector<Line> gen_log;
+
+void collect_events(History &h)
+{
+  if (gen_seen > h.events.size()) {
+    gen_seen = 0;
+  }
+  for (; gen_seen < h.events.size(); gen_seen++) {
+    if (h.events[gen_seen].text.empty()) {
+      continue;
+    }
+    std::vector<std::string> w = wrap(h.events[gen_seen].text, PANEL_W - 3);
+    for (int i = 0; i < w.size(); i++) {
+      gen_log.push_back(Line((i == 0 ? "" : " ") + w[i], c_ltgray));
+    }
+  }
+  if (gen_log.size() > 200) {
+    gen_log.erase(gen_log.begin(), gen_log.end() - 100);
+  }
+}
+
+void draw_gen_panel(Worldmap* world, int year, bool final)
+{
+  Window &w = *gen_win;
+  History &h = world->history;
+  w.clear_area(PANEL_X, 0, SCREEN_X - 1, SCREEN_Y - 1);
+  for (int y = 0; y < SCREEN_Y; y++) {
+    w.putch(PANEL_X, y, c_dkgray, c_black, LINE_XOXO);
+  }
+  put(w, PANEL_X + 2, 0, c_ltblue, PANEL_W - 3,
+      world->get_name().empty() ? "A NEW WORLD" : world->get_name());
+
+  int alive_f = 0, alive_s = 0, ruins = 0, gangs = 0;
+  for (int f = 0; f < h.factions.size(); f++) {
+    if (h.factions[f].ended == -1) {
+      alive_f++;
+      if (h.factions[f].type == FACTION_BANDITS) gangs++;
+    }
+  }
+  for (int s = 0; s < h.settlements.size(); s++) {
+    if (h.settlements[s].state == SETTLEMENT_ALIVE) alive_s++;
+    else ruins++;
+  }
+
+  if (!final) {
+    put(w, PANEL_X + 2, 1, c_yellow, PANEL_W - 3,
+        year > 0 ? "Writing history" : gen_stage);
+    if (year > 0) {
+      put(w, PANEL_X + 2, 2, c_white, PANEL_W - 3, "Year " + num(year) +
+          ", " + num(year - h.fall_year) + " after the Fall");
+      put(w, PANEL_X + 2, 3, c_ltgray, PANEL_W - 3, num(alive_f) +
+          " factions, " + num(alive_s) + " settlements");
+    }
+    int rows = SCREEN_Y - 6;
+    int start = std::max(0, (int)gen_log.size() - rows);
+    for (int i = 0; start + i < gen_log.size(); i++) {
+      bool newest = (start + i >= (int)gen_log.size() - 3);
+      put(w, PANEL_X + 2, 5 + i, newest ? c_white : c_ltgray, PANEL_W - 3,
+          gen_log[start + i].text);
+    }
+    put(w, PANEL_X + 2, SCREEN_Y - 1, c_dkgray, PANEL_W - 3,
+        gen_skip ? "Hurrying..." : "Any key: hurry up");
+    return;
+  }
+
+  int y = 2;
+  std::vector<std::string> l;
+  l = wrap("The dead took " + h.mainland_city + " in " + num(h.fall_year) +
+           ". It is now " + num(h.present_year) + ".", PANEL_W - 3);
+  for (int i = 0; i < l.size(); i++) put(w, PANEL_X + 2, y++, c_white,
+                                         PANEL_W - 3, l[i]);
+  y++;
+  put(w, PANEL_X + 2, y++, c_ltgray, PANEL_W - 3, num(alive_f) +
+      " factions survive,");
+  put(w, PANEL_X + 2, y++, c_ltgray, PANEL_W - 3, num(alive_s) +
+      " settlements stand,");
+  put(w, PANEL_X + 2, y++, c_ltgray, PANEL_W - 3, num(ruins) +
+      " lie in ruins.");
+  put(w, PANEL_X + 2, y++, gangs ? c_ltred : c_ltgray, PANEL_W - 3,
+      num(gangs) + (gangs == 1 ? " bandit gang" : " bandit gangs") +
+      " at large.");
+  put(w, PANEL_X + 2, y++, c_dkgray, PANEL_W - 3, num(h.events.size()) +
+      " events recorded.");
+  y++;
+  if (!h.factions.empty() && h.factions[0].ended == -1) {
+    l = wrap("You start on " + h.islands[0].name + ", home of " +
+             h.factions[0].name + ".", PANEL_W - 3);
+    for (int i = 0; i < l.size(); i++) put(w, PANEL_X + 2, y++,
+                                           h.factions[0].color, PANEL_W - 3,
+                                           l[i]);
+  }
+  y = SCREEN_Y - 6;
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Enter  play this world");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "r      reroll");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "l      read the legends");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "p      political map");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Esc    back");
+}
+
+void gen_progress(Worldmap* world, std::string stage, int year)
+{
+  if (!gen_win) {
+    return;
+  }
+  if (!stage.empty()) {
+    gen_stage = stage;
+    gen_log.push_back(Line(stage + "...", c_dkgray));
+  }
+  collect_events(world->history);
+// When hurrying, only redraw every ten years
+  if (gen_skip && year > 0 && (year - world->history.fall_year) % 10 != 0) {
+    return;
+  }
+  draw_world_overview(*gen_win, world, 0, 0, MAP_COLS, MAP_ROWS, false);
+  draw_gen_panel(world, year, false);
+  gen_win->refresh();
+  int delay = gen_skip ? 1 : (year > 0 ? 70 : 350);
+  timeout(delay);
+  long ch = getch();
+  timeout(-1);
+  if (ch != ERR) {
+    gen_skip = true;
+  }
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+
+void draw_world_overview(Window &w, Worldmap* world, int ox, int oy,
+                         int cols, int rows, bool political)
+{
+  const int W = WORLDMAP_SIZE;
+  History &h = world->history;
+// Settlement markers per cell: living beats ruined
+  std::vector<int> mark(cols * rows, -1);
+  for (int s = 0; s < h.settlements.size(); s++) {
+    int cx = h.settlements[s].pos.x * cols / W,
+        cy = h.settlements[s].pos.y * rows / W;
+    if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) {
+      continue;
+    }
+    int &m = mark[cx * rows + cy];
+    if (m == -1 || h.settlements[s].state == SETTLEMENT_ALIVE) {
+      m = s;
+    }
+  }
+
+  for (int cx = 0; cx < cols; cx++) {
+    for (int cy = 0; cy < rows; cy++) {
+      int x0 = cx * W / cols, x1 = (cx + 1) * W / cols;
+      int y0 = cy * W / rows, y1 = (cy + 1) * W / rows;
+      int land = 0, total = 0, alt_sum = 0, depth_sum = 0, sea = 0, coast = 0;
+      World_terrain* ter[8];
+      int ter_count[8], nter = 0;
+      int isl[4], isl_count[4], nisl = 0;
+      for (int x = x0; x < x1; x++) {
+        for (int y = y0; y < y1; y++) {
+          total++;
+          int alt = world->get_altitude(x, y);
+          if (alt <= 0) {
+            sea++;
+            depth_sum += alt;
+            continue;
+          }
+          land++;
+          alt_sum += alt;
+          World_terrain* t = world->get_tile(x, y)->terrain;
+// Coasts are drawn as their island's inland terrain, if it has any
+          if (t && (t->name == "beach" || t->name == "salt marsh" ||
+                    t->name == "mangrove" || t->name == "beach_shipwreck")) {
+            coast++;
+            t = NULL;
+          }
+          if (t) {
+            int k = 0;
+            while (k < nter && ter[k] != t) k++;
+            if (k == nter && nter < 8) {
+              ter[nter] = t;
+              ter_count[nter++] = 0;
+            }
+            if (k < nter) ter_count[k]++;
+          }
+          int id = world->get_island_id(x, y);
+          int k = 0;
+          while (k < nisl && isl[k] != id) k++;
+          if (k == nisl && nisl < 4) {
+            isl[nisl] = id;
+            isl_count[nisl++] = 0;
+          }
+          if (k < nisl) isl_count[k]++;
+        }
+      }
+      glyph g('~', c_blue, c_black);
+      if (land > 0) {
+        if (land * 100 < total * 12) {
+          // a sliver of coast or a rock: leave it as sea
+        } else if (land * 100 < total * 35) {
+          g = glyph('.', c_yellow, c_black);     // small island or coast
+        } else if (nter > 0) {
+          int best = 0;
+          for (int k = 1; k < nter; k++) {
+            if (ter_count[k] > ter_count[best]) best = k;
+          }
+          g = ter[best]->sym;
+          g.bg = c_black;
+          if (ter[best]->has_flag(WTF_LINE_DRAWING)) {
+            g.symbol = '+';
+          }
+        } else if (coast > 0) {                  // all coast
+          g = glyph('.', c_yellow, c_black);
+        } else {                                 // terrain not decided yet
+          int a = alt_sum / land;
+          g = (a > 600 ? glyph('^', c_white, c_black) :
+               a > 300 ? glyph('^', c_brown, c_black) :
+                         glyph('.', c_green, c_black));
+        }
+        if (political && g.symbol != '~') {
+          int best = 0;
+          for (int k = 1; k < nisl; k++) {
+            if (isl_count[k] > isl_count[best]) best = k;
+          }
+          int id = (nisl > 0 ? isl[best] : -1);
+          switch (h.islands.empty() ? ISLAND_WILD : h.island_state(id)) {
+            case ISLAND_MAINLAND: g.fg = c_red; break;
+            case ISLAND_RUINS:    g.fg = c_dkgray; break;
+            case ISLAND_WILD:     g.fg = c_ltgray; break;
+            default: {
+              Hist_island* hi = h.get_island(id);
+              g.fg = h.factions[h.settlements[hi->settlement].faction].color;
+              g.symbol = '#';
+            }
+          }
+        }
+      }
+      int m = mark[cx * rows + cy];
+      if (m != -1) {
+        Hist_settlement &s = h.settlements[m];
+        g = glyph('*', s.state == SETTLEMENT_ALIVE ?
+                       h.factions[s.faction].color : c_dkgray, c_black);
+      }
+      w.putglyph(ox + cx, oy + cy, g);
+    }
+  }
+}
+
+bool worldgen_screen(Worldmap* world)
+{
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  gen_win = &w;
+  while (true) {
+    gen_skip = false;
+    gen_seen = 0;
+    gen_log.clear();
+    gen_stage = "";
+    w.clear();
+    WORLDGEN_PROGRESS = gen_progress;
+    world->generate();
+    WORLDGEN_PROGRESS = NULL;
+    collect_events(world->history);
+
+    bool reroll = false;
+    while (!reroll) {
+      w.clear();
+      draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, false);
+      draw_gen_panel(world, world->history.present_year, true);
+      w.refresh();
+      long ch = input();
+      if (ch == '\n') {
+        gen_win = NULL;
+        return true;
+      } else if (ch == KEY_ESC) {
+        gen_win = NULL;
+        return false;
+      } else if (ch == 'r' || ch == 'R') {
+        reroll = true;
+      } else if (ch == 'l' || ch == 'L') {
+        legends_browser(world);
+      } else if (ch == 'p' || ch == 'P') {
+        political_page(world);
+      }
+    }
+  }
+}
+
+void legends_browser(Worldmap* world)
+{
+  History &h = world->history;
+  if (h.events.empty()) {
+    popup("This world has no recorded history.");
+    return;
+  }
+  int menu_sel = 0, fac_sel = 0, set_sel = 0, isl_sel = 0, fig_sel = 0;
+  std::string sub = "The Fall of " + h.mainland_city + " (" +
+                    num(h.fall_year) + ") to " + num(h.present_year);
+  while (true) {
+    std::vector<Line> menu;
+    menu.push_back(Line("The Chronicle      everything that happened, year by year"));
+    menu.push_back(Line("Factions           " + num(h.factions.size())));
+    menu.push_back(Line("Settlements        " + num(h.settlements.size())));
+    int named = 0;
+    for (int i = 0; i < h.islands.size(); i++) {
+      if (h.islands[i].size >= 6) named++;
+    }
+    menu.push_back(Line("Islands            " + num(named)));
+    menu.push_back(Line("People             " + num(h.figures.size())));
+    menu.push_back(Line("Political map"));
+    int choice = list_menu("LEGENDS OF THE ISLANDS", sub, menu, menu_sel);
+    if (choice == -1) {
+      return;
+    }
+    switch (choice) {
+      case 0:
+        chronicle_page(h);
+        break;
+      case 1: {
+        std::vector<Line> items;
+        for (int f = 0; f < h.factions.size(); f++) {
+          Hist_faction &fac = h.factions[f];
+          items.push_back(Line(fac.name + "  (" + faction_type_name(fac.type) +
+                               ", " + faction_years(fac) + ")",
+                               fac.ended == -1 ? fac.color : c_dkgray));
+        }
+        int n;
+        while ((n = list_menu("Factions", sub, items, fac_sel)) != -1) {
+          faction_page(h, n);
+        }
+      } break;
+      case 2: {
+        std::vector<int> order;
+        for (int pass = 0; pass < 2; pass++) {
+          for (int s = 0; s < h.settlements.size(); s++) {
+            if ((h.settlements[s].state == SETTLEMENT_ALIVE) == (pass == 0)) {
+              order.push_back(s);
+            }
+          }
+        }
+        std::vector<Line> items;
+        for (int k = 0; k < order.size(); k++) {
+          Hist_settlement &s = h.settlements[order[k]];
+          std::string t = s.name + " - " + h.islands[s.island].name + " - ";
+          if (s.state == SETTLEMENT_ALIVE) {
+            t += h.factions[s.faction].name;
+          } else {
+            t += std::string(FATE_NAMES[s.state]) + " " + num(s.ended);
+          }
+          items.push_back(Line(t, s.state == SETTLEMENT_ALIVE ?
+                               h.factions[s.faction].color : c_dkgray));
+        }
+        int n;
+        while ((n = list_menu("Settlements", sub, items, set_sel)) != -1) {
+          settlement_page(h, order[n]);
+        }
+      } break;
+      case 3: {
+        std::vector<int> order;
+        for (int i = 0; i < h.islands.size(); i++) {
+          if (h.islands[i].size >= 6) {
+            order.push_back(i);
+          }
+        }
+        std::vector<Line> items;
+        for (int k = 0; k < order.size(); k++) {
+          Hist_island &isl = h.islands[order[k]];
+          Island_state st = h.island_state(order[k]);
+          nc_color c = c_ltgray;
+          if (st == ISLAND_SETTLED || st == ISLAND_LAIR) {
+            c = h.factions[h.settlements[isl.settlement].faction].color;
+          } else if (st == ISLAND_RUINS) {
+            c = c_dkgray;
+          } else if (st == ISLAND_MAINLAND) {
+            c = c_red;
+          }
+          std::string t = isl.name;
+          t += std::string(std::max(1, 24 - (int)t.size()), ' ');
+          t += STATE_NAMES[st];
+          if (order[k] == 0) {
+            t += "  (home)";
+          }
+          items.push_back(Line(t, c));
+        }
+        int n;
+        while ((n = list_menu("Islands", sub, items, isl_sel)) != -1) {
+          island_page(h, order[n]);
+        }
+      } break;
+      case 4: {
+        std::vector<int> order;
+        for (int pass = 0; pass < 2; pass++) {
+          for (int i = 0; i < h.figures.size(); i++) {
+            if ((h.figures[i].died == -1) == (pass == 0)) {
+              order.push_back(i);
+            }
+          }
+        }
+        std::vector<Line> items;
+        for (int k = 0; k < order.size(); k++) {
+          Hist_figure &p = h.figures[order[k]];
+          std::string t = p.full_name() + " (" + num(p.born) + "-" +
+                          (p.died == -1 ? std::string("") : num(p.died)) +
+                          ")";
+          if (p.faction >= 0) {
+            t += ", " + h.factions[p.faction].name;
+          }
+          items.push_back(Line(t, p.died == -1 ? c_white : c_dkgray));
+        }
+        int n;
+        while ((n = list_menu("People", sub, items, fig_sel)) != -1) {
+          figure_page(h, order[n]);
+        }
+      } break;
+      case 5:
+        political_page(world);
+        break;
+    }
+  }
+}

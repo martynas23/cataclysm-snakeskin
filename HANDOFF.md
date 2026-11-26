@@ -50,6 +50,14 @@ The code is in `history.h` and `history.cpp`. `Worldmap::history` (a `History`) 
 - **`--dump-world`:** also writes `worldhistory.txt` (the chronicle, factions and islands) and `worlddump_political.txt`. `python tools/render_world.py worlddump_color.txt out.png 6 worlddump_political.txt` draws a political map with a legend.
 - **Not done yet:** History is not saved in `.map` files, so worlds loaded from the world menu have no history; do this with save/load. The world map's info panel doesn't name islands or settlements yet (planned for layer 3, and it needs `cuss/i_world_map.cuss` edited in cussed). Settlements have no real map content (docks, NPCs, walls) yet; that comes with ports.
 
+## Done: milestone 2c, bigger world, worldgen screen and legends (layer 3)
+- **Bigger world:** `WORLDMAP_SIZE` is now 255; it must stay a multiple of `SECTOR_SIZE` (15). Landform noise is coarser (base 1/12, ridge 1/52, region 1/64), giving about 100–130 islands with real shapes plus a deep mainland. History starts with six to nine flotillas. `Game::create_world` keeps its Worldmap on the heap because the object is about 2 MB. Upstream's `Window::~Window` never removes itself from `WINDOWLIST`, so **never call `refresh_all()`** after a temporary Window has been destroyed (it crashes).
+- **Progress hook:** `WORLDGEN_PROGRESS` (in `worldmap.h`) is called at each generation stage and once per simulated year. It's NULL for `--dump-world`.
+- **`worldgen_ui.cpp`, `worldgen_screen(world)`:** runs on New Game and on Create World. It draws a 50×25 overview of the world (`draw_world_overview`, where each character covers about 5×10 tiles and coasts show as their island's inland terrain) as the land rises and history plays out at 70 ms per year, with a live event log. Any key speeds it up. At the end you can press Enter (play), r (reroll), l (legends), p (political map) or Esc (back).
+- **`legends_browser(world)`:** reachable from the worldgen screen and in game with **`L`** (`IACTION_LEGENDS`, bound in `data/keybindings.txt`). It has the chronicle, factions (holdings, wars, allies, people of note, history), settlements, islands, people and a political map. A detail page's history is every event that mentions that name.
+- **World map (`M`):** the info panel names the island and settlement under the cursor (drawn straight onto rows 7–8 of the legend window), and Esc now closes the map.
+- **Known issue:** the local map draws a few columns into the HUD area. This is upstream and predates Deadwater.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)
@@ -83,7 +91,6 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 - Worldgen and history like Dwarf Fortress, drawn in Cataclysm2's ASCII look.
 
 ## Not done yet (roadmap)
-0. **Worldgen screen and legends browser (layer 3):** an animated map with a ticking year counter, accept or reroll the world, and pages for events, factions, settlements and figures.
 1. **Ports and cargo quests with money:** ports or docks on islands, a job board, cargo in the hold, payment on delivery.
 2. **Save/load:** Cataclysm2 never had it. "Load Character" is a stub, and the save key does nothing. `Worldmap` has partial `save_data`/`load_data`. A sandbox needs this.
 3. **Shipyard upgrades:** hull, speed, cargo capacity, maybe a multi-tile boat.

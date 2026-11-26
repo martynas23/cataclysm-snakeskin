@@ -531,6 +531,9 @@ void History::simulate(Worldmap* w)
     faction_affairs();
     diplomacy();
     bury_dead_factions();
+    if (WORLDGEN_PROGRESS) {
+      WORLDGEN_PROGRESS(world, "", fall_year + year);
+    }
   }
   year = years;
   finish();
@@ -601,7 +604,7 @@ void History::the_fall()
 
 // Four to six flotillas.  At least one band of settlers, and always one
 // band of deserters who keep their rifles and take to raiding.
-  int count = rng(4, 6);
+  int count = rng(6, 9);
   for (int i = 0; i < count; i++) {
     Faction_type type;
     if (i == 0) {

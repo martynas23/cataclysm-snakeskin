@@ -340,6 +340,34 @@ Point Worldmap::get_point(int posx, int posy)
     }
     w_worldmap.refresh();
     i_legend.draw(&w_legend);
+// Deadwater: name the island and settlement under the cursor (rows 7-8 of
+// the legend are free space below "Travel Time").
+    {
+      std::string place = "open sea", status = "";
+      nc_color status_col = c_ltgray;
+      int id = get_island_id(posx, posy);
+      Hist_island* isl = history.get_island(id);
+      if (id >= 0 && id == mainland_id) {
+        place = "the mainland";
+        status = "the dead";
+        status_col = c_red;
+      } else if (isl) {
+        place = isl->name;
+        if (isl->settlement != -1) {
+          Hist_settlement &s = history.settlements[isl->settlement];
+          status = s.name;
+          status_col = history.factions[s.faction].color;
+        } else if (isl->last_settlement != -1) {
+          status = "ruins of " + history.settlements[isl->last_settlement].name;
+          status_col = c_dkgray;
+        } else {
+          status = "wild";
+        }
+      }
+      w_legend.putstr_n(1, 7, c_white, c_black, 18, "%s", place.c_str());
+      w_legend.putstr_n(1, 8, status_col, c_black, 18, "%s", status.c_str());
+      w_legend.refresh();
+    }
     w_legend.refresh();
     long ch = input();
 
@@ -349,6 +377,7 @@ Point Worldmap::get_point(int posx, int posy)
         results.clear();
         result_index = 0;
         i_legend.select_none(); // Cancel entry.
+        ch = 0;
       } else if (i_legend.handle_keypress(ch)) {
         ch = 0;
       }
@@ -411,6 +440,7 @@ Point Worldmap::get_point(int posx, int posy)
 
       case 'q':
       case 'Q':
+      case KEY_ESC:
         done = true;
         posx = origx;
         posy = origy;

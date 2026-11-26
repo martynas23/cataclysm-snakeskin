@@ -32,6 +32,7 @@ e         = eat
 -         = messages_scroll_back
 +         = messages_scroll_forward
 :M        = view_worldmap
+L         = legends
 @         = status
 K         = skills
 Q         = quit

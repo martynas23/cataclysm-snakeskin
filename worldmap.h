@@ -12,7 +12,7 @@
 #include <string>
 #include <istream>
 
-#define WORLDMAP_SIZE 150
+#define WORLDMAP_SIZE 255   // must be a multiple of SECTOR_SIZE (15)
 #define BONUS_SPACING   8
 
 struct Worldmap_tile
@@ -29,6 +29,14 @@ struct Worldmap_tile
   std::string save_data();
   void load_data(std::istream& data);
 };
+
+class Worldmap;
+/* Deadwater: if set, generate() and the history simulation call this as they
+ * go, so a UI can draw progress.  stage is a short description; year is the
+ * calendar year during the history simulation, or 0 before it starts.
+ */
+typedef void (*Worldgen_progress)(Worldmap* world, std::string stage, int year);
+extern Worldgen_progress WORLDGEN_PROGRESS;
 
 class Worldmap
 {

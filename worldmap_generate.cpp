@@ -27,9 +27,18 @@
  *   7. Danger: rises toward the mainland; it drives monster placement.
  */
 
+Worldgen_progress WORLDGEN_PROGRESS = NULL;
+
 namespace {
 
 const int W = WORLDMAP_SIZE;
+
+void progress(Worldmap* world, std::string stage)
+{
+  if (WORLDGEN_PROGRESS) {
+    WORLDGEN_PROGRESS(world, stage, 0);
+  }
+}
 
 struct Value_noise
 {
@@ -143,6 +152,9 @@ void Worldmap::generate()
     }
   }
 
+  history.clear();
+  std::fill(altitude.begin(), altitude.end(), -100);
+  progress(this, "Raising the land from the sea");
 // The home island must not be joined to the mainland; reroll if it is.
   for (int attempt = 1; attempt <= 20; attempt++) {
     Point home;
@@ -152,12 +164,16 @@ void Worldmap::generate()
     }
   }
 
+  progress(this, "Charting islands and coasts");
   generate_climate();
+  progress(this, "Bringing the rains");
 
   std::vector<bool> river(W * W, false), lake(W * W, false);
   generate_hydrology(river, lake);
   assign_biomes(river, lake);
+  progress(this, "Carving rivers, growing forests");
   place_cities();
+  progress(this, "Building the old world's cities");
 
 // Add some bonuses / road bonuses
 // See worldmap.h for BONUS_SPACING definition
@@ -214,16 +230,16 @@ void Worldmap::generate_landforms(Point &home)
       float cline = coast_depth + 14.0f * coast.fbm(along, 0.5f, 1 / 22.0f, 3);
       float mainland = 1.0f / (1.0f + exp(-(cline - depth) / 2.5f));
       float off = depth - cline;
-      float shelf = (off > 0 ? exp(-off / 14.0f) : 1.0f);
+      float shelf = (off > 0 ? exp(-off / 22.0f) : 1.0f);
 
-      float n = base.fbm(x, y, 1 / 9.0f, 4);
-      float g = region.fbm(x, y, 1 / 48.0f, 2);  // archipelagos vs open sea
-      float r = 1.0f - fabs(ridge.fbm(x, y, 1 / 40.0f, 3)) * 1.6f;
+      float n = base.fbm(x, y, 1 / 12.0f, 5);
+      float g = region.fbm(x, y, 1 / 64.0f, 2);  // archipelagos vs open sea
+      float r = 1.0f - fabs(ridge.fbm(x, y, 1 / 52.0f, 3)) * 1.6f;
       if (r < 0) {
         r = 0;
       }
       r = r * r * r;                // sharp ridges: island arcs
-      float e = 0.60f * n + 0.30f * r + 0.28f * g +
+      float e = 0.60f * n + 0.30f * r + 0.20f * g +
                 0.50f * mainland + 0.12f * shelf;
 
 // Keep the three other edges of the world open sea

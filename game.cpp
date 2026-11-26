@@ -1,4 +1,5 @@
 #include "game.h"
+#include "worldgen_ui.h"
 #include "window.h"
 #include "stringfunc.h"
 #include "map.h"
@@ -88,8 +89,10 @@ bool Game::setup_new_game(int world_index)
       debugmsg("Couldn't load worldmap from '%s'.", world_file.c_str());
       return false;
     }
-  } else {
-    worldmap->generate();
+  } else if (!worldgen_screen(worldmap)) {  // the player backed out
+    delete worldmap;
+    worldmap = NULL;
+    return false;
   }
 
 // Need to set time BEFORE creating a new character - because creating a new
@@ -242,7 +245,7 @@ void Game::create_world()
     return;
   }
 
-  Worldmap tmp_world;
+  Worldmap* tmp_world = new Worldmap;  // too big for the stack
   std::string world_name;
   i_editor.ref_data("entry_name", &world_name);
   i_editor.select("entry_name");
@@ -255,22 +258,22 @@ void Game::create_world()
     long ch = input();
 
     if (ch == '!') {
-      tmp_world.randomize_name();
-      world_name = tmp_world.get_name();
+      tmp_world->randomize_name();
+      world_name = tmp_world->get_name();
 
     } else if (ch == '\n') {
-      if (tmp_world.get_name().empty()) {
+      if (tmp_world->get_name().empty()) {
         popup("<c=ltred>Error:<c=/> Name is empty!");
       } else {
-        popup_nowait("Generating world, please wait...");
-        tmp_world.generate();
-        if (tmp_world.save_to_name()) {
-          worldmap_names.push_back(tmp_world.get_name());
+        if (worldgen_screen(tmp_world) && tmp_world->save_to_name()) {
+          worldmap_names.push_back(tmp_world->get_name());
         }
+        delete tmp_world;
+        return;
       }
-      return;
 
     } else if (ch == KEY_ESC) {
+      delete tmp_world;
       return;
 
     } else if (ch == '@') {
@@ -278,7 +281,7 @@ void Game::create_world()
 
     } else {
       i_editor.handle_keypress(ch);
-      tmp_world.set_name(world_name);
+      tmp_world->set_name(world_name);
     }
   }
 }
@@ -707,6 +710,11 @@ there.<c=/>", map->get_name(examine).c_str());
 
     case IACTION_MESSAGES_SCROLL_FORWARD:
       i_hud.add_data("text_messages",  1);
+      break;
+
+    case IACTION_LEGENDS:
+      legends_browser(worldmap);
+      erase();             // wipe the legends screens; the game redraws itself
       break;
 
     case IACTION_VIEW_WORLDMAP: {

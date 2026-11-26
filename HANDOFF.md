@@ -94,6 +94,35 @@ Everything happens in the game, not in pop-ups (the user asked for that):
   - The heading follows the world-scale route, so near harbors you still have to work around piers and coasts.
   - The local map view is narrow (about 25 columns), so threats appear close.
 
+## Done: milestone 5, boats, shipyards, boat guns
+The code is in `shipyard.cpp`; `Boat` and `Boat_class` are in `game.h`.
+- **Boat classes (`BOAT_CLASSES`):**
+
+  | Class | Hull | Hold | Mounts | Length | Move cost | Price |
+  |---|---|---|---|---|---|---|
+  | skiff | 60 | 6 | 1 | 3 | 50 | $0 (you start with one) |
+  | cutter | 90 | 8 | 2 | 5 | 38 | $2200 |
+  | trawler | 130 | 14 | 2 | 5 | 55 | $1600 |
+  | coaster | 220 | 26 | 3 | 7 | 64 | $4200 |
+
+  `Boat::recompute()` derives hull_max, hold_max, move_cost, length and mounts from the class plus the upgrade levels:
+  - plating ×3: +20% hull each;
+  - engine ×2: −7 move cost each;
+  - hold ×2: +half the class's hold each.
+
+  Hull damage carries over through upgrades.
+- **Shipyard (`y` on the port screen):**
+  - Prices go up for bigger classes. Standing gives a discount: trusted −15%, friendly −5%.
+  - Upgrades, a machine gun ($400 with 50 rounds), a deck cannon ($650 with 5 shells), 50 rounds for $40, 5 shells for $60, renaming, and new boats.
+  - The trade-in is half the class price plus half the upgrade spending plus half the guns' value. Guns move to the new boat if it has the mounts; the rest are sold with the old boat. Upgrade levels reset on a new boat.
+  - Bandit lairs are a **black market**: guns and ammo only, at +25%.
+- **Boat guns (`v`, `IACTION_FIRE_BOAT`):** if you have both guns, it asks which. `aim_boat_gun` is its own aiming cursor: it starts on the nearest visible entity, can target walls (the hand-weapon `target_selector` cancels on tiles you can't see through), and draws the path.
+  - **Machine gun:** a burst of 5 rounds per gun via `launch_projectile` (pierce 14, range 18), so hits land on body parts.
+  - **Deck cannon:** range 20. Shots beyond 8 tiles may scatter. The shell bursts on the first entity or solid non-water tile in its path, deals 220 direct bash damage to the tile it hits (wood wall HP 400, so two shells), then explodes (radius 1–2, force ~73, shrapnel, smoke). It reloads for 3 turns, shown as `*` on the HUD.
+- **HUD:** shows `MG <rounds> gun <shells>`. The boat is drawn `length` tiles long along its heading, in gray once it carries guns.
+- **`--test`:** you start with $5000 for trying the shipyard, and sea encounters are 15× more frequent.
+- **Watch out for Windows macros:** `near` and `far` are defined as macros in the Windows headers, so don't use them as variable names.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)
@@ -128,7 +157,6 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 
 ## Not done yet (roadmap)
 2. **Save/load:** Cataclysm2 never had it. "Load Character" is a stub, and the save key does nothing. `Worldmap` has partial `save_data`/`load_data`. A sandbox needs this.
-3. **Shipyard upgrades:** hull, speed, cargo capacity, maybe a multi-tile boat.
 4. **Sea dangers:** sea zombies, storms, reefs, hull damage. Re-theme island monsters (there are only 13 types today).
 5. **Polish:** the title screen still shows the Cataclysm II banner (`cuss/i_starting_menu.cuss`), and the starting missions are leftovers ("take some codeine"). The Help menu's Key Commands, Item Index and Monster Index pages were never implemented upstream (`help.cpp`). Long sea trips are slow (about 25 tiles per world tile); consider autopilot on the world map.
 

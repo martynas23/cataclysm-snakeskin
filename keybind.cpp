@@ -184,6 +184,7 @@ std::string interface_action_name(Interface_action action)
     case IACTION_LEGENDS:                 return "legends";
     case IACTION_PORT:                    return "port";
     case IACTION_CONTRACTS:               return "contracts";
+    case IACTION_FIRE_BOAT:               return "fire_boat_guns";
     case IACTION_CHAR_STATUS:             return "status";
     case IACTION_CHAR_SKILLS:             return "skills";
     case IACTION_QUIT:                    return "quit";

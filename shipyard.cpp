@@ -1,0 +1,485 @@
+#include "game.h"
+#include "history.h"
+#include "window.h"
+#include "rng.h"
+#include "explosion.h"
+#include "damage_set.h"
+#include <sstream>
+#include <algorithm>
+
+/* Deadwater: boats, shipyards and boat guns.
+ *
+ * Every boat is of a class (skiff, cutter, trawler, coaster) that sets its
+ * size, hull, hold, gun mounts and speed.  On top of that a shipyard sells
+ * upgrade levels - hull plating, engine work, hold expansion - and guns for
+ * the mounts: a machine gun (bursts that tear limbs) and a deck cannon (slow,
+ * explosive, knocks down walls).  You can buy a whole new boat; the old one is
+ * traded in for half its class price plus half of what you put into it, and
+ * your guns move across if the new boat has the mounts.
+ * Bandit lairs run a black market: guns and ammo only, at a markup.
+ *
+ * Firing (v): pick a gun if you have both, then a target.
+ */
+
+const Boat_class BOAT_CLASSES[] = {
+// name       hull hold mounts len move  price  description
+  { "skiff",    60,   6,  1,    3,  50,     0,
+    "a small open boat - cheap, nimble, fragile" },
+  { "cutter",   90,   8,  2,    5,  38,  2200,
+    "a narrow, fast patrol boat built for chasing" },
+  { "trawler", 130,  14,  2,    5,  55,  1600,
+    "a sturdy fishing boat with a deep hold" },
+  { "coaster", 220,  26,  3,    7,  64,  4200,
+    "a slow little freighter - huge hold, thick hull" }
+};
+const int NUM_BOAT_CLASSES = 4;
+
+const int MAX_PLATING = 3, MAX_ENGINE = 2, MAX_HOLD = 2;
+const int MG_PRICE = 400, CANNON_PRICE = 650;
+
+namespace {
+
+std::string num(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+
+void put(Window &w, int x, int y, nc_color fg, const std::string &s)
+{
+  w.putstr_n(x, y, fg, c_black, 80 - x, "%s", s.c_str());
+}
+
+const char* PLATING_NAMES[] = { "riveted plate", "double plating",
+                                "armoured belt" };
+const char* ENGINE_NAMES[]  = { "engine overhaul", "salvaged diesel" };
+const char* HOLD_NAMES[]    = { "hold expansion", "cargo deck" };
+
+} // namespace
+
+void Boat::recompute()
+{
+  const Boat_class &c = BOAT_CLASSES[cls];
+  int damage = hull_max - hull;
+  hull_max  = c.hull * (100 + 20 * plating) / 100;
+  hull      = std::max(1, hull_max - std::max(0, damage));
+  hold_max  = c.hold + (c.hold / 2) * hold_level;
+  move_cost = c.move_cost - 7 * engine;
+  length    = c.length;
+  mounts    = c.mounts;
+}
+
+std::string Boat::class_name()
+{
+  return BOAT_CLASSES[cls].name;
+}
+
+int Boat::speed_rating()
+{
+  return 5000 / std::max(10, move_cost);   // 100 = the Gull as you start
+}
+
+// ---------------------------------------------------------------------------
+
+void Game::shipyard_menu(int s, bool black_market, int price_pct)
+{
+  Window w(0, 0, 80, 25);
+  std::string note;
+  nc_color note_col = c_ltgray;
+  History &h = worldmap->history;
+
+  while (true) {
+    const Boat_class &bc = BOAT_CLASSES[boat.cls];
+    int mult = 100 + 60 * boat.cls;    // bigger boats cost more to work on
+    int cost_plate  = 120 * (boat.plating + 1) * mult / 100 * price_pct / 100;
+    int cost_engine = 200 * (boat.engine + 1) * mult / 100 * price_pct / 100;
+    int cost_hold   = 150 * (boat.hold_level + 1) * mult / 100 * price_pct / 100;
+    int cost_mg     = MG_PRICE * price_pct / 100;
+    int cost_cannon = CANNON_PRICE * price_pct / 100;
+    int cost_rounds = 40 * price_pct / 100;     // 50 rounds
+    int cost_shells = 60 * price_pct / 100;     // 5 shells
+    int trade_in    = (bc.price + boat.invested) / 2 +
+                      (boat.guns_mg * MG_PRICE + boat.guns_cannon * CANNON_PRICE) / 2;
+
+    w.clear();
+    put(w, 1, 0, c_ltblue, black_market ? "BLACK MARKET - " +
+        h.settlements[s].name : "SHIPYARD - " + h.settlements[s].name);
+    put(w, 1, 1, c_white, "The " + boat.name + ", a " + boat.class_name() +
+        ": hull " + num(boat.hull) + "/" + num(boat.hull_max) + ", hold " +
+        num(boat.hold_max) + ", speed " + num(boat.speed_rating()) +
+        ", length " + num(boat.length));
+    std::string guns = "Mounts " + num(boat.mounts_used()) + "/" +
+                       num(boat.mounts) + ":";
+    if (boat.guns_mg) guns += " machine gun x" + num(boat.guns_mg) + " (" +
+                              num(boat.mg_ammo) + " rounds)";
+    if (boat.guns_cannon) guns += " deck cannon x" + num(boat.guns_cannon) +
+                                  " (" + num(boat.shells) + " shells)";
+    if (boat.mounts_used() == 0) guns += " empty";
+    put(w, 1, 2, c_ltgray, guns);
+    put(w, 1, 3, c_yellow, "Cash $" + num(cash) +
+        (price_pct != 100 ? "    (prices " + std::string(price_pct < 100 ?
+         "discounted " : "marked up ") + num(abs(price_pct - 100)) + "%)" : ""));
+
+    int y = 5;
+    bool free_mount = boat.mounts_used() < boat.mounts;
+    if (!black_market) {
+      put(w, 1, y++, c_white, "WORK ON YOUR BOAT");
+      if (boat.plating < MAX_PLATING) {
+        put(w, 3, y++, c_ltgray, std::string("a) ") +
+            PLATING_NAMES[boat.plating] + " (+" + num(bc.hull / 5) +
+            " hull)  $" + num(cost_plate));
+      } else {
+        put(w, 3, y++, c_dkgray, "a) hull plating: fully armoured");
+      }
+      if (boat.engine < MAX_ENGINE) {
+        put(w, 3, y++, c_ltgray, std::string("b) ") +
+            ENGINE_NAMES[boat.engine] + " (faster)  $" + num(cost_engine));
+      } else {
+        put(w, 3, y++, c_dkgray, "b) engine: as fast as she'll go");
+      }
+      if (boat.hold_level < MAX_HOLD) {
+        put(w, 3, y++, c_ltgray, std::string("c) ") +
+            HOLD_NAMES[boat.hold_level] + " (+" + num(bc.hold / 2) +
+            " crates)  $" + num(cost_hold));
+      } else {
+        put(w, 3, y++, c_dkgray, "c) hold: no more room");
+      }
+    }
+    put(w, 1, y++, c_white, "GUNS AND AMMO");
+    put(w, 3, y++, free_mount ? c_ltgray : c_dkgray,
+        "d) mount a machine gun - bursts, tears limbs  $" + num(cost_mg));
+    put(w, 3, y++, free_mount ? c_ltgray : c_dkgray,
+        "e) mount a deck cannon - explosive, breaks walls  $" +
+        num(cost_cannon));
+    put(w, 3, y++, boat.guns_mg ? c_ltgray : c_dkgray,
+        "f) 50 machine gun rounds  $" + num(cost_rounds));
+    put(w, 3, y++, boat.guns_cannon ? c_ltgray : c_dkgray,
+        "g) 5 cannon shells  $" + num(cost_shells));
+    if (!black_market) {
+      put(w, 3, y++, c_ltgray, "h) rename your boat");
+      y++;
+      put(w, 1, y++, c_white, "NEW BOATS  (your " + boat.class_name() +
+          " trades in for $" + num(trade_in) + ")");
+      for (int k = 0; k < NUM_BOAT_CLASSES; k++) {
+        if (k == boat.cls) {
+          continue;
+        }
+        const Boat_class &nc = BOAT_CLASSES[k];
+        int price = nc.price * price_pct / 100;
+        put(w, 3, y, c_ltgray, num(k + 1) + ") " + nc.name + ": hull " +
+            num(nc.hull) + ", hold " + num(nc.hold) + ", " + num(nc.mounts) +
+            (nc.mounts == 1 ? " mount" : " mounts") + ", speed " +
+            num(5000 / nc.move_cost));
+        put(w, 56, y++, price - trade_in > cash ? c_dkgray : c_green,
+            "$" + num(price) + " (net $" + num(std::max(0, price - trade_in)) +
+            ")");
+        put(w, 6, y++, c_dkgray, nc.desc);
+      }
+    }
+    if (!note.empty()) {
+      put(w, 1, 23, note_col, note);
+    }
+    put(w, 1, 24, c_dkgray, "letter/number: buy   Esc: back");
+    w.refresh();
+
+    long ch = input();
+    note = "";
+    note_col = c_yellow;
+    if (ch == KEY_ESC || ch == 'q') {
+      return;
+    }
+    int spend = -1;
+    std::string what;
+    if (!black_market && ch == 'a' && boat.plating < MAX_PLATING) {
+      if (cash >= cost_plate) {
+        what = PLATING_NAMES[boat.plating];
+        spend = cost_plate;
+        boat.plating++;
+        boat.invested += cost_plate;
+      }
+    } else if (!black_market && ch == 'b' && boat.engine < MAX_ENGINE) {
+      if (cash >= cost_engine) {
+        what = ENGINE_NAMES[boat.engine];
+        spend = cost_engine;
+        boat.engine++;
+        boat.invested += cost_engine;
+      }
+    } else if (!black_market && ch == 'c' && boat.hold_level < MAX_HOLD) {
+      if (cash >= cost_hold) {
+        what = HOLD_NAMES[boat.hold_level];
+        spend = cost_hold;
+        boat.hold_level++;
+        boat.invested += cost_hold;
+      }
+    } else if ((ch == 'd' || ch == 'e') && !free_mount) {
+      note = "Every mount on the " + boat.name + " is taken. A bigger boat "
+             "has more.";
+      continue;
+    } else if (ch == 'd') {
+      if (cash >= cost_mg) {
+        what = "a machine gun, with 50 rounds";
+        spend = cost_mg;
+        boat.guns_mg++;
+        boat.mg_ammo += 50;
+      }
+    } else if (ch == 'e') {
+      if (cash >= cost_cannon) {
+        what = "a deck cannon, with 5 shells";
+        spend = cost_cannon;
+        boat.guns_cannon++;
+        boat.shells += 5;
+      }
+    } else if (ch == 'f' && boat.guns_mg) {
+      if (cash >= cost_rounds) {
+        what = "50 rounds";
+        spend = cost_rounds;
+        boat.mg_ammo += 50;
+      }
+    } else if (ch == 'g' && boat.guns_cannon) {
+      if (cash >= cost_shells) {
+        what = "5 shells";
+        spend = cost_shells;
+        boat.shells += 5;
+      }
+    } else if (!black_market && ch == 'h') {
+      std::string n = string_input_popup("What will you call her?");
+      if (!n.empty()) {
+        boat.name = n.substr(0, 20);
+        note = "She's the " + boat.name + " now.";
+        note_col = c_ltgreen;
+      }
+      continue;
+    } else if (!black_market && ch >= '1' && ch < '1' + NUM_BOAT_CLASSES &&
+               ch - '1' != boat.cls) {
+      int k = ch - '1';
+      const Boat_class &nc = BOAT_CLASSES[k];
+      int net = std::max(0, nc.price * price_pct / 100 - trade_in);
+      if (cash < net) {
+        note = "You can't afford a " + std::string(nc.name) + ", even with "
+               "the trade-in.";
+        continue;
+      }
+      if (hold_used() > nc.hold) {
+        note = "Your cargo won't fit in a " + std::string(nc.name) + "'s hold.";
+        continue;
+      }
+      if (!query_yn("Trade in the %s for a %s, paying $%d?", boat.name.c_str(),
+                    nc.name, net)) {
+        continue;
+      }
+      cash -= net;
+// Guns move across if they fit; the rest are sold with the old boat
+      int keep_mg = std::min(boat.guns_mg, nc.mounts);
+      int keep_cannon = std::min(boat.guns_cannon, nc.mounts - keep_mg);
+      int sold = (boat.guns_mg - keep_mg) + (boat.guns_cannon - keep_cannon);
+      boat.cls = k;
+      boat.plating = boat.engine = boat.hold_level = 0;
+      boat.invested = 0;
+      boat.guns_mg = keep_mg;
+      boat.guns_cannon = keep_cannon;
+      boat.hull_max = boat.hull = 1;   // recompute() gives a fresh hull
+      boat.recompute();
+      boat.hull = boat.hull_max;
+      note = "The " + boat.name + " is a " + std::string(nc.name) + " now." +
+             (sold ? " Guns that wouldn't fit went with the old boat." : "");
+      note_col = c_ltgreen;
+      add_msg("<c=ltgreen>You buy a %s and christen her the %s.<c=/>",
+              nc.name, boat.name.c_str());
+      continue;
+    } else {
+      continue;
+    }
+    if (spend < 0) {
+      note = "You can't afford that.";
+      continue;
+    }
+    cash -= spend;
+    boat.recompute();
+    note = "Done: " + what + " for $" + num(spend) + ".";
+    note_col = c_ltgreen;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Boat guns
+
+void Game::fire_boat_guns()
+{
+  if (!aboard) {
+    add_msg("You need to be aboard the %s to use her guns.", boat.name.c_str());
+    return;
+  }
+  if (boat.mounts_used() == 0) {
+    add_msg("The %s has no guns. Shipyards mount them.", boat.name.c_str());
+    return;
+  }
+  bool use_cannon = (boat.guns_cannon > 0 && boat.guns_mg == 0);
+  if (boat.guns_cannon > 0 && boat.guns_mg > 0) {
+    long ch = popup_getkey("Fire which gun?  (m) machine gun, %d rounds   "
+                           "(c) cannon, %d shells", boat.mg_ammo, boat.shells);
+    if (ch == 'c' || ch == 'C') {
+      use_cannon = true;
+    } else if (ch != 'm' && ch != 'M') {
+      add_msg("Never mind.");
+      return;
+    }
+  }
+
+  if (!use_cannon) {
+    if (boat.mg_ammo <= 0) {
+      add_msg("The machine gun's ammo box is empty.");
+      return;
+    }
+    Tripoint target = aim_boat_gun(18, "machine gun");
+    if (target.x == -1) {
+      add_msg("Never mind.");
+      return;
+    }
+    Ranged_attack att;
+    att.verb_second = "rake";
+    att.verb_third = "rakes";
+    att.range = 18;
+    att.rounds = std::min(boat.mg_ammo, 5 * boat.guns_mg);
+    att.speed = 100;
+    att.variance = Dice(3, 10, 0);
+    att.damage[DAMAGE_PIERCE] = 14;
+    boat.mg_ammo -= att.rounds;
+    Entity* ent = entities.entity_at(target);
+    if (ent) {
+      last_target = ent->uid;
+    }
+    add_msg("The machine gun hammers out a burst.");
+    make_sound("a machine gun's chatter", 40, player->pos);
+    launch_projectile(player, Item(), att, player->pos, target);
+    player->use_ap(100);
+    return;
+  }
+
+// Cannon
+  if (boat.shells <= 0) {
+    add_msg("You're out of cannon shells.");
+    return;
+  }
+  if (time.get_turn() < boat.cannon_ready) {
+    add_msg("The cannon's still being reloaded.");
+    return;
+  }
+  Tripoint target = aim_boat_gun(20, "cannon");
+  if (target.x == -1) {
+    add_msg("Never mind.");
+    return;
+  }
+// Long shots scatter a little
+  int range = rl_dist(player->pos, target);
+  if (range > 8 && rng(1, 100) <= 35) {
+    target.x += rng(-1, 1);
+    target.y += rng(-1, 1);
+  }
+// The shell bursts on the first thing in its path: a wall, a boat, a body
+  std::vector<Tripoint> path = line_to(player->pos, target);
+  Tripoint impact = target;
+  for (int i = 0; i < path.size(); i++) {
+    Tripoint p = path[i];
+    if (entities.entity_at(p) ||
+        (map->move_cost(p) == 0 && !map->has_flag(TF_WATER, p))) {
+      impact = p;
+      break;
+    }
+  }
+  boat.shells--;
+  boat.cannon_ready = time.get_turn() + 3;
+  add_msg("<c=yellow>BOOM! The deck cannon kicks back and a shell screams "
+          "away.<c=/>");
+  make_sound("a cannon's roar", 60, player->pos);
+  Explosion expl;
+  expl.radius = Dice(1, 2, 0);
+  expl.force = Dice(6, 10, 40);           // ~73 at the centre: walls go
+  expl.shrapnel_count = Dice(1, 4, 0);
+  expl.shrapnel_damage = Dice(2, 6, 4);
+  expl.field_name = "smoke";
+  expl.field_chance = 40;
+  expl.field_duration = Dice(3, 10, 10);
+  expl.reason = "your cannon";
+// The shell itself smashes whatever it strikes - two shells bring down a
+// wooden wall - before the blast spreads.
+  if (map->move_cost(impact) == 0 && !map->has_flag(TF_WATER, impact)) {
+    Damage_set direct;
+    direct.set_damage(DAMAGE_BASH, 220);
+    map->damage(impact, direct);
+  }
+  expl.explode(impact);
+  player->use_ap(150);
+}
+
+// Aiming a boat gun: a cursor that starts on the nearest thing you can see,
+// moved with direction keys; Enter (or v again) fires, Esc cancels.  Unlike
+// the hand-weapon target selector it will happily aim at a wall.
+Tripoint Game::aim_boat_gun(int range, std::string gun)
+{
+  Tripoint t = player->pos;
+  Entity* nearest = entities.closest_seen_by(player, range);
+  if (nearest) {
+    t = nearest->pos;
+  }
+  add_msg("<c=yellow>Aim the %s: direction keys to move, Enter or v to fire, "
+          "Esc to cancel.<c=/>", gun.c_str());
+  while (true) {
+    draw_all();
+    std::vector<Tripoint> path = line_to(player->pos, t);
+    for (int i = 0; i + 1 < path.size(); i++) {
+      if (map->has_flag(TF_WATER, path[i]) && !entities.entity_at(path[i])) {
+        put_map_glyph(path[i], glyph('.', c_yellow, c_black));
+      }
+    }
+    if (t != player->pos) {
+      put_map_glyph(t, glyph('X', c_ltred, c_black));
+    }
+    w_map->refresh();
+    long ch = input();
+    if (ch == KEY_ESC || ch == 'q' || ch == 'Q') {
+      return Tripoint(-1, -1, -1);
+    }
+    if ((ch == '\n' || ch == 'v' || ch == 'f') && t != player->pos) {
+      return t;
+    }
+    Point d = input_direction(ch);
+    if (d.x == -2) {
+      continue;
+    }
+    Tripoint n(t.x + d.x, t.y + d.y, t.z);
+    if (rl_dist(player->pos, n) <= range) {
+      t = n;
+    }
+  }
+}
+
+// The boat is drawn as a line of hull tiles along its heading, its length set
+// by its class.  Only the deck under you is solid; the rest is paint.
+void Game::draw_boat_hull(Tripoint b)
+{
+  long bow = '>';
+  if      (boat.headx ==  0 && boat.heady == -1) bow = '^';
+  else if (boat.headx ==  0 && boat.heady ==  1) bow = 'v';
+  else if (boat.headx == -1 && boat.heady ==  0) bow = '<';
+  else if (boat.headx ==  1 && boat.heady == -1) bow = '/';
+  else if (boat.headx == -1 && boat.heady ==  1) bow = '/';
+  else if (boat.headx == -1 && boat.heady == -1) bow = '\\';
+  else if (boat.headx ==  1 && boat.heady ==  1) bow = '\\';
+  long side = (boat.headx != 0 && boat.heady == 0) ? '=' :
+              (boat.headx == 0 ? 'H' : '#');
+  int half = boat.length / 2;
+  nc_color col = (boat.guns_mg || boat.guns_cannon) ? c_ltgray : c_brown;
+  for (int i = -half; i <= half; i++) {
+    if (i == 0) {
+      continue;
+    }
+    Tripoint p(b.x + boat.headx * i, b.y + boat.heady * i, b.z);
+    if (!map->has_flag(TF_WATER, p) || entities.entity_at(p) ||
+        map->furniture_at(p)) {
+      continue;
+    }
+    long sym = (i == half) ? bow : side;
+    put_map_glyph(p, glyph(sym, col, c_black));
+  }
+}

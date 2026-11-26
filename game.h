@@ -23,19 +23,51 @@ struct Game_message
   Game_message(std::string T, int TN) : text (T), turn (TN) { count = 1; }
 };
 
+// Deadwater: boat classes (see shipyard.cpp)
+struct Boat_class
+{
+  const char* name;
+  int hull, hold, mounts, length, move_cost, price;
+  const char* desc;
+};
+extern const Boat_class BOAT_CLASSES[];
+extern const int NUM_BOAT_CLASSES;
+
 // Deadwater: the player's boat.  pos is in world-absolute tile coordinates
-// (worldmap tile * SUBMAP_SIZE + offset) so it survives map shifts.
+// (worldmap tile * SUBMAP_SIZE + offset) so it survives map shifts.  Its
+// stats come from its class plus upgrade levels; call recompute() after
+// changing either.
 struct Boat
 {
   bool exists;
   Tripoint pos;
   std::string name;
+  int cls;                      // index into BOAT_CLASSES
+  int plating, engine, hold_level;   // upgrade levels
+  int invested;                 // spent on upgrades (counts toward trade-in)
+  int guns_mg, guns_cannon;     // guns on the mounts
+  int mg_ammo, shells;
+  int cannon_ready;             // turn the cannon can fire again
+// Derived by recompute()
   int hull, hull_max;
   int move_cost;   // Action points spent per tile while sailing
+  int hold_max;    // Cargo crates the hold can take
+  int length;      // tiles, for drawing
+  int mounts;      // gun mounts
   int headx, heady; // Direction of travel, for drawing the bow
-  int hold_max;     // Cargo crates the hold can take
-  Boat() : exists(false), name("Gull"), hull(60), hull_max(60),
-           move_cost(50), headx(1), heady(0), hold_max(6) { }
+
+  Boat() : exists(false), name("Gull"), cls(0), plating(0), engine(0),
+           hold_level(0), invested(0), guns_mg(0), guns_cannon(0),
+           mg_ammo(0), shells(0), cannon_ready(0), hull(1), hull_max(1),
+           headx(1), heady(0)
+  {
+    recompute();
+    hull = hull_max;
+  }
+  void recompute();
+  int mounts_used() { return guns_mg + guns_cannon; }
+  std::string class_name();
+  int speed_rating();   // 100 = the starting skiff
 };
 
 // Deadwater: a cargo contract from a harbor's job board (see port.cpp).
@@ -184,6 +216,11 @@ public:
   std::string direction_to(Point from, Point to);
   std::string turns_text(int turns);
   void generate_board(int settlement);
+/**** Boats, shipyards and boat guns (shipyard.cpp) ****/
+  void shipyard_menu(int settlement, bool black_market, int price_pct);
+  void fire_boat_guns();
+  Tripoint aim_boat_gun(int range, std::string gun);
+  void draw_boat_hull(Tripoint deck);
 /**** Sea dangers and navigation (sea.cpp) ****/
   void sea_tick();                 // after each move at sea: encounter rolls
   void sea_encounter();

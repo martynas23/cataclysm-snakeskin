@@ -35,6 +35,7 @@ e         = eat
 L         = legends
 P         = port
 J         = contracts
+v         = fire_boat_guns
 @         = status
 K         = skills
 Q         = quit

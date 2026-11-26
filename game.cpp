@@ -158,7 +158,8 @@ bool Game::setup_new_game(int world_index)
     worldmap->set_terrain(start.x, start.y, "beach_shipwreck");
   }
 // The economy
-  cash = 60;
+  boat = Boat();
+  cash = TESTING_MODE ? 5000 : 60;   // --test: money for trying the shipyard
   contracts.clear();
   boards.clear();
   standing.assign(hist.factions.size(), 0);
@@ -793,6 +794,10 @@ there.<c=/>", map->get_name(examine).c_str());
     case IACTION_CONTRACTS:
       contracts_screen();
       erase();
+      break;
+
+    case IACTION_FIRE_BOAT:
+      fire_boat_guns();
       break;
 
     case IACTION_LEGENDS:
@@ -1624,6 +1629,19 @@ void Game::update_hud()
                boat.hull << "/" << boat.hull_max << ") " << status;
     status = boat_ss.str();
   }
+// Deadwater: guns
+  if (aboard && boat.mounts_used() > 0) {
+    std::stringstream guns;
+    guns << " <c=ltgray>";
+    if (boat.guns_mg) guns << "MG " << boat.mg_ammo;
+    if (boat.guns_mg && boat.guns_cannon) guns << " ";
+    if (boat.guns_cannon) {
+      guns << "gun " << boat.shells;
+      if (time.get_turn() < boat.cannon_ready) guns << "*";
+    }
+    guns << "<c=/>";
+    status += guns.str();
+  }
 // Deadwater: weather, heading, purse and hold
   if (storm_left > 0) {
     status = "<c=ltblue>STORM<c=/> " + status;
@@ -2349,29 +2367,7 @@ void Game::draw_boat()
       return;
     }
   }
-// Bow glyph points the way we're heading
-  long bow = '>';
-  if      (boat.headx ==  0 && boat.heady == -1) bow = '^';
-  else if (boat.headx ==  0 && boat.heady ==  1) bow = 'v';
-  else if (boat.headx == -1 && boat.heady ==  0) bow = '<';
-  else if (boat.headx ==  1 && boat.heady == -1) bow = '/';
-  else if (boat.headx == -1 && boat.heady ==  1) bow = '/';
-  else if (boat.headx == -1 && boat.heady == -1) bow = '\\';
-  else if (boat.headx ==  1 && boat.heady ==  1) bow = '\\';
-  long stern = (boat.headx != 0 && boat.heady == 0) ? '=' :
-               (boat.headx == 0 ? 'H' : '#');
-
-  Tripoint bow_pos  (b.x + boat.headx, b.y + boat.heady, b.z);
-  Tripoint stern_pos(b.x - boat.headx, b.y - boat.heady, b.z);
-// The bow and stern are just paint - only draw them over open water.
-  if (map->has_flag(TF_WATER, stern_pos) && !entities.entity_at(stern_pos) &&
-      !map->furniture_at(stern_pos)) {
-    put_map_glyph(stern_pos, glyph(stern, c_brown, c_black));
-  }
-  if (map->has_flag(TF_WATER, bow_pos) && !entities.entity_at(bow_pos) &&
-      !map->furniture_at(bow_pos)) {
-    put_map_glyph(bow_pos, glyph(bow, c_brown, c_black));
-  }
+  draw_boat_hull(b);   // Deadwater: bow, stern and hull, by boat length
   glyph deck;
   Entity* ent = entities.entity_at(b.x, b.y, b.z);
   if (aboard) {

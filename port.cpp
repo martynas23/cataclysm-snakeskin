@@ -383,7 +383,7 @@ void Game::port_menu(int s)
     if (!hostile) {
       if (!lair && !no_work && !offers.empty()) keys += "   " +
         std::string(OFFER_KEYS, offers.size()) + ": take a job";
-      keys += "   d: deliver   1-9: sell";
+      keys += "   d: deliver   1-9: sell   y: shipyard";
       if (boat.hull < boat.hull_max) keys += "   r: repair ($" +
                                             num(repair_cost) + "/pt)";
       bool owes = false;
@@ -462,6 +462,11 @@ void Game::port_menu(int s)
         add_msg("<c=ltgreen>Delivered cargo at %s for $%d.<c=/>",
                 set.name.c_str(), paid);
       }
+
+    } else if (ch == 'y') {
+// Shipyard: standing sets the prices; lairs sell guns at a markup
+      int pct = lair ? 125 : (st >= 50 ? 85 : st >= 15 ? 95 : 100);
+      shipyard_menu(s, lair, pct);
 
     } else if (ch == 'r' && boat.hull < boat.hull_max) {
       int points = std::min(boat.hull_max - boat.hull, cash / repair_cost);

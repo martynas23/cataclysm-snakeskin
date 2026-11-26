@@ -189,6 +189,7 @@ void Worldmap::generate()
   history.simulate(this);
   apply_history();
   place_monsters();
+  place_people();
 }
 
 void Worldmap::advance_history(int years)
@@ -203,6 +204,50 @@ void Worldmap::advance_history(int years)
     }
   }
   place_monsters();
+  place_people();
+}
+
+// Islanders in villages and at harbors, bandits in camps, the dead (or not)
+// in ruins - depending on how each place met its end.
+void Worldmap::place_people()
+{
+  Monster_genus *people  = MONSTER_GENERA.lookup_name("people"),
+                *bandits = MONSTER_GENERA.lookup_name("bandits"),
+                *zombies = MONSTER_GENERA.lookup_name("zombies");
+  if (!people || !bandits || !zombies) {
+    return;
+  }
+  std::map<int, int> spots = footprint;
+  for (int s = 0; s < history.settlements.size(); s++) {   // harbors too
+    Hist_settlement &set = history.settlements[s];
+    if (set.state == SETTLEMENT_ALIVE) {
+      spots[idx(set.pos.x, set.pos.y)] = s;
+    }
+  }
+  for (std::map<int, int>::iterator it = spots.begin(); it != spots.end();
+       it++) {
+    Worldmap_tile &t = tiles[it->first / W][it->first % W];
+    Hist_settlement &set = history.settlements[it->second];
+    Monster_spawn spawn;
+    spawn.population = 0;
+    if (set.state == SETTLEMENT_ALIVE) {
+      t.monsters.clear();      // the living keep their streets clear
+      bool lair = (history.factions[set.faction].type == FACTION_BANDITS);
+      spawn.genus = lair ? bandits : people;
+      spawn.population = lair ? rng(3, 5) : rng(2, 4);
+    } else if (set.state == SETTLEMENT_OVERRUN) {
+      spawn.genus = zombies;
+      spawn.population = rng(3, 7);
+    } else if (set.state == SETTLEMENT_RAZED) {
+      spawn.genus = zombies;
+      spawn.population = rng(0, 2);
+    } else {
+      t.monsters.clear();      // abandoned: just empty
+    }
+    if (spawn.population > 0) {
+      t.monsters.push_back(spawn);
+    }
+  }
 }
 
 // Settled islands have been cleared of the dead; ruins are crawling with them.
@@ -226,6 +271,64 @@ void Worldmap::apply_history()
       port_original[i] = tiles[set.pos.x][set.pos.y].terrain;
     }
     tiles[set.pos.x][set.pos.y].terrain = port;
+  }
+
+// Footprints: a village around each living harbor (bigger for more people),
+// a camp at each bandit lair, and ruins where a settlement fell and nobody
+// has resettled the island since.
+  footprint.clear();
+  World_terrain *t_village = WORLD_TERRAIN.lookup_name("village"),
+                *t_camp    = WORLD_TERRAIN.lookup_name("bandit camp"),
+                *t_ruins   = WORLD_TERRAIN.lookup_name("ruins");
+  for (int s = 0; t_village && t_camp && t_ruins &&
+                  s < history.settlements.size(); s++) {
+    Hist_settlement &set = history.settlements[s];
+    Hist_island* isl = history.get_island(set.island);
+    if (!isl) {
+      continue;
+    }
+    World_terrain* ter;
+    int count;
+    bool include_pos = false;
+    if (set.state == SETTLEMENT_ALIVE) {
+      bool lair = (history.factions[set.faction].type == FACTION_BANDITS);
+      ter = lair ? t_camp : t_village;
+      count = lair ? 2 : std::min(9, 1 + set.population / 150);
+    } else {
+      if (isl->settlement != -1) {
+        continue;            // resettled: the new settlement stands here now
+      }
+      ter = t_ruins;
+      count = 3;
+      include_pos = true;    // its old harbor is part of the ruin
+    }
+// Nearest suitable land around the settlement
+    for (int r = (include_pos ? 0 : 1); r <= 3 && count > 0; r++) {
+      for (int dx = -r; dx <= r && count > 0; dx++) {
+        for (int dy = -r; dy <= r && count > 0; dy++) {
+          if (std::max(abs(dx), abs(dy)) != r) {
+            continue;
+          }
+          int x = set.pos.x + dx, y = set.pos.y + dy;
+          if (x < 0 || y < 0 || x >= W || y >= W) {
+            continue;
+          }
+          int i = idx(x, y);
+          if (island_id[i] != set.island || altitude[i] <= 0 ||
+              footprint.count(i) ||
+              (tiles[x][y].terrain == port && !include_pos) ||
+              (tiles[x][y].terrain->has_flag(WTF_WATER) && r > 0)) {
+            continue;
+          }
+          if (port_original.count(i) == 0) {
+            port_original[i] = tiles[x][y].terrain;
+          }
+          tiles[x][y].terrain = ter;
+          footprint[i] = s;
+          count--;
+        }
+      }
+    }
   }
 
   for (int i = 0; i < W * W; i++) {

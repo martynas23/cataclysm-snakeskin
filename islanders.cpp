@@ -1,0 +1,188 @@
+#include "game.h"
+#include "history.h"
+#include "monster.h"
+#include "window.h"
+#include "rng.h"
+#include <sstream>
+
+/* Deadwater: the people on the islands.
+ *
+ * Settlers and guards (genus "people") live in villages around harbors;
+ * bandits (genus "bandits") in camps.  Islanders are friendly unless you're
+ * hostile with the faction that holds their island - then guards shoot.
+ * Walking into an islander lets you talk (rumours drawn from the chronicle)
+ * or attack them, which costs you dearly with their faction.
+ */
+
+namespace {
+
+std::string genus_of(Entity* ent)
+{
+  if (!ent || !ent->is_monster()) {
+    return "";
+  }
+  Monster* mon = static_cast<Monster*>(ent);
+  return (mon->type && mon->type->genus) ? mon->type->genus->name : "";
+}
+
+std::string num(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+
+} // namespace
+
+bool is_islander(Entity* ent)
+{
+  return genus_of(ent) == "people";
+}
+
+// Islanders: enemies are anything not of their people, and the player only
+// if the player is hostile with the faction holding this island.
+bool Monster::is_enemy(Entity* ent)
+{
+  if (!ent || ent->uid == uid) {
+    return false;
+  }
+  if (genus_of(this) == "people") {
+    if (ent->is_player()) {
+      return GAME.people_hostile_at(pos);
+    }
+    return genus_of(ent) != "people";
+  }
+  return Entity::is_enemy(ent);
+}
+
+// The faction holding the island at this local position, or -1
+int Game::faction_at(Tripoint local)
+{
+  if (!worldmap) {
+    return -1;
+  }
+  Tripoint a = to_absolute(local);
+  int id = worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
+  Hist_island* isl = worldmap->history.get_island(id);
+  if (!isl || isl->settlement == -1) {
+    return -1;
+  }
+  return worldmap->history.settlements[isl->settlement].faction;
+}
+
+bool Game::people_hostile_at(Tripoint local)
+{
+  int fac = faction_at(local);
+  return fac >= 0 && get_standing(fac) <= -40;
+}
+
+// Walking into a friendly islander.  Returns true if the move is used up
+// (talked, or decided against it); false means go ahead and attack.
+bool Game::meet_islander(Entity* ent)
+{
+  int fac = faction_at(ent->pos);
+  History &h = worldmap->history;
+  std::string who = ent->get_name_to_player();
+  draw_all();
+  long ch = popup_getkey("%s.  (t)alk   (a)ttack   any other key: leave them be",
+                         who.c_str());
+  if (ch == 't' || ch == 'T') {
+    talk_to_islander(ent);
+    player->use_ap(100);
+    return true;
+  }
+  if (ch == 'a' || ch == 'A') {
+    std::string fname = fac >= 0 ? h.factions[fac].name : "their people";
+    if (query_yn("Attack %s? %s won't forgive it.", who.c_str(),
+                 fname.c_str())) {
+      if (fac >= 0) {
+        change_standing(fac, -50, true);
+        add_msg("<c=ltred>%s will remember this.<c=/>", fname.c_str());
+      }
+      return false;
+    }
+  }
+  return true;
+}
+
+void Game::talk_to_islander(Entity* ent)
+{
+  History &h = worldmap->history;
+  int fac = faction_at(ent->pos);
+  Tripoint a = to_absolute(ent->pos);
+  Point here(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
+  Hist_island* isl = h.get_island(worldmap->get_island_id(here.x, here.y));
+  std::string place = (isl && isl->settlement != -1) ?
+                      h.settlements[isl->settlement].name : "these islands";
+  std::string who = ent->get_name_to_player();
+  bool guard = (ent->get_name() == "guard");
+
+  std::vector<std::string> lines;
+  if (fac >= 0) {
+    lines.push_back("\"Welcome to " + place + ". We're " + h.factions[fac].name +
+                    " here.\"");
+    if (guard) {
+      lines.push_back("\"Keep your weapons down in " + place + " and we'll get "
+                      "along fine.\"");
+    }
+    lines.push_back("\"The harbor master posts work on the job board, if "
+                    "you've a boat and a strong back.\"");
+  }
+// Rumours: something from the chronicle about this place or its people
+  std::string fkey = (fac >= 0 ? h.factions[fac].name : std::string("@@"));
+  if (fkey.compare(0, 4, "the ") == 0) {
+    fkey = fkey.substr(4);
+  }
+  std::vector<int> about;
+  for (int i = 0; i < h.events.size(); i++) {
+    const std::string &t = h.events[i].text;
+    if ((fac >= 0 && t.find(fkey) != std::string::npos) ||
+        t.find(place) != std::string::npos) {
+      about.push_back(i);
+    }
+  }
+  if (!about.empty()) {
+    int e = about[rng(std::max(0, (int)about.size() - 6), about.size() - 1)];
+    lines.push_back("\"My grandmother used to talk about " +
+                    num(h.events[e].year) + ". " + h.events[e].text + "\"");
+  }
+// A warning: the nearest bandit lair
+  int best = -1, best_d = 9999;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    if (h.settlements[s].state == SETTLEMENT_ALIVE &&
+        h.factions[h.settlements[s].faction].type == FACTION_BANDITS) {
+      int d = rl_dist(here, h.settlements[s].pos);
+      if (d < best_d) {
+        best_d = d;
+        best = s;
+      }
+    }
+  }
+  if (best != -1) {
+    lines.push_back("\"Watch yourself out there. " +
+                    h.factions[h.settlements[best].faction].name +
+                    " keep a nest at " + h.settlements[best].name + ", " +
+                    num(best_d) + " leagues " +
+                    direction_to(here, h.settlements[best].pos) + " of here.\"");
+  }
+// Ruins worth a look
+  for (int tries = 0; tries < 20; tries++) {
+    int s = rng(0, h.settlements.size() - 1);
+    Hist_settlement &r = h.settlements[s];
+    Hist_island* ri = h.get_island(r.island);
+    if (r.state != SETTLEMENT_ALIVE && ri && ri->settlement == -1 &&
+        rl_dist(here, r.pos) < 60) {
+      std::string how = (r.state == SETTLEMENT_OVERRUN ? "the dead took it" :
+                         r.state == SETTLEMENT_RAZED ? "raiders burned it" :
+                                                       "the last of them left");
+      lines.push_back("\"There's nothing left of " + r.name + " on " +
+                      ri->name + " - " + how + " in " + num(r.ended) +
+                      ". Scavengers say there's still stuff in the ruins.\"");
+      break;
+    }
+  }
+  if (lines.empty()) {
+    lines.push_back("\"...\"");
+  }
+  add_msg("%s: %s", who.c_str(), lines[rng(0, lines.size() - 1)].c_str());
+}

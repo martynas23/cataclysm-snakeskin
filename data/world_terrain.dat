@@ -16,6 +16,26 @@ Name: port
   Spread_cost: 100
 Done
 
+# Deadwater: placed by the history simulation around settlements (see
+# Worldmap::apply_history).
+Name: village
+  Glyph: n yellow black
+  Road_cost: 120
+  Spread_cost: 100
+Done
+
+Name: bandit camp
+  Glyph: n ltred black
+  Road_cost: 150
+  Spread_cost: 100
+Done
+
+Name: ruins
+  Glyph: % dkgray black
+  Road_cost: 200
+  Spread_cost: 100
+Done
+
 Name: field
   Glyph: . green black
   Beach: beach

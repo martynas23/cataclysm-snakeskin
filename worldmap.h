@@ -110,6 +110,8 @@ private:
   void compute_danger();
   void apply_history();
   std::map<int, World_terrain*> port_original; // tile idx -> terrain under a port
+  std::map<int, int> footprint;  // tile idx -> settlement whose village/camp/ruins it is
+  void place_people();           // islanders, bandits and the dead in footprints
   int  idx(int x, int y) { return x * WORLDMAP_SIZE + y; }
   void add_point_to_island(Point p, int id);
 

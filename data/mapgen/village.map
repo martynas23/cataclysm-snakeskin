@@ -1,0 +1,107 @@
+### village.map
+# Deadwater: built by the history simulation (see Worldmap::apply_history).
+
+name: lane_village_deadwater
+type: village
+weight: 100
+base_terrain: w:6 dirt / w:4 grass / w:1 tall grass
+tile: . = w:6 dirt / w:4 grass
+tile: , = stone path
+tile: # = wood wall
+tile: + = closed door
+tile: w = window
+tile: f = wood floor
+tile: B = bed
+tile: C = counter
+tile: R = display rack
+tile: g = dirt mound
+tile: | = picket fence
+tile: O = fountain
+tile: T = w:3 tree / w:2 small tree
+tile: t = wood floor
+furniture: t = table
+item_group: 30 f = items_misc_housewares
+item_group: 40 C = items_canned_food
+item_group: 50 R = items_dry_food
+item_group: 15 g = items_garden_supplies
+map:
+TT.........,,.........TT.
+T..#####w#.,,.#w#####...T
+...#fffff#.,,.#fffff#....
+...wfBftf+,,,,+ftfBfw....
+...#fffff#.,,.#fffff#....
+...#######.,,.#######....
+...........,,............
+.||||||||..,,..||||||||..
+.|gggggg|..,,..|gggggg|..
+.|gggggg|..,,..|gggggg|..
+.|gggggg|.,,,,.|gggggg|..
+.||||.|||.,,O,,|||.||||..
+..........,,,,...........
+...........,,............
+..#####w###,,###w#####...
+..#fffffff#,,#fffffff#...
+..#fCCCCCf+,,+fRRRRRf#...
+..wfffffff#,,#fffffffw...
+..#ffftfff#,,#fffBfff#...
+..#########,,#########...
+...........,,............
+T..........,,..........T.
+TT.........,,.........TTT
+TTT........,,........TTTT
+TTTT.......,,.......TTTTT
+endmap
+done
+
+name: square_village_deadwater
+type: village
+weight: 100
+base_terrain: w:6 dirt / w:4 grass / w:1 tall grass
+tile: . = w:6 dirt / w:4 grass
+tile: , = stone path
+tile: # = wood wall
+tile: + = closed door
+tile: w = window
+tile: f = wood floor
+tile: B = bed
+tile: C = counter
+tile: R = display rack
+tile: g = dirt mound
+tile: | = picket fence
+tile: O = fountain
+tile: T = w:3 tree / w:2 small tree
+tile: t = wood floor
+furniture: t = table
+item_group: 30 f = items_misc_housewares
+item_group: 40 C = items_canned_food
+item_group: 50 R = items_dry_food
+item_group: 15 g = items_garden_supplies
+map:
+T.......................T
+..#####w#####.....T......
+..#fffffffff#....TT......
+..#fBffffftf#.........T..
+..wfffffffff+,,,,,.......
+..#fBffffftf#....,.......
+..###########....,.......
+............,,,,,,,,,,,..
+..||||||||..,..........,.
+..|gggggg|..,..#####w#.,.
+..|gggggg|..,..#fffff#.,.
+..|gggggg|..,..wftfBf+,,.
+..||||.|||..,..#fffff#...
+......,.....,..#######...
+......,,,,,,O,,,,,,,,,,,,
+............,............
+.T..#####w#####..||||||..
+....#fffffffff#..|gggg|..
+....#fCCCRRRCf#..|gggg|..
+....+fffffffff#..|gggg|..
+....#fffffffff#..||.|||..
+....###########..........
+..T..............T.......
+.TT.........T........TT..
+TTT.......TTT.......TTTTT
+endmap
+done
+

@@ -90,6 +90,8 @@ struct Port_board
   std::vector<Contract> offers;
 };
 
+bool is_islander(Entity* ent);   // Deadwater: settlers and guards
+
 class Game
 {
 public:
@@ -221,6 +223,11 @@ public:
   void fire_boat_guns();
   Tripoint aim_boat_gun(int range, std::string gun);
   void draw_boat_hull(Tripoint deck);
+/**** Island people (islanders.cpp) ****/
+  int  faction_at(Tripoint local);        // faction holding that island, or -1
+  bool people_hostile_at(Tripoint local);
+  bool meet_islander(Entity* ent);        // talk / attack prompt
+  void talk_to_islander(Entity* ent);
 /**** Sea dangers and navigation (sea.cpp) ****/
   void sea_tick();                 // after each move at sea: encounter rolls
   void sea_encounter();

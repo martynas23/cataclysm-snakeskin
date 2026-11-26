@@ -463,3 +463,62 @@ name: patrol cutter
     pierce: 12
   done
 done
+
+# Deadwater: island people
+name: settler
+  name_plural: settlers
+  genus: people
+  glyph: @ ltgreen black
+  chance: 100
+done
+
+name: guard
+  name_plural: guards
+  genus: people
+  glyph: @ cyan black
+  chance: 35
+  hp: 4d6 + 35
+  AI:
+    awareness: 3
+    attention: 40
+    goals:
+      attack_enemies
+    done
+  done
+  attack:
+    verb: club / clubs
+    speed: 100
+    bash: 8
+  done
+  ranged_attack:
+    verb: fire a rifle / fires a rifle
+    speed: 120
+    charge: 3
+    range: 14
+    variance: 10d10
+    pierce: 10
+  done
+done
+
+name: bandit
+  name_plural: bandits
+  genus: bandits
+  glyph: @ ltred black
+  chance: 100
+done
+
+name: bandit rifleman
+  name_plural: bandit riflemen
+  genus: bandits
+  glyph: @ red black
+  chance: 50
+  ranged_attack:
+    verb: fire a Kalashnikov / fires a Kalashnikov
+    speed: 110
+    charge: 2
+    range: 14
+    rounds: 3
+    variance: 14d10
+    pierce: 9
+  done
+done

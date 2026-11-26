@@ -1359,6 +1359,11 @@ void Game::player_move(int xdif, int ydif)
   Entity* ent = entities.entity_at(newx, newy, player->pos.z);
   std::string tername = map->get_name(newx, newy, player->pos.z);
   Tripoint target(newx, newy, player->pos.z);
+// Deadwater: walking into a friendly islander - talk, or decide to attack
+  if (ent && is_islander(ent) && !people_hostile_at(ent->pos) &&
+      meet_islander(ent)) {
+    return;
+  }
 
 // Deadwater: sailing.  Aboard, you can move over any water; stepping onto
 // land means going ashore and leaving the boat moored.

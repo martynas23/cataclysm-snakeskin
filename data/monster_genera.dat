@@ -169,3 +169,60 @@ Name: the sea
     done
   done
 done
+
+# Deadwater: settlers and their guards.  Placed by place_people(); they're
+# friendly unless you're hostile with the island's faction (Monster::is_enemy).
+Name: people
+  display_name: islanders
+  Default:
+    size: medium
+    hp: 4d6 + 25
+    speed: 100
+    accuracy: 8
+    dodge: 4
+    senses: sight hearing
+    AI:
+      awareness: 2
+      attention: 20
+      goals:
+      done
+    done
+    idle_sound_chance: 5
+    idle_sound_volume: 3
+    idle_sounds: w:5 muttering / w:3 whistling / w:1 coughing
+    attack:
+      verb: punch / punches
+      speed: 100
+      bash: 4
+    done
+  done
+done
+
+# Deadwater: bandits - armed, and everyone's enemy.
+Name: bandits
+  display_name: bandits
+  Default:
+    size: medium
+    hp: 4d6 + 30
+    speed: 100
+    accuracy: 9
+    dodge: 5
+    senses: sight hearing
+    AI:
+      awareness: 3
+      attention: 40
+      goals:
+        attack_enemies
+        attack_neutrals
+      done
+    done
+    idle_sound_chance: 10
+    idle_sound_volume: 6
+    idle_sounds: w:5 laughter / w:3 a curse / w:2 singing
+    attack:
+      verb: slash / slashes
+      speed: 100
+      cut: 7
+    done
+  done
+done

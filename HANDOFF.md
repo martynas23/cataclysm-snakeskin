@@ -132,6 +132,28 @@ The code is in `shipyard.cpp`; `Boat` and `Boat_class` are in `game.h`.
 - **Harbors on marsh coasts fixed:** a settlement could fall back to an inland tile on islands rimmed with salt marsh or mangrove, leaving its harbor with no sea and the player starting away from it. Now it takes a marsh or mangrove coast tile if there's no dry coast. `--dump-world` lists each harbor's sea sides; 73 out of 73 checked across 4 worlds touched the sea.
 - **Islands today:** upstream Cataclysm2 land (fields, forests, rocks, beaches), old-world towns of houses and shops with loot, zombies according to danger, and harbor maps (pier, office, job board, crates, and a stockade with a 3-tile gate on the one-side variant). There are **no NPCs** (Cataclysm2 never had them). Settlements are only their harbor tile, and ruins look like ordinary terrain.
 
+## Done: milestone 6, island life (villages, bandit camps, ruins, people)
+- **Footprints (`Worldmap::apply_history`, after the harbors):**
+  - **Living settlements** get **village** tiles around their harbor: 1 + population/150 tiles, up to 9, on the same island.
+  - **Bandit lairs** get 2 **bandit camp** tiles.
+  - **Fallen settlements** become **ruins** (their old harbor tile plus 2 more), *only if the island hasn't been resettled* (the user asked for this).
+  - Old terrain is remembered in `port_original` and restored when history advances. `footprint` maps each tile to its settlement.
+- **Maps:**
+  - `data/mapgen/village.map`: lane and square layouts with shacks, gardens, a fountain or well, a market counter and racks.
+  - `bandit_camp.map`: tents, a fire pit, crates and logs, with or without a stockade.
+  - `ruins.map`: burned shacks and rubble, with item groups for leftovers.
+  - New item groups `items_camp_crate`, `items_ruins_floor` and `items_ruins_crate` are in `item_groups.dat`. **Each mapgen character can have only one `item_group`**: a duplicate pops up a debugmsg that blocks loading (it looks like a black window).
+  - Ruins on coastal tiles come out half-flooded, because the ocean adjacency maps turn floor terrain into water. Walls and window frames stay standing, which looks right for a drowned ruin.
+- **People (genera in `monster_genera.dat`, types in `monsters.dat`):**
+  - genus `people`: `settler` (wanders, no attack goals) and `guard` (rifle, attacks enemies);
+  - genus `bandits`: `bandit` and `bandit rifleman` (3-round Kalashnikov bursts).
+- **Spawning (`Worldmap::place_people`, after `place_monsters`, in `generate` and `advance_history`):**
+  - living harbor and village tiles: zombies cleared, 2–4 people;
+  - camp tiles and lair harbors: 3–5 bandits;
+  - ruins: 3–7 zombies if overrun, 0–2 if razed, none if abandoned.
+- **Hostility (`islanders.cpp`):** `Monster::is_enemy` makes people hostile to every monster outside their genus, but to the player only when `people_hostile_at` (standing with the island's faction ≤ −40). Zombies and bandits treat people as enemies through the normal genus rule, so villages fight off whatever turns up.
+- **Talking:** walking into a friendly islander gives a choice of (t)alk, (a)ttack or leave (`meet_islander`). Talking gives a random line (`talk_to_islander`): a welcome, a guard's warning, job board advice, a chronicle event about this place or faction ("my grandmother used to talk about 2041..."), where the nearest bandit lair is, or a nearby unresettled ruin worth scavenging. Attacking, once confirmed, costs −50 standing with the faction (spreading to its allies and enemies) and then attacks normally.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

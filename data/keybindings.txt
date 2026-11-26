@@ -36,6 +36,7 @@ L         = legends
 P         = port
 J         = contracts
 v         = fire_boat_guns
+`         = toggle_tiles
 @         = status
 K         = skills
 Q         = quit

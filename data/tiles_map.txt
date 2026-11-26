@@ -1,0 +1,126 @@
+# Deadwater name -> tileset tile id (see tiles.cpp).
+# kind: name = tile_id     kinds: terrain, furniture, monster, field, item, special
+# Names not listed here try t_<name> / f_<name> / mon_<name> / fd_<name> /
+# <name> automatically; anything without a tile shows its usual letter.
+
+# --- terrain
+terrain: beach sand = t_sand
+terrain: tall grass = t_shrub
+terrain: small tree = t_tree_young
+terrain: shallow water = t_water_sh
+terrain: deep water = t_water_dp
+terrain: shallow salt water = t_swater_sh
+terrain: deep salt water = t_swater_dp
+terrain: reef = t_rock
+terrain: fungal undergrowth = t_shrub_fungal
+terrain: rubble = f_rubble
+terrain: boulder = t_rock
+terrain: short stone wall = t_wall_half
+terrain: stone wall = t_rock_wall
+terrain: short wood wall = t_wall_half
+terrain: wood wall = t_wall_wood
+terrain: column = t_column
+terrain: wood column = t_column
+terrain: cubicle wall = t_wall_v
+terrain: picket fence = t_fence_h
+terrain: stockade fence = t_wall_log
+terrain: chain-link fence = t_chainfence_h
+terrain: iron fence = t_railing_h
+terrain: field fence = t_fence_post
+terrain: floor_lock = t_floor
+terrain: roof = t_flat_roof
+terrain: glass roof = t_flat_roof
+terrain: glass wall = t_wall_glass_h
+terrain: bulletproof glass = t_wall_glass_h
+terrain: concrete floor = t_concrete
+terrain: wood floor = t_floor
+terrain: stone path = t_sidewalk
+terrain: yellow pavement = t_pavement_y
+terrain: white pavement = t_pavement
+terrain: door frame = t_door_frame
+terrain: broken door = t_door_b
+terrain: open broken door = t_door_b
+terrain: closed door = t_door_c
+terrain: open door = t_door_o
+terrain: locked door = t_door_locked
+terrain: closed glass door = t_door_glass_c
+terrain: open glass door = t_door_glass_o
+terrain: window frame = t_window_frame
+terrain: window = t_window
+terrain: display rack = f_rack
+terrain: display fridge = f_glass_fridge
+terrain: broken display fridge = f_glass_fridge
+terrain: counter = f_counter
+terrain: conveyor belt = t_console
+terrain: stairs up = t_stairs_up
+terrain: stairs down = t_stairs_down
+terrain: spiral staircase up = t_stairs_up
+terrain: spiral staircase down = t_stairs_down
+terrain: wood ladder up = t_ladder_up
+terrain: wood ladder down = t_ladder_down
+terrain: metal ladder up = t_ladder_up
+terrain: metal ladder down = t_ladder_down
+terrain: stove = f_oven
+terrain: bed = f_bed
+terrain: shelves = f_rack
+terrain: dresser = f_dresser
+terrain: sink = f_sink
+terrain: toilet = f_toilet
+terrain: fridge = f_fridge
+terrain: safe = f_safe_c
+terrain: open safe = f_safe_o
+terrain: dumpster = f_dumpster
+terrain: gas pump = t_gas_pump
+terrain: affixed bench = f_bench
+terrain: affixed table = f_table
+terrain: server rack = t_console
+terrain: grave = t_dirtmound
+terrain: wood railing = t_railing_h
+terrain: machinery = t_cvdmachine
+terrain: snack machine = f_vending_c
+terrain: broken snack machine = f_vending_o
+terrain: fountain = t_water_pump
+terrain: fire pit = f_fireplace
+terrain: hole = t_pit
+terrain: empty = t_open_air
+terrain: hedge = t_shrub
+terrain: mud = t_dirt
+
+# --- furniture
+furniture: wood chair = f_chair
+furniture: plastic chair = f_chair
+furniture: stool = f_chair
+furniture: tall crate = f_crate_c
+furniture: trash can = f_trashcan
+furniture: large log = log
+furniture: pup tent = tent_kit
+furniture: job board = f_bulletin
+furniture: floating crate = f_crate_c
+furniture: fake beast skeleton = f_statue
+furniture: antique sculpture = f_statue
+furniture: medieval cannon = f_statue
+
+# --- monsters
+monster: fast zombie = mon_zombie_hunter
+monster: zombie brute = mon_zombie_brute
+monster: spitter zombie = mon_zombie_spitter
+monster: smoke zombie = mon_zombie_smoker
+monster: mutant rabbit = mon_rabbit
+monster: red mutant rabbit = mon_rabbit
+monster: demented dog = mon_zombie_dog
+monster: giant crab = mon_dog_thing
+monster: gargantuan crab = mon_dog_thing
+monster: hermit crab = mon_dog_thing
+monster: drowned = mon_zombie_swimmer
+monster: raider skiff = vp_frame_wood_cross
+monster: patrol cutter = vp_frame_wood_cross
+monster: settler = npc_male
+monster: guard = npc_female
+monster: bandit = npc_male
+monster: bandit rifleman = npc_female
+
+# --- fields
+field: smoke = fd_smoke
+field: fire = fd_fire
+field: acid = fd_acid
+field: blood = fd_blood

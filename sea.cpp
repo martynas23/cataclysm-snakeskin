@@ -365,7 +365,8 @@ void Game::draw_sea_overlay()
   }
   int winx = w_map->sizex(), winy = w_map->sizey();
   int turn = time.get_turn();
-  for (int x = 0; x < winx; x++) {
+  bool tiles = (TILES_MODE && tiles_ready());   // tiles draw their own water
+  for (int x = 0; !tiles && x < winx; x++) {
     for (int y = 0; y < winy; y++) {
       if (w_map->glyphat(x, y).symbol != '~') {
         continue;   // not showing water here (unseen, or something on it)

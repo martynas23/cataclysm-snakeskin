@@ -1,5 +1,8 @@
 #if (defined __MINGW32__ || defined _WIN32 || defined WINDOWS)
 #include "catacurse.h"
+#include <vector>
+#include <objidl.h>
+#include <gdiplus.h>
 #include <cstdlib>
 #include <fstream>
 //***********************************
@@ -28,7 +31,8 @@ int halfheight;          //half of the font height, used for centering lines
 HFONT font;             //Handle to the font created by CreateFont
 RGBQUAD *windowsPalette;  //The coor palette, 16 colors emulates a terminal
 pairs *colorpairs;   //storage for pair'ed colored, should be dynamic, meh
-unsigned char *dcbits;  //the bits of the screen image, for direct access
+unsigned int *dcbits;   //the bits of the screen image (32-bit), for direct access
+int TERM_COLS = 80, TERM_ROWS = 25;  // Deadwater: terminal size (FONTDATA)
 char szDirectory[MAX_PATH] = "";
 
 //***********************************
@@ -138,24 +142,35 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
     return 0;
 };
 
-//The following 3 methods use mem functions for fast drawing
+// Deadwater: the back buffer is 32-bit (0x00RRGGBB) so tiles can be drawn
+// into it; these take a palette index and write its colour.
+inline unsigned int PaletteRGB(unsigned char color)
+{
+    RGBQUAD q = windowsPalette[color & 15];
+    return (q.rgbRed << 16) | (q.rgbGreen << 8) | q.rgbBlue;
+}
+inline void FillPix(int x, int y, int w, int h, unsigned int rgb)
+{
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > WindowWidth) w = WindowWidth - x;
+    if (y + h > WindowHeight) h = WindowHeight - y;
+    for (int j = y; j < y + h; j++) {
+        unsigned int *row = &dcbits[x + j * WindowWidth];
+        for (int i = 0; i < w; i++) row[i] = rgb;
+    }
+}
 inline void VertLineDIB(int x, int y, int y2,int thickness, unsigned char color)
 {
-    int j;
-    for (j=y; j<y2; j++)
-        memset(&dcbits[x+j*WindowWidth],color,thickness);
+    FillPix(x, y, thickness, y2 - y, PaletteRGB(color));
 };
 inline void HorzLineDIB(int x, int y, int x2,int thickness, unsigned char color)
 {
-    int j;
-    for (j=y; j<y+thickness; j++)
-        memset(&dcbits[x+j*WindowWidth],color,x2-x);
+    FillPix(x, y, x2 - x, thickness, PaletteRGB(color));
 };
 inline void FillRectDIB(int x, int y, int width, int height, unsigned char color)
 {
-    int j;
-    for (j=y; j<y+height; j++)
-        memset(&dcbits[x+j*WindowWidth],color,width);
+    FillPix(x, y, width, height, PaletteRGB(color));
 };
 
 void DrawWindow(WINDOW *win)
@@ -274,6 +289,12 @@ fin.open("data\\FONTDATA");
      strcpy (typeface_c, typeface.c_str());
      fin >> fontwidth;
      fin >> fontheight;
+     // Deadwater: optional terminal size (columns, rows) after the font size
+     int cols, rows;
+     if (fin >> cols >> rows) {
+         TERM_COLS = cols < 80 ? 80 : (cols > 250 ? 250 : cols);
+         TERM_ROWS = rows < 25 ? 25 : (rows > 100 ? 100 : rows);
+     }
      if ((fontwidth <= 4) || (fontheight <=4)){
          MessageBox(WindowHandle, "Invalid font size specified!",
                     NULL, NULL);
@@ -283,8 +304,8 @@ fin.open("data\\FONTDATA");
  }
     halfwidth=fontwidth / 2;
     halfheight=fontheight / 2;
-    WindowWidth=80*fontwidth;
-    WindowHeight=25*fontheight;
+    WindowWidth=TERM_COLS*fontwidth;
+    WindowHeight=TERM_ROWS*fontheight;
     WindowX=(GetSystemMetrics(SM_CXSCREEN) / 2)-WindowWidth/2;    //center this
     WindowY=(GetSystemMetrics(SM_CYSCREEN) / 2)-WindowHeight/2;   //sucker
     WinCreate();    //Create the actual window, register it, etc
@@ -296,11 +317,11 @@ fin.open("data\\FONTDATA");
     bmi.bmiHeader.biWidth = WindowWidth;
     bmi.bmiHeader.biHeight = -WindowHeight;
     bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount=8;
+    bmi.bmiHeader.biBitCount=32;        // Deadwater: true colour, for tiles
     bmi.bmiHeader.biCompression = BI_RGB;   //store it in uncompressed bytes
-    bmi.bmiHeader.biSizeImage = WindowWidth * WindowHeight * 1;
-    bmi.bmiHeader.biClrUsed=16;         //the number of colors in our palette
-    bmi.bmiHeader.biClrImportant=16;    //the number of colors in our palette
+    bmi.bmiHeader.biSizeImage = WindowWidth * WindowHeight * 4;
+    bmi.bmiHeader.biClrUsed=0;
+    bmi.bmiHeader.biClrImportant=0;
     backbit = CreateDIBSection(0, &bmi, DIB_RGB_COLORS, (void**)&dcbits, NULL, 0);
     DeleteObject(SelectObject(backbuffer, backbit));//load the buffer into DC
 
@@ -323,7 +344,7 @@ fin.open("data\\FONTDATA");
 //    WindowCount=0;
 
     delete[] typeface_c;
-    mainwin = newwin(25,80,0,0);
+    mainwin = newwin(TERM_ROWS,TERM_COLS,0,0);
     return mainwin;   //create the 'stdscr' window and return its ref
 };
 
@@ -866,4 +887,114 @@ int flushinp(void)
     while (PeekMessage(&msg, NULL, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE)) {}
     lastchar = ERR;
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Deadwater: tile sprites.  PNG sheets are loaded with GDI+ into ARGB arrays
+// and drawn straight into the 32-bit back buffer with alpha blending.
+
+namespace {
+struct Sprite_sheet
+{
+    int w, h;
+    std::vector<unsigned int> px;   // 0xAARRGGBB
+    Sprite_sheet() : w(0), h(0) { }
+};
+Sprite_sheet sheets[4];
+ULONG_PTR gdiplus_token = 0;
+}
+
+bool tiles_load_sheet(int which, const char* path)
+{
+    if (which < 0 || which >= 4) return false;
+    if (!gdiplus_token) {
+        Gdiplus::GdiplusStartupInput input;
+        if (Gdiplus::GdiplusStartup(&gdiplus_token, &input, NULL) != Gdiplus::Ok) {
+            return false;
+        }
+    }
+    wchar_t wpath[MAX_PATH];
+    MultiByteToWideChar(CP_ACP, 0, path, -1, wpath, MAX_PATH);
+    Gdiplus::Bitmap* bmp = Gdiplus::Bitmap::FromFile(wpath);
+    if (!bmp || bmp->GetLastStatus() != Gdiplus::Ok) {
+        delete bmp;
+        return false;
+    }
+    Sprite_sheet &sh = sheets[which];
+    sh.w = bmp->GetWidth();
+    sh.h = bmp->GetHeight();
+    sh.px.assign(sh.w * sh.h, 0);
+    Gdiplus::Rect r(0, 0, sh.w, sh.h);
+    Gdiplus::BitmapData data;
+    if (bmp->LockBits(&r, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB,
+                      &data) == Gdiplus::Ok) {
+        for (int y = 0; y < sh.h; y++) {
+            unsigned int *src = (unsigned int*)((char*)data.Scan0 + y * data.Stride);
+            memcpy(&sh.px[y * sh.w], src, sh.w * 4);
+        }
+        bmp->UnlockBits(&data);
+    }
+    delete bmp;
+    return true;
+}
+
+// Draw tile `index` (tile_w x tile_h cells, per_row per sheet row) from sheet
+// `which` at pixel (px, py), scaled to dw x dh.  tint != 0 multiplies colours
+// (used to grey out remembered/dim tiles).
+void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
+                int dw, int dh)
+{
+    if (which < 0 || which >= 4 || index < 0) return;
+    Sprite_sheet &sh = sheets[which];
+    if (sh.w == 0) return;
+    int per_row = sh.w / tile_w;
+    int sx0 = (index % per_row) * tile_w, sy0 = (index / per_row) * tile_h;
+    if (sy0 + tile_h > sh.h) return;
+    for (int y = 0; y < dh; y++) {
+        int dy = py + y;
+        if (dy < 0 || dy >= WindowHeight) continue;
+        int sy = sy0 + y * tile_h / dh;
+        unsigned int *dst = &dcbits[dy * WindowWidth];
+        const unsigned int *src = &sh.px[sy * sh.w];
+        for (int x = 0; x < dw; x++) {
+            int dx = px + x;
+            if (dx < 0 || dx >= WindowWidth) continue;
+            unsigned int s = src[sx0 + x * tile_w / dw];
+            unsigned int a = s >> 24;
+            if (a == 0) continue;
+            if (a == 255) {
+                dst[dx] = s & 0xFFFFFF;
+            } else {
+                unsigned int d = dst[dx];
+                unsigned int r = (((s >> 16) & 255) * a + ((d >> 16) & 255) * (255 - a)) / 255;
+                unsigned int g = (((s >> 8) & 255) * a + ((d >> 8) & 255) * (255 - a)) / 255;
+                unsigned int b = ((s & 255) * a + (d & 255) * (255 - a)) / 255;
+                dst[dx] = (r << 16) | (g << 8) | b;
+            }
+        }
+    }
+}
+
+void tiles_fill(int px, int py, int w, int h, unsigned int rgb)
+{
+    FillPix(px, py, w, h, rgb);
+}
+
+// Darken a rectangle (for tiles you can see but that are out of range, etc)
+void tiles_dim(int px, int py, int w, int h)
+{
+    for (int y = py; y < py + h && y < WindowHeight; y++) {
+        if (y < 0) continue;
+        for (int x = px; x < px + w && x < WindowWidth; x++) {
+            if (x < 0) continue;
+            unsigned int d = dcbits[y * WindowWidth + x];
+            dcbits[y * WindowWidth + x] = (d >> 1) & 0x7F7F7F;
+        }
+    }
+}
+
+void get_font_size(int &w, int &h)
+{
+    w = fontwidth;
+    h = fontheight;
 }

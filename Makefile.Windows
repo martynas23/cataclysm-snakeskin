@@ -21,7 +21,7 @@ LINKERFLAGS = -Wl,-stack,12000000,-subsystem,windows
 
 CFLAGS = $(WARNINGS) $(DEBUG) $(PROFILE) $(OTHERS) -MMD -MP
 
-LDFLAGS = -static -lgdi32 -mwindows
+LDFLAGS = -static -lgdiplus -lgdi32 -lole32 -mwindows
 
 SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp, $(wildcard *.cpp))
 CUSSED_SOURCES = cuss.cpp cuss_editor.cpp window.cpp glyph.cpp color.cpp stringfunc.cpp files.cpp catacurse.cpp

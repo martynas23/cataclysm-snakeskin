@@ -59,14 +59,13 @@ bool Game::setup_ui()
   }
   int xdim, ydim;
   get_screen_dims(xdim, ydim);
-  int win_size = ydim;
-/* Commenting this out for now - the extra empty space caused issues
-  if (win_size % 2 == 0) {
-    win_size--; // Only odd numbers allowed!
-  }
-*/
-  w_map = new Window(0, 0, win_size, win_size);
-  w_hud = new Window(win_size, 0, xdim - win_size, ydim);
+// Deadwater: the HUD keeps its 55 columns on the right and the map takes
+// everything else (FONTDATA can make the terminal bigger than 80x25).
+  int hud_w = 55;
+  int win_size = xdim - hud_w;
+  w_map = new Window(0, 0, win_size, ydim);
+  w_hud = new Window(win_size, 0, hud_w, ydim);
+  TILES_MODE = tiles_init();   // ChestHole tiles if gfx/ is there
 // Attempt to resize the messages box to be as tall as the window allows
   cuss::element* messages = i_hud.select("text_messages");
   if (!messages) {
@@ -809,6 +808,17 @@ there.<c=/>", map->get_name(examine).c_str());
 
     case IACTION_FIRE_BOAT:
       fire_boat_guns();
+      break;
+
+    case IACTION_TOGGLE_TILES:
+      if (!tiles_ready()) {
+        add_msg("No tileset loaded (gfx/ChestHole is missing).");
+      } else {
+        TILES_MODE = !TILES_MODE;
+        erase();
+        add_msg(TILES_MODE ? "Tiles on (ChestHole). ` switches back to ASCII." :
+                             "ASCII on. ` switches back to tiles.");
+      }
       break;
 
     case IACTION_LEGENDS:
@@ -1620,6 +1630,15 @@ void Game::set_temp_light_level(int level)
 void Game::draw_all()
 {
   update_hud();
+  if (TILES_MODE && tiles_ready()) {
+// Deadwater: tiles - blank the text map, gather overlays, draw sprites
+    tile_overlays.clear();
+    w_map->clear();
+    w_map->refresh();
+    draw_sea_overlay();      // records the wake
+    draw_tiles_view();       // draws the boat too
+    return;
+  }
   int range = player->sight_range( get_light_level() );
   map->draw(w_map, &entities, player->pos, range);
   draw_sea_overlay();
@@ -2412,6 +2431,10 @@ void Game::draw_boat()
 // Draws a glyph at a local map position, if it's within the map window.
 void Game::put_map_glyph(Tripoint local, glyph g)
 {
+  if (TILES_MODE && tiles_ready()) {
+    record_overlay(local, g);
+    return;
+  }
   int winx = w_map->sizex(), winy = w_map->sizey();
   int wx = winx / 2 + local.x - player->pos.x;
   int wy = winy / 2 + local.y - player->pos.y;

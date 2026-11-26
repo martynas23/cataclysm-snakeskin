@@ -190,6 +190,15 @@ The code is in `market.cpp`.
   - The test-mode "0 ranged damage" debugmsg no longer fires on grazes.
 - **Checked in the game:** bought six crates of food at a settlers' harbor (the price rose with each), sailed 12 leagues through a storm and a drowned attack (real melee), and sold at the next harbor (the price fell with each sale). The outfitter's buying and the pack's selling work.
 
+## Done: tiles (ChestHole from CDDA 0.C)
+The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in `gfx/ChestHole/CREDITS.txt`). The HUD, menus and sea chart stay text. Backtick (`` ` ``) toggles tiles and ASCII; tiles are on by default when `gfx/ChestHole` exists.
+- **Back buffer:** `catacurse.cpp` now draws into a 32-bit DIB (it was 8-bit paletted), so sprites can be alpha-blended into it. PNG sheets load through GDI+ (`tiles_load_sheet`, `tiles_blit`, `tiles_fill`). LDFLAGS gained `-lgdiplus -lole32`.
+- **Bigger window:** `data/FONTDATA` can give a terminal size after the font size (now 120×40, a 960×640 window). The map window takes everything left of the 55-column HUD.
+- **Tile lookup (`tiles.cpp`):** `gfx/ChestHole/tiles.idx` is generated from `tile_config.json` by `tools/convert_tileset.py` (`id fg bg` per line; multitiles use their centre/unconnected sprite). `tile_for(kind, name)` checks `data/tiles_map.txt` aliases (`terrain: deep salt water = t_swater_dp`), then tries `t_`/`f_`/`mon_`/`fd_` + the name, and anything still unmatched is drawn as its normal letter from the tileset's ASCII sheet. Add aliases there when new terrain or monsters show up as letters.
+- **Drawing:** `Game::draw_tiles_view()` draws terrain, the boat hull (wooden frame tiles along her length), fields, furniture or the top item, then entities, then overlays. `put_map_glyph()` records overlays (the wake, aiming marks) in tiles mode instead of writing text, and `refresh_map_view()` redraws after them.
+- **Gotcha:** the converter must skip blank ids. One empty id in 0.C's config desynced the old stream parser halfway through the index, so deep water, sand and floors fell back to letters. The loader now reads line by line.
+- **Trade-off:** 24px tiles show about 21×26 cells against the ASCII view's 65×40. A zoom setting (scaling tiles to 16 or 12 px) would be a cheap follow-up.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

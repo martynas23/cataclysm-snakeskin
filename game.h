@@ -100,6 +100,10 @@ struct Port_board
 };
 
 bool is_islander(Entity* ent);   // Deadwater: settlers and guards
+// Deadwater: tiles (tiles.cpp)
+extern bool TILES_MODE;
+bool tiles_init();
+bool tiles_ready();
 
 class Game
 {
@@ -244,6 +248,12 @@ public:
   void outfitter_menu(int settlement);
   int  item_value(Item &it);
   std::string price_rumour(Point here);
+
+/**** Tiles (tiles.cpp) ****/
+  void record_overlay(Tripoint local, glyph g);
+  void draw_tiles_view();
+  void refresh_map_view();
+  std::map<int, glyph> tile_overlays;   // put_map_glyph() in tiles mode
 
 /**** Save / load (savegame.cpp) ****/
   bool save_game();

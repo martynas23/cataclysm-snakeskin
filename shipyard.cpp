@@ -435,7 +435,7 @@ Tripoint Game::aim_boat_gun(int range, std::string gun)
     if (t != player->pos) {
       put_map_glyph(t, glyph('X', c_ltred, c_black));
     }
-    w_map->refresh();
+    refresh_map_view();
     long ch = input();
     if (ch == KEY_ESC || ch == 'q' || ch == 'Q') {
       return Tripoint(-1, -1, -1);

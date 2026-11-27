@@ -461,6 +461,7 @@ void Game::port_menu(int s)
         note_col = c_yellow;
       } else {
         cash += paid;
+        player->check_mission(MISSION_DELIVER, "contract", count);
         note = "Delivered " + num(count) + (count == 1 ? " load" : " loads") +
                ". You're paid $" + num(paid) + ".";
         note_col = c_ltgreen;
@@ -551,6 +552,9 @@ void Game::port_menu(int s)
         continue;
       }
       bool own = (c.faction < 0);
+      if (own && c.crates > 0) {
+        player->check_mission(MISSION_TRADE, "crate", c.crates);
+      }
       int price = c.crates * c.value * (own ? (lair ? 7 : 6) :
                                               (lair ? 7 : 5)) / 10;
 // Your own goods sell at this market's price for them
@@ -725,6 +729,7 @@ void Game::check_contracts()
               h.factions[c.faction].name.c_str());
     }
   }
+  track_goals();
   int p = port_here();
   if (p != last_port) {
     last_port = p;
@@ -746,6 +751,45 @@ void Game::check_contracts()
         add_msg("You come alongside %s harbor (%s). Press <c=yellow>P<c=/> "
                 "to %s.", s.name.c_str(), h.factions[s.faction].name.c_str(),
                 cargo ? "deliver your cargo" : "see the job board");
+      }
+    }
+  }
+}
+
+// Deadwater goals that count as you go: a new harbor, a league sailed, a
+// ruin searched.  Called every turn from check_contracts().
+void Game::track_goals()
+{
+  if (!worldmap || !player) {
+    return;
+  }
+  History &h = worldmap->history;
+  Point wt = player_world_tile();
+  int p = port_here();
+  if (p != -1 && !ports_visited.count(p)) {
+    bool first = ports_visited.empty();   // where you start doesn't count
+    ports_visited.insert(p);
+    if (!first) {
+      player->check_mission(MISSION_VISIT, "harbor");
+    }
+  }
+  if (aboard && wt != last_goal_tile) {
+    if (last_goal_tile.x >= 0) {
+      player->check_mission(MISSION_SAIL, "league");
+    }
+  }
+  last_goal_tile = aboard ? wt : Point(-1, -1);
+  if (!aboard) {
+    for (int s = 0; s < h.settlements.size(); s++) {
+      Hist_settlement &set = h.settlements[s];
+      if (set.state != SETTLEMENT_ALIVE && set.pos == wt &&
+          !ruins_searched.count(s)) {
+        Hist_island* isl = h.get_island(set.island);
+        if (isl && isl->settlement == -1) {
+          ruins_searched.insert(s);
+          add_msg("You walk among what's left of %s.", set.name.c_str());
+          player->check_mission(MISSION_EXPLORE, "ruins");
+        }
       }
     }
   }

@@ -233,7 +233,18 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
 - **Save-scumming closed:**
   - Job boards and markets are saved (`BOARDS` / `MARKETS` after the monsters, read by tag so older saves still load), so reloading doesn't reroll offers or reset prices and stock.
   - Sector files (`SAVE_DIR/<world>/map.X.Y`) are written whenever you leave a sector, not at save time. A save now mirrors them to `SAVE_DIR/saves/<world>.sectors`, and a load mirrors that copy back (`mirror_sectors()` in savegame.cpp), so the map always matches the .sav and dropped or looted things can't be duplicated or restored. Death deletes the copy along with the save.
-- **Known, not done:** the Cataclysm II personal missions ("drink 2 rum") are still the XP source and should be replaced with Deadwater ones.
+- **Goals replace the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
+  - deliver cargo contracts;
+  - sell crates of your own;
+  - kill drowned, zombies, bandits or crabs;
+  - make port at harbors you've never been to;
+  - sail N leagues;
+  - haul in flotsam;
+  - search the ruins of a dead settlement;
+  - fit out your boat;
+  - hear the news from islanders.
+
+  Where each kind is counted is listed at the top of `Mission::get_description()` (mission.cpp); `Game::track_goals()` (port.cpp) handles visits, leagues and ruins every turn. Goals, visited harbors and searched ruins are saved (`GOALS`, `VISITED`, `SEARCHED`). The "talk" key and Tab in the look cursor only pick people inside the view.
 
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):

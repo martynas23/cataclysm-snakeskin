@@ -316,6 +316,7 @@ void Game::market_menu(int s)
           int p = sell_price(s, c);
           remove_own_crate(c);
           cash += p;
+          player->check_mission(MISSION_TRADE, "crate");
           mk.sold[c]++;
           mk.stock[c]++;
           note = "Sold a crate of " + std::string(COMMODITIES[c].name) +

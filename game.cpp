@@ -23,6 +23,7 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  last_goal_tile = Point(-1, -1);
   last_sea_spawn = -1;
   next_cargo_serial = 1;
   player_acting = false;
@@ -932,6 +933,20 @@ void Game::clean_up_dead_entities()
   while (it != entities.instances.end()) {
     Entity *ent = (*it);
     if ( ent->dead ) {
+// Deadwater goals: count the kill
+      if (ent->killed_by_player && ent->is_monster()) {
+        Monster* mon = static_cast<Monster*>(ent);
+        std::string n = mon->type ? mon->type->name : "";
+        std::string g = (mon->type && mon->type->genus) ?
+                        mon->type->genus->name : "";
+        std::string key = (n == "drowned") ? "drowned" :
+                          (g == "zombies") ? "zombie" :
+                          (g == "bandits" || n == "raider skiff") ? "bandit" :
+                          (g == "crabs") ? "crab" : "";
+        if (!key.empty()) {
+          player->check_mission(MISSION_KILL, key);
+        }
+      }
       if (player->can_see(map, ent->pos)) {
         if (ent->killed_by_player) {
           add_msg("You kill %s!", ent->get_name_to_player().c_str());
@@ -2280,6 +2295,16 @@ std::string compass(int dx, int dy)
 }
 }
 
+// Is a map position inside the map view (tiles or text)?
+bool Game::in_view(Tripoint pos)
+{
+  int cols, rows;
+  view_cells(cols, rows);
+  int minx = player->pos.x - cols / 2, miny = player->pos.y - rows / 2;
+  return pos.x >= minx && pos.y >= miny && pos.x < minx + cols &&
+         pos.y < miny + rows;
+}
+
 // Lines describing a map tile, for the look cursor
 std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
 {
@@ -2364,7 +2389,7 @@ void Game::look_around(bool examine, bool talk)
     for (std::list<Entity*>::iterator it = entities.instances.begin();
          it != entities.instances.end(); it++) {
       Entity* e = *it;
-      if (is_islander(e) && e->pos.z == player->pos.z &&
+      if (is_islander(e) && e->pos.z == player->pos.z && in_view(e->pos) &&
           player->can_sense(e) && rl_dist(player->pos, e->pos) < best) {
         best = rl_dist(player->pos, e->pos);
         cur = e->pos;
@@ -2435,7 +2460,8 @@ void Game::look_around(bool examine, bool talk)
       for (std::list<Entity*>::iterator it = entities.instances.begin();
            it != entities.instances.end(); it++) {
         Entity* e = *it;
-        if (e != player && e->pos.z == player->pos.z && player->can_sense(e)) {
+        if (e != player && e->pos.z == player->pos.z && in_view(e->pos) &&
+            player->can_sense(e)) {
           int d = rl_dist(player->pos, e->pos);
           int k = 0;
           while (k < seen.size() && rl_dist(player->pos, seen[k]->pos) <= d) k++;

@@ -273,6 +273,7 @@ public:
   bool tile_cursor_on;                  // selector / look cursor
   Tripoint tile_cursor;
   void view_cells(int &cols, int &rows);   // map cells the view shows
+  bool in_view(Tripoint pos);
   void change_zoom(int dir);               // -1 out, +1 in, 0 cycle
   void look_around(bool examine, bool talk = false);  // x / X / c
   void examine_tile(Tripoint pos);         // what x did next to you
@@ -328,6 +329,10 @@ public:
   std::string grudge_text(int faction, int form);  // see islanders.cpp
   std::map<int, Port_board> boards;  // job boards by settlement
   std::map<int, Market_state> markets; // harbor markets by settlement
+  std::set<int> ports_visited;         // Deadwater goals (track_goals)
+  std::set<int> ruins_searched;
+  Point last_goal_tile;
+  void track_goals();
   int last_port;                     // for "you come alongside" messages
   int nav_target;                    // settlement marked on the chart, or -1
   std::vector<Point> nav_route;      // suggested sea route (world tiles)

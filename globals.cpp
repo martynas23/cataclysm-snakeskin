@@ -43,42 +43,38 @@ void load_global_data()
   load_mapgen_specs();
 }
 
+// Deadwater: personal goals that fit sailing and trading (they're how you
+// earn experience).  The old Cataclysm II ones - eat this, read that - are gone.
+void add_goal(Mission_type type, std::string target, int c_min, int c_max,
+              int xp_min, int xp_max, int xp_bonus)
+{
+  Mission_template* temp = new Mission_template;
+  temp->type = type;
+  temp->target_name = target;
+  temp->count_min = c_min;
+  temp->count_max = c_max;
+  temp->xp_min = xp_min;
+  temp->xp_max = xp_max;
+  temp->count_xp_bonus = xp_bonus;
+  temp->time_min = 24;
+  temp->time_max = 72;
+  MISSIONS.add_element(temp);
+}
+
 void init_missions()
 {
-// First, generate missions based on existing items.
-  for (std::list<Item_type*>::iterator it = ITEM_TYPES.instances.begin();
-       it != ITEM_TYPES.instances.end();
-       it++) {
-    Item_type* itype = (*it);
-    Mission_template* temp = new Mission_template;
-    if (temp->base_on_item_type(itype)) {
-      MISSIONS.add_element(temp);
-    } else {
-      delete temp;
-    }
-  }
-
-// Next, generate a mission for each book genre in existence.
-// Start from 1 since 0 is GENRE_NULL
-  for (int i = 1; i < GENRE_MAX; i++) {
-    Book_genre genre = Book_genre(i);
-    std::string genre_name = no_caps( trim( book_genre_name( genre ) ) );
-
-    Mission_template* temp = new Mission_template;
-    temp->type = MISSION_READ_GENRE;
-    temp->target_name = genre_name;
-
-    temp->count_min       =  1;
-    temp->count_max       =  3;
-    temp->xp_min          = 20;
-    temp->xp_max          = 30;
-    temp->count_xp_bonus  = 15;
-    temp->time_min        = 24;
-    temp->time_max        = 36;
-
-    MISSIONS.add_element(temp);
-  }
-
+  add_goal(MISSION_DELIVER, "contract", 1,  2, 50, 70, 40);
+  add_goal(MISSION_TRADE,   "crate",    2,  5, 25, 35, 10);
+  add_goal(MISSION_KILL,    "drowned",  2,  5, 20, 30, 10);
+  add_goal(MISSION_KILL,    "zombie",   3,  8, 20, 30,  8);
+  add_goal(MISSION_KILL,    "bandit",   1,  3, 40, 60, 30);
+  add_goal(MISSION_KILL,    "crab",     1,  3, 15, 25, 10);
+  add_goal(MISSION_VISIT,   "harbor",   1,  2, 40, 60, 30);
+  add_goal(MISSION_SAIL,    "league",  10, 30, 20, 20,  2);
+  add_goal(MISSION_SALVAGE, "flotsam",  1,  2, 25, 35, 20);
+  add_goal(MISSION_EXPLORE, "ruins",    1,  1, 60, 80,  0);
+  add_goal(MISSION_OUTFIT,  "boat",     1,  1, 40, 60,  0);
+  add_goal(MISSION_TALK,    "islander", 2,  4, 15, 20,  5);
 }
 
 void load_mapgen_specs()

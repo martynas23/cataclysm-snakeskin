@@ -297,6 +297,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
       note_col = c_ltgreen;
       add_msg("<c=ltgreen>You buy a %s and christen her the %s.<c=/>",
               nc.name, boat.name.c_str());
+      player->check_mission(MISSION_OUTFIT, "boat");
       continue;
     } else {
       continue;
@@ -307,6 +308,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
     }
     cash -= spend;
     boat.recompute();
+    player->check_mission(MISSION_OUTFIT, "boat");
     note = "Done: " + what + " for $" + num(spend) + ".";
     note_col = c_ltgreen;
   }

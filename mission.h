@@ -11,6 +11,16 @@ enum Mission_type
   MISSION_NULL = 0,
   MISSION_EAT,        // "eat" - eat a specific food item.
   MISSION_READ_GENRE, // "read" - read a particular genre of book
+// Deadwater goals (see init_missions() and the hooks noted in mission.cpp)
+  MISSION_DELIVER,    // deliver cargo contracts
+  MISSION_TRADE,      // sell crates of your own at a market
+  MISSION_KILL,       // kill things: drowned, zombie, bandit, crab
+  MISSION_VISIT,      // make port at a harbor you've never been to
+  MISSION_SAIL,       // sail some leagues
+  MISSION_SALVAGE,    // haul in floating crates
+  MISSION_EXPLORE,    // search the ruins of a dead settlement
+  MISSION_OUTFIT,     // fit out your boat at a shipyard
+  MISSION_TALK,       // hear the news from islanders
   MISSION_MAX
 };
 

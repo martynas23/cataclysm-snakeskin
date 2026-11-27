@@ -326,6 +326,25 @@ bool Game::save_game()
     save_ints(out, it->second.bought);
     save_ints(out, it->second.sold);
   }
+// Goals and what counts toward them
+  out << "GOALS " << p->missions.size() << "\n";
+  for (int i = 0; i < p->missions.size(); i++) {
+    Mission &m = p->missions[i];
+    out << int(m.type) << " " << save_str(m.target_name) << " " <<
+           m.target_count << " " << m.original_target_count << " " << m.xp <<
+           "\n";
+  }
+  out << "VISITED " << ports_visited.size();
+  for (std::set<int>::iterator it = ports_visited.begin();
+       it != ports_visited.end(); it++) {
+    out << " " << *it;
+  }
+  out << "\nSEARCHED " << ruins_searched.size();
+  for (std::set<int>::iterator it = ruins_searched.begin();
+       it != ruins_searched.end(); it++) {
+    out << " " << *it;
+  }
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -420,7 +439,7 @@ bool Game::load_game(std::string world_name)
   p->weapon = load_item(in);
   p->inventory = load_items(in);
   p->items_worn = load_items(in);
-  p->missions.clear();     // the leftover upstream missions don't persist
+  p->missions.clear();     // goals are read near the end (GOALS)
 
 // The boat
   int ab, ex;
@@ -528,8 +547,47 @@ bool Game::load_game(std::string world_name)
         load_ints(in, m.bought);
         load_ints(in, m.sold);
       }
+      in >> t;
+    }
+    ports_visited.clear();
+    ruins_searched.clear();
+    if (t == "GOALS") {
+      in >> n;
+      player->missions.clear();
+      for (int i = 0; i < n; i++) {
+        Mission m;
+        int type;
+        in >> type;
+        m.type = Mission_type(type);
+        m.target_name = load_str(in);
+        in >> m.target_count >> m.original_target_count >> m.xp;
+        m.personal = true;
+        m.status = MISSION_STATUS_ACTIVE;
+        if (m.type > MISSION_READ_GENRE && m.type < MISSION_MAX) {
+          player->missions.push_back(m);
+        }
+      }
+      in >> t;
+    }
+    if (t == "VISITED") {
+      in >> n;
+      for (int i = 0; i < n; i++) {
+        int s;
+        in >> s;
+        ports_visited.insert(s);
+      }
+      in >> t;
+    }
+    if (t == "SEARCHED") {
+      in >> n;
+      for (int i = 0; i < n; i++) {
+        int s;
+        in >> s;
+        ruins_searched.insert(s);
+      }
     }
   }
+  player->assign_personal_missions(false);   // top up to three goals
   if (in.fail()) {
     popup("The save file is damaged (end).");
     return false;

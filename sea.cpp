@@ -354,6 +354,7 @@ void Game::haul_flotsam()
   c.deadline = 2000000000;
   c.overdue = false;
   contracts.push_back(c);
+  player->check_mission(MISSION_SALVAGE, "flotsam");
   add_msg("<c=ltgreen>You haul in a crate of %s. Finders keepers - it's "
           "yours to sell.<c=/>", goods[k]);
 }

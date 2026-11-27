@@ -725,12 +725,22 @@ void Entity::assign_personal_missions(bool message)
   ss_msg << "<c=yellow>";
   int new_missions = 0;
 
-  while (personal_missions < cap) {
+  int tries = 0;
+  while (personal_missions < cap && tries++ < 50) {
     Mission_template* m_temp = MISSIONS.random_instance();
     if (!m_temp) {
       debugmsg("Fetched a NULL Mission_template at random!");
       debugmsg("%d templates exist.", MISSIONS.size());
       return;
+    }
+// Deadwater: one goal of each kind at a time
+    bool dup = false;
+    for (int k = 0; k < missions.size() && !dup; k++) {
+      dup = (missions[k].type == m_temp->type &&
+             missions[k].status == MISSION_STATUS_ACTIVE);
+    }
+    if (dup) {
+      continue;
     }
     Mission miss;
     miss.set_from_template(m_temp);
@@ -745,7 +755,7 @@ void Entity::assign_personal_missions(bool message)
   }
   ss_msg << "<c=/>";
   if (message && new_missions > 0) {
-    GAME.add_msg( (new_missions >= 2 ? "New missions:" : "New mission:") );
+    GAME.add_msg( (new_missions >= 2 ? "New goals:" : "New goal:") );
     GAME.add_msg( ss_msg.str() );
   }
 }
@@ -785,7 +795,9 @@ void Entity::complete_mission(int index)
   }
 
   missions[index].status = MISSION_STATUS_COMPLETE;
-  GAME.add_msg("<c=yellow>Mission complete!<c=/>");
+  missions[index].target_count = missions[index].original_target_count;
+  GAME.add_msg("<c=yellow>Goal done: %s (+%d experience; K to spend it).<c=/>",
+               missions[index].get_description().c_str(), missions[index].xp);
   gain_experience(missions[index].xp);
 }
 

@@ -197,6 +197,25 @@ Time Mission::get_time_left()
   return ret;
 }
 
+namespace {
+std::string num_text(int n)
+{
+  const char* words[] = { "zero", "one", "two", "three", "four", "five", "six",
+                          "seven", "eight", "nine", "ten" };
+  if (n >= 0 && n <= 10) return words[n];
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+}
+
+/* Deadwater goals are counted where they happen:
+ *   deliver  port.cpp (deliveries)        trade    market.cpp, port.cpp
+ *   kill     Game::clean_up_dead_entities  visit    Game::check_contracts
+ *   sail     Game::check_contracts         salvage  Game::haul_flotsam
+ *   explore  Game::check_contracts         outfit   shipyard.cpp
+ *   talk     Game::talk_to_islander
+ */
 std::string Mission::get_description()
 {
   std::stringstream ret;
@@ -227,6 +246,49 @@ std::string Mission::get_description()
         ret << target_count << " chapters ";
       }
       ret << "of a " << target_name << " book";
+      break;
+
+// Deadwater goals
+    case MISSION_DELIVER:
+      ret << "Deliver " << (target_count == 1 ? "a cargo contract" :
+                            num_text(target_count) + " cargo contracts");
+      break;
+    case MISSION_TRADE:
+      ret << "Sell " << (target_count == 1 ? "a crate" :
+                         num_text(target_count) + " crates") <<
+             " of your own at a market";
+      break;
+    case MISSION_KILL: {
+      bool same_plural = (target_name == "drowned");
+      ret << "Kill ";
+      if (target_count == 1) {
+        ret << "a " << target_name;
+      } else {
+        ret << num_text(target_count) << " " << target_name <<
+               (same_plural ? "" : "s");
+      }
+    } break;
+    case MISSION_VISIT:
+      ret << "Make port at " << (target_count == 1 ? "a harbor" :
+                                 num_text(target_count) + " harbors") <<
+             " you've never been to";
+      break;
+    case MISSION_SAIL:
+      ret << "Sail " << target_count << " leagues";
+      break;
+    case MISSION_SALVAGE:
+      ret << "Haul in " << (target_count == 1 ? "a floating crate" :
+                            num_text(target_count) + " floating crates");
+      break;
+    case MISSION_EXPLORE:
+      ret << "Search the ruins of a dead settlement";
+      break;
+    case MISSION_OUTFIT:
+      ret << "Fit out your boat at a shipyard";
+      break;
+    case MISSION_TALK:
+      ret << "Hear the news from " << (target_count == 1 ? "an islander" :
+                                       num_text(target_count) + " islanders");
       break;
   }
   return ret.str();
@@ -282,6 +344,15 @@ std::string mission_type_name(Mission_type type)
     case MISSION_NULL:        return "NULL";
     case MISSION_EAT:         return "eat";
     case MISSION_READ_GENRE:  return "read_genre";
+    case MISSION_DELIVER:     return "deliver";
+    case MISSION_TRADE:       return "trade";
+    case MISSION_KILL:        return "kill";
+    case MISSION_VISIT:       return "visit";
+    case MISSION_SAIL:        return "sail";
+    case MISSION_SALVAGE:     return "salvage";
+    case MISSION_EXPLORE:     return "explore";
+    case MISSION_OUTFIT:      return "outfit";
+    case MISSION_TALK:        return "talk";
     case MISSION_MAX:         return "BUG - MISSION_MAX";
     default:                  return "BUG - Unnamed Mission_type";
   }
@@ -294,6 +365,15 @@ std::string mission_type_display_name(Mission_type type)
     case MISSION_NULL:        return "NULL";
     case MISSION_EAT:         return "Eat";
     case MISSION_READ_GENRE:  return "Read genre";
+    case MISSION_DELIVER:     return "Deliver";
+    case MISSION_TRADE:       return "Trade";
+    case MISSION_KILL:        return "Kill";
+    case MISSION_VISIT:       return "Visit";
+    case MISSION_SAIL:        return "Sail";
+    case MISSION_SALVAGE:     return "Salvage";
+    case MISSION_EXPLORE:     return "Explore";
+    case MISSION_OUTFIT:      return "Outfit";
+    case MISSION_TALK:        return "Talk";
     case MISSION_MAX:         return "BUG - MISSION_MAX";
     default:                  return "BUG - Unnamed Mission_type";
   }

@@ -175,6 +175,7 @@ int Game::buy_price(int s, int c)
   Market_state &mk = market_for(s);
   int p = COMMODITIES[c].value * price_factor(s, c) / 100;
   p = p * 108 / 100;
+  p = p * (100 - 2 * std::min(10, player->skills.get_level(SKILL_BARTER))) / 100;
   return p * (100 + 6 * mk.bought[c]) / 100;     // dearer as you clear them out
 }
 
@@ -183,6 +184,7 @@ int Game::sell_price(int s, int c)
   Market_state &mk = market_for(s);
   int p = COMMODITIES[c].value * price_factor(s, c) / 100;
   p = p * 92 / 100;
+  p = p * (100 + 2 * std::min(10, player->skills.get_level(SKILL_BARTER))) / 100;
   return std::max(1, p * std::max(55, 100 - 7 * mk.sold[c]) / 100);
 }
 

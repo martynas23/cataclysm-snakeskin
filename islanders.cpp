@@ -158,7 +158,7 @@ void Game::provoke_islanders(Tripoint where)
   }
 }
 
-void Game::talk_to_islander(Entity* ent)
+void Game::islander_rumour(Entity* ent)
 {
   History &h = worldmap->history;
   int fac = faction_at(ent->pos);
@@ -244,5 +244,4 @@ void Game::talk_to_islander(Entity* ent)
     lines.push_back("\"...\"");
   }
   add_msg("%s: %s", who.c_str(), lines[rng(0, lines.size() - 1)].c_str());
-  player->check_mission(MISSION_TALK, "islander");
 }

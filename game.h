@@ -98,6 +98,25 @@ struct Market_state
 int commodity_index(const std::string &name);   // -1 if not a market good
 int commodity_value(int c);                      // base price of a good
 
+// Deadwater: a job from an islander (quests.cpp)
+enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
+                  QUEST_SCOUT, QUEST_SALVAGE };
+struct Quest
+{
+  int type;
+  int giver, faction;        // settlement and its faction
+  std::string giver_name;
+  std::string target;        // "bandit", "zombie", "drowned", an item name
+  int target_place;          // settlement: courier destination, ruins, lair
+  int need, have;
+  int cash, xp, standing;    // reward
+  int deadline;              // turn; 0 = no deadline
+  bool done;                 // objective met: go back and report
+  std::string pitch;         // what they said (not saved)
+  Quest() : type(0), giver(-1), faction(-1), target_place(-1), need(1),
+            have(0), cash(0), xp(0), standing(0), deadline(0), done(false) { }
+};
+
 struct Port_board
 {
   int turn_made;
@@ -270,6 +289,12 @@ public:
   void unpack_crate(Item it);           // break open a crate (cargo.cpp)
   void provoke_islanders(Tripoint where);   // you hurt an islander
   std::set<int> tile_path;              // selector path, highlighted
+  bool tile_bullet_on;                  // a projectile in flight (tiles)
+  Tripoint tile_bullet;
+  int bullet_dx, bullet_dy;
+  bool bullet_big;                      // cannon shell, not a bullet
+  void animate_projectile(const std::vector<Tripoint> &path, int end,
+                          Tripoint origin, bool big);
   bool tile_cursor_on;                  // selector / look cursor
   Tripoint tile_cursor;
   void view_cells(int &cols, int &rows);   // map cells the view shows
@@ -290,7 +315,20 @@ public:
   int  faction_at(Tripoint local);        // faction holding that island, or -1
   bool people_hostile_at(Tripoint local);
   bool meet_islander(Entity* ent);        // talk / attack prompt
-  void talk_to_islander(Entity* ent);
+  void talk_to_islander(Entity* ent);   // the talk menu (quests.cpp)
+  void islander_rumour(Entity* ent);     // "what's the news?" (islanders.cpp)
+// Quests (quests.cpp)
+  std::vector<Quest> quests;
+  std::map<int, int> quest_taken_day;   // settlement -> day you took its job
+  int settlement_at(Tripoint local);
+  std::string quest_text(const Quest &q);
+  bool make_quest(int s, Quest &q);
+  void offer_quest(int s, Entity* ent);
+  void finish_quest(int i);
+  void pay_quest(const Quest &q, const std::string &line);
+  void quest_event(int type, const std::string &target, int place = -1);
+  void check_quests();
+  std::vector<std::string> quest_lines();
 /**** Sea dangers and navigation (sea.cpp) ****/
   void sea_tick();                 // after each move at sea: encounter rolls
   void sea_encounter();

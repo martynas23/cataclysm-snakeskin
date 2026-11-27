@@ -576,7 +576,7 @@ long popup_getkey(const char *mes, ...)
  width += 2;
  if (height > 25)
   height = 25;
- Window w(int((80 - width) / 2), int((25 - height) / 2), width, height + 1);
+ Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
  w.outline();
  tmp = buff;
  pos = tmp.find('\n');
@@ -619,7 +619,7 @@ bool query_yn(const char *mes, ...)
  width += 2;
  if (height > 25)
   height = 25;
- Window w(int((80 - width) / 2), int((25 - height) / 2), width, height + 1);
+ Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
  w.outline();
  tmp = buff;
  pos = tmp.find('\n');
@@ -706,7 +706,7 @@ void popup(const char *mes, ...)
  width += 2;
  if (height > 25)
   height = 25;
- Window w(int((80 - width) / 2), int((25 - height) / 2), width, height + 1);
+ Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
  w.outline();
  tmp = buff;
  pos = tmp.find('\n');
@@ -751,7 +751,7 @@ void popup_nowait(const char *mes, ...)
  width += 2;
  if (height > 25)
   height = 25;
- Window w(int((80 - width) / 2), int((25 - height) / 2), width, height + 1);
+ Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
  w.outline();
  tmp = buff;
  pos = tmp.find('\n');

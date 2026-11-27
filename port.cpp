@@ -305,6 +305,9 @@ void Game::port_menu(int s)
         num(hold_used()) + "/" + num(boat.hold_max) + " crates    Hull " +
         num(boat.hull) + "/" + num(boat.hull_max));
     int repair_cost = (lair ? 5 : 3);
+    if (player->skills.get_level(SKILL_MECHANICS) >= 3) {
+      repair_cost--;            // you do half the work yourself
+    }
 
     int y = 5;
     if (hostile) {
@@ -462,6 +465,7 @@ void Game::port_menu(int s)
       } else {
         cash += paid;
         player->check_mission(MISSION_DELIVER, "contract", count);
+        player->gain_experience(15 * count + paid / 8);
         note = "Delivered " + num(count) + (count == 1 ? " load" : " loads") +
                ". You're paid $" + num(paid) + ".";
         note_col = c_ltgreen;
@@ -636,6 +640,15 @@ void Game::contracts_screen()
     }
   }
   y++;
+  put(w, 1, y++, c_white, "QUESTS");
+  std::vector<std::string> ql = quest_lines();
+  if (ql.empty()) {
+    put(w, 3, y++, c_dkgray, "None. Talk to islanders (c) and ask for work.");
+  }
+  for (int i = 0; i < ql.size() && y < 22; i++) {
+    put(w, 1, y++, c_ltgray, std::string(1, char('a' + i)) + ") " + ql[i]);
+  }
+  y++;
   put(w, 1, y++, c_white, "STANDING");
   for (int f = 0; f < h.factions.size() && y < 24; f++) {
     if (h.factions[f].ended != -1) {
@@ -652,6 +665,7 @@ void Game::contracts_screen()
   }
   put(w, 1, 24, c_dkgray, std::string(contracts.empty() ? "" :
       "1-9: mark that cargo's harbor on the chart   ") +
+      (quests.empty() ? "" : "a-e: chart a quest   ") +
       "h: all harbors   other keys: back");
   w.refresh();
   long ch = input();
@@ -659,6 +673,14 @@ void Game::contracts_screen()
     if (contracts[ch - '1'].to >= 0) {
       set_nav_target(contracts[ch - '1'].to);
     }
+    return;
+  }
+// A quest: chart where it takes you (or back to whoever gave it)
+  if (ch >= 'a' && ch <= 'e' && ch - 'a' < (int)quests.size()) {
+    Quest &q = quests[ch - 'a'];
+    int dest = (q.done || q.type == QUEST_FETCH || q.target_place < 0) ?
+               q.giver : q.target_place;
+    set_nav_target(dest);
     return;
   }
   if (ch != 'h' && ch != 'H') {
@@ -730,6 +752,7 @@ void Game::check_contracts()
     }
   }
   track_goals();
+  check_quests();
   int p = port_here();
   if (p != last_port) {
     last_port = p;
@@ -766,6 +789,9 @@ void Game::track_goals()
   History &h = worldmap->history;
   Point wt = player_world_tile();
   int p = port_here();
+  if (p != -1) {
+    quest_event(QUEST_COURIER, "", p);    // a letter for this harbor?
+  }
   if (p != -1 && !ports_visited.count(p)) {
     bool first = ports_visited.empty();   // where you start doesn't count
     ports_visited.insert(p);
@@ -789,6 +815,7 @@ void Game::track_goals()
           ruins_searched.insert(s);
           add_msg("You walk among what's left of %s.", set.name.c_str());
           player->check_mission(MISSION_EXPLORE, "ruins");
+          quest_event(QUEST_SCOUT, "", s);
         }
       }
     }

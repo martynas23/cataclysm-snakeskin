@@ -233,7 +233,23 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
 - **Save-scumming closed:**
   - Job boards and markets are saved (`BOARDS` / `MARKETS` after the monsters, read by tag so older saves still load), so reloading doesn't reroll offers or reset prices and stock.
   - Sector files (`SAVE_DIR/<world>/map.X.Y`) are written whenever you leave a sector, not at save time. A save now mirrors them to `SAVE_DIR/saves/<world>.sectors`, and a load mirrors that copy back (`mirror_sectors()` in savegame.cpp), so the map always matches the .sav and dropped or looted things can't be duplicated or restored. Death deletes the copy along with the save.
-- **Goals replace the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
+- **Quests from islanders (`quests.cpp`):** talking (bump + `t`, or `c` / `t` at range) opens a menu with three options: news (the old rumour, now `islander_rumour`), "any work going?", and "it's done" for reporting back. Each living settlement offers one job a day, built from the world around it:
+  - bounty: kill bandits from the nearest lair;
+  - cull: zombies, or drowned at sea;
+  - courier: a letter to another harbor, paid on arrival;
+  - fetch: bring bandages, water, ammo and so on;
+  - scout: the ruins of a dead settlement;
+  - salvage: haul in floating crates.
+
+  `quest_event()` counts kills (from the kill hook in `clean_up_dead_entities`), flotsam (`haul_flotsam`), ruins and harbor arrivals (`track_goals`). Report to anyone of the giving settlement. Rewards are cash (+5% per Speech level), standing and experience. Deadlines drop the quest and cost 5 standing. At most 5 quests at once. They're saved (`QUESTS`) and shown on the HUD and the J screen; `a`–`e` there charts a quest's destination.
+- **Experience and skills:** random goals are off (`personal_mission_cap()` returns 0). Experience comes from quests, plus cargo deliveries (15 per load + pay/8). Spend it with `K`. Skills that now do something in Deadwater: Barter (2% better buy and sell prices per level), Speech (quest pay), Mechanics (level 3+ makes repairs cheaper), and Driving, renamed Seamanship (3% less time per tile at sea per level). The combat and first aid skills work as upstream.
+- **UI for the 120×40 window:**
+  - `tools/make_hud.py` writes `cuss/i_hud.cuss` (a 19×9 minimap, status lines, health block, "In sight" list, quests, message log). The old HUD had a direction grid, monster list, weather and power that nothing ever filled.
+  - The worldgen and legends screens size themselves to the terminal (`fit_screen()` in worldgen_ui.cpp: an 80×40 overview and a 40-column panel).
+  - Popups are centred in the real terminal.
+- **Visible shots:** `launch_projectile` calls `animate_projectile()` for the first pellet of each round when any of the path is in sight: a tracer in tiles (`tile_bullet_*`, drawn in tiles.cpp's last pass), a dark ball with smoke for cannon shells (bash 20+), or a moving `*` in ASCII. `present_screen()` (catacurse.cpp) blits the back buffer straight away for animation.
+- **Fields now get their tiles:** they're looked up by type ("acid"), not by strength ("acid splatter").
+- **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;
   - kill drowned, zombies, bandits or crabs;

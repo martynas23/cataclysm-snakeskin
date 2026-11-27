@@ -706,9 +706,11 @@ int Entity::get_morale()
 }
 
 // TODO: This function.  Once we have morale.
+// Deadwater: no random personal goals - experience comes from islanders'
+// quests (quests.cpp) and cargo deliveries
 int Entity::personal_mission_cap()
 {
-  return 3;
+  return 0;
 }
 
 void Entity::assign_personal_missions(bool message)

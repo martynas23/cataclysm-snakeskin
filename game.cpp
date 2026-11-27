@@ -23,6 +23,7 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  tile_bullet_on = false;
   last_goal_tile = Point(-1, -1);
   last_sea_spawn = -1;
   next_cargo_serial = 1;
@@ -945,6 +946,7 @@ void Game::clean_up_dead_entities()
                           (g == "crabs") ? "crab" : "";
         if (!key.empty()) {
           player->check_mission(MISSION_KILL, key);
+          quest_event(QUEST_BOUNTY, key);      // bounties and culls
         }
       }
       if (player->can_see(map, ent->pos)) {
@@ -1304,6 +1306,11 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       } else {
         end_point = Tripoint(path[i].x, path[i].y, 0);
       }
+// Deadwater: show the shot flying (one pellet per round is enough)
+      if (pellet == 0) {
+        bool big = (attack.damage[DAMAGE_BASH] >= 20);
+        animate_projectile(path, std::min((int)path.size() - 1, i), origin, big);
+      }
 // Drop the projectile we threw, if it's "real" and we're throwing it
       if (it.is_real() && attack.type == RANGED_ATT_THROW) {
         map->add_item(it, end_point);
@@ -1438,7 +1445,10 @@ void Game::player_move(int xdif, int ydif)
       boat.pos = to_absolute(target);
       boat.headx = xdif;
       boat.heady = ydif;
-      player->use_ap(boat.move_cost);
+// Seamanship (the old driving skill) trims the time per tile
+      player->use_ap(boat.move_cost *
+                     (100 - 3 * std::min(10, player->skills.get_level(SKILL_DRIVING))) /
+                     100);
       if (tername == "reef") {
         damage_hull(rng(2, 5), "The hull grinds over a reef!");
       }
@@ -1698,45 +1708,92 @@ void Game::update_hud()
   i_hud.set_data("num_speed", player->get_speed());
 // Colorize speed
   i_hud.set_data("num_speed", player->get_speed_color());
-// Add any player ailments
-  std::string status = player->get_all_status_text();
-  if (aboard) {
-    std::stringstream boat_ss;
-    boat_ss << "<c=ltblue>Aboard the " << boat.name << "<c=/> (hull " <<
-               boat.hull << "/" << boat.hull_max << ") " << status;
-    status = boat_ss.str();
-  }
-// Deadwater: guns
-  if (aboard && boat.mounts_used() > 0) {
-    std::stringstream guns;
-    guns << " <c=ltgray>";
-    if (boat.guns_mg) guns << "MG " << boat.mg_ammo;
-    if (boat.guns_mg && boat.guns_cannon) guns << " ";
-    if (boat.guns_cannon) {
-      guns << "gun " << boat.shells;
-      if (time.get_turn() < boat.cannon_ready) guns << "*";
-    }
-    guns << "<c=/>";
-    status += guns.str();
-  }
-// Deadwater: weather, heading, purse and hold
+// Deadwater: the status panel, one thing per line
+  std::stringstream st;
   if (storm_left > 0) {
-    status = "<c=ltblue>STORM<c=/> " + status;
+    st << "<c=ltblue>STORM<c=/>  ";
+  }
+  if (aboard) {
+    st << "<c=ltblue>Aboard the " << boat.name << "<c=/>\n";
+  } else {
+    st << "<c=ltgray>Ashore<c=/> (the " << boat.name << " is moored)\n";
+  }
+  nc_color hull_col = (boat.hull * 3 < boat.hull_max) ? c_ltred :
+                      (boat.hull * 3 < boat.hull_max * 2) ? c_yellow : c_ltgreen;
+  st << "Hull <c=" << color_tag(hull_col) << ">" << boat.hull << "/" <<
+        boat.hull_max << "<c=/>  Hold " << hold_used() << "/" << boat.hold_max <<
+        "  <c=yellow>$" << cash << "<c=/>\n";
+  if (boat.mounts_used() > 0) {
+    if (boat.guns_mg) st << "MG " << boat.mg_ammo << " rounds  ";
+    if (boat.guns_cannon) {
+      st << "Cannon " << boat.shells << " shells";
+      if (time.get_turn() < boat.cannon_ready) st << " (loading)";
+    }
+    st << "\n";
   }
   if (nav_target >= 0 && aboard) {
-    status += " <c=ltcyan>" + nav_heading() + "<c=/>";
+    st << "<c=ltcyan>" << nav_heading() << "<c=/>\n";
   }
-  {
-    std::stringstream purse;
-    purse << " <c=yellow>$" << cash << "<c=/>  hold " << hold_used() << "/" <<
-             boat.hold_max;
-    if (!contracts.empty()) {
-      purse << " <c=ltgray>(J)<c=/>";
-    }
-    status += purse.str();
+  std::string ail = player->get_all_status_text();
+  if (!ail.empty()) {
+    st << ail;
   }
-  //std::string status = player->get_hunger_text() + " " + player->get_thirst_text();
+  std::string status = st.str();
   i_hud.set_data("text_status", status);
+// In sight: the nearest creatures, with where they are and how they feel
+  {
+    struct Seen { int d; Entity* e; };
+    std::vector<Seen> seen;
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      Entity* e = *it;
+      if (e == player || e->pos.z != player->pos.z || !player->can_sense(e)) {
+        continue;
+      }
+      Seen sn = { rl_dist(player->pos, e->pos), e };
+      int k = 0;
+      while (k < seen.size() && seen[k].d <= sn.d) k++;
+      seen.insert(seen.begin() + k, sn);
+    }
+    std::stringstream ns;
+    if (seen.empty()) {
+      ns << "<c=dkgray>Nothing.<c=/>";
+    }
+    for (int i = 0; i < seen.size() && i < 5; i++) {
+      Entity* e = seen[i].e;
+      int dx = e->pos.x - player->pos.x, dy = e->pos.y - player->pos.y;
+      std::string dir = std::string(dy < 0 ? "N" : dy > 0 ? "S" : "") +
+                        (dx > 0 ? "E" : dx < 0 ? "W" : "");
+      bool hostile = e->is_monster() &&
+                     static_cast<Monster*>(e)->is_enemy(player);
+      std::string col = hostile ? "ltred" : is_islander(e) ? "ltgreen" : "ltgray";
+      ns << "<c=" << col << ">" << e->get_name() << "<c=/> " << seen[i].d <<
+            " " << dir;
+      if (e->is_monster()) {
+        Monster* m = static_cast<Monster*>(e);
+        if (m->max_hp > 0 && m->current_hp * 100 / m->max_hp < 50) {
+          ns << " <c=yellow>(hurt)<c=/>";
+        }
+      }
+      ns << "\n";
+    }
+    if (seen.size() > 5) {
+      ns << "<c=dkgray>...and " << seen.size() - 5 << " more<c=/>";
+    }
+    i_hud.set_data("text_nearby", ns.str());
+  }
+// Quests
+  {
+    std::vector<std::string> ql = quest_lines();
+    std::stringstream qs;
+    if (ql.empty()) {
+      qs << "<c=dkgray>None - talk to islanders (c) and ask for work.<c=/>";
+    }
+    for (int i = 0; i < ql.size() && i < 3; i++) {
+      qs << ql[i] << "\n";
+    }
+    i_hud.set_data("text_quests", qs.str());
+  }
 // Draw minimap
   cuss::element* minimap = i_hud.find_by_name("draw_minimap");
   if (minimap) {
@@ -1747,7 +1804,7 @@ void Game::update_hud()
     weapon_ss << "<c=white>" << player->weapon.get_name_full() << "<c=/>";
     i_hud.set_data("text_weapon", weapon_ss.str());
   } else {
-    i_hud.set_data("text_weapon", "None");
+    i_hud.set_data("text_weapon", "<c=dkgray>nothing<c=/>");
   }
   i_hud.set_data("hp_head",  player->hp_text(HP_PART_HEAD     ) );
   i_hud.set_data("hp_torso", player->hp_text(HP_PART_TORSO    ) );
@@ -2746,4 +2803,54 @@ void Game::put_map_glyph(Tripoint local, glyph g)
   if (wx >= 0 && wx < winx && wy >= 0 && wy < winy) {
     w_map->putglyph(wx, wy, g);
   }
+}
+
+// Deadwater: draw a shot travelling along its path, a frame per tile, if you
+// can see any of it.  Tiles get a tracer (or a cannon ball); text gets a '*'.
+void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
+                              Tripoint origin, bool big)
+{
+  if (path.empty() || end < 0 || !player || !map || !w_map) {
+    return;
+  }
+  int range = player->sight_range(get_light_level());
+  bool visible = false;
+  for (int k = 0; k <= end && !visible; k++) {
+    visible = map->senses(player->pos, path[k], range, SENSE_SIGHT);
+  }
+  if (!visible) {
+    return;
+  }
+  int dx = path[end].x - origin.x, dy = path[end].y - origin.y;
+  bullet_dx = (dx > 0) - (dx < 0);
+  bullet_dy = (dy > 0) - (dy < 0);
+  if (std::abs(dx) > 2 * std::abs(dy)) bullet_dy = 0;
+  if (std::abs(dy) > 2 * std::abs(dx)) bullet_dx = 0;
+  bullet_big = big;
+  int delay = big ? 22 : 12;
+  bool tiles = (TILES_MODE && tiles_ready());
+  for (int k = 0; k <= end; k++) {
+    if (tiles) {
+      tile_bullet_on = true;
+      tile_bullet = path[k];
+      draw_tiles_view();
+    } else {
+      int sx = w_map->sizex() / 2 - player->pos.x + path[k].x;
+      int sy = w_map->sizey() / 2 - player->pos.y + path[k].y;
+      map->draw(w_map, &entities, player->pos, range);
+      w_map->putglyph(sx, sy, glyph(big ? '0' : '*', big ? c_ltgray : c_yellow,
+                                    c_black));
+      w_map->refresh();
+    }
+    present_screen();
+    pause_ms(delay);
+  }
+  tile_bullet_on = false;
+  if (tiles) {
+    draw_tiles_view();
+  } else {
+    map->draw(w_map, &entities, player->pos, range);
+    w_map->refresh();
+  }
+  present_screen();
 }

@@ -913,7 +913,9 @@ void Game::draw_tiles_view()
         draw_thing("item", it.get_name(), it.top_glyph(), px, py);
       }
       if (t->field.is_valid()) {
-        draw_thing("field", t->field.get_name(), t->field.top_glyph(), px, py);
+// By the field's type ("acid"), not its strength ("acid splatter")
+        draw_thing("field", t->field.type ? t->field.type->name :
+                   t->field.get_name(), t->field.top_glyph(), px, py);
       }
     }
   }
@@ -1033,6 +1035,37 @@ void Game::draw_tiles_view()
             }
           }
         }
+      }
+    }
+  }
+// A shot in flight
+  if (tile_bullet_on) {
+    int cx = tile_bullet.x - x0, cy = tile_bullet.y - y0;
+    if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {
+      float bx = ox + (cx + 0.5f) * TW_DRAW, by = oy + (cy + 0.5f) * TH_DRAW;
+      float s = TW_DRAW / 24.0f;
+      if (bullet_big) {
+        soft_disc(cv, bx + 2 * s, by + 2 * s, 5.0f * s, 0x101010, 110);
+        soft_disc(cv, bx, by, 4.0f * s, 0x2A2C30, 255);
+        soft_disc(cv, bx - 1.2f * s, by - 1.2f * s, 1.6f * s, 0x8A8C90, 255);
+        soft_disc(cv, bx - bullet_dx * 8 * s, by - bullet_dy * 8 * s, 4.5f * s,
+                  0xD0D0D0, 90);     // a puff of smoke behind it
+      } else {
+        float hx = bullet_dx, hy = bullet_dy;
+        normalize(hx, hy);
+        float len = 13.0f * s;
+        soft_disc(cv, bx, by, 5.0f * s, 0xFFC040, 70);     // glow
+        for (float t = -len; t <= len * 0.4f; t += 0.5f) {
+          float px = bx + hx * t, py = by + hy * t;
+          int a = (int)(255 * (t + len) / (len * 1.4f));
+          cv.blend((int)px, (int)py, 0xFFF2A0, a);
+          cv.blend((int)(px - hy), (int)(py + hx), 0xFFB040, a * 3 / 4);
+          cv.blend((int)(px + hy), (int)(py - hx), 0xFFB040, a * 3 / 4);
+          cv.blend((int)(px - 2 * hy), (int)(py + 2 * hx), 0xFF8020, a / 3);
+          cv.blend((int)(px + 2 * hy), (int)(py - 2 * hx), 0xFF8020, a / 3);
+        }
+        soft_disc(cv, bx + hx * len * 0.4f, by + hy * len * 0.4f, 2.0f * s,
+                  0xFFFFE0, 255);
       }
     }
   }

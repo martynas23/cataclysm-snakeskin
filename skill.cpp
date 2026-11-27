@@ -191,7 +191,7 @@ std::string skill_type_user_name(Skill_type type)
     case SKILL_FIRST_AID:     return "First Aid";
     case SKILL_BOTANY:        return "Botany";
     case SKILL_SURVIVAL:      return "Survival";
-    case SKILL_DRIVING:       return "Driving";
+    case SKILL_DRIVING:       return "Seamanship";
 
     case SKILL_MAX:           return "ERROR - SKILL_MAX";
     default:                  return "ERROR - Unnamed skill";

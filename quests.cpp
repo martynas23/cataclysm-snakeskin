@@ -1,0 +1,449 @@
+#include "game.h"
+#include "history.h"
+#include "monster.h"
+#include "window.h"
+#include "rng.h"
+#include "item_type.h"
+#include <sstream>
+
+/* Deadwater: quests from islanders.
+ *
+ * Talk to someone (bump them and press t, or c / t at range) and ask for
+ * work: each living settlement has one job going at a time, made from the
+ * world around it -
+ *   bounty   kill bandits from the nearest lair
+ *   cull     put down the dead (zombies, or drowned at sea)
+ *   courier  carry a letter to another harbor (paid there, on arrival)
+ *   fetch    bring them things they're short of (bandages, water, ammo...)
+ *   scout    go and look at the ruins of a dead settlement
+ *   salvage  haul in floating crates
+ * Kills, ruins and flotsam count as they happen; come back and talk to anyone
+ * from that settlement to be paid.  Quests pay cash, standing and experience
+ * (spend it with K) - with cargo contracts, they're where experience comes
+ * from.  A quest past its deadline is dropped and costs a little standing.
+ */
+
+namespace {
+
+std::string num(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+
+const char* FIRST_NAMES[] = {
+  "Mara", "Tomas", "Ines", "Bram", "Lio", "Hester", "Owen", "Sade", "Jory",
+  "Petra", "Calum", "Wren", "Isak", "Noor", "Edda", "Rafe", "Tilde", "Moss",
+  "Agnes", "Dov", "Kit", "Rosa", "Ansel", "Yara"
+};
+
+struct Fetch_kind
+{
+  const char* item;
+  int min, max, value;
+  const char* why;
+};
+
+const Fetch_kind FETCHES[] = {
+  { "bandages",      2, 4, 25, "We've wounded and nothing to bind them with." },
+  { "first aid kit", 1, 2, 70, "The healer's out of everything." },
+  { "aspirin",       1, 2, 20, "Half the island's down with fever." },
+  { "water",         3, 6, 10, "The cistern's gone brackish." },
+  { "beans",         2, 4, 12, "The catch has been thin all season." },
+  { "MRE (meat)",    2, 3, 20, "We've mouths to feed through the winter." },
+  { "rope",          1, 2, 18, "The boats need rigging." },
+  { "lighter",       1, 2, 15, "We can't keep the signal fire lit." },
+  { "9mm",           1, 2, 40, "The watch is down to their last rounds." },
+  { "00 shot",       1, 2, 40, "Something keeps coming up the beach at night." },
+  { "hatchet",       1, 1, 35, "We need firewood cut before the storms." }
+};
+const int NUM_FETCHES = sizeof(FETCHES) / sizeof(FETCHES[0]);
+
+int count_items(Player* p, const std::string &name)
+{
+  int n = 0;
+  for (int i = 0; i < p->inventory.size(); i++) {
+    Item &it = p->inventory[i];
+    if (it.get_name() == name) {
+      n += std::max(1, it.count);
+    } else if (!it.contents.empty() && it.contents[0].get_name() == name) {
+      n++;        // water in its bottle counts
+    }
+  }
+  return n;
+}
+
+void take_items(Player* p, const std::string &name, int n)
+{
+  for (int i = p->inventory.size() - 1; i >= 0 && n > 0; i--) {
+    Item &it = p->inventory[i];
+    bool match = (it.get_name() == name) ||
+                 (!it.contents.empty() && it.contents[0].get_name() == name);
+    if (!match) continue;
+    if (it.get_name() == name && it.count > 1 && it.count > n) {
+      it.count -= n;
+      n = 0;
+    } else {
+      n -= std::max(1, it.get_name() == name ? it.count : 1);
+      p->inventory.erase(p->inventory.begin() + i);
+    }
+  }
+}
+
+// Word-wrap for popups
+std::string wrap_text(const std::string &text, int width)
+{
+  std::stringstream words(text), out;
+  std::string word;
+  int col = 0;
+  while (words >> word) {
+    if (col > 0 && col + 1 + word.size() > width) {
+      out << "\n";
+      col = 0;
+    } else if (col > 0) {
+      out << " ";
+      col++;
+    }
+    out << word;
+    col += word.size();
+  }
+  return out.str();
+}
+
+} // namespace
+
+// The settlement holding the island at this local position, or -1
+int Game::settlement_at(Tripoint local)
+{
+  if (!worldmap) {
+    return -1;
+  }
+  Tripoint a = to_absolute(local);
+  Hist_island* isl = worldmap->history.get_island(
+    worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE));
+  return isl ? isl->settlement : -1;
+}
+
+std::string Game::quest_text(const Quest &q)
+{
+  History &h = worldmap->history;
+  std::string place = (q.target_place >= 0 && q.target_place < h.settlements.size()) ?
+                      h.settlements[q.target_place].name : "";
+  switch (q.type) {
+    case QUEST_BOUNTY:  return "Kill " + num(q.need) + " bandits (" +
+                               num(q.have) + "/" + num(q.need) + ")";
+    case QUEST_CULL:    return "Put down " + num(q.need) + " " + q.target +
+                               (q.target == "drowned" ? "" : "s") + " (" +
+                               num(q.have) + "/" + num(q.need) + ")";
+    case QUEST_COURIER: return "Carry a letter to " + place;
+    case QUEST_FETCH:   return "Bring " + num(q.need) + " " + q.target;
+    case QUEST_SCOUT:   return "Look over the ruins of " + place;
+    case QUEST_SALVAGE: return "Haul in " + num(q.need) + " floating crates (" +
+                               num(q.have) + "/" + num(q.need) + ")";
+  }
+  return "?";
+}
+
+// Make the job a settlement has going today
+bool Game::make_quest(int s, Quest &q)
+{
+  History &h = worldmap->history;
+  Hist_settlement &here = h.settlements[s];
+  q = Quest();
+  q.giver = s;
+  q.faction = here.faction;
+  unsigned int seed = s * 7919 + (time.get_turn() / DAYS(1)) * 104729;
+  q.giver_name = FIRST_NAMES[seed % (sizeof(FIRST_NAMES) / sizeof(FIRST_NAMES[0]))];
+  q.deadline = time.get_turn() + DAYS(rng(3, 6));
+// What's around: the nearest bandit lair, ruins, other harbors
+  int lair = -1, lair_d = 9999, ruin = -1, ruin_d = 9999;
+  std::vector<int> harbors;
+  for (int o = 0; o < h.settlements.size(); o++) {
+    Hist_settlement &t = h.settlements[o];
+    int d = rl_dist(here.pos, t.pos);
+    if (t.state == SETTLEMENT_ALIVE && o != s) {
+      if (h.factions[t.faction].type == FACTION_BANDITS) {
+        if (d < lair_d) { lair_d = d; lair = o; }
+      } else if (d >= 8 && d <= 70) {
+        harbors.push_back(o);
+      }
+    } else if (t.state != SETTLEMENT_ALIVE && d <= 50 &&
+               !ruins_searched.count(o)) {
+      Hist_island* ri = h.get_island(t.island);
+      if (ri && ri->settlement == -1 && d < ruin_d) { ruin_d = d; ruin = o; }
+    }
+  }
+  std::vector<int> kinds;
+  if (lair != -1 && lair_d <= 60) kinds.push_back(QUEST_BOUNTY);
+  kinds.push_back(QUEST_CULL);
+  if (!harbors.empty()) { kinds.push_back(QUEST_COURIER); kinds.push_back(QUEST_COURIER); }
+  kinds.push_back(QUEST_FETCH);
+  kinds.push_back(QUEST_FETCH);
+  if (ruin != -1) kinds.push_back(QUEST_SCOUT);
+  kinds.push_back(QUEST_SALVAGE);
+  q.type = kinds[rng(0, kinds.size() - 1)];
+  int speech = player->skills.get_level(SKILL_SPEECH);
+  switch (q.type) {
+    case QUEST_BOUNTY:
+      q.target = "bandit";
+      q.target_place = lair;
+      q.need = rng(2, 4);
+      q.cash = 70 * q.need;
+      q.xp = 45 * q.need;
+      q.standing = 12;
+      q.pitch = h.factions[h.settlements[lair].faction].name + " out of " +
+                h.settlements[lair].name + " keep hitting our boats. Kill " +
+                num(q.need) + " of their people - on the water or ashore.";
+      break;
+    case QUEST_CULL:
+      q.target = one_in(2) ? "zombie" : "drowned";
+      q.need = (q.target == "zombie") ? rng(4, 8) : rng(3, 5);
+      q.cash = 25 * q.need;
+      q.xp = 20 * q.need;
+      q.standing = 8;
+      q.pitch = (q.target == "zombie") ?
+        "The dead keep coming ashore in the night. Put down " + num(q.need) +
+        " of them, anywhere - it all helps." :
+        "Drowned have been clawing at our nets. Kill " + num(q.need) +
+        " of them out on the water.";
+      break;
+    case QUEST_COURIER: {
+      q.target_place = harbors[rng(0, harbors.size() - 1)];
+      Hist_settlement &t = h.settlements[q.target_place];
+      int d = rl_dist(here.pos, t.pos);
+      q.need = 1;
+      q.cash = 30 + d * 4;
+      q.xp = 30 + d * 2;
+      q.standing = 6;
+      q.pitch = "I've a letter for my sister at " + t.name + " on " +
+                h.islands[t.island].name + ", " + num(d) + " leagues " +
+                direction_to(here.pos, t.pos) + ". The harbor master there will "
+                "pay you when it arrives.";
+    } break;
+    case QUEST_FETCH: {
+      const Fetch_kind &f = FETCHES[rng(0, NUM_FETCHES - 1)];
+      q.target = f.item;
+      q.need = rng(f.min, f.max);
+      q.cash = f.value * q.need * 3 / 2;
+      q.xp = 25 + 15 * q.need;
+      q.standing = 10;
+      q.deadline = 0;               // whenever you can
+      q.pitch = std::string(f.why) + " Bring me " + num(q.need) + " " +
+                f.item + " and I'll make it worth your while.";
+    } break;
+    case QUEST_SCOUT: {
+      Hist_settlement &r = h.settlements[ruin];
+      q.target_place = ruin;
+      q.need = 1;
+      q.cash = 60 + ruin_d * 2;
+      q.xp = 80;
+      q.standing = 6;
+      q.pitch = "Nobody's set foot in " + r.name + " on " +
+                h.islands[r.island].name + " since " + num(r.ended) + ", " +
+                num(ruin_d) + " leagues " + direction_to(here.pos, r.pos) +
+                ". Go and see what's left, then come and tell me.";
+    } break;
+    default:
+      q.type = QUEST_SALVAGE;
+      q.need = rng(1, 2);
+      q.cash = 50 * q.need;
+      q.xp = 35 * q.need;
+      q.standing = 6;
+      q.pitch = "My cousin's boat went down off the reefs with everything "
+                "aboard. Haul in " + num(q.need) + " floating crate" +
+                (q.need > 1 ? "s" : "") + " - keep what's in them, I just "
+                "want to know someone looked.";
+      break;
+  }
+  q.cash = q.cash * (100 + 5 * speech) / 100;   // a good talker gets more
+  return true;
+}
+
+// Talking to an islander: news, work, or reporting back
+void Game::talk_to_islander(Entity* ent)
+{
+  History &h = worldmap->history;
+  int s = settlement_at(ent->pos);
+  std::string who = ent->get_name_to_player();
+  bool alive = (s >= 0 && h.settlements[s].state == SETTLEMENT_ALIVE);
+// Anything to report here?
+  int ready = -1;
+  for (int i = 0; alive && i < quests.size(); i++) {
+    Quest &q = quests[i];
+    if (q.giver != s) continue;
+    if (q.done || (q.type == QUEST_FETCH && count_items(player, q.target) >= q.need)) {
+      ready = i;
+      break;
+    }
+  }
+  while (true) {
+    std::string menu = capitalize(who) + ".\n\n  a) What's the news?\n";
+    if (alive) menu += "  b) Any work going?\n";
+    if (ready != -1) menu += "  c) About that job - it's done.\n";
+    menu += "\n  any other key: goodbye";
+    draw_all();
+    long ch = popup_getkey("%s", menu.c_str());
+    if (ch == 'a' || ch == 'A') {
+      islander_rumour(ent);
+      player->check_mission(MISSION_TALK, "islander");
+      return;
+    }
+    if (alive && (ch == 'b' || ch == 'B')) {
+      offer_quest(s, ent);
+      return;
+    }
+    if (ready != -1 && (ch == 'c' || ch == 'C')) {
+      finish_quest(ready);
+      return;
+    }
+    return;
+  }
+}
+
+void Game::offer_quest(int s, Entity* ent)
+{
+  History &h = worldmap->history;
+  Hist_settlement &set = h.settlements[s];
+  if (get_standing(set.faction) <= -15) {
+    add_msg("\"Work? Not for the likes of you.\"");
+    return;
+  }
+  for (int i = 0; i < quests.size(); i++) {
+    if (quests[i].giver == s) {
+      add_msg("\"You've still got my last job: %s.\"",
+              quest_text(quests[i]).c_str());
+      return;
+    }
+  }
+  if (quests.size() >= 5) {
+    add_msg("\"You look like you've enough on your plate.\"");
+    return;
+  }
+  int day = time.get_turn() / DAYS(1);
+  if (quest_taken_day.count(s) && quest_taken_day[s] == day) {
+    add_msg("\"Nothing more today. Come back tomorrow.\"");
+    return;
+  }
+  Quest q;
+  make_quest(s, q);
+  std::stringstream ss;
+  ss << q.giver_name << " of " << set.name << ":\n\n" <<
+        wrap_text("\"" + q.pitch + "\"", 60) << "\n\nPays $" << q.cash << ", " <<
+        q.xp << " experience";
+  if (q.deadline > 0) {
+    int hours = (q.deadline - time.get_turn()) / HOURS(1);
+    ss << ", within " << hours / 24 << " days";
+  }
+  ss << ".\n\nTake the job? (y/n)";
+  draw_all();
+  long ch = popup_getkey("%s", ss.str().c_str());
+  if (ch == 'y' || ch == 'Y') {
+    quests.push_back(q);
+    quest_taken_day[s] = day;
+    add_msg("<c=ltcyan>New quest from %s of %s: %s.<c=/>", q.giver_name.c_str(),
+            set.name.c_str(), quest_text(q).c_str());
+  } else {
+    add_msg("\"Suit yourself.\"");
+  }
+}
+
+void Game::finish_quest(int i)
+{
+  History &h = worldmap->history;
+  Quest q = quests[i];
+  if (q.type == QUEST_FETCH) {
+    take_items(player, q.target, q.need);
+  }
+  quests.erase(quests.begin() + i);
+  pay_quest(q, "\"" + std::string(q.type == QUEST_SCOUT ? "So that's what's "
+            "left of it. Thank you." : "That's a weight off. Here.") + "\"");
+}
+
+void Game::pay_quest(const Quest &q, const std::string &line)
+{
+  History &h = worldmap->history;
+  cash += q.cash;
+  change_standing(q.faction, q.standing, false);
+  add_msg("<c=ltgreen>%s Quest done for %s of %s: +$%d.<c=/>", line.c_str(),
+          q.giver_name.c_str(), h.settlements[q.giver].name.c_str(), q.cash);
+  player->gain_experience(q.xp);
+}
+
+// A kill, a crate hauled in, a ruin reached, a harbor made: move quests on
+void Game::quest_event(int type, const std::string &target, int place)
+{
+  History &h = worldmap->history;
+  for (int i = 0; i < quests.size(); i++) {
+    Quest &q = quests[i];
+    if (q.done) continue;
+    bool hit = false;
+    if (type == QUEST_BOUNTY && (q.type == QUEST_BOUNTY || q.type == QUEST_CULL) &&
+        q.target == target) {
+      hit = true;
+    } else if (type == QUEST_SALVAGE && q.type == QUEST_SALVAGE) {
+      hit = true;
+    } else if (type == QUEST_SCOUT && q.type == QUEST_SCOUT &&
+               q.target_place == place) {
+      hit = true;
+    } else if (type == QUEST_COURIER && q.type == QUEST_COURIER &&
+               q.target_place == place) {
+// The letter's arrived: paid here and now
+      Quest done = q;
+      quests.erase(quests.begin() + i);
+      i--;
+      pay_quest(done, "You hand " + done.giver_name + "'s letter to the harbor "
+                "master.");
+      continue;
+    }
+    if (!hit) continue;
+    q.have++;
+    if (q.have >= q.need) {
+      q.done = true;
+      add_msg("<c=ltcyan>Quest ready: %s. Go back to %s and tell them.<c=/>",
+              quest_text(q).c_str(), h.settlements[q.giver].name.c_str());
+    } else {
+      add_msg("<c=ltcyan>%s.<c=/>", quest_text(q).c_str());
+    }
+  }
+}
+
+// Every turn: quests past their deadline are dropped
+void Game::check_quests()
+{
+  History &h = worldmap->history;
+  for (int i = 0; i < quests.size(); i++) {
+    Quest &q = quests[i];
+    if (!q.done && q.deadline > 0 && time.get_turn() > q.deadline) {
+      add_msg("<c=yellow>You ran out of time on %s's job (%s). %s are "
+              "disappointed.<c=/>", q.giver_name.c_str(),
+              quest_text(q).c_str(), h.factions[q.faction].name.c_str());
+      change_standing(q.faction, -5, false);
+      quests.erase(quests.begin() + i);
+      i--;
+    }
+  }
+}
+
+// One line per quest, for the HUD and the J screen
+std::vector<std::string> Game::quest_lines()
+{
+  std::vector<std::string> ret;
+  History &h = worldmap->history;
+  for (int i = 0; i < quests.size(); i++) {
+    Quest &q = quests[i];
+    std::string line = quest_text(q);
+    if (q.done) {
+      line = "<c=ltgreen>" + line + " - back to " +
+             h.settlements[q.giver].name + "<c=/>";
+    } else if (q.type == QUEST_FETCH &&
+               count_items(player, q.target) >= q.need) {
+      line = "<c=ltgreen>" + line + " - you have them; back to " +
+             h.settlements[q.giver].name + "<c=/>";
+    } else {
+      line += " <c=dkgray>(" + h.settlements[q.giver].name + ")<c=/>";
+    }
+    ret.push_back(line);
+  }
+  return ret;
+}

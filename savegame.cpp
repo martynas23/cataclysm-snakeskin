@@ -345,6 +345,15 @@ bool Game::save_game()
     out << " " << *it;
   }
   out << "\n";
+  out << "QUESTS " << quests.size() << "\n";
+  for (int i = 0; i < quests.size(); i++) {
+    Quest &q = quests[i];
+    out << q.type << " " << q.giver << " " << q.faction << " " <<
+           save_str(q.giver_name) << " " << save_str(q.target) << " " <<
+           q.target_place << " " << q.need << " " << q.have << " " << q.cash <<
+           " " << q.xp << " " << q.standing << " " << q.deadline << " " <<
+           (q.done ? 1 : 0) << "\n";
+  }
   out << "END\n";
   out.close();
   return true;
@@ -584,6 +593,22 @@ bool Game::load_game(std::string world_name)
         int s;
         in >> s;
         ruins_searched.insert(s);
+      }
+      in >> t;
+    }
+    quests.clear();
+    if (t == "QUESTS") {
+      in >> n;
+      for (int i = 0; i < n; i++) {
+        Quest q;
+        int done;
+        in >> q.type >> q.giver >> q.faction;
+        q.giver_name = load_str(in);
+        q.target = load_str(in);
+        in >> q.target_place >> q.need >> q.have >> q.cash >> q.xp >>
+              q.standing >> q.deadline >> done;
+        q.done = (done != 0);
+        quests.push_back(q);
       }
     }
   }

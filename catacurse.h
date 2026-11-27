@@ -162,4 +162,7 @@ void tiles_fill(int px, int py, int w, int h, unsigned int rgb);
 void tiles_dim(int px, int py, int w, int h);
 void get_font_size(int &w, int &h);
 
+void present_screen();
+void pause_ms(int ms);
+
 #endif

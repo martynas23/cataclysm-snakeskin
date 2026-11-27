@@ -4,6 +4,8 @@
 #include <sstream>
 #include <algorithm>
 
+extern int TERM_COLS, TERM_ROWS;   // catacurse.cpp
+
 /* See worldgen_ui.h.  The screen is 80x25: the world overview takes the left
  * 50 columns (each character covers about 5x10 world tiles, which looks square
  * with 8x16 fonts) and a 30-column panel sits on the right.
@@ -11,9 +13,23 @@
 
 namespace {
 
-const int SCREEN_X = 80, SCREEN_Y = 25;
-const int MAP_COLS = 50, MAP_ROWS = 25;
-const int PANEL_X = 50, PANEL_W = 30;
+// Deadwater: sized to the terminal (FONTDATA can make it bigger than 80x25);
+// fit_screen() sets these before each screen is drawn.  The overview keeps a
+// 2:1 shape so it looks square with 8x16 fonts.
+int SCREEN_X = 80, SCREEN_Y = 25;
+int MAP_COLS = 50, MAP_ROWS = 25;
+int PANEL_X = 50, PANEL_W = 30;
+
+void fit_screen()
+{
+  SCREEN_X = TERM_COLS;
+  SCREEN_Y = TERM_ROWS;
+  PANEL_W = (SCREEN_X >= 110 ? 40 : 30);
+  MAP_ROWS = SCREEN_Y;
+  MAP_COLS = std::min(SCREEN_X - PANEL_W, MAP_ROWS * 2);
+  PANEL_X = MAP_COLS;
+  PANEL_W = SCREEN_X - PANEL_X;
+}
 
 struct Line
 {
@@ -112,6 +128,7 @@ void add_events_about(std::vector<Line> &lines, History &h,
 int list_menu(const std::string &title, const std::string &subtitle,
               const std::vector<Line> &items, int &sel)
 {
+  fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   int top = 0, rows = SCREEN_Y - 4;
   if (items.empty()) {
@@ -161,6 +178,7 @@ int list_menu(const std::string &title, const std::string &subtitle,
 void text_page(const std::string &title, nc_color title_color,
                const std::vector<Line> &lines)
 {
+  fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   int top = 0, rows = SCREEN_Y - 3;
   int max_top = std::max(0, (int)lines.size() - rows);
@@ -387,6 +405,7 @@ void chronicle_page(History &h)
 void political_page(Worldmap* world)
 {
   History &h = world->history;
+  fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   w.clear();
   draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, true);
@@ -670,6 +689,7 @@ void draw_world_overview(Window &w, Worldmap* world, int ox, int oy,
 
 bool worldgen_screen(Worldmap* world)
 {
+  fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   gen_win = &w;
   while (true) {

@@ -1066,3 +1066,15 @@ void get_font_size(int &w, int &h)
     w = fontwidth;
     h = fontheight;
 }
+
+// Deadwater: show the back buffer immediately (projectile animation)
+void present_screen()
+{
+    BitBlt(WindowDC, 0, 0, WindowWidth, WindowHeight, backbuffer, 0, 0, SRCCOPY);
+    GdiFlush();
+}
+
+void pause_ms(int ms)
+{
+    Sleep(ms);
+}

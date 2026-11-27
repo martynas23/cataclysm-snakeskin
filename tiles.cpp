@@ -529,6 +529,22 @@ void draw_ripple(const Canvas &cv, int px, int py, int ax, int ay, int turn,
   }
 }
 
+// Grey out a cell: remembered, not currently seen
+void grey_cell(const Canvas &cv, int px, int py)
+{
+  for (int y = py; y < py + TH_DRAW && y < cv.clip_h; y++) {
+    if (y < 0) continue;
+    for (int x = px; x < px + TW_DRAW && x < cv.clip_w; x++) {
+      if (x < 0) continue;
+      unsigned int &d = cv.px[y * cv.w + x];
+      int r = (d >> 16) & 255, g = (d >> 8) & 255, b = d & 255;
+      int l = (r * 30 + g * 59 + b * 11) / 100;
+      l = l * 45 / 100;
+      d = ((l) << 16) | ((l) << 8) | (l + 6 > 255 ? 255 : l + 6);
+    }
+  }
+}
+
 void draw_cursor(const Canvas &cv, int px, int py, unsigned int col)
 {
   int len = TW_DRAW / 3, t = TW_DRAW >= 24 ? 2 : 1;
@@ -883,15 +899,21 @@ void Game::draw_tiles_view()
     for (int cy = 0; cy < rows; cy++) {
       int tx = x0 + cx, ty = y0 + cy;
       int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
-      if (!map->senses(player->pos.x, player->pos.y, z, tx, ty, z, range,
-                       SENSE_SIGHT)) {
-        continue;    // dark
+      bool visible = map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
+                                 range, SENSE_SIGHT);
+      Tripoint abs_pos = to_absolute(Tripoint(tx, ty, z));
+      if (visible) {
+        remember(abs_pos);
+      } else if (!remembers(abs_pos)) {
+        continue;    // never seen: dark
       }
       Tile* t = map->get_tile(tx, ty, z);
       if (!t || !t->terrain) {
         continue;
       }
-      seen[cx * rows + cy] = 1;
+      if (visible) {
+        seen[cx * rows + cy] = 1;
+      }
       std::string ter = t->terrain->name;
       int group = connect_group(ter);
       int mask = 0;
@@ -905,6 +927,15 @@ void Game::draw_tiles_view()
         }
       }
       draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
+      if (!visible) {
+// Remembered, not seen: the ground and anything fixed, in grey
+        if (t->furniture.is_real()) {
+          draw_thing("furniture", t->furniture.get_name(),
+                     t->furniture.get_glyph(), px, py);
+        }
+        grey_cell(cv, px, py);
+        continue;
+      }
       if (t->furniture.is_real()) {
         draw_thing("furniture", t->furniture.get_name(),
                    t->furniture.get_glyph(), px, py);

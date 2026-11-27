@@ -100,6 +100,8 @@ Worldmap::Worldmap() :
   chart_boat (-1, -1),
   chart_target (-1)
 {
+  chart_known = NULL;
+  chart_harbors = NULL;
   for (int x = 0; x < WORLDMAP_SIZE; x++) {
     for (int y = 0; y < WORLDMAP_SIZE; y++) {
       tiles[x][y].terrain = NULL;
@@ -339,6 +341,7 @@ Point Worldmap::get_point(int posx, int posy)
         int bx = posx + (x - winx / 2) * zoom, by = posy + (y - winy / 2) * zoom;
         int land = 0;
         glyph sym = glyph('~', c_blue, c_black), land_sym = sym, mark = sym;
+        int charted_n = 0;
         bool has_mark = false, on_route = false, has_cargo = false,
              has_target = false, has_boat = false, alive_mark = false;
         for (int dx = 0; dx < zoom; dx++) {
@@ -347,7 +350,7 @@ Point Worldmap::get_point(int posx, int posy)
             bool inb = (terx >= 0 && tery >= 0 && terx < WORLDMAP_SIZE &&
                         tery < WORLDMAP_SIZE);
             int key = terx * WORLDMAP_SIZE + tery;
-            glyph g = get_glyph(terx, tery);
+            glyph g = chart_glyph(terx, tery);
             if (g.symbol == '*') {
               bool alive = (g.fg != c_dkgray);
               if (!has_mark || (alive && !alive_mark)) {
@@ -355,11 +358,13 @@ Point Worldmap::get_point(int posx, int posy)
                 alive_mark = alive;
               }
               has_mark = true;
-            } else if (inb && get_altitude(terx, tery) > 0) {
+            } else if (inb && charted(terx, tery) &&
+                       get_altitude(terx, tery) > 0) {
               if (land == 0) land_sym = g;
               land++;
             }
             if (zoom == 1) sym = g;
+            if (inb && charted(terx, tery)) charted_n++;
             on_route   = on_route || (inb && route.count(key));
             has_cargo  = has_cargo || (inb && cargo.count(key));
             has_target = has_target || (terx == target.x && tery == target.y);
@@ -368,6 +373,7 @@ Point Worldmap::get_point(int posx, int posy)
           }
         }
         if (zoom > 1) {
+          if (charted_n == 0) sym = glyph(' ', c_black, c_black);
           if (has_mark) sym = mark;
           else if (land * 4 >= zoom * zoom) sym = land_sym;
           else if (land > 0) sym = glyph('.', c_yellow, c_black);
@@ -406,6 +412,11 @@ Point Worldmap::get_point(int posx, int posy)
     nc_color status_col = c_ltgray;
     int id = get_island_id(posx, posy);
     Hist_island* isl = history.get_island(id);
+    if (!charted(posx, posy)) {       // Deadwater: chart fog
+      id = -2;
+      isl = NULL;
+      place = "uncharted";
+    }
     int here_settlement = -1;
     if (id >= 0 && id == mainland_id) {
       place = "the mainland";
@@ -489,14 +500,16 @@ Point Worldmap::get_point(int posx, int posy)
             std::string n = history.settlements[s].name;
             for (int i = 0; i < n.size(); i++) n[i] = tolower(n[i]);
             if (history.settlements[s].state == SETTLEMENT_ALIVE &&
-                n.find(key) != std::string::npos) {
+                n.find(key) != std::string::npos &&
+                (!chart_harbors || chart_harbors->count(s))) {
               results.push_back(history.settlements[s].pos);
             }
           }
           for (int i = 0; i < history.islands.size(); i++) {
             std::string n = history.islands[i].name;
             for (int k = 0; k < n.size(); k++) n[k] = tolower(n[k]);
-            if (history.islands[i].size >= 6 && n.find(key) != std::string::npos) {
+            if (history.islands[i].size >= 6 && n.find(key) != std::string::npos &&
+                charted(history.islands[i].center.x, history.islands[i].center.y)) {
               results.push_back(history.islands[i].center);
             }
           }
@@ -1055,4 +1068,36 @@ bool Worldmap::load_overrides(std::istream& in)
     footprint[key] = s;
   }
   return !in.fail();
+}
+
+// Deadwater: the chart only shows what you've seen, been told or bought
+bool Worldmap::charted(int x, int y)
+{
+  if (!chart_known) {
+    return true;
+  }
+  if (x < 0 || y < 0 || x >= WORLDMAP_SIZE || y >= WORLDMAP_SIZE) {
+    return false;
+  }
+  return (*chart_known)[x * WORLDMAP_SIZE + y] != 0;
+}
+
+glyph Worldmap::chart_glyph(int x, int y)
+{
+  if (charted(x, y)) {
+    return get_glyph(x, y);
+  }
+  if (chart_harbors) {
+    for (std::set<int>::iterator it = chart_harbors->begin();
+         it != chart_harbors->end(); it++) {
+      if (*it >= 0 && *it < history.settlements.size() &&
+          history.settlements[*it].pos == Point(x, y)) {
+        glyph g;
+        if (history.marker_at(x, y, g)) {
+          return g;
+        }
+      }
+    }
+  }
+  return glyph(' ', c_black, c_black);
 }

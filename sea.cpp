@@ -429,6 +429,7 @@ void Game::draw_sea_overlay()
 // The HUD minimap, centered on you, with harbors, your route and target
 void Game::update_minimap(cuss::element* minimap)
 {
+  ensure_chart();
   History &h = worldmap->history;
   Point here = player_world_tile();
   int sx = minimap->sizex, sy = minimap->sizey;
@@ -440,7 +441,7 @@ void Game::update_minimap(cuss::element* minimap)
   for (int x = 0; x < sx; x++) {
     for (int y = 0; y < sy; y++) {
       int tx = cx + x, ty = cy + y;
-      glyph g = worldmap->get_glyph(tx, ty);
+      glyph g = worldmap->chart_glyph(tx, ty);
       Point p(tx, ty);
       if (g.symbol == '~') {
         for (int i = 0; i < nav_route.size(); i++) {

@@ -345,6 +345,43 @@ bool Game::save_game()
     out << " " << *it;
   }
   out << "\n";
+// The chart as runs (0s, 1s, 0s...), the harbors you know, and the local
+// map you've seen
+  {
+    std::vector<int> runs;
+    char cur = 0;
+    int len = 0;
+    for (int i = 0; i < chart.size(); i++) {
+      if (chart[i] == cur) {
+        len++;
+      } else {
+        runs.push_back(len);
+        cur = chart[i];
+        len = 1;
+      }
+    }
+    runs.push_back(len);
+    out << "CHART " << chart.size() << " " << runs.size();
+    for (int i = 0; i < runs.size(); i++) out << " " << runs[i];
+    out << "\nHARBORS " << known_harbors.size();
+    for (std::set<int>::iterator it = known_harbors.begin();
+         it != known_harbors.end(); it++) out << " " << *it;
+    out << "\nMEMORY " << tile_memory.size() << "\n";
+    const char* hex = "0123456789abcdef";
+    for (std::map<long long, std::vector<char> >::iterator it =
+         tile_memory.begin(); it != tile_memory.end(); it++) {
+      out << it->first << " ";
+      const std::vector<char> &v = it->second;
+      for (int i = 0; i < v.size(); i += 4) {
+        int nib = 0;
+        for (int k = 0; k < 4; k++) {
+          if (i + k < v.size() && v[i + k]) nib |= (1 << k);
+        }
+        out << hex[nib];
+      }
+      out << "\n";
+    }
+  }
   out << "QUESTS " << quests.size() << "\n";
   for (int i = 0; i < quests.size(); i++) {
     Quest &q = quests[i];
@@ -596,6 +633,60 @@ bool Game::load_game(std::string world_name)
       }
       in >> t;
     }
+    chart.clear();
+    known_harbors.clear();
+    tile_memory.clear();
+    bool had_chart = false;
+    if (t == "CHART") {
+      int size, nruns;
+      in >> size >> nruns;
+      chart.assign(size, 0);
+      char cur = 0;
+      int pos = 0;
+      for (int i = 0; i < nruns; i++) {
+        int len;
+        in >> len;
+        for (int k = 0; k < len && pos < size; k++) chart[pos++] = cur;
+        cur = !cur;
+      }
+      had_chart = true;
+      in >> t;
+    }
+    if (t == "HARBORS") {
+      in >> n;
+      for (int i = 0; i < n; i++) {
+        int s;
+        in >> s;
+        known_harbors.insert(s);
+      }
+      in >> t;
+    }
+    if (t == "MEMORY") {
+      in >> n;
+      for (int i = 0; i < n; i++) {
+        long long key;
+        std::string bits;
+        in >> key >> bits;
+        std::vector<char> &v = tile_memory[key];
+        v.assign(SUBMAP_SIZE * SUBMAP_SIZE, 0);
+        for (int k = 0; k < bits.size(); k++) {
+          char c = bits[k];
+          int nib = (c >= 'a') ? c - 'a' + 10 : c - '0';
+          for (int b = 0; b < 4; b++) {
+            if (k * 4 + b < v.size() && (nib & (1 << b))) v[k * 4 + b] = 1;
+          }
+        }
+      }
+      in >> t;
+    }
+    if (!had_chart) {   // an older save: it keeps the whole chart
+      chart.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 1);
+      for (int s = 0; s < worldmap->history.settlements.size(); s++) {
+        known_harbors.insert(s);
+      }
+    }
+    worldmap->chart_known = &chart;
+    worldmap->chart_harbors = &known_harbors;
     quests.clear();
     if (t == "QUESTS") {
       in >> n;

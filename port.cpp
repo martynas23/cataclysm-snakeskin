@@ -390,7 +390,7 @@ void Game::port_menu(int s)
       if (!lair && !no_work && !offers.empty()) keys += "   " +
         std::string(OFFER_KEYS, offers.size()) + ": take a job";
       keys += "   d: deliver   1-9: sell";
-      keys2 = "m: market   o: outfitter   y: shipyard";
+      keys2 = "m: market   o: outfitter   y: shipyard   n: charts";
       if (boat.hull < boat.hull_max) keys2 += "   r: repair ($" +
                                               num(repair_cost) + "/pt)";
       bool owes = false;
@@ -412,6 +412,10 @@ void Game::port_menu(int s)
     if (hostile) {
       continue;
     }
+    if (ch == 'n') {
+      buy_charts(s);
+      continue;
+    }
 
     int oi = (lair || no_work) ? -1 : offer_index(ch, offers.size());
     if (oi != -1) {
@@ -424,6 +428,7 @@ void Game::port_menu(int s)
       int dist = rl_dist(set.pos, h.settlements[c.to].pos);
       c.deadline = time.get_turn() + dist * TURNS_PER_LEAGUE * 3 + HOURS(2);
       contracts.push_back(c);
+      know_harbor(c.to);               // they tell you where it's going
       offers.erase(offers.begin() + oi);
       note = "Dockhands load " + crates_of(c.crates, c.cargo) + " into the " +
              boat.name + "'s hold. Get them to " +
@@ -689,8 +694,8 @@ void Game::contracts_screen()
 // Every harbor, nearest first; pick one to set a course
   std::vector<int> ports;
   for (int t = 0; t < h.settlements.size(); t++) {
-    if (h.settlements[t].state == SETTLEMENT_ALIVE) {
-      ports.push_back(t);
+    if (h.settlements[t].state == SETTLEMENT_ALIVE && known_harbors.count(t)) {
+      ports.push_back(t);              // only the ones you've heard of
     }
   }
   for (int a = 0; a < ports.size(); a++) {
@@ -789,6 +794,13 @@ void Game::track_goals()
   History &h = worldmap->history;
   Point wt = player_world_tile();
   int p = port_here();
+// The chart fills in as you sail
+  ensure_chart();
+  reveal_chart(wt, aboard ? 2 : 1);
+  if (p != -1 && !known_harbors.count(p)) {
+    know_harbor(p);
+    reveal_chart(wt, 4);                // the harbor folk tell you the area
+  }
   if (p != -1) {
     quest_event(QUEST_COURIER, "", p);    // a letter for this harbor?
   }
@@ -820,4 +832,115 @@ void Game::track_goals()
       }
     }
   }
+}
+
+// Deadwater: the chart.  A new game starts with the waters around home.
+void Game::ensure_chart()
+{
+  if (!worldmap || !player) {
+    return;
+  }
+  if (chart.empty()) {
+    chart.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 0);
+    reveal_chart(player_world_tile(), 6);
+    know_harbor(port_here());
+  }
+  worldmap->chart_known = &chart;
+  worldmap->chart_harbors = &known_harbors;
+}
+
+void Game::reveal_chart(Point c, int r)
+{
+  if (chart.empty()) {
+    return;
+  }
+  for (int x = c.x - r; x <= c.x + r; x++) {
+    for (int y = c.y - r; y <= c.y + r; y++) {
+      if (x >= 0 && y >= 0 && x < WORLDMAP_SIZE && y < WORLDMAP_SIZE &&
+          (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) <= r * r + r) {
+        chart[x * WORLDMAP_SIZE + y] = 1;
+      }
+    }
+  }
+}
+
+void Game::know_harbor(int s)
+{
+  if (s >= 0 && worldmap && s < worldmap->history.settlements.size()) {
+    known_harbors.insert(s);
+  }
+}
+
+// Charts for sale at a harbor
+void Game::buy_charts(int s)
+{
+  ensure_chart();
+  History &h = worldmap->history;
+  Hist_settlement &set = h.settlements[s];
+  Hist_faction &fac = h.factions[set.faction];
+  int barter = std::min(10, player->skills.get_level(SKILL_BARTER));
+  int pct = (fac.type == FACTION_TRADERS ? 80 : 100) - 3 * barter;
+  int p_local = 40 * pct / 100, p_region = 140 * pct / 100,
+      p_faction = 60 * pct / 100, p_all = 250 * pct / 100,
+      p_lairs = 90 * pct / 100;
+  bool traders = (fac.type == FACTION_TRADERS),
+       military = (fac.type == FACTION_MILITARY);
+  std::stringstream menu;
+  menu << "CHARTS - " << set.name << "    You have $" << cash << "\n\n" <<
+          "  a) These waters (15 leagues around)          $" << p_local << "\n" <<
+          "  b) The wider sea (35 leagues around)         $" << p_region << "\n" <<
+          "  c) Every harbor of " << fac.name << " and friends  $" << p_faction << "\n";
+  if (traders) {
+    menu << "  d) Every harbor in the islands                $" << p_all << "\n";
+  }
+  if (military || traders) {
+    menu << "  e) Where the bandits nest (50 leagues)        $" << p_lairs << "\n";
+  }
+  menu << "\n  any other key: back";
+  draw_all();
+  long ch = popup_getkey("%s", menu.str().c_str());
+  int cost = 0;
+  std::string what;
+  if (ch == 'a') { cost = p_local; what = "a chart of these waters"; }
+  else if (ch == 'b') { cost = p_region; what = "a chart of the wider sea"; }
+  else if (ch == 'c') { cost = p_faction; what = "a list of " + fac.name + "'s harbors"; }
+  else if (ch == 'd' && traders) { cost = p_all; what = "the harbor master's own chart"; }
+  else if (ch == 'e' && (military || traders)) { cost = p_lairs; what = "a chart of the bandit nests"; }
+  else return;
+  if (cash < cost) {
+    popup("That's $%d. You don't have it.", cost);
+    return;
+  }
+  cash -= cost;
+  int found = 0;
+  if (ch == 'a' || ch == 'b') {
+    int r = (ch == 'a') ? 15 : 35;
+    reveal_chart(set.pos, r);
+    for (int o = 0; o < h.settlements.size(); o++) {
+      if (h.settlements[o].state == SETTLEMENT_ALIVE &&
+          rl_dist(h.settlements[o].pos, set.pos) <= r &&
+          !known_harbors.count(o)) {
+        know_harbor(o);
+        found++;
+      }
+    }
+  } else {
+    for (int o = 0; o < h.settlements.size(); o++) {
+      Hist_settlement &t = h.settlements[o];
+      if (t.state != SETTLEMENT_ALIVE || known_harbors.count(o)) continue;
+      bool want = false;
+      if (ch == 'c') want = (t.faction == set.faction ||
+                             fac.allied[t.faction]);
+      if (ch == 'd') want = (h.factions[t.faction].type != FACTION_BANDITS);
+      if (ch == 'e') want = (h.factions[t.faction].type == FACTION_BANDITS &&
+                             rl_dist(t.pos, set.pos) <= 50);
+      if (want) {
+        know_harbor(o);
+        reveal_chart(t.pos, 2);
+        found++;
+      }
+    }
+  }
+  add_msg("<c=ltgreen>You buy %s for $%d. %d new place%s on your chart (M).<c=/>",
+          what.c_str(), cost, found, found == 1 ? "" : "s");
 }

@@ -212,6 +212,7 @@ void Game::islander_rumour(Entity* ent)
     }
   }
   if (best != -1) {
+    know_harbor(best);                  // now you know where they nest
     lines.push_back("\"Watch yourself out there. " +
                     h.factions[h.settlements[best].faction].name +
                     " keep a nest at " + h.settlements[best].name + ", " +

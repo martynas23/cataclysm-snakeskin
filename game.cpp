@@ -94,6 +94,14 @@ bool Game::setup_ui()
 
 bool Game::setup_new_game(int world_index)
 {
+// Deadwater: nothing carries over from an earlier game in this session
+  chart.clear();
+  known_harbors.clear();
+  tile_memory.clear();
+  quests.clear();
+  quest_taken_day.clear();
+  ports_visited.clear();
+  ruins_searched.clear();
   worldmap = new Worldmap;
   if (world_index >= 0 && world_index < worldmap_names.size()) {
     std::string world_file = SAVE_DIR + "/worlds/" +
@@ -841,6 +849,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
     case IACTION_VIEW_WORLDMAP: {
       Point p = map->get_center_point();
 // Deadwater: chart overlays
+      ensure_chart();
       worldmap->chart_boat = player_world_tile();
       worldmap->chart_target = nav_target;
       worldmap->chart_route = nav_route;
@@ -1681,6 +1690,23 @@ void Game::draw_all()
   }
   int range = player->sight_range( get_light_level() );
   map->draw(w_map, &entities, player->pos, range);
+// Deadwater: what you saw before, in dark grey
+  for (int x = 0; x < w_map->sizex(); x++) {
+    for (int y = 0; y < w_map->sizey(); y++) {
+      Tripoint loc(player->pos.x + x - w_map->sizex() / 2,
+                   player->pos.y + y - w_map->sizey() / 2, player->pos.z);
+      if (map->senses(player->pos, loc, range, SENSE_SIGHT)) {
+        remember(to_absolute(loc));
+      } else if (remembers(to_absolute(loc))) {
+        Tile* t = map->get_tile(loc);
+        if (t && t->terrain) {
+          glyph g = t->furniture.is_real() ? t->furniture.get_glyph() :
+                                             t->terrain->sym;
+          w_map->putglyph(x, y, glyph(g.symbol, c_dkgray, c_black));
+        }
+      }
+    }
+  }
   draw_sea_overlay();
   draw_boat();
   w_map->refresh();
@@ -2853,4 +2879,31 @@ void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
     w_map->refresh();
   }
   present_screen();
+}
+
+// Deadwater: the local map you've seen, per submap
+bool Game::remembers(Tripoint a)
+{
+  if (a.z != 0 || a.x < 0 || a.y < 0) {
+    return false;
+  }
+  long long key = (long long)(a.x / SUBMAP_SIZE) * 100000 + a.y / SUBMAP_SIZE;
+  std::map<long long, std::vector<char> >::iterator it = tile_memory.find(key);
+  if (it == tile_memory.end()) {
+    return false;
+  }
+  return it->second[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE] != 0;
+}
+
+void Game::remember(Tripoint a)
+{
+  if (a.z != 0 || a.x < 0 || a.y < 0) {
+    return;
+  }
+  long long key = (long long)(a.x / SUBMAP_SIZE) * 100000 + a.y / SUBMAP_SIZE;
+  std::vector<char> &v = tile_memory[key];
+  if (v.empty()) {
+    v.assign(SUBMAP_SIZE * SUBMAP_SIZE, 0);
+  }
+  v[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE] = 1;
 }

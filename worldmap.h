@@ -1,4 +1,5 @@
 #ifndef _WORLDMAP_H_
+#include <set>
 #define _WORLDMAP_H_
 
 #include "world_terrain.h"
@@ -86,6 +87,12 @@ public:
   int chart_target;               // settlement marked as the destination
   std::vector<Point> chart_route; // suggested route (world tiles)
   std::vector<int> chart_cargo;   // settlements cargo is bound for
+// Deadwater: what the player has charted (NULL = everything).  Uncharted
+// tiles draw blank; known harbors show even in uncharted water.
+  std::vector<char>* chart_known;
+  std::set<int>* chart_harbors;
+  bool charted(int x, int y);
+  glyph chart_glyph(int x, int y);
   void advance_history(int years);  // run history on, then redo danger/monsters
 
   Point random_tile_with_terrain(std::string name,       int island = -1);

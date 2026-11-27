@@ -368,6 +368,17 @@ public:
   std::map<int, Port_board> boards;  // job boards by settlement
   std::map<int, Market_state> markets; // harbor markets by settlement
   std::set<int> ports_visited;         // Deadwater goals (track_goals)
+// The chart (world tiles you know) and the harbors you've heard of
+  std::vector<char> chart;
+  std::set<int> known_harbors;
+  void ensure_chart();
+  void reveal_chart(Point center, int radius);
+  void know_harbor(int s);
+  void buy_charts(int s);              // port.cpp
+// What you've seen of the local map: per submap, a flag per tile
+  std::map<long long, std::vector<char> > tile_memory;
+  bool remembers(Tripoint abs);
+  void remember(Tripoint abs);
   std::set<int> ruins_searched;
   Point last_goal_tile;
   void track_goals();

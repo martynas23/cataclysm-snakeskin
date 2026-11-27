@@ -249,6 +249,13 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - Popups are centred in the real terminal.
 - **Visible shots:** `launch_projectile` calls `animate_projectile()` for the first pellet of each round when any of the path is in sight: a tracer in tiles (`tile_bullet_*`, drawn in tiles.cpp's last pass), a dark ball with smoke for cannon shells (bash 20+), or a moving `*` in ASCII. `present_screen()` (catacurse.cpp) blits the back buffer straight away for animation.
 - **Fields now get their tiles:** they're looked up by type ("acid"), not by strength ("acid splatter").
+- **The chart starts unknown:**
+  - `Game::chart` (a flag per world tile) and `known_harbors` drive the fog. `Worldmap::chart_glyph()` and `charted()` blank uncharted tiles on the sea chart (M) and the HUD minimap, but known harbors show even in uncharted water. Chart search and the J harbor list only offer what you know.
+  - A new game knows 6 leagues around home (`ensure_chart()`). Sailing reveals 2 leagues around you (1 ashore), and making port at a new harbor reveals 4.
+  - Taking a cargo job or a quest marks its destination. A bandit warning in the news marks the lair.
+  - Harbors sell charts (`n` in the port menu, `buy_charts()`): these waters (15 leagues), the wider sea (35), every harbor of this faction and its allies, every harbor (traders only), and bandit nests (military and traders). Traders sell 20% cheaper, and Barter takes 3% off per level.
+  - Saved as `CHART` (run lengths) and `HARBORS`; older saves keep the whole chart.
+- **Remembered map:** `Game::tile_memory` holds a flag per local tile, per submap. Tiles you've seen but can't see now are drawn, ground and furniture only, greyed out in tiles mode (`grey_cell`) and in dark grey in ASCII. Saved as `MEMORY` (hex, 157 characters per submap).
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

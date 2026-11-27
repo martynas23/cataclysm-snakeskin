@@ -61,16 +61,29 @@ const char* HOLD_NAMES[]    = { "hold expansion", "cargo deck" };
 void Boat::recompute()
 {
   const Boat_class &c = BOAT_CLASSES[cls];
-// Deadwater: the deck (workshop.cpp).  A boat from before decks keeps her
-// guns: they become gun parts on the first free squares.
-  int cells = c.length * 2;
-  if (deck.size() < cells) {
-    bool fresh = deck.empty();
-    deck.resize(cells, "");
-    for (int i = 0; fresh && i < cells && (guns_mg > 0 || guns_cannon > 0); i++) {
-      if (guns_mg > 0) { deck[i] = "mg"; guns_mg--; }
-      else { deck[i] = "cannon"; guns_cannon--; }
+// Deadwater: the deck (workshop.cpp, helm.cpp): one slot per hull tile, the
+// wheel amidships.  A deck laid out for another hull (an older save, a
+// class change) is re-laid: parts keep their order, the wheel goes in, and
+// what doesn't fit is dropped (the shipyard refunds it - see fit_deck).
+  std::vector<Point> slots = deck_slots(cls);
+  int cells = slots.size(), helm = helm_slot(cls);
+  bool fresh = deck.empty();
+  if (deck.size() != cells || (helm >= 0 && deck[helm] != "helm")) {
+    std::vector<std::string> parts;
+    for (int i = 0; i < deck.size(); i++) {
+      if (!deck[i].empty() && deck[i] != "helm") parts.push_back(deck[i]);
     }
+    deck.assign(cells, "");
+    if (helm >= 0) deck[helm] = "helm";
+    int k = 0;
+    for (int i = 0; i < cells && k < parts.size(); i++) {
+      if (deck[i].empty()) deck[i] = parts[k++];
+    }
+  }
+  for (int i = 0; fresh && i < cells && (guns_mg > 0 || guns_cannon > 0); i++) {
+    if (!deck[i].empty()) continue;
+    if (guns_mg > 0) { deck[i] = "mg"; guns_mg--; }
+    else { deck[i] = "cannon"; guns_cannon--; }
   }
   int lockers = 0, plates = 0, motors = 0;
   guns_mg = guns_cannon = 0;
@@ -322,7 +335,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
       }
       boat.plating = boat.engine = boat.hold_level = 0;
       boat.invested = 0;
-      int sold = fit_deck();
+      int sold = fit_deck(old_deck);
       cash += sold;
       boat.hull_max = boat.hull = 1;   // recompute() gives a fresh hull
       boat.recompute();
@@ -400,7 +413,7 @@ void Game::fire_boat_guns()
     }
     add_msg("The machine gun hammers out a burst.");
     make_sound("a machine gun's chatter", 40, player->pos);
-    launch_projectile(player, Item(), att, player->pos, target);
+    launch_projectile(player, Item(), att, gun_tile("mg"), target);
     player->use_ap(100);
     return;
   }
@@ -420,13 +433,14 @@ void Game::fire_boat_guns()
     return;
   }
 // Long shots scatter a little
-  int range = rl_dist(player->pos, target);
+  Tripoint muzzle = gun_tile("cannon");
+  int range = rl_dist(muzzle, target);
   if (range > 8 && rng(1, 100) <= 35) {
     target.x += rng(-1, 1);
     target.y += rng(-1, 1);
   }
 // The shell bursts on the first thing in its path: a wall, a boat, a body
-  std::vector<Tripoint> path = line_to(player->pos, target);
+  std::vector<Tripoint> path = line_to(muzzle, target);
   Tripoint impact = target;
   for (int i = 0; i < path.size(); i++) {
     Tripoint p = path[i];

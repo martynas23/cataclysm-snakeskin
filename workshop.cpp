@@ -688,50 +688,58 @@ void Game::boat_editor(bool yard, int price_pct)
   nc_color note_col = c_ltgray;
   while (true) {
     int L = boat.length, cells = boat.deck.size();
-    if (cur >= cells) cur = cells - 1;
+    std::vector<Point> slots = deck_slots(boat.cls);
+    int half = L / 2, beam = boat_beam(boat.cls);
+    int vmin = (beam == 3) ? -1 : 0;
+    if (cells != slots.size()) boat.recompute();
+    cells = boat.deck.size();
+    if (cur < 0 || cur >= cells) cur = 0;
+    if (boat.deck[cur] == "helm") cur = (cur + 1) % cells;
     w.clear();
     w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s%s",
                yard ? "SHIPYARD - FITTING OUT THE " : "WORKING ON THE ",
                boat.name.c_str());
     w.putstr_n(1, 1, c_ltgray, c_black, TERM_COLS - 2,
-               "A %s: hull %d/%d, hold %d crates, speed %d, guns %d/%d mounts, "
-               "seaworthiness %d", boat.class_name().c_str(), boat.hull,
-               boat.hull_max, boat.hold_max, boat.speed_rating(),
+               "A %s: hull %d/%d, hold %d crates, top speed %d, guns %d/%d "
+               "mounts, seaworthiness %d", boat.class_name().c_str(), boat.hull,
+               boat.hull_max, boat.hold_max, max_throttle(),
                boat.mounts_used(), boat.mounts, seaworthiness());
-// The grid
+// The grid: one square per hull tile, stern on the left, the wheel amidships
     int gx = 4, gy = 4, cw = 7;
     w.putstr_n(gx, gy - 1, c_dkgray, c_black, 60, "%s", "stern");
     w.putstr_n(gx + L * cw - 3, gy - 1, c_dkgray, c_black, 20, "%s", "bow >");
-    for (int col = 0; col < L; col++) {
-      for (int side = 0; side < 2; side++) {
-        int c = col * 2 + side;
-        int x = gx + col * cw, y = gy + side * 3;
-        const Part_def* pd = part_def(boat.deck[c]);
-        bool sel = (c == cur);
-        nc_color frame = sel ? c_ltcyan : c_dkgray;
-        w.putch(x, y, frame, c_black, LINE_OXXO);
-        w.putch(x + cw - 1, y, frame, c_black, LINE_OOXX);
-        w.putch(x, y + 2, frame, c_black, LINE_XXOO);
-        w.putch(x + cw - 1, y + 2, frame, c_black, LINE_XOOX);
-        for (int k = 1; k < cw - 1; k++) {
-          w.putch(x + k, y, frame, c_black, LINE_OXOX);
-          w.putch(x + k, y + 2, frame, c_black, LINE_OXOX);
-        }
-        w.putch(x, y + 1, frame, c_black, LINE_XOXO);
-        w.putch(x + cw - 1, y + 1, frame, c_black, LINE_XOXO);
-        if (pd) {
-          w.putch(x + 3, y + 1, pd->col, c_black, pd->sym);
-        } else {
-          w.putch(x + 3, y + 1, c_dkgray, c_black, '.');
-        }
+    for (int c = 0; c < cells && c < slots.size(); c++) {
+      int x = gx + (slots[c].x + half) * cw, y = gy + (slots[c].y - vmin) * 3;
+      const Part_def* pd = part_def(boat.deck[c]);
+      bool sel = (c == cur), helm = (boat.deck[c] == "helm");
+      nc_color frame = sel ? c_ltcyan : helm ? c_brown : c_dkgray;
+      w.putch(x, y, frame, c_black, LINE_OXXO);
+      w.putch(x + cw - 1, y, frame, c_black, LINE_OOXX);
+      w.putch(x, y + 2, frame, c_black, LINE_XXOO);
+      w.putch(x + cw - 1, y + 2, frame, c_black, LINE_XOOX);
+      for (int k = 1; k < cw - 1; k++) {
+        w.putch(x + k, y, frame, c_black, LINE_OXOX);
+        w.putch(x + k, y + 2, frame, c_black, LINE_OXOX);
+      }
+      w.putch(x, y + 1, frame, c_black, LINE_XOXO);
+      w.putch(x + cw - 1, y + 1, frame, c_black, LINE_XOXO);
+      if (helm) {
+        w.putch(x + 3, y + 1, c_yellow, c_black, 'H');
+      } else if (pd) {
+        w.putch(x + 3, y + 1, pd->col, c_black, pd->sym);
+      } else {
+        w.putch(x + 3, y + 1, c_dkgray, c_black, '.');
       }
     }
-    int py = gy + 7;
+    int py = gy + beam * 3 + 1;
     const Part_def* here = part_def(boat.deck[cur]);
-    w.putstr_n(1, py++, c_white, c_black, TERM_COLS - 2, "%s %s side, %s",
-               "Deck square:", (cur % 2) ? "starboard" : "port",
-               cur / 2 == 0 ? "at the stern" : cur / 2 == L - 1 ? "at the bow" :
-                                               "amidships");
+    std::string side = (beam == 1) ? "on the centreline" :
+                       (slots[cur].y < 0) ? "port side" :
+                       (slots[cur].y > 0) ? "starboard side" : "centre";
+    if (beam == 2) side = slots[cur].y == 0 ? "port side" : "starboard side";
+    w.putstr_n(1, py++, c_white, c_black, TERM_COLS - 2, "Deck square: %s, %s",
+               side.c_str(), slots[cur].x == -half ? "at the stern" :
+               slots[cur].x == half ? "at the bow" : "amidships");
     if (here) {
       w.putstr_n(3, py++, here->col, c_black, TERM_COLS - 4, "%s - %s",
                  here->name, here->effect);
@@ -788,8 +796,21 @@ void Game::boat_editor(bool yard, int price_pct)
     }
     Point p = input_direction(ch);
     if (p.x != -2 && !(ch >= 'a' && ch <= 'i' && ch != 'h')) {
-      int col = cur / 2 + p.x, side = cur % 2 + p.y;
-      if (col >= 0 && col < L && side >= 0 && side < 2) cur = col * 2 + side;
+      int to = deck_slot_index(boat.cls, Point(slots[cur].x + p.x,
+                                               slots[cur].y + p.y));
+      if (to >= 0 && to < cells) {
+        cur = to;
+        if (boat.deck[cur] == "helm") {       // step over the wheel
+          int past = deck_slot_index(boat.cls, Point(slots[cur].x + p.x,
+                                                     slots[cur].y + p.y));
+          if (past >= 0 && past < cells) cur = past;
+          else note = "That's the wheel - it stays where it is.";
+        }
+      }
+      continue;
+    }
+    if (boat.deck[cur] == "helm" && (ch == 'x' || (ch >= 'a' && ch <= 'i'))) {
+      note = "That's the wheel - it stays where it is.";
       continue;
     }
     bool tools_ok = have_amount("hammer") > 0 || have_amount("wrench") > 0;
@@ -828,7 +849,7 @@ void Game::boat_editor(bool yard, int price_pct)
                "out first (x).";
         continue;
       }
-      if (pd.stern_only && cur / 2 != 0) {
+      if (pd.stern_only && slots[cur].x != -half) {
         note = std::string("A ") + pd.name + " goes at the stern.";
         continue;
       }
@@ -944,33 +965,38 @@ bool Game::use_hull_patch(Item it)
 
 // Older saves and class changes: make the deck the right size, gun counts
 // become gun parts.  Returns what parts that no longer fit were worth.
-int Game::fit_deck()
+// After a class change: the deck is already re-laid for the new hull
+// (Boat::recompute).  Parts from `old_deck` that didn't make it across, guns
+// beyond the new mounts, and stern-only parts not at the stern are sold back
+// at half price.  Returns the refund.
+int Game::fit_deck(const std::vector<std::string> &old_deck)
 {
-  int cells = BOAT_CLASSES[boat.cls].length * 2;
+  boat.recompute();
   int refund = 0;
-// Guns from before there was a deck
-  int want_mg = boat.guns_mg - boat_part_count("mg");
-  int want_cannon = boat.guns_cannon - boat_part_count("cannon");
-  if (boat.deck.size() < cells) boat.deck.resize(cells, "");
-  for (int i = 0; i < boat.deck.size() && (want_mg > 0 || want_cannon > 0); i++) {
-    if (!boat.deck[i].empty()) continue;
-    if (want_mg > 0) { boat.deck[i] = "mg"; want_mg--; }
-    else { boat.deck[i] = "cannon"; want_cannon--; }
+// Parts lost in the re-lay
+  std::map<std::string, int> had, have;
+  for (int i = 0; i < old_deck.size(); i++) had[old_deck[i]]++;
+  for (int i = 0; i < boat.deck.size(); i++) have[boat.deck[i]]++;
+  for (std::map<std::string, int>::iterator it = had.begin(); it != had.end(); it++) {
+    const Part_def* pd = part_def(it->first);
+    int lost = it->second - have[it->first];
+    if (pd && lost > 0) refund += lost * pd->price / 2;
   }
-// Too many squares, or too many guns, for this hull: sold with the old boat
+// Guns over the mounts, motors away from the stern
+  std::vector<Point> slots = deck_slots(boat.cls);
+  int half = BOAT_CLASSES[boat.cls].length / 2;
   int guns = 0;
-  for (int i = 0; i < boat.deck.size(); i++) {
+  for (int i = 0; i < boat.deck.size() && i < slots.size(); i++) {
     const Part_def* pd = part_def(boat.deck[i]);
     if (!pd) continue;
     bool gun = (boat.deck[i] == "mg" || boat.deck[i] == "cannon");
     if (gun) guns++;
-    if (i >= cells || (gun && guns > BOAT_CLASSES[boat.cls].mounts) ||
-        (pd->stern_only && i / 2 != 0)) {
+    if ((gun && guns > BOAT_CLASSES[boat.cls].mounts) ||
+        (pd->stern_only && slots[i].x != -half)) {
       refund += pd->price / 2;
       boat.deck[i] = "";
     }
   }
-  boat.deck.resize(cells, "");
   boat.recompute();
   return refund;
 }

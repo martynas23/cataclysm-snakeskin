@@ -47,6 +47,7 @@ B         = boat_editor
 $         = sleep
 |         = wait
 /         = follow_course
+H         = helm
 @         = status
 K         = skills
 Q         = quit

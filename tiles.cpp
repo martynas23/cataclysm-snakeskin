@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <map>
+#include <set>
 #include <cmath>
 
 /* Deadwater: tiles.
@@ -591,6 +592,120 @@ void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
   }
 }
 
+// Deadwater: a boat built from the tileset's vehicle sprites, tile by tile,
+// the way CDDA draws vehicles: deck planking (wood, tarred, plate, armour, or
+// painted), a pointed bow on the front row, a rail round the edge, and each
+// fitted part on its own tile.  At a diagonal heading the tiles stay square
+// and step, as CDDA's vehicles do.  (dcx, dcy): pixel centre of the deck
+// tile.  style: 0 yours, 1 raider, 2 patrol (a single tile, no deck).
+void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
+                 int cls, int plating, int paint,
+                 const std::vector<std::string>* deck, int style)
+{
+  int T = TW_DRAW;
+  if (hx == 0 && hy == 0) hx = 1;
+  std::vector<Point> off;
+  int beam = 1;
+  if (style == 0) {
+    beam = boat_beam(cls);
+    off = boat_offsets(BOAT_CLASSES[cls].length, beam, hx, hy);
+  } else {
+    off.push_back(Point(0, 0));
+  }
+  std::set<long long> in;
+  for (int i = 0; i < off.size(); i++) in.insert((long long)off[i].x * 1000 + off[i].y);
+  bool cardinal = (hx == 0 || hy == 0);
+  int maxu = -999;
+  for (int i = 0; i < off.size(); i++) {
+    maxu = std::max(maxu, off[i].x * hx + off[i].y * hy);
+  }
+  int dir = (hx > 0) ? 0 : (hy > 0) ? 1 : (hx < 0) ? 2 : 3;   // E S W N
+// Planking and its colour
+  const char* base = "vp_frame_wood_cover";
+  int tr = 100, tg = 100, tb = 100;
+  Hull_paint hp = paint_for(style == 1 ? HULL_RAIDER : style == 2 ? HULL_PATROL :
+                            HULL_PLAYER, plating, paint);
+  if (style == 1) { tr = 62; tg = 52; tb = 48; }
+  else if (style == 2) { base = "vp_trunk_floor"; tr = 96; tg = 100; tb = 106; }
+  else if (paint > 0) {
+    base = "vp_trunk_floor";
+    tr = std::max(20, std::min(200, hp.r * 100 / 150));
+    tg = std::max(20, std::min(200, hp.g * 100 / 150));
+    tb = std::max(20, std::min(200, hp.b * 100 / 150));
+  } else if (plating == 1) { tr = 60; tg = 52; tb = 48; }
+  else if (plating == 2) { base = "vp_trunk_floor"; tr = 66; tg = 88; tb = 120; }
+  else if (plating >= 3) { base = "vp_trunk_floor"; }
+  std::map<std::string, Tile_ref>::iterator bi = TS.ids.find(base);
+  int base_idx = (bi == TS.ids.end()) ? -1 :
+                 (bi->second.fg >= 0 ? bi->second.fg : bi->second.bg);
+  float px_ = -hy, py_ = hx;                 // across the deck (unnormalised)
+  float plen = std::sqrt(px_ * px_ + py_ * py_);
+  float centre_v = (beam == 2) ? 0.5f : 0.0f;
+// Shadow
+  for (int i = 0; i < off.size(); i++) {
+    int x0 = (int)(dcx - T / 2.0f) + off[i].x * T + 3;
+    int y0 = (int)(dcy - T / 2.0f) + off[i].y * T + 3;
+    for (int y = y0; y < y0 + T; y++) {
+      for (int x = x0; x < x0 + T; x++) cv.darken(x, y, 70);
+    }
+  }
+// Deck tiles
+  for (int i = 0; i < off.size(); i++) {
+    int x0 = (int)(dcx - T / 2.0f) + off[i].x * T;
+    int y0 = (int)(dcy - T / 2.0f) + off[i].y * T;
+    if (!cv.visible(x0 + T / 2, y0 + T / 2)) continue;
+    int taper = 0, k2 = 0;
+    int u = off[i].x * hx + off[i].y * hy;
+    if (cardinal && u == maxu) {
+// The tile's offset from the centreline, along the screen axis the taper
+// cuts across (y for east/west, x for north/south), in half tiles
+      taper = 1;
+      float cx = centre_v * px_ / plen, cy = centre_v * py_ / plen;
+      float k = (dir == 0 || dir == 2) ? off[i].y - cy : off[i].x - cx;
+      k2 = (int)floor(k * 2 + 0.5f);
+    }
+    tiles_style(tr, tg, tb, taper, dir, k2, beam);
+    if (base_idx >= 0) {
+      tiles_blit(SHEET_TILES, base_idx, TS.tw, TS.th, x0, y0, T, T, 0);
+    }
+    tiles_unstyle();
+// The rail along open edges (not on the shaped bow)
+    if (taper) continue;
+    int rail = std::max(1, T / 12);
+    const int nx[4] = { 0, 1, 0, -1 }, ny[4] = { -1, 0, 1, 0 };
+    for (int d = 0; d < 4; d++) {
+      if (in.count((long long)(off[i].x + nx[d]) * 1000 + off[i].y + ny[d])) continue;
+      for (int k = 0; k < T; k++) {
+        for (int w = 0; w < rail * 2; w++) {
+          int x = (d == 1) ? x0 + T - 1 - w : (d == 3) ? x0 + w : x0 + k;
+          int y = (d == 2) ? y0 + T - 1 - w : (d == 0) ? y0 + w : y0 + k;
+          unsigned int col = (w < rail) ? rgb(hp.er, hp.eg, hp.eb) :
+                                          rgb(hp.rr, hp.rg, hp.rb);
+          cv.blend(x, y, col, 255);
+        }
+      }
+    }
+  }
+// Fittings on their own tiles
+  if (deck && style == 0) {
+    std::vector<Point> slots = deck_slots(cls);
+    int rot = (hx > 0) ? 1 : (hx < 0) ? 3 : (hy > 0) ? 2 : 0;
+    for (int i = 0; i < deck->size() && i < slots.size(); i++) {
+      const std::string &id = (*deck)[i];
+      if (id.empty()) continue;
+      const char* spr = (id == "helm") ? "vp_controls" : part_sprite(id);
+      if (!*spr) continue;
+      std::map<std::string, Tile_ref>::iterator it = TS.ids.find(spr);
+      if (it == TS.ids.end()) continue;
+      int idx = it->second.fg >= 0 ? it->second.fg : it->second.bg;
+      Point o = slot_offset(cls, slots[i], hx, hy);
+      int x0 = (int)(dcx - T / 2.0f) + o.x * T, y0 = (int)(dcy - T / 2.0f) + o.y * T;
+      if (!cv.visible(x0 + T / 2, y0 + T / 2)) continue;
+      tiles_blit(SHEET_TILES, idx, TS.tw, TS.th, x0, y0, T, T, rot);
+    }
+  }
+}
+
 void normalize(float &x, float &y)
 {
   float l = sqrt(x * x + y * y);
@@ -1096,19 +1211,9 @@ void Game::draw_tiles_view()
 // Pass 3: boats - yours, then any boat-crewed monsters
   Tripoint deck = to_local(boat.pos);
   if (boat.exists && deck.z == z) {
-    float hx = boat.headx, hy = boat.heady;
-    float diag = (hx != 0 && hy != 0) ? 1.41421f : 1.0f;
-    normalize(hx, hy);
-    int half = boat.length / 2;
-    float L = ((half + 0.5f) * diag - 0.08f) * TW_DRAW;
-    int beam = boat_beam(boat.cls);
-    float W = (beam == 1 ? 0.42f + 0.04f * boat.cls : beam * 0.48f) * TW_DRAW;
-    float off = (beam == 2) ? 0.5f : 0.0f;      // matches boat_offsets()
-    float ccx = ox + (deck.x - x0 + 0.5f) * TW_DRAW - hy * off * TW_DRAW;
-    float ccy = oy + (deck.y - y0 + 0.5f) * TH_DRAW + hx * off * TH_DRAW;
-    draw_hull(cv, ccx, ccy, hx, hy, L, W, HULL_PLAYER, boat.cls,
-              boat.guns_mg, boat.guns_cannon, boat.plating, &boat.deck,
-              boat.paint);
+    draw_vessel(cv, ox + (deck.x - x0 + 0.5f) * TW_DRAW,
+                oy + (deck.y - y0 + 0.5f) * TH_DRAW, boat.headx, boat.heady,
+                boat.cls, boat.plating, boat.paint, &boat.deck, 0);
   }
 
 // Pass 4: whoever's standing where
@@ -1135,11 +1240,10 @@ void Game::draw_tiles_view()
           float hx = player->pos.x - tx, hy = player->pos.y - ty;
           normalize(hx, hy);
           bool patrol = (ids[0] == "boat_patrol");
-          draw_hull(cv, px + TW_DRAW * 0.5f, py + TH_DRAW * 0.5f, hx, hy,
-                    (patrol ? 1.15f : 0.98f) * TW_DRAW,
-                    (patrol ? 0.52f : 0.46f) * TW_DRAW,
-                    patrol ? HULL_PATROL : HULL_RAIDER, patrol ? 1 : 0,
-                    1, 0, 0);
+          int ihx = (hx > 0.38f) ? 1 : (hx < -0.38f) ? -1 : 0;
+          int ihy = (hy > 0.38f) ? 1 : (hy < -0.38f) ? -1 : 0;
+          draw_vessel(cv, px + TW_DRAW * 0.5f, py + TH_DRAW * 0.5f, ihx, ihy,
+                      0, 0, 0, NULL, patrol ? 2 : 1);
 // Crew drawn a size smaller, a little aft, so the hull shows around them
           int full = TW_DRAW, small = TW_DRAW * 3 / 4;
           int sx = px + (full - small) / 2 - (int)(hx * full * 0.2f);
@@ -1297,12 +1401,9 @@ void Game::boat_gallery()
     for (int p = 0; p < 4; p++) {
       int x0 = p * colw * fw + fw, x1 = (p + 1) * colw * fw - fw;
       tiles_fill(x0, y0 + fh, x1 - x0, y1 - y0 - fh, 0x2A5470);
-      int half = BOAT_CLASSES[c].length / 2;
-      float L = (half + 0.5f) * T * 0.78f;
-      int beam = boat_beam(c);
-      float Wd = (beam == 1 ? 0.42f + 0.04f * c : beam * 0.48f) * T * 0.78f;
-      draw_hull(cv, (x0 + x1) / 2.0f, cy, 1.0f, 0.0f, L, Wd, HULL_PLAYER, c,
-                0, 0, p, &nodeck);
+      std::vector<std::string> d(deck_slots(c).size(), "");
+      if (helm_slot(c) >= 0) d[helm_slot(c)] = "helm";
+      draw_vessel(cv, (x0 + x1) / 2.0f, cy, 1, 0, c, p, 0, &d, 0);
     }
   }
 // The paints, on a cutter
@@ -1313,8 +1414,9 @@ void Game::boat_gallery()
     for (int k = 0; k < 7; k++) {
       int x0 = k * pcolw * fw + fw, x1 = (k + 1) * pcolw * fw - fw;
       tiles_fill(x0, y0 + fh, x1 - x0, y1 - y0 - fh, 0x2A5470);
-      draw_hull(cv, (x0 + x1) / 2.0f, cy, 1.0f, 0.0f, 2.2f * T * 0.6f,
-                0.46f * T * 0.78f, HULL_PLAYER, 1, 0, 0, 0, &nodeck, k + 1);
+      std::vector<std::string> d(deck_slots(1).size(), "");
+      if (helm_slot(1) >= 0) d[helm_slot(1)] = "helm";
+      draw_vessel(cv, (x0 + x1) / 2.0f, cy, 1, 0, 1, 0, k + 1, &d, 0);
     }
   }
   present_screen();

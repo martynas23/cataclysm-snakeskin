@@ -149,7 +149,10 @@ bool Game::berth_near(Tripoint centre, int max_rad)
           boat.pos = to_absolute(p);
           boat.headx = hx;
           boat.heady = hy;
-          if (aboard) player->pos = p;
+          if (aboard) {
+            player->pos = p;
+            deck_uv = Point(0, 0);
+          }
           return true;
         }
       }

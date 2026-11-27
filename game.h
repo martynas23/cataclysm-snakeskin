@@ -167,6 +167,11 @@ struct Port_board
 bool is_islander(Entity* ent);   // Deadwater: settlers and guards
 int boat_beam(int cls);          // boat_shape.cpp: tiles across
 std::vector<Point> boat_offsets(int length, int beam, int hx, int hy);
+std::vector<Point> deck_slots(int cls);     // helm.cpp: hull tiles, stern first
+int deck_slot_index(int cls, Point uv);
+int helm_slot(int cls);
+Point slot_offset(int cls, Point uv, int hx, int hy);
+Point slot_of_offset(int cls, Point off, int hx, int hy);
 const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2;
 // Deadwater: tiles (tiles.cpp)
 extern bool TILES_MODE;
@@ -388,7 +393,7 @@ public:
   void boat_part_effects();
   void boat_part_light();
   bool use_hull_patch(Item it);
-  int fit_deck();
+  int fit_deck(const std::vector<std::string> &old_deck);
 // Quests (quests.cpp)
   std::vector<Quest> quests;
   std::map<int, int> quest_taken_day;   // settlement -> day you took its job
@@ -475,6 +480,24 @@ public:
   bool berth_near(Tripoint centre, int max_rad);
   bool relocate_boat();
   bool sail_step(int dx, int dy);
+// The helm and driving (helm.cpp)
+  bool at_helm, autopilot;
+  int throttle;                      // -1 astern, 0 stopped, 1.. ahead
+  Point deck_uv;                     // the player's deck slot
+  Point course_step;                 // follow_course(): the next move
+  int max_throttle();
+  std::string throttle_text();
+  void carry_player();
+  bool boat_try_move(int dx, int dy, int hx, int hy, bool events,
+                     std::string *why);
+  bool boat_try_turn(int hx, int hy);
+  void drive_input(int dx, int dy);
+  void walk_deck(int dx, int dy);
+  void board_boat(Tripoint target);
+  void toggle_helm();
+  void toggle_autopilot();
+  Tripoint gun_tile(const std::string &id);
+  void boat_tick();
   int footprint_reefs(Tripoint deck, int hx, int hy);
   void rough_water_tick(Point wt);
   int last_rough;

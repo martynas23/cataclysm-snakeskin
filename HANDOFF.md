@@ -349,6 +349,19 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Saving and display:** saved as `PAINT`; the gallery has a paint row.
 - **Piers are drawn by hand** (`draw_pier_tile`, alias `t_swater_dp+draw_pier`). ChestHole's pier pieces are a narrow walkway with water baked in, which looked too thin. Fences and railings use similar thin art on purpose.
 - **Test mode (`--test`)** starts aboard a boat; normal games start without one.
+- **Driving like a CDDA car (`helm.cpp`):**
+  - **Deck slots:** every hull tile is a deck slot (`deck_slots(cls)`: the footprint at heading east, sorted stern to bow), and slot (0,0), the boat's position, is the wheel. `Boat::recompute()` re-lays a deck built for another hull (older saves, class changes) and keeps parts in order. `fit_deck(old_deck)` refunds what didn't fit.
+  - **At the helm** (`at_helm`; `H` on the wheel tile): up and down change `throttle` (-1 astern, 0 stopped, 1..`max_throttle()`, which is speed_rating/50 rounded, +1 at Seamanship 4). Left and right turn one heading if the hull fits turned (`boat_try_turn`); diagonals do both. Each costs 25 AP.
+  - **Each turn** `boat_tick()` (main loop, after the player) moves her |throttle| tiles along her heading (`boat_try_move`: footprint, reefs, flotsam, rough water, sea events). If blocked, she rams creatures (6-12 bash x speed) or runs aground (2-4 hull x speed) and stops. A crash interrupts waiting or sleep.
+  - **Autopilot** (`/`, from the helm): each step follows `follow_course()`'s planned move (`course_step`; the planner no longer moves anything itself), turning or sliding. It stops on arrival or when blocked.
+  - **Off the helm:** movement walks the deck (`walk_deck`; `deck_uv` remembers your slot). `carry_player()` keeps you on your slot as she moves and turns. You can't step ashore while she's under way. Boarding puts you on the tile you climbed onto (`board_boat`). Loading puts you at the wheel, stopped.
+  - **Guns** fire from their own tiles (`gun_tile("mg")` / `gun_tile("cannon")`).
+- **Boats are drawn from the tileset (`draw_vessel` in tiles.cpp):** each hull tile is a vehicle sprite: `vp_frame_wood_cover` planks (tarred tint at plating 1), or `vp_trunk_floor` plate (blue at plating 2, steel at plating 3, or tinted to the paint colour).
+  - **Bow:** at cardinal headings the front row is cut to one point (`tiles_style` taper in catacurse.cpp: the whole row, across the beam).
+  - **Rail:** a 2-colour rail runs along open edges, plus a drop shadow.
+  - **Parts:** the wheel (`vp_controls`) and other parts are drawn on their own tiles, turned to the heading.
+  - **Diagonals:** tiles stay square and step, as CDDA's vehicles do.
+  - **Other boats:** raider and patrol boats use the same drawing on one tile. The gallery shows the new look.
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

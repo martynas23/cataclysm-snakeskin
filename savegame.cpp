@@ -741,6 +741,15 @@ bool Game::load_game(std::string world_name)
   game_over = false;
   reset_cargo_items();      // crate items are rebuilt from the contracts
   relocate_boat();          // a hull from an older save may need more room
+  throttle = 0;
+  autopilot = false;
+  if (aboard && boat.exists) {
+    player->pos = to_local(boat.pos);
+    deck_uv = Point(0, 0);
+    at_helm = true;
+  } else {
+    at_helm = false;
+  }
   add_msg("<c=ltgreen>Welcome back to %s. It is %s.<c=/>",
           worldmap->get_name().c_str(), time.get_text().c_str());
   return true;

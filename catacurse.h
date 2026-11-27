@@ -158,6 +158,9 @@ bool tiles_load_sheet(int which, const char* path);
 void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
                 int dw, int dh, int rot = 0);
 unsigned int* tiles_buffer(int &w, int &h);
+void tiles_style(int tint_r, int tint_g, int tint_b, int taper, int taper_dir,
+                 int k2 = 0, int beam = 1);
+void tiles_unstyle();
 void tiles_fill(int px, int py, int w, int h, unsigned int rgb);
 void tiles_dim(int px, int py, int w, int h);
 void get_font_size(int &w, int &h);

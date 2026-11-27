@@ -23,6 +23,8 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  at_helm = autopilot = false;
+  throttle = 0;
   last_rough = 0;
   fog_left  = 0;
   tile_bullet_on = false;
@@ -229,6 +231,8 @@ bool Game::setup_new_game(int world_index)
   if (TESTING_MODE && place_boat_near_player()) {   // --test: start aboard
     player->pos = to_local(boat.pos);
     aboard = true;
+    at_helm = true;
+    deck_uv = Point(0, 0);
   }
   if (!boat.exists)
   add_msg("<c=yellow>You wash up with nothing but the clothes on your back. "
@@ -447,6 +451,11 @@ bool Game::main_loop()
       return false;
     }
   }
+// Deadwater: the boat moves under her own way
+  boat_tick();
+  if (check_player_death()) {
+    return false;
+  }
 // Map processes fields after the player
   map->process_fields();
 // Shift the map - it's likely that the player moved or something
@@ -612,7 +621,11 @@ there.<c=/>", map->get_name(player->pos).c_str());
       break;
 
     case IACTION_FOLLOW_COURSE:
-      follow_course();
+      toggle_autopilot();
+      break;
+
+    case IACTION_HELM:
+      toggle_helm();
       break;
 
     case IACTION_ZOOM_IN:
@@ -1552,7 +1565,9 @@ void Game::player_move(int xdif, int ydif)
 // Deadwater: sailing.  Aboard, you can move over any water; stepping onto
 // land means going ashore and leaving the boat moored.
   if (aboard && !ent) {
-    sail_step(xdif, ydif);       // Deadwater: the whole hull (boat_shape.cpp)
+// Deadwater: at the helm the keys drive; otherwise you walk the deck
+    if (at_helm) drive_input(xdif, ydif);
+    else walk_deck(xdif, ydif);
     return;
   }
   if (false) {
@@ -1588,8 +1603,10 @@ void Game::player_move(int xdif, int ydif)
     return;
   }
   if (!aboard && !ent && boat_occupies(target)) {
-    aboard = true;
-    player->pos = to_local(boat.pos);      // on deck, wherever you climbed
+    board_boat(target);
+    return;
+  }
+  if (false) {
     player->use_ap(100);
     add_msg("You climb aboard the %s.", boat.name.c_str());
     return;
@@ -1852,7 +1869,14 @@ void Game::update_hud()
     st << "<c=ltblue>STORM<c=/>  ";
   }
   if (aboard) {
-    st << "<c=ltblue>Aboard the " << boat.name << "<c=/>\n";
+    st << "<c=ltblue>Aboard the " << boat.name << "<c=/>";
+    if (at_helm) st << " <c=yellow>at the helm<c=/>";
+    st << "\n";
+    st << (throttle != 0 ? "<c=ltgreen>" : "<c=ltgray>") << throttle_text() <<
+          "<c=/>";
+    if (autopilot) st << " <c=ltcyan>autopilot<c=/>";
+    else if (!at_helm && throttle != 0) st << " <c=yellow>(nobody steering)<c=/>";
+    st << "\n";
   } else if (boat.exists) {
     st << "<c=ltgray>Ashore<c=/> (the " << boat.name << " is moored)\n";
   } else {

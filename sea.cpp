@@ -361,13 +361,7 @@ void Game::sea_update()
       if (one_in(4)) {   // the wind shoves the boat
         int nx = player->pos.x + wind_dx, ny = player->pos.y + wind_dy;
         Tripoint t(nx, ny, player->pos.z);
-        if (footprint_ok(t, boat.headx, boat.heady, true, NULL)) {
-          player->pos = t;
-          boat.pos = to_absolute(t);
-          if (map->get_name(t) == "reef") {
-            damage_hull(rng(2, 6), "The wind drives you onto a reef!");
-          }
-        }
+        boat_try_move(wind_dx, wind_dy, boat.headx, boat.heady, false, NULL);
       }
       if (rng(1, 1000) <= 10) {
         damage_hull(rng(1, 3), "A wave slams into the hull.");
@@ -886,7 +880,7 @@ std::string Game::nav_heading()
   }
   return h.settlements[nav_target].name + " " +
          num(rl_dist(here, h.settlements[nav_target].pos)) + "lg, steer " +
-         direction_to(here, aim) + " (/ holds course)";
+         direction_to(here, aim) + " (/ autopilot)";
 }
 
 // Deadwater: hold the course (/).  Each press moves the boat one tile along
@@ -895,6 +889,7 @@ std::string Game::nav_heading()
 // aground guessing at a compass heading.
 void Game::follow_course()
 {
+  course_step = Point(0, 0);
   if (!aboard || !boat.exists) {
     add_msg("You need to be at the helm.");
     return;
@@ -947,7 +942,8 @@ void Game::follow_course()
 // Dijkstra over water from the boat (reefs cost a lot; not impassable)
   std::priority_queue<std::pair<int, int>, std::vector<std::pair<int, int> >,
                       std::greater<std::pair<int, int> > > open;
-  int start = player->pos.x * N + player->pos.y;
+  Tripoint deck0 = to_local(boat.pos);
+  int start = deck0.x * N + deck0.y;
   cost[start] = 0;
   open.push(std::make_pair(0, start));
   int found = -1, expanded = 0;
@@ -988,9 +984,8 @@ void Game::follow_course()
   }
   int step = found;
   while (from[step] != start && from[step] != -1) step = from[step];
-  int sx = step / N - player->pos.x, sy = step % N - player->pos.y;
-  if (sx == 0 && sy == 0) return;
-  player_move(sx, sy);
+  int sx = step / N - deck0.x, sy = step % N - deck0.y;
+  course_step = Point(sx, sy);           // boat_tick() makes the move
 }
 
 // ---------------------------------------------------------------------------

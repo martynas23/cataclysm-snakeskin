@@ -2,6 +2,8 @@
 #include "catacurse.h"
 #include <vector>
 #include <map>
+#include <cmath>
+#include <algorithm>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <cstdlib>
@@ -989,6 +991,44 @@ Sprite_sheet* scaled_sheet(int which, int tile_w, int tile_h, int dw, int dh)
 // Draw tile `index` (tile_w x tile_h cells in the sheet) from sheet `which`
 // at pixel (px, py), drawn at dw x dh and turned `rot` quarter turns
 // clockwise.  Tiles are square, so rotation keeps the size.
+// Deadwater: a colour multiplier (percent per channel) and a bow taper for
+// boat tiles, applied by tiles_blit while set (tiles_style / tiles_unstyle).
+int TILE_TINT_R = 100, TILE_TINT_G = 100, TILE_TINT_B = 100;
+int TILE_TAPER = 0, TILE_TAPER_DIR = 0, TILE_TAPER_K2 = 0, TILE_TAPER_BEAM = 1;
+
+// taper: 0 none, 1 this tile is on the bow row.  k2: the tile's offset across
+// the boat from her centreline, in half tiles; beam: the boat's width.  The
+// whole bow row is cut to one point.
+void tiles_style(int tint_r, int tint_g, int tint_b, int taper, int taper_dir,
+                 int k2, int beam)
+{
+    TILE_TINT_R = tint_r; TILE_TINT_G = tint_g; TILE_TINT_B = tint_b;
+    TILE_TAPER = taper; TILE_TAPER_DIR = taper_dir & 3;
+    TILE_TAPER_K2 = k2; TILE_TAPER_BEAM = beam < 1 ? 1 : beam;
+}
+
+void tiles_unstyle()
+{
+    tiles_style(100, 100, 100, 0, 0, 0, 1);
+}
+
+// Is (x, y) in a w x h tile kept by the taper?  taper 1: a point toward
+// TILE_TAPER_DIR (0 E, 1 S, 2 W, 3 N); 2 / 3: the bow's side tiles, cut
+// away on the negative / positive side.
+static bool taper_keep(int x, int y, int w, int h)
+{
+    float a, c;
+    switch (TILE_TAPER_DIR) {
+        case 0:  a = (x + 0.5f) / w;       c = (y + 0.5f - h / 2.0f) / (h / 2.0f); break;
+        case 2:  a = 1 - (x + 0.5f) / w;   c = (y + 0.5f - h / 2.0f) / (h / 2.0f); break;
+        case 1:  a = (y + 0.5f) / h;       c = (x + 0.5f - w / 2.0f) / (w / 2.0f); break;
+        default: a = 1 - (y + 0.5f) / h;   c = (x + 0.5f - w / 2.0f) / (w / 2.0f); break;
+    }
+// Across the whole boat: -1 .. 1 from one side to the other
+    float g = (TILE_TAPER_K2 / 2.0f + c / 2.0f) / (TILE_TAPER_BEAM / 2.0f);
+    return fabs(g) <= 1.0f - a * 0.97f;
+}
+
 void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
                 int dw, int dh, int rot)
 {
@@ -1019,9 +1059,16 @@ void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
                 case 3:  sx = tw - 1 - y; sy = x;          break;
                 default: sx = x;          sy = y;          break;
             }
+            if (TILE_TAPER && !taper_keep(x, y, tw, th)) continue;
             unsigned int s = sh->px[(sy0 + sy) * sh->w + sx0 + sx];
             unsigned int a = s >> 24;
             if (a == 0) continue;
+            if (TILE_TINT_R != 100 || TILE_TINT_G != 100 || TILE_TINT_B != 100) {
+                unsigned int r = std::min(255u, ((s >> 16) & 255) * TILE_TINT_R / 100);
+                unsigned int g = std::min(255u, ((s >> 8) & 255) * TILE_TINT_G / 100);
+                unsigned int b = std::min(255u, (s & 255) * TILE_TINT_B / 100);
+                s = (a << 24) | (r << 16) | (g << 8) | b;
+            }
             if (a == 255) {
                 dst[dx] = s & 0xFFFFFF;
             } else {

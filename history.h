@@ -163,6 +163,8 @@ private:
   void raid(int attacker, int defender);
   void bury_dead_factions();
   bool bandits_alive();
+  int  bandit_gangs();                // living bandit factions
+  int  bandit_lairs();                // living bandit settlements
   void spawn_bandits();
   void finish();
 

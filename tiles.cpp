@@ -1325,8 +1325,6 @@ void Game::draw_tiles_view()
       draw_cursor(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, 0xFFE040);
     }
   }
-// Deadwater: which way the harbor you've marked lies
-  draw_waypoint_arrow(pw, ph);
 }
 
 // Redraw the map view after overlays were added (aiming cursors and the like)

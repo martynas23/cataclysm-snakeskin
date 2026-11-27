@@ -301,9 +301,9 @@ Point Worldmap::get_point(int posx, int posy)
 {
 /* Deadwater: the sea chart.  The left side is the world map around the
  * cursor with overlays (your boat, the harbor you've marked, harbors your
- * cargo is bound for, and a suggested route); the right side is a panel with
+ * cargo is bound for); the right side is a panel with
  * what's under the cursor, your heading, a legend and the keys.  The game sets
- * chart_boat / chart_target / chart_route / chart_cargo before calling this.
+ * chart_boat / chart_target / chart_cargo before calling this.
  */
   int xdim, ydim;
   get_screen_dims(xdim, ydim);
@@ -326,10 +326,6 @@ Point Worldmap::get_point(int posx, int posy)
   int ppt = 6;
   if (pix) zoom = 2;
   while (!done) {
-    std::set<int> route;
-    for (int i = 0; i < chart_route.size(); i++) {
-      route.insert(chart_route[i].x * WORLDMAP_SIZE + chart_route[i].y);
-    }
     std::set<int> cargo;
     for (int i = 0; i < chart_cargo.size(); i++) {
       int s = chart_cargo[i];
@@ -351,7 +347,7 @@ Point Worldmap::get_point(int posx, int posy)
         int land = 0;
         glyph sym = glyph('~', c_blue, c_black), land_sym = sym, mark = sym;
         int charted_n = 0;
-        bool has_mark = false, on_route = false, has_cargo = false,
+        bool has_mark = false, has_cargo = false,
              has_target = false, has_boat = false, alive_mark = false;
         for (int dx = 0; dx < zoom; dx++) {
           for (int dy = 0; dy < zoom; dy++) {
@@ -374,7 +370,6 @@ Point Worldmap::get_point(int posx, int posy)
             }
             if (zoom == 1) sym = g;
             if (inb && charted(terx, tery)) charted_n++;
-            on_route   = on_route || (inb && route.count(key));
             has_cargo  = has_cargo || (inb && cargo.count(key));
             has_target = has_target || (terx == target.x && tery == target.y);
             has_boat   = has_boat || (terx == chart_boat.x &&
@@ -390,9 +385,6 @@ Point Worldmap::get_point(int posx, int posy)
           if (has_mark) sym = mark;
           else if (land * 4 >= zoom * zoom) sym = land_sym;
           else if (land > 0) sym = glyph('.', c_yellow, c_black);
-        }
-        if (on_route && (sym.symbol == '~' || sym.symbol == ' ')) {
-          sym = glyph(zoom > 1 ? ':' : '.', c_ltgreen, c_black);
         }
         if (has_cargo) {
           sym = glyph('!', c_yellow, c_black);
@@ -528,8 +520,6 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "you + heading");
       w_panel.putch(px, row, c_pink, c_black, 'O');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "marked harbor");
-      w_panel.putch(px, row, c_yellow, c_black, '-');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "route");
       w_panel.putch(px, row, c_yellow, c_black, '!');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "cargo bound here");
       w_panel.putch(px, row, c_ltcyan, c_black, '#');
@@ -549,8 +539,6 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "marked harbor");
     w_panel.putch(px, row, c_yellow, c_black, '!');
     w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "cargo bound here");
-    w_panel.putch(px, row, c_ltgreen, c_black, '.');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "suggested route");
     w_panel.putch(px, row, c_ltcyan, c_black, '*');
     w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2,
                      "harbor (by owner)");
@@ -648,7 +636,6 @@ Point Worldmap::get_point(int posx, int posy)
         if (here_settlement != -1) {
           GAME.set_nav_target(here_settlement);
           chart_target = GAME.nav_target;
-          chart_route = GAME.nav_route;
         }
         break;
 

@@ -421,14 +421,12 @@ public:
   bool mm_on;                        // the minimap is drawn in pixels
   int mm_x, mm_y, mm_w, mm_h;        // its place in the HUD, in characters
   void draw_pixel_minimap();
-  void draw_waypoint_arrow(int pw, int ph);
-  Point nav_aim;                     // where nav_heading() is steering for
   int  lose_cargo(int crates);     // random crates overboard; returns count
   int  seize_cargo(int crates);    // most valuable first; returns count
   void damage_hull(int amount, std::string why);
   std::string cargo_loss_text(int lost);
   bool set_nav_target(int settlement);  // mark a harbor on the chart
-  std::string nav_heading();       // "Bellstead 21lg, steer S"
+  std::string nav_heading();       // "Bellstead 21 lg S" (straight line)
 
 /**** Contained data ****/
   Boat boat;
@@ -470,12 +468,9 @@ public:
   void track_goals();
   int last_port;                     // for "you come alongside" messages
   int nav_target;                    // settlement marked on the chart, or -1
-  std::vector<Point> nav_route;      // suggested sea route (world tiles)
   int last_sea_spawn;                // uid of the last spawn_sea_monster()
   std::map<int, int> cutter_faction; // patrol cutter uid -> its faction
   std::map<int, int> cutter_asked;   // cutter uid -> turn it may ask again
-  Point nav_route_from;             // where it was plotted from
-  void compute_nav_route(Point start);
   int seaworthiness();               // class + plating (sea.cpp)
 // The boat's footprint (boat_shape.cpp)
   std::vector<Tripoint> boat_footprint(Tripoint deck, int hx, int hy);

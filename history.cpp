@@ -503,8 +503,22 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
       continue;
     }
     int w;
-    if (bandit) {      // bandits like small, out-of-the-way rocks
+    if (bandit) {
+// Bandits like small, out-of-the-way rocks, well away from home waters and
+// from other lairs, so they spread across the whole sea
+      if (!islands.empty() && rl_dist(isl.center, islands[0].center) < 14) {
+        continue;
+      }
       w = 2000 / (isl.size + 20) + 10;
+      int nearest = 60;
+      for (int s = 0; s < settlements.size(); s++) {
+        if (settlements[s].state == SETTLEMENT_ALIVE &&
+            factions[settlements[s].faction].type == FACTION_BANDITS) {
+          nearest = std::min(nearest, rl_dist(isl.center,
+                                              islands[settlements[s].island].center));
+        }
+      }
+      w = w * (nearest + 4) / 16;
     } else {
       w = isl.capacity * 10 / (d + 8);
       w = w * (150 - isl.danger) / 150;
@@ -639,14 +653,14 @@ void History::the_fall()
       " is overrun within a month.");
   log("Whoever can find a boat flees for the islands.");
 
-// Four to six flotillas.  At least one band of settlers, and always one
-// band of deserters who keep their rifles and take to raiding.
+// Six to nine flotillas.  At least one band of settlers, and two or three
+// bands of deserters who keep their rifles and take to raiding.
   int count = rng(6, 9);
   for (int i = 0; i < count; i++) {
     Faction_type type;
     if (i == 0) {
       type = FACTION_SETTLERS;
-    } else if (i == 1) {
+    } else if (i == 1 || i == 2 || (i == 3 && one_in(2))) {
       type = FACTION_BANDITS;
     } else {
       type = random_civil_type();
@@ -727,8 +741,9 @@ void History::arrivals()
     }
   }
 
-// There are always bandits.  When one gang dies, another rises.
-  if (!bandits_alive() && year >= 4 && one_in(6)) {
+// There are always bandits.  When a gang dies, another rises; there are
+// never fewer than two for long.
+  if (bandit_gangs() < 2 && year >= 4 && one_in(5)) {
     spawn_bandits();
   }
 
@@ -970,12 +985,12 @@ void History::faction_affairs()
       Hist_settlement &set = settlements[own[k]];
       int cap = islands[set.island].capacity;
       bool bandit = (type == FACTION_BANDITS);
-      int need = bandit ? 140 : 200;
+      int need = bandit ? 100 : 200;
       if (set.population >= need &&
           (bandit || set.population * 10 >= cap * 4 ||
-           set.population >= 600) && one_in(5)) {
+           set.population >= 600) && one_in(bandit ? 3 : 5)) {
         int island = pick_island(f, islands[set.island].center,
-                                 bandit ? 45 : 40, true);
+                                 bandit ? 70 : 40, true);
         if (island == -1) {
           continue;
         }
@@ -1302,10 +1317,54 @@ void History::bury_dead_factions()
 
 void History::finish()
 {
-  if (!bandits_alive()) {
-    spawn_bandits();
+// Enough lairs that every part of the sea has its raiders: one per dozen
+// islands worth settling, 4 to 8
+  int worth = 0;
+  for (int i = 0; i < islands.size(); i++) {
+    if (islands[i].size >= 6 && i != world->get_mainland_id()) worth++;
+  }
+  int want = std::max(4, std::min(8, worth / 12));
+  for (int tries = 0; tries < 12 && bandit_lairs() < want; tries++) {
+    if (bandit_gangs() < 3 || one_in(2)) {
+      spawn_bandits();
+    } else {                       // an existing gang opens another lair
+      std::vector<int> lairs;
+      for (int s = 0; s < settlements.size(); s++) {
+        if (settlements[s].state == SETTLEMENT_ALIVE &&
+            factions[settlements[s].faction].type == FACTION_BANDITS) {
+          lairs.push_back(s);
+        }
+      }
+      if (lairs.empty()) continue;
+      Hist_settlement &from = settlements[lairs[rng(0, lairs.size() - 1)]];
+      int f = from.faction;
+      int island = pick_island(f, islands[from.island].center, 0, true);
+      if (island == -1) continue;
+      int ns = found_settlement(f, island, rng(35, 70), -1);
+      log(factions[f].name + " open a new lair at " + settlements[ns].name +
+          " on " + island_ref(island) + ".");
+    }
   }
   rebuild_markers();
+}
+
+int History::bandit_gangs()
+{
+  int n = 0;
+  for (int f = 0; f < factions.size(); f++) {
+    if (factions[f].type == FACTION_BANDITS && factions[f].ended == -1) n++;
+  }
+  return n;
+}
+
+int History::bandit_lairs()
+{
+  int n = 0;
+  for (int s = 0; s < settlements.size(); s++) {
+    if (settlements[s].state == SETTLEMENT_ALIVE &&
+        factions[settlements[s].faction].type == FACTION_BANDITS) n++;
+  }
+  return n;
 }
 
 void History::rebuild_markers()

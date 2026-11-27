@@ -437,6 +437,7 @@ void Game::port_menu(int s)
       c.deadline = time.get_turn() + dist * TURNS_PER_LEAGUE * 2 + HOURS(1);
       contracts.push_back(c);
       know_harbor(c.to);               // they tell you where it's going
+      reveal_chart(h.settlements[c.to].pos, 1);   // ...and you mark the spot
       offers.erase(offers.begin() + oi);
       note = "Dockhands load " + crates_of(c.crates, c.cargo) + " into the " +
              boat.name + "'s hold. Get them to " +
@@ -788,7 +789,6 @@ void Game::check_contracts()
     last_port = p;
     if (p != -1 && p == nav_target) {
       nav_target = -1;
-      nav_route.clear();
     }
     if (p != -1) {
       Hist_settlement &s = h.settlements[p];

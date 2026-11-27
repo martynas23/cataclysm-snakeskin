@@ -657,14 +657,6 @@ void Game::update_minimap(cuss::element* minimap)
       int tx = cx + x, ty = cy + y;
       glyph g = worldmap->chart_glyph(tx, ty);
       Point p(tx, ty);
-      if (g.symbol == '~') {
-        for (int i = 0; i < nav_route.size(); i++) {
-          if (nav_route[i] == p) {
-            g = glyph('.', c_ltgreen, c_black);
-            break;
-          }
-        }
-      }
       for (int i = 0; i < contracts.size(); i++) {
         if (contracts[i].to >= 0 && contracts[i].crates > 0 &&
             h.settlements[contracts[i].to].pos == p) {
@@ -770,78 +762,12 @@ void Game::damage_hull(int amount, std::string why)
 }
 
 // ---------------------------------------------------------------------------
-// Navigation: mark a harbor on the chart.  The sea route is shown on the
-// world map (M) and the heading on the HUD; you do the sailing.
+// Navigation: mark a harbor on the chart.  The chart (M) and minimap ring it,
+// and the HUD gives its distance and bearing; no route - you find the way.
 
-// The fastest sea route from start to the harbor, in world tiles.  Every
-// move (straight or diagonal) costs the same at sea, so this is a shortest
-// path in moves; among equally short ones it prefers fewer diagonals and
-// keeping off the coast (reefs), so the line you're shown is the one you'd
-// sail.
-void Game::compute_nav_route(Point start)
-{
-  nav_route.clear();
-  if (nav_target < 0) {
-    return;
-  }
-  const int W = WORLDMAP_SIZE;
-  Point goal = worldmap->history.settlements[nav_target].pos;
-  std::vector<int> cost(W * W, 2000000000), from(W * W, -2);
-  std::priority_queue<std::pair<int, int>, std::vector<std::pair<int, int> >,
-                      std::greater<std::pair<int, int> > > open;
-  int s0 = start.x * W + start.y;
-  cost[s0] = 0;
-  from[s0] = -1;
-  open.push(std::make_pair(0, s0));
-  int found = -1;
-  while (!open.empty()) {
-    std::pair<int, int> top = open.top();
-    open.pop();
-    int cur = top.second;
-    if (top.first != cost[cur]) continue;
-    int cx = cur / W, cy = cur % W;
-    if (cur != s0 && rl_dist(Point(cx, cy), goal) <= 1) {
-      found = cur;
-      break;
-    }
-    for (int dx = -1; dx <= 1; dx++) {
-      for (int dy = -1; dy <= 1; dy++) {
-        int nx = cx + dx, ny = cy + dy;
-        if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= W || ny >= W) {
-          continue;
-        }
-        if (worldmap->get_altitude(nx, ny) > 0) {
-          continue;
-        }
-        int step = 1000;                       // one move
-        if (dx != 0 && dy != 0) step += 1;     // tie-break: straighter
-        bool coast = false;
-        for (int ex = -1; ex <= 1 && !coast; ex++) {
-          for (int ey = -1; ey <= 1 && !coast; ey++) {
-            int qx = nx + ex, qy = ny + ey;
-            coast = (qx >= 0 && qy >= 0 && qx < W && qy < W &&
-                     worldmap->get_altitude(qx, qy) > 0);
-          }
-        }
-        if (coast && rl_dist(Point(nx, ny), goal) > 2) step += 3;
-        int n = nx * W + ny;
-        if (cost[cur] + step < cost[n]) {
-          cost[n] = cost[cur] + step;
-          from[n] = cur;
-          open.push(std::make_pair(cost[n], n));
-        }
-      }
-    }
-  }
-  for (int n = found; n != -1 && from[n] != -1; n = from[n]) {
-    nav_route.insert(nav_route.begin(), Point(n / W, n % W));
-  }
-  nav_route_from = start;
-}
 
 bool Game::set_nav_target(int s)
 {
-  nav_route.clear();
   nav_target = -1;
   History &h = worldmap->history;
   if (s < 0 || s >= h.settlements.size()) {
@@ -849,10 +775,10 @@ bool Game::set_nav_target(int s)
   }
   Point start = player_world_tile(), goal = h.settlements[s].pos;
   nav_target = s;
-  compute_nav_route(start);
-  add_msg("<c=ltblue>You mark %s on your chart: %d leagues %s. The world map "
-          "(M) shows a route.<c=/>", h.settlements[s].name.c_str(),
-          rl_dist(start, goal), direction_to(start, goal).c_str());
+  know_harbor(s);
+  add_msg("<c=ltblue>You mark %s on your chart (M): %d leagues %s.<c=/>",
+          h.settlements[s].name.c_str(), rl_dist(start, goal),
+          direction_to(start, goal).c_str());
   return true;
 }
 
@@ -863,42 +789,14 @@ std::string Game::nav_heading()
   }
   History &h = worldmap->history;
   Point here = player_world_tile();
-  if (port_here() == nav_target) {         // made it: course done
+  if (port_here() == nav_target) {         // made it
     nav_target = -1;
-    nav_route.clear();
     return "";
   }
-// Point at the next part of the route that's a few leagues ahead, so the
-// heading steers you around islands; the last stretch points at the harbor.
-  Point aim = h.settlements[nav_target].pos;
-// Off the line (blown off course, a detour)?  Plot again from here, so the
-// heading is always the fastest way from where you are.
-  bool on_route = (here == nav_route_from);
-  for (int i = 0; i < nav_route.size() && !on_route; i++) {
-    on_route = (nav_route[i] == here);
-  }
-  if (!on_route) {
-    compute_nav_route(here);
-  }
-  int closest = -1, closest_d = 9999;
-  for (int i = 0; i < nav_route.size(); i++) {
-    int d = rl_dist(here, nav_route[i]);
-    if (d <= closest_d) {     // <= : prefer the furthest-along of equals
-      closest_d = d;
-      closest = i;
-    }
-  }
-  if (closest != -1) {
-    if (closest_d > 3) {
-      aim = nav_route[closest];             // get back on the route
-    } else {
-      aim = nav_route[std::min((int)nav_route.size() - 1, closest + 2)];
-    }
-  }
-  nav_aim = aim;
-  return h.settlements[nav_target].name + " " +
-         num(rl_dist(here, h.settlements[nav_target].pos)) + "lg, steer " +
-         direction_to(here, aim);
+// Where it lies as the crow flies; finding the way there is up to you
+  Point goal = h.settlements[nav_target].pos;
+  return h.settlements[nav_target].name + " " + num(rl_dist(here, goal)) +
+         " lg " + direction_to(here, goal);
 }
 
 

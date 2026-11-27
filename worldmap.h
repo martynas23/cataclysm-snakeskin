@@ -86,7 +86,6 @@ public:
   Point chart_boat;               // world tile of the player's boat
   Point chart_heading;            // her heading (0,0 ashore)
   int chart_target;               // settlement marked as the destination
-  std::vector<Point> chart_route; // suggested route (world tiles)
   std::vector<int> chart_cargo;   // settlements cargo is bound for
 // Deadwater: what the player has charted (NULL = everything).  Uncharted
 // tiles draw blank; known harbors show even in uncharted water.

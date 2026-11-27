@@ -3,8 +3,8 @@
 
 #include <string>
 
-/* Deadwater: navigation drawn in pixels - the sea chart (M), the HUD minimap
- * and the waypoint arrow in the play view all use these.  See navdraw.cpp.
+/* Deadwater: navigation drawn in pixels - the sea chart (M) and the HUD
+ * minimap use these.  See navdraw.cpp.
  */
 
 class Worldmap;
@@ -42,9 +42,6 @@ struct Pix
   bool text(int x, int y, const std::string &s, unsigned int rgb) const;
 };
 
-// A dashed route line through points (screen coordinates), outlined
-void pix_route(const Pix &p, const float* xs, const float* ys, int n,
-               float thick, unsigned int col);
 
 // The sea chart's map area, drawn from the chart_* overlays on `wm`.
 // (cx, cy): the world tile under the cursor, drawn at the area's centre.

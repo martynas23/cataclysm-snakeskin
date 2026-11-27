@@ -13,9 +13,8 @@
  * world_pixel() is the one place a world tile gets its colour; the worldgen
  * screen, the sea chart and the minimap all use it, so they match.
  *
- * Uncharted water is drawn as dark hatching - "here be nothing you know".
- * Routes are a dashed gold line with a dark outline, the marked harbor a
- * magenta ring, cargo destinations yellow diamonds, harbors squares in their
+ * Uncharted water is left black.
+ * The marked harbor is a magenta ring, cargo destinations yellow diamonds, harbors squares in their
  * owner's colour (hollow grey for ruins), and your boat a white arrow
  * pointing the way she's heading.
  */
@@ -262,36 +261,6 @@ bool Pix::text(int x, int y, const std::string &s, unsigned int rgb) const
   return true;
 }
 
-void pix_route(const Pix &p, const float* xs, const float* ys, int n,
-               float thick, unsigned int col)
-{
-  if (n < 2) return;
-  for (int i = 0; i + 1 < n; i++) {
-    p.line(xs[i], ys[i], xs[i + 1], ys[i + 1], thick + 2.5f, 0x101418);
-  }
-// Dashes: on for `on` pixels, off for `off`, measured along the line
-  float on = std::max(5.0f, thick * 2.6f), off = std::max(3.0f, thick * 1.6f);
-  float run = 0;
-  for (int i = 0; i + 1 < n; i++) {
-    float dx = xs[i + 1] - xs[i], dy = ys[i + 1] - ys[i];
-    float len = sqrt(dx * dx + dy * dy);
-    float t = 0;
-    while (t < len) {
-      float phase = fmod(run + t, on + off);
-      float step;
-      if (phase < on) {
-        step = std::min(on - phase, len - t);
-        float a = t / len, b = (t + step) / len;
-        p.line(xs[i] + dx * a, ys[i] + dy * a, xs[i] + dx * b, ys[i] + dy * b,
-               thick, col);
-      } else {
-        step = std::min(on + off - phase, len - t);
-      }
-      t += std::max(step, 0.01f);
-    }
-    run += len;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // The sea chart
@@ -310,7 +279,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
 #define SX(tx) (mx + ((tx) - cx - 0.5f) * ppt)
 #define SY(ty) (my + ((ty) - cy - 0.5f) * ppt)
   int half_x = aw / (2 * ppt) + 2, half_y = ah / (2 * ppt) + 2;
-// Ground and water; uncharted is hatched
+// Ground and water; uncharted is black
   for (int tx = cx - half_x; tx <= cx + half_x; tx++) {
     for (int ty = cy - half_y; ty <= cy + half_y; ty++) {
       int sx = (int)floor(SX(tx)), sy = (int)floor(SY(ty));
@@ -324,8 +293,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       } else {
         for (int yy = sy; yy < sy + ppt; yy++) {
           for (int xx = sx; xx < sx + ppt; xx++) {
-            if (!inb) P.put(xx, yy, 0x05080E);
-            else P.put(xx, yy, ((xx + yy) % 7 == 0) ? 0x2A2F3C : 0x161921);
+            P.put(xx, yy, 0x000000);
           }
         }
       }
@@ -345,26 +313,10 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       P.square(x, y, q, c, !alive);
     }
   }
-// The route, from the boat to the harbor
+// The marked harbor
   Point target(-9, -9);
   if (wm->chart_target >= 0 && wm->chart_target < h.settlements.size()) {
     target = h.settlements[wm->chart_target].pos;
-  }
-  if (!wm->chart_route.empty()) {
-    std::vector<float> xs, ys;
-    if (wm->chart_boat.x >= 0) {
-      xs.push_back(SX(wm->chart_boat.x) + ppt / 2.0f);
-      ys.push_back(SY(wm->chart_boat.y) + ppt / 2.0f);
-    }
-    for (int i = 0; i < wm->chart_route.size(); i++) {
-      xs.push_back(SX(wm->chart_route[i].x) + ppt / 2.0f);
-      ys.push_back(SY(wm->chart_route[i].y) + ppt / 2.0f);
-    }
-    if (target.x != -9) {
-      xs.push_back(SX(target.x) + ppt / 2.0f);
-      ys.push_back(SY(target.y) + ppt / 2.0f);
-    }
-    pix_route(P, &xs[0], &ys[0], xs.size(), std::max(2.0f, ppt / 3.0f), 0xFFD84A);
   }
 // Cargo destinations
   for (int i = 0; i < wm->chart_cargo.size(); i++) {
@@ -414,10 +366,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
     std::vector<Lab> ls;
     if (target.x != -9) {
       Lab l;
-      std::stringstream ss;
-      ss << h.settlements[wm->chart_target].name;
-      if (wm->chart_boat.x >= 0) ss << "  " << rl_dist(wm->chart_boat, target) << " lg";
-      l.s = ss.str();
+      l.s = h.settlements[wm->chart_target].name;
       l.x = (int)(SX(target.x) + ppt / 2.0f + q + 10);
       l.alt_x = (int)(SX(target.x) + ppt / 2.0f - q - 10 - fw * (int)l.s.size());
       l.y = (int)(SY(target.y) + ppt / 2.0f - fh / 2.0f);

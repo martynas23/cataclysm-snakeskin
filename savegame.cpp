@@ -731,7 +731,6 @@ bool Game::load_game(std::string world_name)
 
 // Things that are rebuilt rather than saved
   wake.clear();
-  nav_route.clear();
   if (nav_target >= 0) {
     int t = nav_target;
     set_nav_target(t);

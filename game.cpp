@@ -36,7 +36,6 @@ Game::Game()
   cash      = 0;
   last_port = -1;
   nav_target = -1;
-  nav_aim = Point(-1, -1);
   mm_on = false;
   mm_x = mm_y = mm_w = mm_h = 0;
   sea_calm = 0;
@@ -197,7 +196,6 @@ bool Game::setup_new_game(int world_index)
   }
   last_port = -1;
   nav_target = -1;
-  nav_route.clear();
   wake.clear();
   storm_left = 0;
   sea_calm = 0;
@@ -933,7 +931,6 @@ there.<c=/>", map->get_name(player->pos).c_str());
       worldmap->chart_heading = (aboard && boat.exists) ?
                                 Point(boat.headx, boat.heady) : Point(0, 0);
       worldmap->chart_target = nav_target;
-      worldmap->chart_route = nav_route;
       worldmap->chart_cargo.clear();
       for (int i = 0; i < contracts.size(); i++) {
         if (contracts[i].to >= 0 && contracts[i].crates > 0) {
@@ -1970,7 +1967,7 @@ void Game::update_hud()
 // Draw minimap
   cuss::element* minimap = i_hud.find_by_name("draw_minimap");
   if (minimap) {
-    update_minimap(minimap);   // Deadwater: centered on you, with your route
+    update_minimap(minimap);   // Deadwater: centered on you
   }
   if (player->weapon.is_real()) {
     std::stringstream weapon_ss;

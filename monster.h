@@ -31,6 +31,7 @@ public:
   virtual bool is_monster() { return true; }
 
   virtual void die();
+  void drop_loot();          // Deadwater: what people carried
 
   virtual bool has_sense(Sense_type sense);
   virtual Entity_AI   get_AI();

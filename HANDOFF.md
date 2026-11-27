@@ -386,6 +386,17 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Steering like CDDA:** left/right move the steering cursor (`steer_hx/hy`, up to 90 degrees off the bow; drawn with `draw_cursor` two tiles past the bow, or an `X` in ASCII). She never turns standing still: each tile she makes in `boat_tick`, she swings one heading toward the cursor if the footprint fits, else she goes straight. In-place turning (`boat_try_turn`) and the throttle and "no room to turn" messages are gone; the HUD shows the throttle. Friendly islanders where the hull is about to go step aside (`clear_islanders_ahead`) instead of being rammed.
   - **Berths you can leave:** `berth_near` first looks for a `berth_roomy` spot: touching land you can step aboard from, with 3 clear tiles ahead or astern and then room to turn. Failing that, any fit.
   - **Inventory** (`Player::inventory_ui`, rewritten without the cuss file): full window. Carried items on the left by kind, wielded and worn on the right, weight, volume and "holds" columns, names trimmed with `~`, letters in screen order, `< >` pages, and an "after" line when dropping. Every action passes a title ("Wield what?" and so on).
+- **Playtest fixes: chart, walls, tougher people, quest items, trees, loot:**
+  - The chart panel shows only "uncharted" for tiles you haven't charted; the terrain name stays hidden.
+  - **Stone walls** are hand-drawn (`draw_stone_wall_tile`, tiles.cpp; aliases `draw_stone_wall`, `t_dirt+draw_stone_wall_half`), because the tileset's rock wall is a white lattice. They have staggered grey blocks with mortar and joining, an outline on open sides and a shadow on the south face.
+  - **Islanders are tougher:**
+    - Islanders genus: 4d6+45 HP, accuracy 10, dodge 6.
+    - Settlers' tools: bash 10, cut 5.
+    - Guards: 4d6+70 HP, armour 6/8/4. Club bash 14 + cut 4. Rifle pierce 22, variance 6d10, charge 2.
+    - Bandits: 4d6+50 HP, cut 12. Riflemen: 3 rounds of pierce 14.
+  - **Quest items count real quantities:** `item_qty` uses charges or stack size, and looks inside bags and bottles, so a "plastic bag of beef jerky (6)" is 6. `take_items` empties containers but leaves you the container. This was why the jerky quest couldn't be handed in.
+  - **`e` on a tree** offers to chop it down (`chop_tree`, workshop.cpp: the "chop down a tree" construction, giving a log and branches, with a hatchet or axe). Split the log with the "planks from a log" recipe (`&`). The construction prompt uses `ask_direction`.
+  - **Loot** (`Monster::drop_loot`): settlers drop clothes, a work tool, food, rags and sometimes money. Guards drop a Ruger Mini-14, 5.56 rounds, a baton, boots, a jacket and bandages. Bandits drop blades, liquor, cigarettes, jackets and money; riflemen also an FN FAL and 7.62 rounds.
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

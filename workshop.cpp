@@ -487,11 +487,8 @@ void Game::construction_menu()
     add_msg("You don't have what you need for %s.", j.name.c_str());
     return;
   }
-  add_msg("<c=ltgreen>Build %s where? (direction)<c=/>", j.name.c_str());
-  draw_all();
-  Point dir = input_direction(input());
+  Point dir = ask_direction("Build " + j.name + " where?");
   if (dir.x == -2 || (dir.x == 0 && dir.y == 0 && j.needs != "hole")) {
-    add_msg("Never mind.");
     return;
   }
   Tripoint p = player->pos + dir;
@@ -1122,4 +1119,34 @@ bool Game::use_paint(Item it)
   add_msg("<c=ltgreen>You give the %s a coat of %s paint. She looks like a "
           "new boat.<c=/>", boat.name.c_str(), colours[idx]);
   return true;
+}
+
+// Deadwater: e on a tree - offer to chop it down (the "chop down a tree"
+// construction: a log and some branches, with a hatchet or an axe)
+void Game::chop_tree(Tripoint where)
+{
+  ensure_jobs();
+  int idx = -1;
+  for (int i = 0; i < CONSTRUCTIONS.size(); i++) {
+    if (CONSTRUCTIONS[i].name == "chop down a tree") idx = i;
+  }
+  if (idx == -1) {
+    add_msg("That is %s.", map->get_name_indefinite(where).c_str());
+    return;
+  }
+  Job &j = CONSTRUCTIONS[idx];
+  if (!job_ready(j, NULL)) {
+    add_msg("A good tree. You'd need a hatchet or an axe to fell it.");
+    return;
+  }
+  std::string why;
+  if (!site_ok(j, where, why)) {
+    add_msg("%s", why.c_str());
+    return;
+  }
+  if (!query_yn("Chop down the %s? (about %d minutes: a log and branches)",
+                map->get_name(where).c_str(), j.minutes)) {
+    return;
+  }
+  start_work(WORK_BUILD, idx, where, -1, "", j.minutes, j.name);
 }

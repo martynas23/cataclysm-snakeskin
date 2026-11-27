@@ -176,10 +176,10 @@ Name: people
   display_name: islanders
   Default:
     size: medium
-    hp: 4d6 + 25
+    hp: 4d6 + 45
     speed: 100
-    accuracy: 8
-    dodge: 4
+    accuracy: 10
+    dodge: 6
     senses: sight hearing
     AI:
       awareness: 3
@@ -195,7 +195,7 @@ Name: people
     attack:
       verb: punch / punches
       speed: 100
-      bash: 4
+      bash: 7
     done
   done
 done
@@ -205,10 +205,10 @@ Name: bandits
   display_name: bandits
   Default:
     size: medium
-    hp: 4d6 + 30
+    hp: 4d6 + 50
     speed: 100
-    accuracy: 9
-    dodge: 5
+    accuracy: 11
+    dodge: 7
     senses: sight hearing
     AI:
       awareness: 3
@@ -224,7 +224,8 @@ Name: bandits
     attack:
       verb: slash / slashes
       speed: 100
-      cut: 7
+      bash: 3
+      cut: 12
     done
   done
 done

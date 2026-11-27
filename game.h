@@ -352,6 +352,7 @@ public:
   void examine_tile(Tripoint pos);         // what x did next to you
 // Deadwater: e - interact with the tile next to you (CDDA's examine)
   void interact_adjacent();
+  void chop_tree(Tripoint where);         // workshop.cpp
   Point ask_direction(const std::string &what);  // prompt over the map
 // Taking or breaking what belongs to a settlement, seen by its people
   int property_owner(Tripoint local);     // faction, or -1

@@ -63,33 +63,49 @@ const Fetch_kind FETCHES[] = {
 };
 const int NUM_FETCHES = sizeof(FETCHES) / sizeof(FETCHES[0]);
 
+// How many of a thing an item is: its charges (jerky, water) or its stack
+int item_qty(Item &it)
+{
+  if (it.get_type() && it.get_type()->uses_charges()) return std::max(1, it.charges);
+  return std::max(1, it.count);
+}
+
+// Deadwater: what you're carrying of a thing, counting what's in bags and
+// bottles ("plastic bag of beef jerky (6)" is 6 beef jerky)
 int count_items(Player* p, const std::string &name)
 {
   int n = 0;
   for (int i = 0; i < p->inventory.size(); i++) {
     Item &it = p->inventory[i];
     if (it.get_name() == name) {
-      n += std::max(1, it.count);
+      n += item_qty(it);
     } else if (!it.contents.empty() && it.contents[0].get_name() == name) {
-      n++;        // water in its bottle counts
+      n += item_qty(it.contents[0]);
     }
   }
+  if (p->weapon.is_real() && p->weapon.get_name() == name) n += item_qty(p->weapon);
   return n;
 }
 
+// Hand n of them over: from stacks and charges first, emptying bags and
+// bottles but leaving you the container
 void take_items(Player* p, const std::string &name, int n)
 {
   for (int i = p->inventory.size() - 1; i >= 0 && n > 0; i--) {
     Item &it = p->inventory[i];
-    bool match = (it.get_name() == name) ||
-                 (!it.contents.empty() && it.contents[0].get_name() == name);
-    if (!match) continue;
-    if (it.get_name() == name && it.count > 1 && it.count > n) {
-      it.count -= n;
+    bool direct = (it.get_name() == name);
+    bool inside = !direct && !it.contents.empty() && it.contents[0].get_name() == name;
+    if (!direct && !inside) continue;
+    Item &thing = direct ? it : it.contents[0];
+    bool charges = thing.get_type() && thing.get_type()->uses_charges();
+    int have = item_qty(thing);
+    if (have > n) {
+      if (charges) thing.charges -= n; else thing.count -= n;
       n = 0;
     } else {
-      n -= std::max(1, it.get_name() == name ? it.count : 1);
-      p->inventory.erase(p->inventory.begin() + i);
+      n -= have;
+      if (direct) p->inventory.erase(p->inventory.begin() + i);
+      else it.contents.clear();
     }
   }
 }

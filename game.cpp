@@ -3107,6 +3107,12 @@ void Game::interact_adjacent()
     player->use_ap(100);
     return;
   }
+// A tree: chop it down for a log and branches (the construction job)
+  std::string ter = map->get_name(t);
+  if (!here && (ter == "tree" || ter == "small tree" || ter == "fungal tree")) {
+    chop_tree(t);
+    return;
+  }
   int before = map->item_count(t);
   examine_tile(t);
   if (map->item_count(t) < before) {

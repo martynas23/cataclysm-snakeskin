@@ -247,6 +247,46 @@ void draw_pier_tile(int px, int py, int mask)
   }
 }
 
+// Deadwater: a dry-stone wall, drawn by hand (the tileset's "rock wall" is a
+// white lattice).  Staggered grey blocks with dark mortar, a light top edge on
+// each, joined to neighbouring walls; open sides get a dark outline and the
+// south face a shadow band, so it stands up off the ground.  half: a low wall
+// (the lower part only).
+void draw_stone_wall_tile(int px, int py, int mask, bool half)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
+  int rows = 3, rh = std::max(3, T / rows), bwid = std::max(4, T / 2);
+  int mortar = std::max(1, T / 24);
+  int edge = std::max(1, T / 14), shadow = std::max(2, T / 7);
+  int top = half ? T * 2 / 5 : 0;
+  for (int y = top; y < T; y++) {
+    int yy = py + y;
+    if (yy < 0 || yy >= bh) continue;
+    int row = y / rh, yin = y % rh;
+    int off = (row % 2) ? bwid / 2 : 0;
+    for (int x = 0; x < T; x++) {
+      int xx = px + x;
+      if (xx < 0 || xx >= bw) continue;
+      int xb = (x + off) % T, col = (x + off) / bwid, xin = xb % bwid;
+// Each block a slightly different grey
+      unsigned int hsh = (unsigned int)(row * 7919 + col * 104729 + (off ? 31 : 0));
+      int shade = (int)(hsh % 23) - 11;
+      int r = 132 + shade, g = 128 + shade, b = 118 + shade;
+      if (yin < mortar || xin < mortar) { r = 62; g = 58; b = 52; }      // mortar
+      else if (yin < mortar + std::max(1, T / 16)) { r += 22; g += 22; b += 20; }
+      else if (yin >= rh - std::max(1, T / 16)) { r -= 18; g -= 18; b -= 16; }
+// Open sides: an outline, and a shadow along the south face
+      bool out = (!n && y < top + edge) || (!w && x < edge) || (!e && x >= T - edge);
+      if (!s && y >= T - shadow) { r = r * 45 / 100; g = g * 45 / 100; b = b * 45 / 100; }
+      if (out) { r = 40; g = 38; b = 34; }
+      buf[yy * bw + xx] = (r << 16) | (g << 8) | b;
+    }
+  }
+}
+
 void draw_id(const std::string &id_in, int px, int py, int mask)
 {
   if (id_in.empty()) {
@@ -254,6 +294,10 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   if (id_in == "draw_pier") {
     draw_pier_tile(px, py, mask);
+    return;
+  }
+  if (id_in == "draw_stone_wall" || id_in == "draw_stone_wall_half") {
+    draw_stone_wall_tile(px, py, mask, id_in == "draw_stone_wall_half");
     return;
   }
   std::string id = id_in;

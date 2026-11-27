@@ -490,9 +490,12 @@ Point Worldmap::get_point(int posx, int posy)
         status = "wild";
       }
     }
-    w_panel.putstr_n(px, row++, c_white, c_black, pw, "%s",
-                     get_name(posx, posy).c_str());
-    w_panel.putstr_n(px, row++, c_white, c_black, pw, "%s", place.c_str());
+    if (charted(posx, posy)) {
+      w_panel.putstr_n(px, row++, c_white, c_black, pw, "%s",
+                       get_name(posx, posy).c_str());
+    }
+    w_panel.putstr_n(px, row++, place == "uncharted" ? c_dkgray : c_white,
+                     c_black, pw, "%s", place.c_str());
     w_panel.putstr_n(px, row++, status_col, c_black, pw, "%s", status.c_str());
     if (chart_boat.x >= 0 && rl_dist(chart_boat, Point(posx, posy)) == 0) {
       w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "where you are");

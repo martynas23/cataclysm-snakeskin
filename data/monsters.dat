@@ -473,8 +473,8 @@ name: settler
   attack:
     verb: swing a work tool at / swings a work tool at
     speed: 100
-    bash: 6
-    cut: 2
+    bash: 10
+    cut: 5
   done
 done
 
@@ -483,7 +483,14 @@ name: guard
   genus: people
   glyph: @ cyan black
   chance: 35
-  hp: 4d6 + 35
+  hp: 4d6 + 70
+  armor:
+    bash   6
+    cut    8
+    pierce 4
+  done
+  accuracy: 12
+  dodge: 7
   AI:
     awareness: 3
     attention: 40
@@ -494,15 +501,16 @@ name: guard
   attack:
     verb: club / clubs
     speed: 100
-    bash: 8
+    bash: 14
+    cut: 4
   done
   ranged_attack:
     verb: fire a rifle / fires a rifle
-    speed: 120
-    charge: 3
-    range: 14
-    variance: 10d10
-    pierce: 10
+    speed: 100
+    charge: 2
+    range: 16
+    variance: 6d10
+    pierce: 22
   done
 done
 
@@ -520,11 +528,11 @@ name: bandit rifleman
   chance: 50
   ranged_attack:
     verb: fire a Kalashnikov / fires a Kalashnikov
-    speed: 110
+    speed: 100
     charge: 2
     range: 14
     rounds: 3
-    variance: 14d10
-    pierce: 9
+    variance: 10d10
+    pierce: 14
   done
 done

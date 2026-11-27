@@ -152,6 +152,71 @@ void Monster::die()
     Item corpse( ITEM_TYPES.lookup_name("corpse") );
     corpse.set_corpse(type);
     GAME.map->add_item( corpse, pos.x, pos.y, pos.z );
+    drop_loot();
+  }
+}
+
+// Deadwater: people carry things.  What islanders and bandits had on them
+// lands where they fell: clothes, tools, food, weapons and ammo, money.
+namespace {
+struct Loot { const char* name; int pct; };
+void drop_from(const Loot* table, int n, Tripoint pos)
+{
+  for (int i = 0; i < n; i++) {
+    if (rng(1, 100) > table[i].pct) continue;
+    Item_type* t = ITEM_TYPES.lookup_name(table[i].name);
+    if (!t) continue;
+    Item it(t);
+    it.prep_for_generation();
+    GAME.map->add_item(it, pos.x, pos.y, pos.z);
+  }
+}
+// One of a list, pct of the time
+void drop_one(const char* const* names, int n, int pct, Tripoint pos)
+{
+  if (rng(1, 100) > pct || n <= 0) return;
+  Loot l = { names[rng(0, n - 1)], 100 };
+  drop_from(&l, 1, pos);
+}
+}
+
+void Monster::drop_loot()
+{
+  if (!type) return;
+  std::string n = type->name;
+  const char* shirts[] = { "t shirt", "dress shirt", "tank top", "wool sweater" };
+  const char* shoes[] = { "sneakers", "boots", "oxfords" };
+  const char* tools[] = { "hammer", "hoe", "pitchfork", "hatchet", "wrench",
+                          "rake", "screwdriver", "spade", "pruner" };
+  const char* food[] = { "beef jerky", "dry rice", "water", "beans", "SPAM",
+                         "MRE (meat)" };
+  const char* blades[] = { "machete", "combat knife", "hunting knife", "pocket knife" };
+  const char* booze[] = { "whisky", "rum", "vodka", "cigarettes" };
+  if (n == "settler") {
+    drop_one(shirts, 4, 80, pos);
+    drop_one(shoes, 3, 60, pos);
+    const Loot l[] = { { "jeans", 50 }, { "rag", 30 }, { "rope", 10 },
+                       { "bundle of money", 10 }, { "work gloves", 15 } };
+    drop_from(l, 5, pos);
+    drop_one(tools, 9, 50, pos);
+    drop_one(food, 6, 40, pos);
+  } else if (n == "guard") {
+    const Loot l[] = { { "Ruger Mini-14", 70 }, { "5.56 NATO", 60 },
+                       { "baton", 50 }, { "boots", 70 }, { "cargo pants", 50 },
+                       { "jean jacket", 40 }, { "bandages", 40 }, { "water", 40 },
+                       { "cap", 30 } };
+    drop_from(l, 9, pos);
+  } else if (n == "bandit" || n == "bandit rifleman") {
+    drop_one(blades, 4, 70, pos);
+    drop_one(booze, 4, 50, pos);
+    const Loot l[] = { { "leather jacket", 40 }, { "bandana", 50 },
+                       { "boots", 40 }, { "cargo pants", 40 },
+                       { "bundle of money", 30 }, { "bandages", 20 } };
+    drop_from(l, 6, pos);
+    if (n == "bandit rifleman") {
+      const Loot r[] = { { "FN FAL", 60 }, { "7.62 NATO", 70 } };
+      drop_from(r, 2, pos);
+    }
   }
 }
 

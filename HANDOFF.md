@@ -256,6 +256,33 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - Harbors sell charts (`n` in the port menu, `buy_charts()`): these waters (15 leagues), the wider sea (35), every harbor of this faction and its allies, every harbor (traders only), and bandit nests (military and traders). Traders sell 20% cheaper, and Barter takes 3% off per level.
   - Saved as `CHART` (run lengths) and `HARBORS`; older saves keep the whole chart.
 - **Remembered map:** `Game::tile_memory` holds a flag per local tile, per submap. Tiles you've seen but can't see now are drawn, ground and furniture only, greyed out in tiles mode (`grey_cell`) and in dark grey in ASCII. Saved as `MEMORY` (hex, 157 characters per submap).
+- **Crafting `&`, construction `*`, boat editor `B` (`workshop.cpp`):**
+  - **Data:** recipes and constructions live in `data/recipes.dat` and `data/constructions.dat` (format in each file's header): tools (alternatives with `|`, one line per required group), components (used up), a skill level, and time.
+  - **Where materials come from:** your pack, your hands, or the ground within one tile (`have_amount` / `use_amount`).
+  - **Timed work:** jobs run as `PLAYER_ACTIVITY_WORK` (`start_work`). Components are used only at the end (`finish_work`), and a hostile in sight within 10 tiles interrupts (`work_interrupted`).
+  - **Construction:** sets terrain or places furniture on the square you pick (`site_ok` checks for ground, water, a window, a door frame, a pit or rubble; never under your boat). Recipes cover rags, rope, wood, bandages, first aid kits, cooked fish, hull patches and all the boat parts. Constructions cover walls, floors, doors, boarded windows, stockades, piers over water, fire pits, beds, crates, and digging, filling and clearing.
+  - **Boat editor:**
+    - **Deck:** `Boat::deck` holds one part id per square, two squares abeam per tile of length.
+    - **Parts and effects** (`PART_DEFS`):
+      - locker: +2 hold;
+      - plate: +12 hull;
+      - mg / cannon: the boat's guns, still limited by the class's mounts;
+      - motor: -10 time per tile, stern only;
+      - net: raw fish while aboard;
+      - lantern: light at night;
+      - bunk: faster healing aboard;
+      - still: a bottle of water every 3 hours.
+    - **Stats:** `Boat::recompute()` derives hold, hull, speed and gun counts from the deck. Boats from before decks get their guns put onto it.
+    - **Fitting it yourself:** away from a yard you fit parts from items you carry, with a hammer or wrench, time, and Mechanics for guns and motors.
+    - **At a shipyard:** `p` lets the yard sell and fit parts instantly for cash. Guns bought with `d`/`e` go onto a free square.
+    - **Changing boats:** `fit_deck()` sells off parts that don't fit the new hull at half price.
+    - **Drawing:** parts appear on the hull using CDDA vehicle sprites (`part_sprite()` in tiles.cpp).
+    - **Hull patch:** an item; apply it at the boat for +15 hull.
+    - **Saving:** the deck is saved as `DECK`.
+  - New items for the fish and parts are at the end of items.dat; `tile_audit` reports all 428 things with tiles.
+- **Guards don't shoot through friends:** NPC shots skip entities they aren't hostile to, except at the end of the path. Before, guards killed settlers who stood in the line of fire.
+- **Every harbor is laid out differently (`port_gen.cpp`):** after the port spec places the coastline, `Submap::randomize_port()` strips what the template built and lays out 1-3 piers (random lengths, some wide, some with a T-head), a harbor office (random size, door facing the water, counter, job board), 1-3 warehouses, houses or sheds, crate stacks by the piers, and stone paths.
+- **Wider hulls:** the half-beam is (0.44 + 0.07 x class) x tile.
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

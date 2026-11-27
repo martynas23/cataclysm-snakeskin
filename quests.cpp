@@ -56,7 +56,10 @@ const Fetch_kind FETCHES[] = {
   { "lighter",       1, 2, 15, "We can't keep the signal fire lit." },
   { "9mm",           1, 2, 40, "The watch is down to their last rounds." },
   { "00 shot",       1, 2, 40, "Something keeps coming up the beach at night." },
-  { "hatchet",       1, 1, 35, "We need firewood cut before the storms." }
+  { "hatchet",       1, 1, 35, "We need firewood cut before the storms." },
+  { "tree branch",   5, 8,  4, "The smokehouse fire's out and the catch is spoiling." },
+  { "wood plank",    3, 5, 10, "The palisade's rotting where the dead push on it." },
+  { "rag",           6, 8,  3, "The healer's run out of anything to make dressings." }
 };
 const int NUM_FETCHES = sizeof(FETCHES) / sizeof(FETCHES[0]);
 
@@ -137,6 +140,12 @@ std::string Game::quest_text(const Quest &q)
                                (q.target == "drowned" ? "" : "s") + " (" +
                                num(q.have) + "/" + num(q.need) + ")";
     case QUEST_COURIER: return "Carry a letter to " + place;
+    default: break;
+  }
+  if (q.target_place == -2 && q.type == QUEST_FETCH) {
+    return "Bring " + num(q.need) + " " + q.target + " (for a boat)";
+  }
+  switch (q.type) {
     case QUEST_FETCH:   return "Bring " + num(q.need) + " " + q.target;
     case QUEST_SCOUT:   return "Look over the ruins of " + place;
     case QUEST_SALVAGE: return "Haul in " + num(q.need) + " floating crates (" +
@@ -146,7 +155,7 @@ std::string Game::quest_text(const Quest &q)
 }
 
 // Make the job a settlement has going today
-bool Game::make_quest(int s, Quest &q)
+bool Game::make_quest(int s, Quest &q, int pref)
 {
   History &h = worldmap->history;
   Hist_settlement &here = h.settlements[s];
@@ -174,14 +183,22 @@ bool Game::make_quest(int s, Quest &q)
       if (ri && ri->settlement == -1 && d < ruin_d) { ruin_d = d; ruin = o; }
     }
   }
+// pref: 0 anything, 1 a job at sea, 2 a job on this island
+  int threat = h.island_threat(here.island);
   std::vector<int> kinds;
-  if (lair != -1 && lair_d <= 60) kinds.push_back(QUEST_BOUNTY);
-  kinds.push_back(QUEST_CULL);
-  if (!harbors.empty()) kinds.push_back(QUEST_COURIER);
-  kinds.push_back(QUEST_FETCH);
-  kinds.push_back(QUEST_FETCH);
-  if (ruin != -1) kinds.push_back(QUEST_SCOUT);
-  kinds.push_back(QUEST_SALVAGE);
+  if (pref != 2) {
+    if (lair != -1 && lair_d <= 60) kinds.push_back(QUEST_BOUNTY);
+    kinds.push_back(QUEST_CULL);                    // drowned, at sea
+    if (!harbors.empty()) kinds.push_back(QUEST_COURIER);
+    if (ruin != -1) kinds.push_back(QUEST_SCOUT);
+    kinds.push_back(QUEST_SALVAGE);
+  }
+  if (pref != 1) {
+    kinds.push_back(QUEST_FETCH);
+    kinds.push_back(QUEST_FETCH);
+    if (threat > 0) kinds.push_back(QUEST_CULL);  // zombies, on the island
+  }
+  if (kinds.empty()) kinds.push_back(QUEST_FETCH);
   q.type = kinds[rng(0, kinds.size() - 1)];
   int speech = player->skills.get_level(SKILL_SPEECH);
   switch (q.type) {
@@ -197,7 +214,9 @@ bool Game::make_quest(int s, Quest &q)
                 num(q.need) + " of their people - on the water or ashore.";
       break;
     case QUEST_CULL:
-      q.target = one_in(2) ? "zombie" : "drowned";
+      q.target = (pref == 1) ? "drowned" :
+                 (pref == 2 || threat > 0) ? (pref == 2 ? "zombie" :
+                 (one_in(2) ? "zombie" : "drowned")) : "drowned";
       q.need = (q.target == "zombie") ? rng(4, 8) : rng(3, 5);
       q.cash = 25 * q.need;
       q.xp = 20 * q.need;
@@ -307,8 +326,95 @@ void Game::talk_to_islander(Entity* ent)
   }
 }
 
+// Deadwater: your first boat.  Whoever you ask has an old skiff going
+// spare, and a job on this island they'll trade it for.
+bool Game::make_first_boat_quest(int s, Quest &q)
+{
+  History &h = worldmap->history;
+  Hist_settlement &here = h.settlements[s];
+  q = Quest();
+  q.giver = s;
+  q.faction = here.faction;
+  q.giver_name = FIRST_NAMES[rng(0, sizeof(FIRST_NAMES) / sizeof(FIRST_NAMES[0]) - 1)];
+  q.target_place = -2;                     // the reward is a boat
+  q.cash = 0;
+  q.xp = 60;
+  q.standing = 10;
+  q.deadline = 0;
+  int threat = h.island_threat(here.island);
+  std::vector<int> kinds;
+  kinds.push_back(0); kinds.push_back(1); kinds.push_back(2); kinds.push_back(3);
+  kinds.push_back(4);
+  if (threat > 0) { kinds.push_back(5); kinds.push_back(5); }
+  int k = kinds[rng(0, kinds.size() - 1)];
+  switch (k) {
+    case 0:
+      q.type = QUEST_FETCH; q.target = "wood plank"; q.need = 4;
+      q.pitch = "My old skiff's sound, but her bottom boards are rotten. "
+                "Bring me 4 wood planks - chop a tree and split the log, or "
+                "buy them - and she's yours.";
+      break;
+    case 1:
+      q.type = QUEST_FETCH; q.target = "rope"; q.need = 2;
+      q.pitch = "The skiff needs new lines before she'll sail. Bring me 2 "
+                "ropes - plait them from rags if you've no money - and she's "
+                "yours.";
+      break;
+    case 2:
+      q.type = QUEST_FETCH; q.target = "bandages"; q.need = 3;
+      q.pitch = "My boy cut his leg to the bone on the reef. Bring me 3 "
+                "bandages - rags will do, if you tear them right - and you "
+                "can have his skiff. He won't be sailing for a while.";
+      break;
+    case 3:
+      q.type = QUEST_FETCH; q.target = "beef jerky"; q.need = 2;
+      q.pitch = "We've had no catch in a week. Bring me 2 packs of jerky "
+                "from the harbor stores and I'll let my old skiff go.";
+      break;
+    case 4:
+      q.type = QUEST_FETCH; q.target = "tree branch"; q.need = 6;
+      q.pitch = "I need firewood for the smokehouse before the weather turns. "
+                "Bring me 6 tree branches - there's timber all over the "
+                "island - and the skiff on the beach is yours.";
+      break;
+    default:
+      q.type = QUEST_CULL; q.target = "zombie"; q.need = rng(2, 3);
+      q.pitch = "The dead keep coming over the fence at night. Put down " +
+                num(q.need) + " of them and you can have my old skiff - I'm "
+                "too old to row her anyway.";
+      break;
+  }
+  return true;
+}
+
 void Game::offer_quest(int s, Entity* ent)
 {
+// No boat yet: the job on offer earns you one
+  if (!boat.exists) {
+    for (int i = 0; i < quests.size(); i++) {
+      if (quests[i].target_place == -2) {
+        add_msg("\"Finish the job for %s first - the skiff's waiting.\"",
+                quests[i].giver_name.c_str());
+        return;
+      }
+    }
+    Quest q;
+    make_first_boat_quest(s, q);
+    std::stringstream ss;
+    ss << q.giver_name << " of " << worldmap->history.settlements[s].name <<
+          ":\n\n" << wrap_text("\"" + q.pitch + "\"", 60) <<
+          "\n\nPays: an old skiff, the Gull.\n\nTake the job? (y/n)";
+    draw_all();
+    long ch = popup_getkey("%s", ss.str().c_str());
+    if (ch == 'y' || ch == 'Y') {
+      quests.push_back(q);
+      add_msg("<c=ltcyan>New quest from %s: %s - for a boat.<c=/>",
+              q.giver_name.c_str(), quest_text(q).c_str());
+    } else {
+      add_msg("\"Suit yourself. You'll not get far swimming.\"");
+    }
+    return;
+  }
   History &h = worldmap->history;
   Hist_settlement &set = h.settlements[s];
   if (get_standing(set.faction) <= -15) {
@@ -331,8 +437,18 @@ void Game::offer_quest(int s, Entity* ent)
     add_msg("\"Nothing more today. Come back tomorrow.\"");
     return;
   }
+  draw_all();
+  long pick = popup_getkey("\"What kind of work are you after?\"\n\n"
+                           "  a) a job on the water - bounties, letters, "
+                           "salvage, scouting\n"
+                           "  b) a job here on the island - supplies, "
+                           "firewood, the dead\n"
+                           "  c) whatever needs doing\n\n"
+                           "  any other key: never mind");
+  int pref = (pick == 'a') ? 1 : (pick == 'b') ? 2 : (pick == 'c') ? 0 : -1;
+  if (pref == -1) return;
   Quest q;
-  make_quest(s, q);
+  make_quest(s, q, pref);
   std::stringstream ss;
   ss << q.giver_name << " of " << set.name << ":\n\n" <<
         wrap_text("\"" + q.pitch + "\"", 60) << "\n\nPays $" << q.cash << ", " <<
@@ -373,6 +489,21 @@ void Game::finish_quest(int i)
 void Game::pay_quest(const Quest &q, const std::string &line)
 {
   History &h = worldmap->history;
+  if (q.target_place == -2) {             // the first boat
+    boat = Boat();
+    if (!place_boat_near_player()) {
+      boat.exists = true;
+      boat.pos = to_absolute(player->pos);
+    }
+    change_standing(q.faction, q.standing, false);
+    add_msg("<c=ltgreen>%s %s hands you the tiller of an old skiff: the "
+            "Gull. She's yours - moored just offshore.<c=/>", line.c_str(),
+            q.giver_name.c_str());
+    add_msg("Walk into the water beside her to climb aboard. The harbor job "
+            "board (P) has cargo work now.");
+    player->gain_experience(q.xp);
+    return;
+  }
   cash += q.cash;
   change_standing(q.faction, q.standing, false);
   add_msg("<c=ltgreen>%s Quest done for %s of %s: +$%d.<c=/>", line.c_str(),

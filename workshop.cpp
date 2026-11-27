@@ -694,10 +694,10 @@ void Game::boat_editor(bool yard, int price_pct)
                yard ? "SHIPYARD - FITTING OUT THE " : "WORKING ON THE ",
                boat.name.c_str());
     w.putstr_n(1, 1, c_ltgray, c_black, TERM_COLS - 2,
-               "A %s: hull %d/%d, hold %d crates, speed %d, guns %d/%d mounts",
-               boat.class_name().c_str(), boat.hull, boat.hull_max,
-               boat.hold_max, boat.speed_rating(), boat.mounts_used(),
-               boat.mounts);
+               "A %s: hull %d/%d, hold %d crates, speed %d, guns %d/%d mounts, "
+               "seaworthiness %d", boat.class_name().c_str(), boat.hull,
+               boat.hull_max, boat.hold_max, boat.speed_rating(),
+               boat.mounts_used(), boat.mounts, seaworthiness());
 // The grid
     int gx = 4, gy = 4, cw = 7;
     w.putstr_n(gx, gy - 1, c_dkgray, c_black, 60, "%s", "stern");
@@ -771,9 +771,9 @@ void Game::boat_editor(bool yard, int price_pct)
     }
     w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
                yard ? "arrows: pick a square   a-i: fit a part there   "
-                      "x: take the part out   Esc: done" :
+                      "x: take the part out   G: all hulls   Esc: done" :
                       "arrows: pick a square   a-i: fit a part there   "
-                      "x: take the part out   Esc: done   (needs a hammer or wrench)");
+                      "x: take out   G: all hulls   Esc: done   (hammer or wrench)");
     w.refresh();
     long ch = input();
     note = "";
@@ -781,6 +781,10 @@ void Game::boat_editor(bool yard, int price_pct)
     if (ch == KEY_ESC || ch == 'q') {
       erase();
       return;
+    }
+    if (ch == 'G') {
+      boat_gallery();
+      continue;
     }
     Point p = input_direction(ch);
     if (p.x != -2 && !(ch >= 'a' && ch <= 'i' && ch != 'h')) {

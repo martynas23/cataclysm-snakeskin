@@ -120,6 +120,14 @@ private:
   std::map<int, int> footprint;  // tile idx -> settlement whose village/camp/ruins it is
   void place_people();           // islanders, bandits and the dead in footprints
   void island_threats();         // settled islands: quiet to half overrun
+  void separate_mainland();      // a channel between islands and the mainland
+public:
+// Deadwater: how rough the sea is here - 0 calm, 1 heavy seas, 2 the storm
+// belt.  Bigger and better-armoured boats can take more (seaworthiness).
+  int roughness(int x, int y);
+  std::vector<char> rough;
+  void compute_roughness();
+private:
 public:
 // Deadwater save/load of what apply_history() did to the map
   void save_overrides(std::ostream& out);

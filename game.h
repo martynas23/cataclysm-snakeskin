@@ -379,6 +379,7 @@ public:
   bool near_boat();
   void finish_part_work(bool install);
   void boat_editor(bool yard, int price_pct = 100);
+  void boat_gallery();                 // tiles.cpp
   void boat_part_effects();
   void boat_part_light();
   bool use_hull_patch(Item it);
@@ -388,7 +389,8 @@ public:
   std::map<int, int> quest_taken_day;   // settlement -> day you took its job
   int settlement_at(Tripoint local);
   std::string quest_text(const Quest &q);
-  bool make_quest(int s, Quest &q);
+  bool make_quest(int s, Quest &q, int pref = 0);
+  bool make_first_boat_quest(int s, Quest &q);
   void offer_quest(int s, Entity* ent);
   void finish_quest(int i);
   void pay_quest(const Quest &q, const std::string &line);
@@ -457,6 +459,9 @@ public:
   Point nav_route_from;             // where it was plotted from
   void compute_nav_route(Point start);
   void follow_course();              // / : one step along the course
+  int seaworthiness();               // class + plating (sea.cpp)
+  void rough_water_tick(Point wt);
+  int last_rough;
   Point last_sea_tile;               // for encounter rolls
   int sea_calm;                      // world tiles since the last encounter
   int storm_left, wind_dx, wind_dy;  // storm turns remaining; wind push

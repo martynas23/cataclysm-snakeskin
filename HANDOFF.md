@@ -326,6 +326,14 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - an 84-league run in normal mode had a floating crate, drowned, fog, a shoal, and a raider skiff that chased me to the harbor (hull 60 to 45, torso 100 to 80);
   - the fast-run bonus fired and paid $277 for 3 crates;
   - raider skiffs both shoot you (now that bullets cross water) and damage the hull - one chase is survivable, but watch it.
+- **Islands stand off the mainland:** `Worldmap::separate_mainland()` (run after `generate_landforms`) erodes all land by 2 tiles, keeps the eroded core that touches the mainland edge, and grows it back over the original land. Any other land within 2 tiles of that mainland sinks (altitude -20), so there's always a channel and thin necks break.
+- **Rough water:** `Worldmap::roughness(x, y)` returns 0 calm, 1 heavy seas or 2 storm belt. It's computed lazily from danger (38+ heavy, 62+ storm belt) and from distance to the non-mainland map edges (under 13 tiles heavy, under 5 storm belt, but not within 30 tiles of home). Not saved; derived.
+  - **Seaworthiness:** class (skiff 0 .. coaster 3) plus plating. Heavy seas need 2, the storm belt 4.
+  - **An undersized boat** takes hull damage with probability 10% + 10% per point short, per tile (`rough_water_tick` in sea.cpp).
+  - **Display:** the chart (at either zoom) and the minimap colour heavy seas cyan and the storm belt white. The HUD shows "Heavy seas (seaworthy x/y)". The boat editor header shows seaworthiness.
+- **Hull colour follows plating:** `paint_for(style, plating)` gives bare timber, tarred with an ochre rail, painted blue plate with a white rail, or grey armour with a red stripe. `Game::boat_gallery()` (`G` in the boat editor, or in the yard's fit-out screen) draws every class at every plating level.
+- **New start: no boat.** You start ashore in the harbor with `boat.exists = false`. Asking any islander for work gives a first-boat job (`make_first_boat_quest`; quest `target_place == -2` marks it): bring 4 planks, 2 ropes, 3 bandages, 2 jerky or 6 branches, or put down 2-3 zombies on troubled islands. The reward is the Gull, moored nearby (`place_boat_near_player`). Cargo jobs and the shipyard refuse you until you have a boat.
+- **Choosing your work:** after that, asking for work offers a job on the water (bounty, drowned cull, courier, scout, salvage), a job on the island (fetch supplies, firewood, planks or rags, or zombie culls on troubled islands), or anything (`make_quest(s, q, pref)`).
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

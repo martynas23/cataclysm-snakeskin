@@ -989,3 +989,39 @@ void Game::follow_course()
   if (sx == 0 && sy == 0) return;
   player_move(sx, sy);
 }
+
+// ---------------------------------------------------------------------------
+// Rough water.  Seaworthiness is the boat's class (skiff 0 .. coaster 3) plus
+// its plating; heavy seas need 2, the storm belt 4.  A boat that isn't up to
+// it takes a beating every few tiles.
+
+int Game::seaworthiness()
+{
+  return boat.cls + boat.plating;
+}
+
+void Game::rough_water_tick(Point wt)
+{
+  if (!aboard || !worldmap) return;
+  int r = worldmap->roughness(wt.x, wt.y);
+  int need = (r == 2) ? 4 : (r == 1) ? 2 : 0;
+  int have = seaworthiness();
+  if (r != last_rough) {
+    if (r > last_rough) {
+      add_msg(r == 1 ?
+        "<c=cyan>The swell builds into long grey rollers - heavy seas.%s<c=/>" :
+        "<c=white>Walls of white water march out of the murk. The storm belt.%s<c=/>",
+        have >= need ? "" : " Your boat isn't built for this.");
+    } else {
+      add_msg("The sea eases.");
+    }
+    last_rough = r;
+  }
+  if (r == 0 || have >= need) return;
+  int short_by = need - have;
+  if (rng(1, 100) <= 10 + 10 * short_by) {
+    damage_hull(rng(1, 2 + short_by + r),
+                r == 1 ? "A big sea breaks over the bow!" :
+                         "The boat falls off a wave and slams down hard!");
+  }
+}

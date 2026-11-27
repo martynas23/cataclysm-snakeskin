@@ -375,6 +375,10 @@ Point Worldmap::get_point(int posx, int posy)
         }
         if (zoom > 1) {
           if (charted_n == 0) sym = glyph(' ', c_black, c_black);
+          else if (land == 0) {            // open water: show how rough
+            glyph c = chart_glyph(bx + zoom / 2, by + zoom / 2);
+            if (c.symbol == '~') sym = c;
+          }
           if (has_mark) sym = mark;
           else if (land * 4 >= zoom * zoom) sym = land_sym;
           else if (land > 0) sym = glyph('.', c_yellow, c_black);
@@ -525,6 +529,10 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "open sea");
     row = ydim - 5;
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "arrows, HJKL: move");
+    w_panel.putch(px, row, c_cyan, c_black, '~');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
+    w_panel.putch(px, row, c_white, c_black, '~');
+    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "storm belt");
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "c: names %s",
                      labels ? "off" : "on");
@@ -774,6 +782,12 @@ glyph Worldmap::get_glyph(int x, int y)
     return ret;
   }
   ret = tile->top_glyph();
+// Deadwater: rough water shows on the chart
+  if (get_altitude(x, y) <= 0 && ret.symbol == '~') {
+    int r = roughness(x, y);
+    if (r == 1) ret = glyph('~', c_cyan, c_black);
+    if (r == 2) ret = glyph('~', c_white, c_black);
+  }
   if (tile->terrain->has_flag(WTF_LINE_DRAWING)) {
     bool north = (get_tile(x, y - 1)->terrain->has_flag(WTF_LINE_DRAWING));
     bool  east = (get_tile(x + 1, y)->terrain->has_flag(WTF_LINE_DRAWING));
@@ -1149,4 +1163,40 @@ glyph Worldmap::chart_glyph(int x, int y)
     }
   }
   return glyph(' ', c_black, c_black);
+}
+
+// Rough water: heavy seas from about halfway to the mainland, the storm belt
+// close to it; and both along the far edges of the world, away from home.
+void Worldmap::compute_roughness()
+{
+  rough.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 0);
+  int hx = 0, hy = 0, hn = 0;
+  if (islands.count(0)) {
+    std::vector<Point> &pts = islands[0];
+    for (int k = 0; k < pts.size(); k++) { hx += pts[k].x; hy += pts[k].y; hn++; }
+  }
+  if (hn) { hx /= hn; hy /= hn; } else { hx = hy = WORLDMAP_SIZE / 2; }
+  for (int x = 0; x < WORLDMAP_SIZE; x++) {
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      if (get_altitude(x, y) > 0) continue;
+      int d = get_danger(x, y), lv = d >= 62 ? 2 : d >= 38 ? 1 : 0;
+      int e = 9999;
+      if (mainland_side != 0) e = std::min(e, y);
+      if (mainland_side != 1) e = std::min(e, WORLDMAP_SIZE - 1 - x);
+      if (mainland_side != 2) e = std::min(e, WORLDMAP_SIZE - 1 - y);
+      if (mainland_side != 3) e = std::min(e, x);
+      if (rl_dist(Point(x, y), Point(hx, hy)) > 30) {
+        if (e < 5) lv = 2;
+        else if (e < 13) lv = std::max(lv, 1);
+      }
+      rough[x * WORLDMAP_SIZE + y] = lv;
+    }
+  }
+}
+
+int Worldmap::roughness(int x, int y)
+{
+  if (x < 0 || y < 0 || x >= WORLDMAP_SIZE || y >= WORLDMAP_SIZE) return 2;
+  if (rough.size() != WORLDMAP_SIZE * WORLDMAP_SIZE) compute_roughness();
+  return rough[x * WORLDMAP_SIZE + y];
 }

@@ -23,6 +23,7 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  last_rough = 0;
   fog_left  = 0;
   tile_bullet_on = false;
   last_goal_tile = Point(-1, -1);
@@ -206,12 +207,29 @@ bool Game::setup_new_game(int world_index)
   map->generate(worldmap, start.x - MAP_SIZE / 2, start.y - MAP_SIZE / 2, 0);
   player->pos = Tripoint(SUBMAP_SIZE * (MAP_SIZE / 2) + 12,
                          SUBMAP_SIZE * (MAP_SIZE / 2) + 12, 0);
-// Deadwater: you start aboard your boat, just off the home island.
+// Deadwater: you start ashore with no boat - earn one from the islanders.
   aboard = false;
-  if (place_boat_near_player()) {
-    player->pos = to_local(boat.pos);
-    aboard = true;
+  boat = Boat();
+  boat.exists = false;
+  {
+    Tripoint best = player->pos;
+    int best_d = 9999;
+    for (int x = 1; x < MAP_SIZE * SUBMAP_SIZE - 1; x++) {
+      for (int y = 1; y < MAP_SIZE * SUBMAP_SIZE - 1; y++) {
+        Tripoint p(x, y, 0);
+        if (map->has_flag(TF_WATER, p) || map->move_cost(x, y, 0) <= 0 ||
+            !map->has_flag(TF_FLOOR, p) || entities.entity_at(p)) continue;
+        if (map->furniture_at(p)) continue;
+        int d = rl_dist(p, player->pos);
+        if (d < best_d) { best_d = d; best = p; }
+      }
+    }
+    player->pos = best;
   }
+  add_msg("<c=yellow>You wash up with nothing but the clothes on your back. "
+          "No boat - and on these islands, no boat means no life.<c=/>");
+  add_msg("<c=yellow>Talk to the islanders (<c=white>c<c=yellow>) - someone "
+          "here might trade an old skiff for a job done.<c=/>");
 /*
   if (TESTING_MODE) {
     debugmsg("Pool covers %s, map covers %s.",
@@ -1536,6 +1554,7 @@ void Game::player_move(int xdif, int ydif)
       if (tername == "reef") {
         damage_hull(rng(2, 5), "The hull grinds over a reef!");
       }
+      rough_water_tick(player_world_tile());   // Deadwater: heavy seas
       check_flotsam(target);
       sea_tick();   // Deadwater: storms, the drowned, raiders...
     } else if (player->can_move_to(map, newx, newy)) {
@@ -1816,8 +1835,10 @@ void Game::update_hud()
   }
   if (aboard) {
     st << "<c=ltblue>Aboard the " << boat.name << "<c=/>\n";
-  } else {
+  } else if (boat.exists) {
     st << "<c=ltgray>Ashore<c=/> (the " << boat.name << " is moored)\n";
+  } else {
+    st << "<c=yellow>Ashore, no boat<c=/>\n";
   }
   nc_color hull_col = (boat.hull * 3 < boat.hull_max) ? c_ltred :
                       (boat.hull * 3 < boat.hull_max * 2) ? c_yellow : c_ltgreen;
@@ -1834,6 +1855,15 @@ void Game::update_hud()
   }
   if (nav_target >= 0 && aboard) {
     st << "<c=ltcyan>" << nav_heading() << "<c=/>\n";
+  }
+  if (aboard && worldmap) {
+    Point wt = player_world_tile();
+    int r = worldmap->roughness(wt.x, wt.y);
+    if (r > 0) {
+      int need = (r == 2) ? 4 : 2;
+      st << (r == 1 ? "<c=cyan>Heavy seas" : "<c=white>Storm belt") <<
+            "<c=/> (seaworthy " << seaworthiness() << "/" << need << ")\n";
+    }
   }
   std::string ail = player->get_all_status_text();
   if (!ail.empty()) {

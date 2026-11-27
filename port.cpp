@@ -421,6 +421,11 @@ void Game::port_menu(int s)
     }
 
     int oi = (lair || no_work) ? -1 : offer_index(ch, offers.size());
+    if (oi != -1 && !boat.exists) {
+      note = "You need a boat to carry cargo. Talk to the islanders (c).";
+      note_col = c_yellow;
+      continue;
+    }
     if (oi != -1) {
       Contract c = offers[oi];
       if (hold_used() + c.crates > boat.hold_max) {
@@ -499,6 +504,12 @@ void Game::port_menu(int s)
       outfitter_menu(s);
 
     } else if (ch == 'y') {
+      if (!boat.exists) {
+        note = "\"Nothing to work on, friend - you've no boat.\" Earn one: "
+               "talk to the islanders (c).";
+        note_col = c_yellow;
+        continue;
+      }
 // Shipyard: standing sets the prices; lairs sell guns at a markup
       int pct = lair ? 125 : (st >= 50 ? 85 : st >= 15 ? 95 : 100);
       shipyard_menu(s, lair, pct);

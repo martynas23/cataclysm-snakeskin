@@ -162,6 +162,7 @@ void Worldmap::generate()
   for (int attempt = 1; attempt <= 20; attempt++) {
     Point home;
     generate_landforms(home);
+    separate_mainland();
     if (find_islands(home, attempt < 20)) {
       break;
     }
@@ -194,6 +195,7 @@ void Worldmap::generate()
   place_monsters();
   place_people();
   island_threats();
+  compute_roughness();
 }
 
 void Worldmap::advance_history(int years)
@@ -471,6 +473,86 @@ void Worldmap::generate_landforms(Point &home)
     altitude[i] = a;
   }
   home = Point(hx, hy);
+}
+
+// Deadwater: islands mustn't run into the mainland.  The mainland's core is
+// what survives eroding it by 2 tiles (so thin necks break); grown back, that
+// core is the mainland.  Any other land within 2 tiles of it sinks, leaving a
+// channel - islands stand off the coast instead of welding onto it.
+void Worldmap::separate_mainland()
+{
+  const int R = 2;
+  std::vector<char> land(W * W, 0), core(W * W, 0), keep(W * W, 0);
+  for (int i = 0; i < W * W; i++) land[i] = altitude[i] > 0;
+// Erode
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      if (!land[x * W + y]) continue;
+      bool solid = true;
+      for (int dx = -R; dx <= R && solid; dx++) {
+        for (int dy = -R; dy <= R && solid; dy++) {
+          int nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= W) continue;  // edge = land
+          solid = land[nx * W + ny];
+        }
+      }
+      core[x * W + y] = solid;
+    }
+  }
+// The part of the eroded core that touches the mainland edge
+  std::vector<int> stack;
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int depth, along;
+      edge_coords(mainland_side, x, y, depth, along);
+      if (depth == 0 && core[x * W + y]) {
+        keep[x * W + y] = 1;
+        stack.push_back(x * W + y);
+      }
+    }
+  }
+  while (!stack.empty()) {
+    int t = stack.back();
+    stack.pop_back();
+    int x = t / W, y = t % W;
+    for (int d = 0; d < 4; d++) {
+      int nx = x + DX4[d], ny = y + DY4[d];
+      if (!inbounds(nx, ny)) continue;
+      int n = nx * W + ny;
+      if (core[n] && !keep[n]) {
+        keep[n] = 1;
+        stack.push_back(n);
+      }
+    }
+  }
+// Grow it back over the original land
+  std::vector<char> main(W * W, 0);
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      if (!keep[x * W + y]) continue;
+      for (int dx = -R; dx <= R; dx++) {
+        for (int dy = -R; dy <= R; dy++) {
+          int nx = x + dx, ny = y + dy;
+          if (inbounds(nx, ny) && land[nx * W + ny]) main[nx * W + ny] = 1;
+        }
+      }
+    }
+  }
+// Sink other land right beside it
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int i = x * W + y;
+      if (!land[i] || main[i]) continue;
+      bool near_main = false;
+      for (int dx = -R; dx <= R && !near_main; dx++) {
+        for (int dy = -R; dy <= R && !near_main; dy++) {
+          int nx = x + dx, ny = y + dy;
+          near_main = inbounds(nx, ny) && main[nx * W + ny];
+        }
+      }
+      if (near_main) altitude[i] = -20;
+    }
+  }
 }
 
 // With strict == false (the last attempt) we accept whatever we got.

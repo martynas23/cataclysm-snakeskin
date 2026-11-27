@@ -340,7 +340,9 @@ struct Hull_paint
   bool seams;
 };
 
-Hull_paint paint_for(Hull_style st, bool armoured)
+// The player's hull changes as it's plated: bare timber, tarred and
+// trimmed, painted over riveted plate, then grey armour.
+Hull_paint paint_for(Hull_style st, int plating)
 {
   Hull_paint p;
   if (st == HULL_RAIDER) {
@@ -349,10 +351,18 @@ Hull_paint paint_for(Hull_style st, bool armoured)
   } else if (st == HULL_PATROL) {
     p.r = 128; p.g = 134; p.b = 138;  p.er = 40; p.eg = 44; p.eb = 48;
     p.rr = 210; p.rg = 170; p.rb = 40; p.seams = false;
-  } else {
+  } else if (plating <= 0) {           // bare timber
     p.r = 138; p.g = 94; p.b = 52;  p.er = 52; p.eg = 32; p.eb = 18;
-    p.rr = armoured ? 150 : 178; p.rg = armoured ? 152 : 128; p.rb = armoured ? 156 : 74;
-    p.seams = true;
+    p.rr = 178; p.rg = 128; p.rb = 74;  p.seams = true;
+  } else if (plating == 1) {           // tarred, with a painted rail
+    p.r = 84; p.g = 60; p.b = 42;  p.er = 26; p.eg = 18; p.eb = 12;
+    p.rr = 196; p.rg = 158; p.rb = 70;  p.seams = true;
+  } else if (plating == 2) {           // painted over riveted plate
+    p.r = 64; p.g = 92; p.b = 120;  p.er = 22; p.eg = 30; p.eb = 40;
+    p.rr = 214; p.rg = 214; p.rb = 206;  p.seams = true;
+  } else {                             // armoured: grey steel, red stripe
+    p.r = 112; p.g = 116; p.b = 120;  p.er = 34; p.eg = 36; p.eb = 40;
+    p.rr = 176; p.rg = 48; p.rb = 40;  p.seams = false;
   }
   return p;
 }
@@ -395,9 +405,9 @@ const char* part_sprite(const std::string &id)
 
 void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
                float L, float W, Hull_style st, int cls, int mg, int cannon,
-               bool armoured, const std::vector<std::string>* deck = NULL)
+               int plating, const std::vector<std::string>* deck = NULL)
 {
-  Hull_paint p = paint_for(st, armoured);
+  Hull_paint p = paint_for(st, plating);
   float scale = TW_DRAW / 24.0f;
   float px_x = -hy, px_y = hx;           // across the deck (to starboard)
   float reach = L + W + 4;
@@ -1029,7 +1039,7 @@ void Game::draw_tiles_view()
     float ccx = ox + (deck.x - x0 + 0.5f) * TW_DRAW;
     float ccy = oy + (deck.y - y0 + 0.5f) * TH_DRAW;
     draw_hull(cv, ccx, ccy, hx, hy, L, W, HULL_PLAYER, boat.cls,
-              boat.guns_mg, boat.guns_cannon, boat.plating > 0, &boat.deck);
+              boat.guns_mg, boat.guns_cannon, boat.plating, &boat.deck);
   }
 
 // Pass 4: whoever's standing where
@@ -1060,7 +1070,7 @@ void Game::draw_tiles_view()
                     (patrol ? 1.15f : 0.98f) * TW_DRAW,
                     (patrol ? 0.52f : 0.46f) * TW_DRAW,
                     patrol ? HULL_PATROL : HULL_RAIDER, patrol ? 1 : 0,
-                    1, 0, false);
+                    1, 0, 0);
 // Crew drawn a size smaller, a little aft, so the hull shows around them
           int full = TW_DRAW, small = TW_DRAW * 3 / 4;
           int sx = px + (full - small) / 2 - (int)(hx * full * 0.2f);
@@ -1152,4 +1162,72 @@ void Game::refresh_map_view()
   } else {
     w_map->refresh();
   }
+}
+
+// Every boat class at every plating level, side by side (B, then g)
+void Game::boat_gallery()
+{
+  extern int TERM_COLS, TERM_ROWS;
+  if (!TS.loaded) {
+    popup("The boat gallery needs tiles (` to switch).");
+    return;
+  }
+  int fw, fh;
+  get_font_size(fw, fh);
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
+  w.clear();
+  const char* plates[] = { "bare timber", "tarred (plate 1)",
+                           "painted plate (2)", "armoured (3)" };
+  int colw = TERM_COLS / 4;
+  int rowh = (TERM_ROWS - 3) / NUM_BOAT_CLASSES;
+  w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s",
+             "THE BOATS - each class at each level of hull plating (the yard "
+             "sells plating; deck parts are drawn on top)");
+  for (int c = 0; c < NUM_BOAT_CLASSES; c++) {
+    for (int p = 0; p < 4; p++) {
+      w.putstr_n(p * colw + 1, 2 + c * rowh, p == 0 ? c_white : c_ltgray,
+                 c_black, colw - 2, "%s%s",
+                 p == 0 ? BOAT_CLASSES[c].name : "",
+                 p == 0 ? "" : plates[p]);
+      if (p == 0) {
+        w.putstr_n(1, 3 + c * rowh, c_dkgray, c_black, colw - 2, "%s",
+                   plates[0]);
+      }
+    }
+  }
+  w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
+             "any key: back");
+  w.refresh();
+// Water behind the boats, then the hulls
+  int pw = TERM_COLS * fw, ph = TERM_ROWS * fh;
+  int T = 26;
+  TW_DRAW = TH_DRAW = T;
+  int cols = pw / T + 1, rows = ph / T + 1;
+  std::vector<char> seen(cols * rows, 1);
+  Canvas cv;
+  cv.px = tiles_buffer(cv.w, cv.h);
+  cv.clip_w = pw;
+  cv.clip_h = ph;
+  cv.seen = &seen;
+  cv.cols = cols;
+  cv.rows = rows;
+  cv.ox = 0;
+  cv.oy = 0;
+  std::vector<std::string> nodeck;
+  for (int c = 0; c < NUM_BOAT_CLASSES; c++) {
+    int y0 = (3 + c * rowh) * fh + fh / 2, y1 = (2 + (c + 1) * rowh) * fh;
+    int cy = (y0 + y1) / 2 + fh / 2;
+    for (int p = 0; p < 4; p++) {
+      int x0 = p * colw * fw + fw, x1 = (p + 1) * colw * fw - fw;
+      tiles_fill(x0, y0 + fh, x1 - x0, y1 - y0 - fh, 0x2A5470);
+      int half = BOAT_CLASSES[c].length / 2;
+      float L = (half + 0.5f) * T * 0.78f;
+      float Wd = (0.44f + 0.07f * c) * T;
+      draw_hull(cv, (x0 + x1) / 2.0f, cy, 1.0f, 0.0f, L, Wd, HULL_PLAYER, c,
+                0, 0, p, &nodeck);
+    }
+  }
+  present_screen();
+  input();
+  erase();
 }

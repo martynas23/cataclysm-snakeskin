@@ -29,6 +29,8 @@ enum Faction_type
   FACTION_FAITH,        // congregations and cults: cohesive, zealous
   FACTION_TRADERS,      // yacht clubs, shipping firms, salvagers: rich
   FACTION_BANDITS,      // raiders with stolen rifles: live off everyone else
+  FACTION_NOMADS,       // sea folk on rafts and hulks: never stay anywhere long
+  FACTION_MEDICS,       // clinics and hospital ships: patch anyone up, for a price
   FACTION_MAX
 };
 

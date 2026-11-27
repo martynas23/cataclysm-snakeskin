@@ -244,6 +244,10 @@ bool Game::make_quest(int s, Quest &q, int pref)
   std::vector<int> kinds;
   if (pref != 2) {
     if (lair != -1 && lair_d <= 60) kinds.push_back(QUEST_BOUNTY);
+    if (lair != -1 && lair_d <= 80 && h.factions[here.faction].type == FACTION_MILITARY) {
+      kinds.push_back(QUEST_BOUNTY);
+      kinds.push_back(QUEST_BOUNTY);
+    }
     kinds.push_back(QUEST_CULL);                    // drowned, at sea
     if (!harbors.empty()) kinds.push_back(QUEST_COURIER);
     if (ruin != -1) kinds.push_back(QUEST_SCOUT);

@@ -41,6 +41,14 @@ const Cargo_kind FAITH_CARGO[] = {
   { "food", 40 }, { "medical supplies", 120 }, { "lamp oil", 50 },
   { "blankets", 35 }
 };
+const Cargo_kind NOMAD_CARGO[] = {
+  { "salt fish", 35 }, { "rope and canvas", 50 }, { "salvage", 60 },
+  { "fresh water", 30 }
+};
+const Cargo_kind MEDIC_CARGO[] = {
+  { "medical supplies", 120 }, { "blankets", 35 }, { "fresh water", 30 },
+  { "food", 40 }
+};
 const Cargo_kind TRADER_CARGO[] = {
   { "salvage", 60 }, { "fuel", 80 }, { "tools", 70 }, { "liquor", 90 },
   { "ammunition", 150 }
@@ -54,6 +62,8 @@ Cargo_kind pick_cargo(Faction_type type)
     case FACTION_MILITARY: return MILITARY_CARGO[rng(0, COUNT(MILITARY_CARGO) - 1)];
     case FACTION_FAITH:    return FAITH_CARGO[rng(0, COUNT(FAITH_CARGO) - 1)];
     case FACTION_TRADERS:  return TRADER_CARGO[rng(0, COUNT(TRADER_CARGO) - 1)];
+    case FACTION_NOMADS:   return NOMAD_CARGO[rng(0, COUNT(NOMAD_CARGO) - 1)];
+    case FACTION_MEDICS:   return MEDIC_CARGO[rng(0, COUNT(MEDIC_CARGO) - 1)];
     default:               return SETTLER_CARGO[rng(0, COUNT(SETTLER_CARGO) - 1)];
   }
 }
@@ -261,6 +271,7 @@ void Game::generate_board(int s)
     c.faction = fac;
     int dist = rl_dist(here.pos, h.settlements[t].pos);
     c.pay = c.crates * c.value * 20 / 100 + dist * c.crates + 15;
+    if (h.factions[fac].type == FACTION_TRADERS) c.pay = c.pay * 5 / 4;  // they pay well
     c.deadline = 0;       // set when accepted
     c.overdue = false;
     b.offers.push_back(c);
@@ -312,7 +323,7 @@ void Game::port_menu(int s)
     } else {
       put(w, 1, 3, c_yellow, "Cash $" + num(cash) + "    No boat yet");
     }
-    int repair_cost = (lair ? 5 : 3);
+    int repair_cost = (lair ? 5 : fac.type == FACTION_NOMADS ? 2 : 3);
     if (player->skills.get_level(SKILL_MECHANICS) >= 3) {
       repair_cost--;            // you do half the work yourself
     }
@@ -405,8 +416,10 @@ void Game::port_menu(int s)
       if (boat.exists) {
         keys += "   d: deliver   1-9: sell";
         keys2 = "m: market   o: outfitter   y: shipyard   n: charts";
+        if (fac.type == FACTION_MEDICS) keys2 += "   h: see the doctor";
       } else {
         keys2 = "m: market   o: outfitter   n: charts";
+        if (fac.type == FACTION_MEDICS) keys2 += "   h: see the doctor";
       }
       if (boat.hull < boat.hull_max) keys2 += "   r: repair ($" +
                                               num(repair_cost) + "/pt)";
@@ -431,6 +444,10 @@ void Game::port_menu(int s)
     }
     if (ch == 'n') {
       buy_charts(s);
+      continue;
+    }
+    if (ch == 'h' && fac.type == FACTION_MEDICS) {
+      clinic(s);
       continue;
     }
 
@@ -957,11 +974,41 @@ void Game::buy_charts(int s)
   if (military || traders) {
     menu << "  e) Where the bandits nest (50 leagues)        $" << p_lairs << "\n";
   }
+  bool nomads = (fac.type == FACTION_NOMADS);
+  int p_routes = 110 * pct / 100;
+  if (nomads) {
+    menu << "  r) Nomad sea-roads: every harbor and abandoned\n"
+            "     place within 70 leagues                    $" << p_routes << "\n";
+  }
   menu << "\n  any other key: back";
   draw_all();
   long ch = popup_getkey("%s", menu.str().c_str());
   if (ch == 'i') {
     buy_island_chart(s, pct);
+    return;
+  }
+  if (ch == 'r' && nomads) {
+    if (cash < p_routes) {
+      popup("That's $%d. You don't have it.", p_routes);
+      return;
+    }
+    cash -= p_routes;
+    int found = 0;
+    for (int o = 0; o < h.settlements.size(); o++) {
+      Hist_settlement &t = h.settlements[o];
+      if (t.state != SETTLEMENT_ALIVE || rl_dist(t.pos, set.pos) > 70) continue;
+      if (!known_harbors.count(o)) found++;
+      know_harbor(o);
+      reveal_chart(t.pos, 1, true);
+    }
+    for (int i = 0; i < worldmap->landmarks.size(); i++) {
+      Point lp = worldmap->landmarks[i].pos;
+      if (rl_dist(lp, set.pos) > 70) continue;
+      if (!chart[lp.x * WORLDMAP_SIZE + lp.y]) found++;
+      reveal_chart(lp, 1, true);
+    }
+    add_msg("<c=ltgreen>The navigator chalks their sea-roads onto your chart: "
+            "%d new places (M).<c=/>", found);
     return;
   }
   int cost = 0;
@@ -1082,4 +1129,34 @@ void Game::buy_island_chart(int s, int pct)
   }
   add_msg("<c=ltgreen>You buy a chart of %s for $%d%s. It's on your chart (M).<c=/>",
           o.name.c_str(), o.price, found ? ", harbor and all" : "");
+}
+
+// Deadwater: a medics' harbor - the doctor patches you up, for a price
+void Game::clinic(int s)
+{
+  History &h = worldmap->history;
+  int missing = 0;
+  for (int i = 0; i < HP_PART_MAX; i++) {
+    missing += std::max(0, player->max_hp[i] - player->current_hp[i]);
+  }
+  if (missing == 0) {
+    popup("The doctor looks you over. \"Nothing wrong with you. Next!\"");
+    return;
+  }
+  int st = get_standing(h.settlements[s].faction);
+  int cost = std::max(5, missing * (st >= 50 ? 1 : 2));
+  if (!query_yn("The doctor can set you right: %d points of hurt, $%d. Pay?",
+                missing, cost)) {
+    return;
+  }
+  if (cash < cost) {
+    popup("\"Come back when you can pay.\"");
+    return;
+  }
+  cash -= cost;
+  for (int i = 0; i < HP_PART_MAX; i++) {
+    player->current_hp[i] = player->max_hp[i];
+  }
+  add_msg("<c=ltgreen>The doctor stitches, splints and bandages you. You feel "
+          "whole again.<c=/>");
 }

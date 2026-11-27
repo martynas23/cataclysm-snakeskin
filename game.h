@@ -465,6 +465,7 @@ public:
   void reveal_chart(Point center, int radius, bool whole_islands = false);
   void reveal_island(int id, int margin);   // navgame.cpp
   void buy_island_chart(int s, int pct);    // port.cpp
+  void clinic(int s);                       // port.cpp: medics heal you
   void know_harbor(int s);
   void buy_charts(int s);              // port.cpp
 // What you've seen of the local map: per submap, a flag per tile

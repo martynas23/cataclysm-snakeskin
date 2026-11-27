@@ -409,6 +409,23 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **`V`** (`list_around`): creatures (hostile red, islanders green) and every item in sight, nearest first, with distance and direction; `< >` pages.
   - **Sight:** your own `can_sense` uses `sight_range(light)`, so darkness and sea fog hide things in the HUD and lists (the drowned showed through fog before).
   - **Keys:** `z` zooms in, `Z` zooms out. Debug `D` then `c` charts the whole sea and every harbor (test mode).
+- **Factions all over the map, new kinds, specialties (user asks):**
+  - **Spread:**
+    - 9-13 flotillas at the Fall, each making landfall from its own random point (not all from the mainland side).
+    - Late flotillas arrive 1 year in 6, in years 3-35.
+    - `pick_island` for civil factions uses a weak distance term `(d/3+12)` and a mild danger penalty `(220-danger)/220`, and multiplies by `(nearest living settlement + 4)/16`, so empty corners of the sea fill.
+    - Overrun chance is halved: `0.0015 + 0.05*d^2*(1-defense)`.
+  - **New types** (appended to `Faction_type`, so old saves keep their values):
+    - `FACTION_NOMADS`: Drifters, Flotilla, Tidewalkers, Raft Folk; leaders are Skipper or Navigator. They prefer small islands. 1 year in 9 a camp pulls up stakes and resettles up to 80 leagues away (the old camp becomes abandoned). They sell "Nomad sea-roads" (`r` in the chart shop: every harbor and landmark within 70 leagues, $110), repair hulls at $2 a point, and sell rope, tarp, bottles, planks and nails at 60%.
+    - `FACTION_MEDICS`: Infirmary, Mercy Ship, Physicians, Clinic; leaders are Doctor or Matron. Their harbors have `h` "see the doctor" (`clinic()`: restores every HP part for $2 per missing point, $1 if trusted). They sell bandages, first aid kits, aspirin, codeine and Basic First Aid at 60%.
+    - Both have their own cargo lists and guard looks (ponchos and shotguns; lab coats).
+  - **Specialties of the old types:**
+    - Military: guns and ammo at 80% (`ware_price`), a quieter island (threat roll -15), and extra bounty jobs.
+    - Faith: island threat roll -25 (they burn their dead).
+    - Traders: everything 10% off, cargo pays +25%, cheaper charts (as before).
+    - Settlers: food at 70%, and they sell Ruger 10/22 and .22.
+    - Bandits: +20% prices.
+  - Each faction's outfitter stock is kept to 26 wares (keys a-z).
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

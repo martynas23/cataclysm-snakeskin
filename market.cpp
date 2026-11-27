@@ -116,6 +116,14 @@ int Game::price_factor(int s, int c)
       if (c == C_RIFLES || c == C_AMMO || c == C_LIQUOR) m *= 0.8f;
       if (c == C_MEDICAL || c == C_FOOD) m *= 1.3f;
       break;
+    case FACTION_NOMADS:
+      if (c == C_SALVAGE || c == C_FOOD) m *= 0.8f;
+      if (c == C_TOOLS || c == C_FUEL) m *= 1.25f;
+      break;
+    case FACTION_MEDICS:
+      if (c == C_MEDICAL) m *= 0.6f;
+      if (c == C_LIQUOR || c == C_RIFLES) m *= 1.3f;
+      break;
     default:
       break;
   }
@@ -350,9 +358,9 @@ const Ware WARES[] = {
   { "flashlight",    20, 0 },
   { "rope",          10, 0 },
   { "wood plank",     8, 0 },
-  { "tin of white paint", 30, (1 << FACTION_TRADERS) | (1 << FACTION_SETTLERS) },
+  { "tin of white paint", 30, (1 << FACTION_SETTLERS) },
   { "tin of red paint",   40, (1 << FACTION_TRADERS) },
-  { "tin of black paint", 40, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) },
+  { "tin of black paint", 40, (1 << FACTION_BANDITS) },
   { "nails",         15, 0 },
   { "rag",            2, 0 },
   { "tarp",          15, 0 },
@@ -362,7 +370,7 @@ const Ware WARES[] = {
   { "screwdriver",   12, 0 },
   { "wrench",        20, 0 },
   { "shovel",        25, 0 },
-  { "steel pipe",    14, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) },
+  { "steel pipe",    14, (1 << FACTION_TRADERS) },
   { "hatchet",       30, 0 },
   { "machete",       45, 0 },
   { "9mm",           40, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
@@ -373,8 +381,43 @@ const Ware WARES[] = {
                          (1 << FACTION_BANDITS) },
   { "Remington 870", 300, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) },
   { "7.62 NATO",     55, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) },
-  { "FN FAL",       650, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) }
+  { "FN FAL",       650, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) },
+  { "Ruger Mini-14", 380, (1 << FACTION_TRADERS) },
+  { "5.56 NATO",     45, (1 << FACTION_TRADERS) },
+  { "aspirin",        6, (1 << FACTION_MEDICS) | (1 << FACTION_FAITH) },
+  { "codeine",       18, (1 << FACTION_MEDICS) },
+  { "Basic First Aid", 30, (1 << FACTION_MEDICS) },
+  { "dry rice",       5, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) },
+  { "Ruger 10/22",  160, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
+  { ".22 LR",        20, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) }
 };
+
+// Deadwater: each kind of faction is good at something, and it shows in the
+// outfitter's prices
+int ware_price(const Ware &w, Faction_type ft)
+{
+  int p = w.price;
+  std::string n = w.item;
+  bool med = (n == "bandages" || n == "first aid kit" || n == "aspirin" ||
+              n == "codeine" || n == "Basic First Aid");
+  bool gun = (n == "9mm" || n == "Glock 19" || n == "00 shot" ||
+              n == "Remington 870" || n == "7.62 NATO" || n == "FN FAL" ||
+              n == "Ruger Mini-14" || n == "5.56 NATO");
+  bool food = (n == "water" || n == "beef jerky" || n == "MRE (meat)" ||
+               n == "dry rice" || n == "beans");
+  bool sea = (n == "rope" || n == "tarp" || n == "plastic bottle" ||
+              n == "wood plank" || n == "nails");
+  switch (ft) {
+    case FACTION_MEDICS:   if (med) p = p * 60 / 100; break;
+    case FACTION_MILITARY: if (gun) p = p * 80 / 100; break;
+    case FACTION_SETTLERS: if (food) p = p * 70 / 100; break;
+    case FACTION_NOMADS:   if (sea) p = p * 60 / 100; break;
+    case FACTION_TRADERS:  p = p * 90 / 100; break;
+    case FACTION_BANDITS:  p = p * 120 / 100; break;
+    default: break;
+  }
+  return std::max(1, p);
+}
 const int NUM_WARES = sizeof(WARES) / sizeof(WARES[0]);
 
 // What a buyer gives for one of your items
@@ -410,7 +453,7 @@ void Game::outfitter_menu(int s)
   nc_color note_col = c_ltgray;
   Hist_settlement &set = h.settlements[s];
   Faction_type ft = h.factions[set.faction].type;
-  int markup = (ft == FACTION_BANDITS ? 120 : 100);
+  int markup = 100;                     // see ware_price for who's cheap at what
   std::vector<int> stock;
   for (int i = 0; i < NUM_WARES; i++) {
     if (WARES[i].faction_mask == 0 || (WARES[i].faction_mask & (1 << ft))) {
@@ -430,7 +473,7 @@ void Game::outfitter_menu(int s)
       w.putstr_n(1 + col * 24, 4 + row, c_ltgray, c_black, 18, "%s",
                  (std::string(1, 'a' + k) + ") " + WARES[stock[k]].item).c_str());
       put(w, 19 + col * 24, 4 + row, c_green,
-          "$" + num(WARES[stock[k]].price * markup / 100));
+          "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
     }
     put(w, 50, 3, c_white, "YOUR PACK (they'll buy)");
     std::vector<Item> &inv = player->inventory;
@@ -455,7 +498,7 @@ void Game::outfitter_menu(int s)
     }
     if (ch >= 'a' && ch < 'a' + (int)std::min((int)stock.size(), 26)) {
       const Ware &wr = WARES[stock[ch - 'a']];
-      int p = wr.price * markup / 100;
+      int p = ware_price(wr, ft) * markup / 100;
       if (cash < p) {
         note = "You can't afford that.";
         note_col = c_yellow;

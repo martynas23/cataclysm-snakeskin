@@ -948,6 +948,23 @@ void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
       if (!hat.empty()) out.push_back(hat);
       out.push_back(std::string("wield:") + PICKV(guns4, (fh >> 11) + (h >> 5) % 2));
     } break;
+    case FACTION_NOMADS: {
+      const char* tops6[] = { "poncho", "coat_rain", "poncho" };
+      const char* guns6[] = { "shotgun_d", "rifle_22", "shotgun_d" };
+      out.push_back("pants_cargo");
+      out.push_back(PICKV(tops6, fh >> 3));
+      out.push_back("boots");
+      out.push_back("bandana");
+      out.push_back(std::string("wield:") + PICKV(guns6, (fh >> 11) + (h >> 5) % 2));
+    } break;
+    case FACTION_MEDICS: {
+      const char* guns7[] = { "remington_870", "m1911", "ruger_mini" };
+      out.push_back("pants");
+      out.push_back("coat_lab");
+      out.push_back("boots");
+      out.push_back("gloves_medical");
+      out.push_back(std::string("wield:") + PICKV(guns7, (fh >> 11) + (h >> 5) % 2));
+    } break;
     default: {      // settlers' militia: work clothes and hunting guns
       const char* coats5[] = { "jacket_flannel", "coat_rain", "vest_leather",
                                "jacket_jean", "hoodie" };

@@ -73,10 +73,12 @@ const nc_color FACTION_COLORS[] = {
 Faction_type random_civil_type()
 {
   int r = rng(1, 100);
-  if (r <= 35) return FACTION_SETTLERS;
-  if (r <= 55) return FACTION_MILITARY;
-  if (r <= 75) return FACTION_FAITH;
-  return FACTION_TRADERS;
+  if (r <= 28) return FACTION_SETTLERS;
+  if (r <= 46) return FACTION_MILITARY;
+  if (r <= 61) return FACTION_FAITH;
+  if (r <= 76) return FACTION_TRADERS;
+  if (r <= 89) return FACTION_NOMADS;
+  return FACTION_MEDICS;
 }
 
 int clamp_int(int v, int lo, int hi)
@@ -94,6 +96,8 @@ std::string faction_type_name(Faction_type type)
     case FACTION_FAITH:    return "faith";
     case FACTION_TRADERS:  return "traders";
     case FACTION_BANDITS:  return "bandits";
+    case FACTION_NOMADS:   return "sea nomads";
+    case FACTION_MEDICS:   return "medics";
     default:               return "unknown";
   }
 }
@@ -220,6 +224,22 @@ std::string History::faction_name(Faction_type type, std::string place)
           default: ret = "the " + place + " Exchange"; break;
         }
         break;
+      case FACTION_NOMADS:
+        switch (rng(1, 4)) {
+          case 1:  ret = "the " + place + " Drifters"; break;
+          case 2:  ret = "the " + std::string(PICK(SURNAMES)) + " Flotilla"; break;
+          case 3:  ret = "the Tidewalkers of " + place; break;
+          default: ret = "the Raft Folk of " + place; break;
+        }
+        break;
+      case FACTION_MEDICS:
+        switch (rng(1, 4)) {
+          case 1:  ret = "the " + place + " Infirmary"; break;
+          case 2:  ret = "the Mercy Ship " + place; break;
+          case 3:  ret = "the Physicians of " + place; break;
+          default: ret = "the " + std::string(PICK(SURNAMES)) + " Clinic"; break;
+        }
+        break;
       case FACTION_BANDITS:
       default:
         switch (rng(1, 6)) {
@@ -251,6 +271,8 @@ std::string History::title_for(Faction_type type)
     case FACTION_FAITH:    return one_in(2) ? "Prophet" : "Reverend";
     case FACTION_TRADERS:  return one_in(2) ? "Director" : "Commodore";
     case FACTION_BANDITS:  return one_in(2) ? "Boss" : "Warlord";
+    case FACTION_NOMADS:   return one_in(2) ? "Skipper" : "Navigator";
+    case FACTION_MEDICS:   return one_in(2) ? "Doctor" : "Matron";
     default:               return "Leader";
   }
 }
@@ -543,9 +565,23 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
         }
       }
       w = w * (nearest + 4) / 16;
+    } else if (factions[faction].type == FACTION_NOMADS) {
+      w = 1500 / (isl.size + 20) + 10;
     } else {
-      w = isl.capacity * 10 / (d + 8);
-      w = w * (150 - isl.danger) / 150;
+      w = isl.capacity * 10 / (d / 3 + 12);
+      w = w * (220 - isl.danger) / 220;
+    }
+// Deadwater: everyone spreads out - an island far from any living settlement
+// is worth more, so the sea fills up all over, not just round home
+    if (!bandit) {
+      int nearest = 50;
+      for (int s = 0; s < settlements.size(); s++) {
+        if (settlements[s].state == SETTLEMENT_ALIVE) {
+          nearest = std::min(nearest, rl_dist(isl.center,
+                                              islands[settlements[s].island].center));
+        }
+      }
+      w = w * (nearest + 4) / 16;
     }
     if (share) {
       w = w * 2 / 5;              // empty islands first
@@ -680,9 +716,9 @@ void History::the_fall()
       " is overrun within a month.");
   log("Whoever can find a boat flees for the islands.");
 
-// Six to nine flotillas.  At least one band of settlers, and two or three
+// Nine to thirteen flotillas.  At least one band of settlers, and two or three
 // bands of deserters who keep their rifles and take to raiding.
-  int count = rng(6, 9);
+  int count = rng(9, 13);
   for (int i = 0; i < count; i++) {
     Faction_type type;
     if (i == 0) {
@@ -724,7 +760,8 @@ void History::arrivals()
       if (f == 0 && islands[0].settlement == -1) {
         island = 0;
       } else {
-        island = pick_island(f, mainland_pt, 0, false);
+        island = pick_island(f, Point(rng(20, WORLDMAP_SIZE - 21),
+                                      rng(20, WORLDMAP_SIZE - 21)), 0, false);
       }
       if (island == -1) {
         continue;
@@ -775,7 +812,7 @@ void History::arrivals()
   }
 
 // Late in the first decade, a new group may form out at sea
-  if (year >= 3 && year <= 20 && one_in(12)) {
+  if (year >= 3 && year <= 35 && one_in(6)) {
     Faction_type type = one_in(4) ? FACTION_BANDITS : random_civil_type();
     int f = new_faction(type, -1, place_name());
     int island = pick_island(f, mainland_pt, 0, true);
@@ -912,7 +949,7 @@ void History::tend_settlements()
 // The dead.  The home island's settlement never falls to them.
     if (set.island != 0) {
       float d = isl.danger / 100.0f;
-      float p = 0.002f + 0.10f * d * d * (1.0f - set.defense / 100.0f);
+      float p = 0.0015f + 0.05f * d * d * (1.0f - set.defense / 100.0f);
       if (set.population < 100) {
         p *= 1.5f;
       }
@@ -1006,6 +1043,25 @@ void History::faction_affairs()
       }
     }
     ensure_leader(f);
+
+// Sea nomads never stay long: now and then a camp pulls up stakes and sails
+// for another island, leaving the old one empty
+    if (type == FACTION_NOMADS && year >= 4) {
+      for (int k = 0; k < own.size(); k++) {
+        if (settlements[own[k]].state != SETTLEMENT_ALIVE || !one_in(9)) continue;
+        Point at = islands[settlements[own[k]].island].center;
+        int island = pick_island(f, at, 80, true);
+        if (island == -1) continue;
+        int pop = settlements[own[k]].population;
+        std::string from = settlements[own[k]].name;
+        int ns = found_settlement(f, island, pop, -1);
+        settlement_falls(own[k], SETTLEMENT_ABANDONED, factions[f].name +
+                         " pull up stakes at " + from + " and sail for " +
+                         island_ref(island) + ", where they make camp at " +
+                         settlements[ns].name + ".");
+        settlements[ns].population = pop;
+      }
+    }
 
 // Colonies
     for (int k = 0; k < own.size(); k++) {
@@ -1668,6 +1724,11 @@ int History::island_threat(int island_id)
     h = (h ^ (unsigned char)isl->name[i]) * 16777619u;
   }
   int roll = (int)(h % 100) + isl->danger / 2;
+  if (isl->settlement != -1 && isl->settlement < settlements.size()) {
+    int t = factions[settlements[isl->settlement].faction].type;
+    if (t == FACTION_FAITH) roll -= 25;          // they burn their dead
+    if (t == FACTION_MILITARY) roll -= 15;       // and soldiers patrol
+  }
   return roll < 45 ? 0 : roll < 90 ? 1 : 2;
 }
 

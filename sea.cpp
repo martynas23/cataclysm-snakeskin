@@ -1,4 +1,5 @@
 #include "game.h"
+#include "navdraw.h"
 #include <queue>
 #include <functional>
 #include "history.h"
@@ -529,7 +530,7 @@ void Game::rescue_castaway()
           "presses his %s on you - all he has.<c=/>", gift.c_str());
   if (best != -1) {
     know_harbor(best);
-    reveal_chart(h.settlements[best].pos, 3);
+    reveal_chart(h.settlements[best].pos, 3, true);
     add_msg("\"I'm from %s, %d leagues %s. If you're ever there, they'll "
             "remember you.\" (It's on your chart now.)",
             h.settlements[best].name.c_str(), best_d,
@@ -558,7 +559,7 @@ void Game::read_bottle()
     return;
   }
   Hist_settlement &r = h.settlements[ruins[rng(0, ruins.size() - 1)]];
-  reveal_chart(r.pos, 3);
+  reveal_chart(r.pos, 3, true);
   add_msg("<c=ltcyan>The note is water-stained but legible: \"We held %s "
           "as long as we could. The stores are under the floor of the big "
           "house. Whoever finds this - take them.\"<c=/>", r.name.c_str());
@@ -627,6 +628,22 @@ void Game::draw_sea_overlay()
 void Game::update_minimap(cuss::element* minimap)
 {
   ensure_chart();
+// Deadwater: in pixels when we can (draw_pixel_minimap, after the HUD is
+// drawn); the element is blanked so the text map doesn't show through
+  if (pixel_screen_ok()) {
+    mm_on = true;
+    mm_x = minimap->posx;
+    mm_y = minimap->posy;
+    mm_w = minimap->sizex;
+    mm_h = minimap->sizey;
+    for (int x = 0; x < mm_w; x++) {
+      for (int y = 0; y < mm_h; y++) {
+        minimap->set_data(glyph(' ', c_black, c_black), x, y);
+      }
+    }
+    return;
+  }
+  mm_on = false;
   History &h = worldmap->history;
   Point here = player_world_tile();
   int sx = minimap->sizex, sy = minimap->sizey;
@@ -878,6 +895,7 @@ std::string Game::nav_heading()
       aim = nav_route[std::min((int)nav_route.size() - 1, closest + 2)];
     }
   }
+  nav_aim = aim;
   return h.settlements[nav_target].name + " " +
          num(rl_dist(here, h.settlements[nav_target].pos)) + "lg, steer " +
          direction_to(here, aim);

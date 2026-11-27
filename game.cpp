@@ -36,6 +36,9 @@ Game::Game()
   cash      = 0;
   last_port = -1;
   nav_target = -1;
+  nav_aim = Point(-1, -1);
+  mm_on = false;
+  mm_x = mm_y = mm_w = mm_h = 0;
   sea_calm = 0;
   storm_left = 0;
   wind_dx = 1;
@@ -927,6 +930,8 @@ there.<c=/>", map->get_name(player->pos).c_str());
 // Deadwater: chart overlays
       ensure_chart();
       worldmap->chart_boat = player_world_tile();
+      worldmap->chart_heading = (aboard && boat.exists) ?
+                                Point(boat.headx, boat.heady) : Point(0, 0);
       worldmap->chart_target = nav_target;
       worldmap->chart_route = nav_route;
       worldmap->chart_cargo.clear();
@@ -1984,6 +1989,7 @@ void Game::update_hud()
 //debugmsg("Offset %d\n%s", i_hud.get_int("text_messages"), i_hud.get_str("text_messages").c_str());
   i_hud.draw(w_hud);
   w_hud->refresh();
+  draw_pixel_minimap();     // Deadwater: over the blanked minimap element
 }
 
 void Game::print_messages()

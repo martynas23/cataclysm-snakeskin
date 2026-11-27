@@ -417,6 +417,12 @@ public:
   void check_flotsam(Tripoint local);  // haul a floating crate if one's here
   void draw_sea_overlay();             // water ripples and the boat's wake
   void update_minimap(cuss::element* minimap);
+// Deadwater: navigation in pixels (navgame.cpp)
+  bool mm_on;                        // the minimap is drawn in pixels
+  int mm_x, mm_y, mm_w, mm_h;        // its place in the HUD, in characters
+  void draw_pixel_minimap();
+  void draw_waypoint_arrow(int pw, int ph);
+  Point nav_aim;                     // where nav_heading() is steering for
   int  lose_cargo(int crates);     // random crates overboard; returns count
   int  seize_cargo(int crates);    // most valuable first; returns count
   void damage_hull(int amount, std::string why);
@@ -450,7 +456,9 @@ public:
   std::vector<char> chart;
   std::set<int> known_harbors;
   void ensure_chart();
-  void reveal_chart(Point center, int radius);
+  void reveal_chart(Point center, int radius, bool whole_islands = false);
+  void reveal_island(int id, int margin);   // navgame.cpp
+  void buy_island_chart(int s, int pct);    // port.cpp
   void know_harbor(int s);
   void buy_charts(int s);              // port.cpp
 // What you've seen of the local map: per submap, a flag per tile

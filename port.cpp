@@ -824,7 +824,7 @@ void Game::track_goals()
   reveal_chart(wt, aboard ? 2 : 1);
   if (p != -1 && !known_harbors.count(p)) {
     know_harbor(p);
-    reveal_chart(wt, 4);                // the harbor folk tell you the area
+    reveal_chart(wt, 4, true);          // the harbor folk tell you the area
   }
   if (p != -1) {
     quest_event(QUEST_COURIER, "", p);    // a letter for this harbor?
@@ -867,25 +867,36 @@ void Game::ensure_chart()
   }
   if (chart.empty()) {
     chart.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 0);
-    reveal_chart(player_world_tile(), 6);
+    reveal_chart(player_world_tile(), 6, true);
     know_harbor(port_here());
   }
   worldmap->chart_known = &chart;
   worldmap->chart_harbors = &known_harbors;
 }
 
-void Game::reveal_chart(Point c, int r)
+// whole_islands: any island the circle touches is charted whole, with two
+// leagues of water round it (charts, harbor talk, leads) - no half islands.
+// Sailing past charts only what you see.
+void Game::reveal_chart(Point c, int r, bool whole_islands)
 {
   if (chart.empty()) {
     return;
   }
+  std::set<int> touched;
   for (int x = c.x - r; x <= c.x + r; x++) {
     for (int y = c.y - r; y <= c.y + r; y++) {
       if (x >= 0 && y >= 0 && x < WORLDMAP_SIZE && y < WORLDMAP_SIZE &&
           (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) <= r * r + r) {
         chart[x * WORLDMAP_SIZE + y] = 1;
+        if (whole_islands && worldmap) {
+          int id = worldmap->get_island_id(x, y);
+          if (id >= 0) touched.insert(id);
+        }
       }
     }
+  }
+  for (std::set<int>::iterator it = touched.begin(); it != touched.end(); it++) {
+    reveal_island(*it, 2);
   }
 }
 
@@ -914,7 +925,8 @@ void Game::buy_charts(int s)
   menu << "CHARTS - " << set.name << "    You have $" << cash << "\n\n" <<
           "  a) These waters (15 leagues around)          $" << p_local << "\n" <<
           "  b) The wider sea (35 leagues around)         $" << p_region << "\n" <<
-          "  c) Every harbor of " << fac.name << " and friends  $" << p_faction << "\n";
+          "  c) Every harbor of " << fac.name << " and friends  $" << p_faction << "\n" <<
+          "  i) One island and its waters...              (by distance)\n";
   if (traders) {
     menu << "  d) Every harbor in the islands                $" << p_all << "\n";
   }
@@ -924,6 +936,10 @@ void Game::buy_charts(int s)
   menu << "\n  any other key: back";
   draw_all();
   long ch = popup_getkey("%s", menu.str().c_str());
+  if (ch == 'i') {
+    buy_island_chart(s, pct);
+    return;
+  }
   int cost = 0;
   std::string what;
   if (ch == 'a') { cost = p_local; what = "a chart of these waters"; }
@@ -940,10 +956,11 @@ void Game::buy_charts(int s)
   int found = 0;
   if (ch == 'a' || ch == 'b') {
     int r = (ch == 'a') ? 15 : 35;
-    reveal_chart(set.pos, r);
+    reveal_chart(set.pos, r, true);
     for (int o = 0; o < h.settlements.size(); o++) {
+      Point op = h.settlements[o].pos;
       if (h.settlements[o].state == SETTLEMENT_ALIVE &&
-          rl_dist(h.settlements[o].pos, set.pos) <= r &&
+          chart[op.x * WORLDMAP_SIZE + op.y] &&
           !known_harbors.count(o)) {
         know_harbor(o);
         found++;
@@ -961,11 +978,84 @@ void Game::buy_charts(int s)
                              rl_dist(t.pos, set.pos) <= 50);
       if (want) {
         know_harbor(o);
-        reveal_chart(t.pos, 2);
+        reveal_chart(t.pos, 2, true);
         found++;
       }
     }
   }
   add_msg("<c=ltgreen>You buy %s for $%d. %d new place%s on your chart (M).<c=/>",
           what.c_str(), cost, found, found == 1 ? "" : "s");
+}
+
+// Deadwater: a chart of one island and three leagues round it.  The harbor
+// master lists the nearer islands you haven't fully charted; the price goes
+// with the distance and the size.
+void Game::buy_island_chart(int s, int pct)
+{
+  History &h = worldmap->history;
+  Hist_settlement &set = h.settlements[s];
+  struct Offer { int id; int dist; int price; std::string name, size; };
+  std::vector<Offer> offers;
+  for (int i = 0; i < h.islands.size(); i++) {
+    Hist_island &isl = h.islands[i];
+    if (isl.id == worldmap->get_mainland_id() || isl.size < 6) continue;
+    int d = rl_dist(set.pos, isl.center);
+    if (d > 70 || d < 10) continue;      // nearer ones you'll see sailing
+    std::vector<Point> pts = worldmap->get_island_points(isl.id);
+    int unknown = 0;
+    for (int k = 0; k < pts.size(); k++) {
+      if (!chart[pts[k].x * WORLDMAP_SIZE + pts[k].y]) unknown++;
+    }
+    if (unknown == 0) continue;
+    Offer o;
+    o.id = isl.id;
+    o.dist = d;
+    o.price = (15 + isl.size / 6 + d / 2) * pct / 100;
+    o.name = isl.name;
+    o.size = isl.size < 40 ? "small" : isl.size < 150 ? "middling" : "large";
+    int k = 0;
+    while (k < offers.size() && offers[k].dist <= d) k++;
+    offers.insert(offers.begin() + k, o);
+  }
+  if (offers.size() > 9) offers.resize(9);
+  if (offers.empty()) {
+    popup("The harbor master has no island charts you don't already have.");
+    return;
+  }
+  std::stringstream menu;
+  menu << "A CHART OF ONE ISLAND - " << set.name << "    You have $" << cash <<
+          "\n(the island whole, and three leagues of water round it)\n\n";
+  for (int i = 0; i < offers.size(); i++) {
+    Offer &o = offers[i];
+    char line[160];
+    snprintf(line, sizeof(line), "  %d) %-22s %-8s %3d lg %-3s  $%d\n", i + 1,
+             o.name.c_str(), o.size.c_str(), o.dist,
+             direction_to(set.pos, h.get_island(o.id) ?
+                          h.get_island(o.id)->center : set.pos).c_str(),
+             o.price);
+    menu << line;
+  }
+  menu << "\n  any other key: back";
+  draw_all();
+  long ch = popup_getkey("%s", menu.str().c_str());
+  int pick = ch - '1';
+  if (pick < 0 || pick >= offers.size()) return;
+  Offer &o = offers[pick];
+  if (cash < o.price) {
+    popup("That's $%d. You don't have it.", o.price);
+    return;
+  }
+  cash -= o.price;
+  reveal_island(o.id, 3);
+  int found = 0;
+  for (int k = 0; k < h.settlements.size(); k++) {
+    Point p = h.settlements[k].pos;
+    if (h.settlements[k].state == SETTLEMENT_ALIVE && !known_harbors.count(k) &&
+        chart[p.x * WORLDMAP_SIZE + p.y]) {
+      know_harbor(k);
+      found++;
+    }
+  }
+  add_msg("<c=ltgreen>You buy a chart of %s for $%d%s. It's on your chart (M).<c=/>",
+          o.name.c_str(), o.price, found ? ", harbor and all" : "");
 }

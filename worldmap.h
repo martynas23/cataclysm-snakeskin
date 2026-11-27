@@ -84,6 +84,7 @@ public:
   History history;   // Deadwater: the simulated decades since the Fall
 // Deadwater: sea chart overlays, set by the game before get_point()
   Point chart_boat;               // world tile of the player's boat
+  Point chart_heading;            // her heading (0,0 ashore)
   int chart_target;               // settlement marked as the destination
   std::vector<Point> chart_route; // suggested route (world tiles)
   std::vector<int> chart_cargo;   // settlements cargo is bound for

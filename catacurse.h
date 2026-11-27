@@ -164,6 +164,8 @@ void tiles_unstyle();
 void tiles_fill(int px, int py, int w, int h, unsigned int rgb);
 void tiles_dim(int px, int py, int w, int h);
 void get_font_size(int &w, int &h);
+void tiles_text(int px, int py, const char* s, unsigned int rgb, bool outline);
+void tiles_sync();        // finish pending GDI drawing before touching pixels
 
 void present_screen();
 void pause_ms(int ms);

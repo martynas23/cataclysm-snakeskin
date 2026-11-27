@@ -1114,6 +1114,30 @@ void get_font_size(int &w, int &h)
     h = fontheight;
 }
 
+// Deadwater: text straight onto the back buffer at a pixel position (map
+// labels), with a one-pixel black outline so it reads over anything
+void tiles_text(int px, int py, const char* s, unsigned int rgb, bool outline)
+{
+    int n = strlen(s);
+    if (n <= 0) return;
+    if (outline) {
+        SetTextColor(backbuffer, RGB(0, 0, 0));
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (dx || dy) ExtTextOut(backbuffer, px + dx, py + dy, 0, NULL, s, n, NULL);
+            }
+        }
+    }
+    SetTextColor(backbuffer, RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255));
+    ExtTextOut(backbuffer, px, py, 0, NULL, s, n, NULL);
+    GdiFlush();
+}
+
+void tiles_sync()
+{
+    GdiFlush();
+}
+
 // Deadwater: show the back buffer immediately (projectile animation)
 void present_screen()
 {

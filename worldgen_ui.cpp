@@ -2,6 +2,7 @@
 #include "worldmap.h"
 #include "history.h"
 #include "catacurse.h"
+#include "navdraw.h"
 #include <sstream>
 #include <map>
 #include <cmath>
@@ -704,53 +705,9 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
   for (int x = 0; x < W; x++) {
     for (int y = 0; y < W; y++) {
       int alt = world->get_altitude(x, y);
-      int r, g, b;
-      if (alt <= 0) {
-        bool shallow = false;
-        for (int dx = -1; dx <= 1 && !shallow; dx++) {
-          for (int dy = -1; dy <= 1 && !shallow; dy++) {
-            int nx = x + dx, ny = y + dy;
-            shallow = nx >= 0 && ny >= 0 && nx < W && ny < W &&
-                      world->get_altitude(nx, ny) > 0;
-          }
-        }
-        r = 20; g = 40; b = 110;
-        if (shallow) { r = 38; g = 78; b = 150; }
-        else if (final) {
-          int rough = world->roughness(x, y);
-          if (rough == 1) { r = 15; g = 31; b = 88; }
-          if (rough >= 2) {
-            r = 10; g = 20; b = 64;
-            if ((x * 7 + y * 13) % 11 == 0) { r = 70; g = 90; b = 140; }
-          }
-        }
-      } else {
-// Height: green lowlands to tan heights
-        float t = std::min(1.0f, alt / 500.0f);
-        r = (int)(100 + 125 * t);
-        g = (int)(160 - 12 * t);
-        b = 70;
-        World_terrain* ter = world->get_tile(x, y)->terrain;
-        if (ter) {
-          if (ter->name == "river" || ter->name == "fresh water") {
-            r = 60; g = 110; b = 190;
-          } else {
-            const int* q = NC_RGB[ter->sym.fg & 15];
-            r = (r * 70 + q[0] * 30) / 100;
-            g = (g * 70 + q[1] * 30) / 100;
-            b = (b * 70 + q[2] * 30) / 100;
-          }
-        }
-// Light from the north-west
-        int a0 = (x > 0 && y > 0) ? world->get_altitude(x - 1, y - 1) : alt;
-        int a1 = (x < W - 1 && y < W - 1) ? world->get_altitude(x + 1, y + 1) : alt;
-        a0 = std::max(a0, 0);
-        a1 = std::max(a1, 0);
-        float shade = 1.0f + (a0 - a1) / 400.0f;
-        shade = std::max(0.72f, std::min(1.3f, shade));
-        r = (int)(r * shade);
-        g = (int)(g * shade);
-        b = (int)(b * shade);
+      unsigned int base = world_pixel(world, x, y, final);
+      int r = (base >> 16) & 255, g = (base >> 8) & 255, b = base & 255;
+      if (alt > 0) {
 // History's mark on it
         int id = world->get_island_id(x, y);
         std::map<int, int>::iterator it = wash_rgb.find(id);

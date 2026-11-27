@@ -1,4 +1,6 @@
 #include "worldmap.h"
+#include "navdraw.h"
+#include "catacurse.h"
 #include "rng.h"
 #include "map.h"
 #include "files.h"  // for SAVE_DIR
@@ -318,6 +320,11 @@ Point Worldmap::get_point(int posx, int posy)
   int zoom = 1;
   bool labels = true;      // Deadwater: island and harbor names, CDDA style
   bool done = false;
+// Deadwater: drawn in pixels when we can (navdraw.cpp); ppt is pixels per
+// world tile (z cycles 6, 3, 12), and `zoom` is then how far a key moves
+  bool pix = pixel_screen_ok();
+  int ppt = 6;
+  if (pix) zoom = 2;
   while (!done) {
     std::set<int> route;
     for (int i = 0; i < chart_route.size(); i++) {
@@ -336,6 +343,7 @@ Point Worldmap::get_point(int posx, int posy)
       target = history.settlements[chart_target].pos;
     }
 
+    if (!pix) {
     for (int x = 0; x < winx; x++) {
       for (int y = 0; y < winy; y++) {
 // Each character covers zoom x zoom world tiles
@@ -447,6 +455,7 @@ Point Worldmap::get_point(int posx, int posy)
       }
     }
     w_worldmap.refresh();
+    }
 
 // The panel
     w_panel.clear();
@@ -454,8 +463,10 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putch(0, y, c_dkgray, c_black, LINE_XOXO);
     }
     int px = 2, pw = PANEL - 3, row = 0;
-    w_panel.putstr_n(px, row++, c_ltblue, c_black, pw, zoom > 1 ?
-                     "SEA CHART  (x4)" : "SEA CHART");
+    w_panel.putstr_n(px, row++, c_ltblue, c_black, pw, "%s", pix ?
+                     (ppt >= 12 ? "SEA CHART  (close)" : ppt >= 6 ?
+                      "SEA CHART" : "SEA CHART  (wide)") :
+                     zoom > 1 ? "SEA CHART  (x4)" : "SEA CHART");
     row++;
     w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Under the cursor");
     std::string place = "open sea", status = "";
@@ -512,6 +523,26 @@ Point Worldmap::get_point(int posx, int posy)
     }
     row++;
     w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Legend");
+    if (pix) {
+      w_panel.putch(px, row, c_white, c_black, '^');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "you + heading");
+      w_panel.putch(px, row, c_pink, c_black, 'O');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "marked harbor");
+      w_panel.putch(px, row, c_yellow, c_black, '-');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "route");
+      w_panel.putch(px, row, c_yellow, c_black, '!');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "cargo bound here");
+      w_panel.putch(px, row, c_ltcyan, c_black, '#');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "harbor (owner)");
+      w_panel.putch(px, row, c_dkgray, c_black, '#');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins (hollow)");
+      w_panel.putch(px, row, c_dkgray, c_black, '/');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "uncharted");
+      w_panel.putch(px, row, c_blue, c_black, '#');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
+      w_panel.putch(px, row, c_ltgray, c_black, ':');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "storm belt");
+    } else {
     w_panel.putch(px, row, c_white, c_blue, '@');
     w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "you");
     w_panel.putch(px, row, c_pink, c_black, 'X');
@@ -527,12 +558,17 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins");
     w_panel.putch(px, row, c_blue, c_black, '~');
     w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "open sea");
+    }
     row = ydim - 5;
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "arrows, HJKL: move");
-    w_panel.putch(px, row, c_cyan, c_black, '~');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
-    w_panel.putch(px, row, c_white, c_black, '~');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "storm belt");
+    if (!pix) {
+      w_panel.putch(px, row, c_cyan, c_black, '~');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
+      w_panel.putch(px, row, c_white, c_black, '~');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "storm belt");
+    } else {
+      row += 2;
+    }
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "c: names %s",
                      labels ? "off" : "on");
@@ -542,6 +578,12 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "/: find  < >: next");
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "Esc: close");
     w_panel.refresh();
+    if (pix) {
+      int fw, fh;
+      get_font_size(fw, fh);
+      draw_chart_pixels(this, 0, 0, winx * fw, winy * fh, posx, posy, ppt,
+                        labels);
+    }
 
     long ch = input();
     switch (ch) {
@@ -635,7 +677,14 @@ Point Worldmap::get_point(int posx, int posy)
       case 'K': posy -= 10 * zoom; break;
       case 'H': posx -= 10 * zoom; break;
       case 'L': posx += 10 * zoom; break;
-      case 'z': zoom = (zoom == 1 ? 4 : 1); break;
+      case 'z':
+        if (pix) {
+          ppt = (ppt == 6 ? 3 : ppt == 3 ? 12 : 6);
+          zoom = (ppt == 12 ? 1 : ppt == 6 ? 2 : 4);
+        } else {
+          zoom = (zoom == 1 ? 4 : 1);
+        }
+        break;
       case 'c': labels = !labels; break;
 
       case '0':

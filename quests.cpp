@@ -123,9 +123,9 @@ int Game::settlement_at(Tripoint local)
     return -1;
   }
   Tripoint a = to_absolute(local);
-  Hist_island* isl = worldmap->history.get_island(
-    worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE));
-  return isl ? isl->settlement : -1;
+  return worldmap->history.settlement_near(
+    worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE),
+    Point(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE));
 }
 
 std::string Game::quest_text(const Quest &q)
@@ -180,7 +180,7 @@ bool Game::make_quest(int s, Quest &q, int pref)
     } else if (t.state != SETTLEMENT_ALIVE && d <= 50 &&
                !ruins_searched.count(o)) {
       Hist_island* ri = h.get_island(t.island);
-      if (ri && ri->settlement == -1 && d < ruin_d) { ruin_d = d; ruin = o; }
+      if (ri && !h.resettled(o) && d < ruin_d) { ruin_d = d; ruin = o; }
     }
   }
 // pref: 0 anything, 1 a job at sea, 2 a job on this island

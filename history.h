@@ -104,6 +104,7 @@ struct Hist_island
   int danger;          // average danger, 0..100
   int capacity;        // how many people it can feed
   int settlement;      // current living settlement, or -1
+  int second;          // a big island's second living settlement, or -1
   int last_settlement; // most recent settlement ever, or -1
 };
 
@@ -134,6 +135,10 @@ public:
   std::vector<Hist_event>      events;
 
   Island_state island_state(int island_id);
+// Deadwater: big islands can hold two settlements
+  int  settlement_near(int island_id, Point p);   // nearest living one, or -1
+  bool resettled(int s);       // a living settlement now stands on this ruin
+  void link_islands();         // rebuild `second` from the settlement list
   Hist_island* get_island(int island_id);
 // Deadwater: how bad the dead are outside a settlement's walls - 0 quiet,
 // 1 troubled, 2 half overrun.  Fixed per island (from its danger and name).

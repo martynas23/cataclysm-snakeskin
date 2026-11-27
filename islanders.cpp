@@ -64,10 +64,12 @@ int Game::faction_at(Tripoint local)
   Tripoint a = to_absolute(local);
   int id = worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
   Hist_island* isl = worldmap->history.get_island(id);
-  if (!isl || isl->settlement == -1) {
+  int s = worldmap->history.settlement_near(id, Point(a.x / SUBMAP_SIZE,
+                                                      a.y / SUBMAP_SIZE));
+  if (!isl || s == -1) {
     return -1;
   }
-  return worldmap->history.settlements[isl->settlement].faction;
+  return worldmap->history.settlements[s].faction;
 }
 
 bool Game::people_hostile_at(Tripoint local)
@@ -165,8 +167,9 @@ void Game::islander_rumour(Entity* ent)
   Tripoint a = to_absolute(ent->pos);
   Point here(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
   Hist_island* isl = h.get_island(worldmap->get_island_id(here.x, here.y));
-  std::string place = (isl && isl->settlement != -1) ?
-                      h.settlements[isl->settlement].name : "these islands";
+  int near_s = isl ? h.settlement_near(isl->id, here) : -1;
+  std::string place = (near_s != -1) ? h.settlements[near_s].name :
+                                       "these islands";
   std::string who = ent->get_name_to_player();
   bool guard = (ent->get_name() == "guard");
 
@@ -235,7 +238,7 @@ void Game::islander_rumour(Entity* ent)
     int s = rng(0, h.settlements.size() - 1);
     Hist_settlement &r = h.settlements[s];
     Hist_island* ri = h.get_island(r.island);
-    if (r.state != SETTLEMENT_ALIVE && ri && ri->settlement == -1 &&
+    if (r.state != SETTLEMENT_ALIVE && ri && !h.resettled(s) &&
         rl_dist(here, r.pos) < 60) {
       std::string how = (r.state == SETTLEMENT_OVERRUN ? "the dead took it" :
                          r.state == SETTLEMENT_RAZED ? "raiders burned it" :

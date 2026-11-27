@@ -234,6 +234,9 @@ void Worldmap::island_threats()
       if (!isl || isl->settlement == -1) continue;
       Hist_settlement &set = history.settlements[isl->settlement];
       if (set.pos == Point(x, y)) continue;
+      if (isl->second != -1 && history.settlements[isl->second].pos == Point(x, y)) {
+        continue;
+      }
       int threat = history.island_threat(isl->id);
       std::vector<Monster_spawn> &m = tiles[x][y].monsters;
       if (threat == 0) {
@@ -336,7 +339,7 @@ void Worldmap::apply_history()
       ter = lair ? t_camp : t_village;
       count = lair ? 2 : std::min(9, 1 + set.population / 150);
     } else {
-      if (isl->settlement != -1) {
+      if (history.resettled(s)) {
         continue;            // resettled: the new settlement stands here now
       }
       ter = t_ruins;

@@ -477,9 +477,10 @@ Point Worldmap::get_point(int posx, int posy)
       status_col = c_red;
     } else if (isl) {
       place = isl->name;
-      if (isl->settlement != -1) {
-        here_settlement = isl->settlement;
-        Hist_settlement &s = history.settlements[isl->settlement];
+      int near_s = history.settlement_near(isl->id, Point(posx, posy));
+      if (near_s != -1) {
+        here_settlement = near_s;
+        Hist_settlement &s = history.settlements[near_s];
         status = s.name + " harbor";
         status_col = history.factions[s.faction].color;
       } else if (isl->last_settlement != -1) {
@@ -526,8 +527,7 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "harbor (owner)");
       w_panel.putch(px, row, c_dkgray, c_black, '#');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins (hollow)");
-      w_panel.putch(px, row, c_dkgray, c_black, '/');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "uncharted");
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "black: uncharted");
       w_panel.putch(px, row, c_blue, c_black, '#');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
       w_panel.putch(px, row, c_ltgray, c_black, ':');

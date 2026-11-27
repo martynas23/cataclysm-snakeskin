@@ -713,6 +713,16 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
         std::map<int, int>::iterator it = wash_rgb.find(id);
         if (it != wash_rgb.end()) {
           int c = it->second, a = wash_a[id];
+// A shared island: each part washed in its nearest settlement's colours
+          Hist_island* hi = h.get_island(id);
+          if (hi && hi->second != -1) {
+            int s = h.settlement_near(id, Point(x, y));
+            int f = (s >= 0) ? h.settlements[s].faction : -1;
+            if (f >= 0 && f < h.factions.size()) {
+              const int* q = NC_RGB[h.factions[f].color & 15];
+              c = pix_rgb(q[0], q[1], q[2]);
+            }
+          }
           if (c == pix_rgb(70, 70, 70)) {        // ruins: drain the colour
             int grey = (r + g + b) / 3;
             r = (r * (255 - a) + grey * a) / 255 * 3 / 4;

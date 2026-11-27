@@ -434,6 +434,10 @@ int History::found_settlement(int faction, int island, int population,
   Point best = islands[island].center;
   int best_dist = 9999;
   bool best_dry = false;
+// A second settlement on a big island takes the coast farthest from the
+// first (scored as distance to the middle, less distance from the first)
+  int first = islands[island].settlement;
+  Point avoid = (first != -1) ? settlements[first].pos : Point(-999, -999);
   for (int i = 0; i < pts.size(); i++) {
     Worldmap_tile* t = world->get_tile(pts[i]);
     bool dry = !t->has_flag(WTF_WATER);
@@ -453,6 +457,9 @@ int History::found_settlement(int faction, int island, int population,
       continue;
     }
     int d = rl_dist(pts[i], islands[island].center);
+    if (first != -1) {
+      d = d - 3 * std::min(30, rl_dist(pts[i], avoid)) + 200;
+    }
     if (d < best_dist || (dry && !best_dry)) {
       best_dist = d;
       best = pts[i];
@@ -461,7 +468,11 @@ int History::found_settlement(int faction, int island, int population,
   }
   s.pos = best;
   settlements.push_back(s);
-  islands[island].settlement = s.id;
+  if (first == -1) {
+    islands[island].settlement = s.id;
+  } else {
+    islands[island].second = s.id;
+  }
   islands[island].last_settlement = s.id;
   (void)founder;
   return s.id;
@@ -474,7 +485,10 @@ void History::settlement_falls(int s, Settlement_state how, std::string text)
   set.ended = fall_year + year;
   set.population = 0;
   if (islands[set.island].settlement == s) {
-    islands[set.island].settlement = -1;
+    islands[set.island].settlement = islands[set.island].second;
+    islands[set.island].second = -1;
+  } else if (islands[set.island].second == s) {
+    islands[set.island].second = -1;
   }
   log(text);
 }
@@ -488,8 +502,18 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
   bool bandit = (factions[faction].type == FACTION_BANDITS);
   for (int i = 0; i < islands.size(); i++) {
     Hist_island &isl = islands[i];
-    if (isl.size < 6 || isl.settlement != -1 || i == world->get_mainland_id()) {
+    if (isl.size < 6 || i == world->get_mainland_id()) {
       continue;
+    }
+// Deadwater: an island of 110+ tiles (not home) has room for a second
+// settlement of another faction - settlers or a bandit gang - on its far side
+    bool share = false;
+    if (isl.settlement != -1) {
+      if (isl.size < 110 || isl.second != -1 || i == 0 ||
+          settlements[isl.settlement].faction == faction) {
+        continue;
+      }
+      share = true;
     }
     if (isl.last_settlement != -1 && !reclaim) {
       continue;
@@ -522,6 +546,9 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
     } else {
       w = isl.capacity * 10 / (d + 8);
       w = w * (150 - isl.danger) / 150;
+    }
+    if (share) {
+      w = w * 2 / 5;              // empty islands first
     }
     if (w <= 0) {
       continue;
@@ -602,7 +629,7 @@ void History::setup_islands()
     int id = ids[k];
     Hist_island &isl = islands[id];
     isl.id = id;
-    isl.settlement = isl.last_settlement = -1;
+    isl.settlement = isl.last_settlement = isl.second = -1;
     std::vector<Point> pts = world->get_island_points(id);
     isl.size = pts.size();
     long sx = 0, sy = 0, danger = 0;
@@ -1625,6 +1652,7 @@ bool History::load_data(std::istream& in, Worldmap* w)
     in >> events[i].year;
     events[i].text = load_str(in);
   }
+  link_islands();
   rebuild_markers();
   return !in.fail();
 }
@@ -1641,4 +1669,41 @@ int History::island_threat(int island_id)
   }
   int roll = (int)(h % 100) + isl->danger / 2;
   return roll < 45 ? 0 : roll < 90 ? 1 : 2;
+}
+
+// The nearest living settlement on an island to p (a big island can have two)
+int History::settlement_near(int island_id, Point p)
+{
+  Hist_island* isl = get_island(island_id);
+  if (!isl) return -1;
+  int a = isl->settlement, b = isl->second;
+  if (a == -1) return b;
+  if (b == -1) return a;
+  return rl_dist(p, settlements[a].pos) <= rl_dist(p, settlements[b].pos) ? a : b;
+}
+
+// A ruin that's been built over: a living settlement within 3 tiles of it
+bool History::resettled(int s)
+{
+  if (s < 0 || s >= settlements.size()) return false;
+  for (int o = 0; o < settlements.size(); o++) {
+    if (o != s && settlements[o].state == SETTLEMENT_ALIVE &&
+        rl_dist(settlements[o].pos, settlements[s].pos) <= 3) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void History::link_islands()
+{
+  for (int i = 0; i < islands.size(); i++) islands[i].second = -1;
+  for (int s = 0; s < settlements.size(); s++) {
+    Hist_settlement &set = settlements[s];
+    if (set.state != SETTLEMENT_ALIVE || set.island < 0 ||
+        set.island >= islands.size()) continue;
+    Hist_island &isl = islands[set.island];
+    if (isl.settlement == -1) isl.settlement = s;
+    else if (isl.settlement != s && isl.second == -1) isl.second = s;
+  }
 }

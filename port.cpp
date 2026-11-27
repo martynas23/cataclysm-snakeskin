@@ -847,8 +847,7 @@ void Game::track_goals()
       Hist_settlement &set = h.settlements[s];
       if (set.state != SETTLEMENT_ALIVE && set.pos == wt &&
           !ruins_searched.count(s)) {
-        Hist_island* isl = h.get_island(set.island);
-        if (isl && isl->settlement == -1) {
+        if (!h.resettled(s)) {
           ruins_searched.insert(s);
           add_msg("You walk among what's left of %s.", set.name.c_str());
           player->check_mission(MISSION_EXPLORE, "ruins");

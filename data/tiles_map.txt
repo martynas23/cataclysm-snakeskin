@@ -351,3 +351,16 @@ item: crate of ammunition = f_crate_c
 item: crate of rifles = f_crate_c
 item: crate of lamp oil = f_crate_c
 item: crate of blankets = f_crate_c
+# food from the sea and boat parts
+item: raw fish = fish_cooked
+item: cooked fish = fish_cooked
+item: hull patch = 2x4
+item: cargo locker = box_small
+item: armor plate = steel_plate
+item: deck machine gun = m249
+item: deck cannon = vp_mounted_browning
+item: outboard motor = motor
+item: fishing net = rope_30
+item: deck lantern = oil_lamp
+item: bunk = cot
+item: solar still = still

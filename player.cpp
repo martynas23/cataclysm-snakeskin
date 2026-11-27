@@ -732,7 +732,8 @@ void Player::natural_healing()
     killed_by = (thirst >= 360) ? "thirst" : "starvation";
     return;
   }
-  if (thirst >= 240 || hunger >= 480 || !GAME.minute_timer(45)) {
+  int interval = (GAME.aboard && GAME.boat_part_count("bunk") > 0) ? 25 : 45;
+  if (thirst >= 240 || hunger >= 480 || !GAME.minute_timer(interval)) {
     return;
   }
   for (int i = HP_PART_HEAD; i < HP_PART_MAX; i++) {

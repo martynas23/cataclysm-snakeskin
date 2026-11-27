@@ -61,11 +61,31 @@ const char* HOLD_NAMES[]    = { "hold expansion", "cargo deck" };
 void Boat::recompute()
 {
   const Boat_class &c = BOAT_CLASSES[cls];
+// Deadwater: the deck (workshop.cpp).  A boat from before decks keeps her
+// guns: they become gun parts on the first free squares.
+  int cells = c.length * 2;
+  if (deck.size() < cells) {
+    bool fresh = deck.empty();
+    deck.resize(cells, "");
+    for (int i = 0; fresh && i < cells && (guns_mg > 0 || guns_cannon > 0); i++) {
+      if (guns_mg > 0) { deck[i] = "mg"; guns_mg--; }
+      else { deck[i] = "cannon"; guns_cannon--; }
+    }
+  }
+  int lockers = 0, plates = 0, motors = 0;
+  guns_mg = guns_cannon = 0;
+  for (int i = 0; i < deck.size(); i++) {
+    if (deck[i] == "locker") lockers++;
+    if (deck[i] == "plate") plates++;
+    if (deck[i] == "motor") motors++;
+    if (deck[i] == "mg") guns_mg++;
+    if (deck[i] == "cannon") guns_cannon++;
+  }
   int damage = hull_max - hull;
-  hull_max  = c.hull * (100 + 20 * plating) / 100;
+  hull_max  = c.hull * (100 + 20 * plating) / 100 + 12 * plates;
   hull      = std::max(1, hull_max - std::max(0, damage));
-  hold_max  = c.hold + (c.hold / 2) * hold_level;
-  move_cost = c.move_cost - 7 * engine;
+  hold_max  = c.hold + (c.hold / 2) * hold_level + 2 * lockers;
+  move_cost = std::max(20, c.move_cost - 7 * engine - 10 * motors);
   length    = c.length;
   mounts    = c.mounts;
 }
@@ -159,6 +179,8 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
         "g) 5 cannon shells  $" + num(cost_shells));
     if (!black_market) {
       put(w, 3, y++, c_ltgray, "h) rename your boat");
+      put(w, 3, y++, c_ltgray, "p) fit out the deck: lockers, plating, motors, "
+          "nets, bunks...");
       y++;
       put(w, 1, y++, c_white, "NEW BOATS  (your " + boat.class_name() +
           " trades in for $" + num(trade_in) + ")");
@@ -218,20 +240,27 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
       note = "Every mount on the " + boat.name + " is taken. A bigger boat "
              "has more.";
       continue;
-    } else if (ch == 'd') {
-      if (cash >= cost_mg) {
-        what = "a machine gun, with 50 rounds";
-        spend = cost_mg;
-        boat.guns_mg++;
-        boat.mg_ammo += 50;
+    } else if (ch == 'd' || ch == 'e') {
+      int cost = (ch == 'd') ? cost_mg : cost_cannon;
+      int free_sq = -1;
+      for (int i = boat.deck.size() - 1; i >= 0 && free_sq == -1; i--) {
+        if (boat.deck[i].empty()) free_sq = i;      // from the bow back
       }
-    } else if (ch == 'e') {
-      if (cash >= cost_cannon) {
-        what = "a deck cannon, with 5 shells";
-        spend = cost_cannon;
-        boat.guns_cannon++;
-        boat.shells += 5;
+      if (free_sq == -1) {
+        note = "There's no bare deck left for a gun. Clear a square (p).";
+        continue;
       }
+      if (cash >= cost) {
+        what = (ch == 'd') ? "a machine gun, with 50 rounds" :
+                             "a deck cannon, with 5 shells";
+        spend = cost;
+        boat.deck[free_sq] = (ch == 'd') ? "mg" : "cannon";
+        if (ch == 'd') boat.mg_ammo += 50;
+        else boat.shells += 5;
+      }
+    } else if (!black_market && ch == 'p') {
+      boat_editor(true, price_pct);
+      continue;
     } else if (ch == 'f' && boat.guns_mg) {
       if (cash >= cost_rounds) {
         what = "50 rounds";
@@ -256,11 +285,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
                ch - '1' != boat.cls) {
       int k = ch - '1';
       const Boat_class &nc = BOAT_CLASSES[k];
-      int fit_mg = std::min(boat.guns_mg, nc.mounts);
-      int fit_cannon = std::min(boat.guns_cannon, nc.mounts - fit_mg);
-      int gun_refund = ((boat.guns_mg - fit_mg) * MG_PRICE +
-                        (boat.guns_cannon - fit_cannon) * CANNON_PRICE) / 2;
-      int net = nc.price * price_pct / 100 - trade_in - gun_refund;
+      int net = nc.price * price_pct / 100 - trade_in;
       if (cash < net) {
         note = "You can't afford a " + std::string(nc.name) + ", even with "
                "the trade-in.";
@@ -281,19 +306,18 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
       }
       cash -= net;            // negative: you're paid the difference
 // Guns move across if they fit; the rest are sold with the old boat
-      int keep_mg = std::min(boat.guns_mg, nc.mounts);
-      int keep_cannon = std::min(boat.guns_cannon, nc.mounts - keep_mg);
-      int sold = (boat.guns_mg - keep_mg) + (boat.guns_cannon - keep_cannon);
+// Deck parts move across where they fit; the rest are sold (half price)
       boat.cls = k;
       boat.plating = boat.engine = boat.hold_level = 0;
       boat.invested = 0;
-      boat.guns_mg = keep_mg;
-      boat.guns_cannon = keep_cannon;
+      int sold = fit_deck();
+      cash += sold;
       boat.hull_max = boat.hull = 1;   // recompute() gives a fresh hull
       boat.recompute();
       boat.hull = boat.hull_max;
       note = "The " + boat.name + " is a " + std::string(nc.name) + " now." +
-             (sold ? " Guns that wouldn't fit went with the old boat." : "");
+             (sold ? " Parts that wouldn't fit went with the old boat (+$" +
+                     num(sold) + ")." : "");
       note_col = c_ltgreen;
       add_msg("<c=ltgreen>You buy a %s and christen her the %s.<c=/>",
               nc.name, boat.name.c_str());

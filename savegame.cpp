@@ -382,6 +382,11 @@ bool Game::save_game()
       out << "\n";
     }
   }
+  out << "DECK " << boat.deck.size();
+  for (int i = 0; i < boat.deck.size(); i++) {
+    out << " " << save_str(boat.deck[i]);
+  }
+  out << "\n";
   out << "QUESTS " << quests.size() << "\n";
   for (int i = 0; i < quests.size(); i++) {
     Quest &q = quests[i];
@@ -687,6 +692,15 @@ bool Game::load_game(std::string world_name)
     }
     worldmap->chart_known = &chart;
     worldmap->chart_harbors = &known_harbors;
+    if (t == "DECK") {
+      in >> n;
+      boat.deck.clear();
+      for (int i = 0; i < n; i++) {
+        boat.deck.push_back(load_str(in));
+      }
+      boat.recompute();
+      in >> t;
+    }
     quests.clear();
     if (t == "QUESTS") {
       in >> n;

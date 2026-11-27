@@ -378,9 +378,24 @@ float hull_width(float u, float L)
 
 // A boat seen from above.  (cx, cy) is the centre in pixels, (hx, hy) the
 // unit heading, L the half length and W the half beam in pixels.
+// Deadwater: the sprite drawn for each deck part (workshop.cpp)
+const char* part_sprite(const std::string &id)
+{
+  if (id == "locker")  return "vp_cargo_space";
+  if (id == "plate")   return "vp_hdboard_horizontal";
+  if (id == "mg")      return "vp_m249";
+  if (id == "cannon")  return "vp_mounted_browning";
+  if (id == "motor")   return "vp_engine_1cyl";
+  if (id == "net")     return "rope_30";
+  if (id == "lantern") return "vp_floodlight";
+  if (id == "bunk")    return "vp_bed";
+  if (id == "still")   return "vp_water_tank";
+  return "";
+}
+
 void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
                float L, float W, Hull_style st, int cls, int mg, int cannon,
-               bool armoured)
+               bool armoured, const std::vector<std::string>* deck = NULL)
 {
   Hull_paint p = paint_for(st, armoured);
   float scale = TW_DRAW / 24.0f;
@@ -460,6 +475,27 @@ void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
     soft_disc(cv, cx + hx * mu, cy + hy * mu, 2.4f * scale, rgb(74, 50, 30), 255);
     soft_disc(cv, cx + hx * mu - 0.6f, cy + hy * mu - 0.6f, 1.0f * scale,
               rgb(150, 110, 70), 255);
+  }
+// Fitted parts, each on its deck square (stern to bow, port and starboard)
+  if (deck && !deck->empty()) {
+    int len = deck->size() / 2;
+    float step = 2.0f * L / std::max(1, len);
+    int size = std::max(8, (int)std::min(step * 0.85f, W * 1.25f));
+    for (int i = 0; i < deck->size(); i++) {
+      const char* spr = part_sprite((*deck)[i]);
+      if (!*spr) continue;
+      std::map<std::string, Tile_ref>::iterator it = TS.ids.find(spr);
+      if (it == TS.ids.end()) continue;
+      int idx = it->second.fg >= 0 ? it->second.fg : it->second.bg;
+      float u = -L + (i / 2 + 0.5f) * step;
+      float v = ((i % 2) ? 1.0f : -1.0f) * W * 0.48f;
+      float qx = cx + hx * u + px_x * v, qy = cy + hy * u + px_y * v;
+      if (!cv.visible((int)qx, (int)qy)) continue;
+      soft_disc(cv, qx + 1, qy + 1, size * 0.45f, 0x101010, 70);
+      tiles_blit(SHEET_TILES, idx, TS.tw, TS.th, (int)(qx - size / 2),
+                 (int)(qy - size / 2), size, size, 0);
+    }
+    return;
   }
   int guns = mg + cannon;
   for (int i = 0; i < guns; i++) {
@@ -989,11 +1025,11 @@ void Game::draw_tiles_view()
     normalize(hx, hy);
     int half = boat.length / 2;
     float L = ((half + 0.5f) * diag - 0.08f) * TW_DRAW;
-    float W = (0.30f + 0.04f * boat.cls) * TW_DRAW;
+    float W = (0.44f + 0.07f * boat.cls) * TW_DRAW;   // half the beam
     float ccx = ox + (deck.x - x0 + 0.5f) * TW_DRAW;
     float ccy = oy + (deck.y - y0 + 0.5f) * TH_DRAW;
     draw_hull(cv, ccx, ccy, hx, hy, L, W, HULL_PLAYER, boat.cls,
-              boat.guns_mg, boat.guns_cannon, boat.plating > 0);
+              boat.guns_mg, boat.guns_cannon, boat.plating > 0, &boat.deck);
   }
 
 // Pass 4: whoever's standing where
@@ -1022,7 +1058,7 @@ void Game::draw_tiles_view()
           bool patrol = (ids[0] == "boat_patrol");
           draw_hull(cv, px + TW_DRAW * 0.5f, py + TH_DRAW * 0.5f, hx, hy,
                     (patrol ? 1.15f : 0.98f) * TW_DRAW,
-                    (patrol ? 0.40f : 0.36f) * TW_DRAW,
+                    (patrol ? 0.52f : 0.46f) * TW_DRAW,
                     patrol ? HULL_PATROL : HULL_RAIDER, patrol ? 1 : 0,
                     1, 0, false);
 // Crew drawn a size smaller, a little aft, so the hull shows around them

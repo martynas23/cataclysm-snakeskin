@@ -1,0 +1,127 @@
+# Deadwater constructions (workshop.cpp).  Press * to build, then pick the
+# square next to you.
+#
+# construction: <name>
+#   time: <minutes>
+#   skill: <skill data name> <level>   (optional)
+#   tool: a | b                        (as in recipes.dat)
+#   component: item count | item count
+#   needs: ground | water | window | door_frame | hole | rubble
+#          (ground = open floor with nothing on it; water = sea or shallows)
+#   terrain: <terrain it becomes>      (or)
+#   furniture: <furniture placed>
+# done
+
+construction: wood wall
+  time: 60
+  skill: construction 1
+  tool: hammer
+  component: wood plank 6
+  component: nails 20
+  needs: ground
+  terrain: wood wall
+done
+
+construction: wood floor
+  time: 30
+  tool: hammer
+  component: wood plank 3
+  component: nails 10
+  needs: ground
+  terrain: wood floor
+done
+
+construction: door
+  time: 45
+  skill: construction 1
+  tool: hammer
+  component: wood plank 4
+  component: nails 12
+  needs: ground
+  terrain: closed door
+done
+
+construction: hang a door in a frame
+  time: 30
+  tool: hammer
+  component: wood plank 4
+  component: nails 12
+  needs: door_frame
+  terrain: closed door
+done
+
+construction: board up a window
+  time: 20
+  tool: hammer
+  component: wood plank 2
+  component: nails 8
+  needs: window
+  terrain: wood wall
+done
+
+construction: stockade fence
+  time: 45
+  tool: hatchet | large axe
+  component: log 2 | chunk of wood 6
+  component: rope 1
+  needs: ground
+  terrain: stockade fence
+done
+
+construction: wooden pier
+  time: 60
+  skill: construction 1
+  tool: hammer
+  component: wood plank 4
+  component: nails 12
+  component: rope 1
+  needs: water
+  terrain: wooden pier
+done
+
+construction: fire pit
+  time: 15
+  component: rock 6
+  needs: ground
+  terrain: fire pit
+done
+
+construction: makeshift bed
+  time: 40
+  tool: hammer
+  component: wood plank 3
+  component: rag 6
+  component: nails 8
+  needs: ground
+  terrain: bed
+done
+
+construction: storage crate
+  time: 30
+  tool: hammer
+  component: wood plank 4
+  component: nails 8
+  needs: ground
+  furniture: crate
+done
+
+construction: dig a pit
+  time: 60
+  tool: shovel
+  needs: ground
+  terrain: hole
+done
+
+construction: fill a pit
+  time: 30
+  tool: shovel
+  needs: hole
+  terrain: dirt
+done
+
+construction: clear rubble
+  time: 30
+  tool: shovel
+  needs: rubble
+  terrain: dirt
+done

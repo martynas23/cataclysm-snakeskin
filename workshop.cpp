@@ -1,0 +1,904 @@
+#include "game.h"
+#include "window.h"
+#include "rng.h"
+#include "item_type.h"
+#include "files.h"
+#include "skill.h"
+#include <fstream>
+#include <sstream>
+
+/* Deadwater: crafting (&), construction (*) and the boat editor (B).
+ *
+ * Recipes and constructions are data (data/recipes.dat, constructions.dat):
+ * tools, components, a skill, and time.  Tools and components can be in your
+ * pack or on the ground right next to you.  Work is a timed activity that a
+ * hostile coming into view interrupts; nothing is used up until it's done.
+ *
+ * The boat editor shows the deck as a grid (two cells abeam per tile of
+ * length) and installs part items into it: cargo lockers, armor plates, gun
+ * mounts, outboard motors, nets, lanterns, bunks, solar stills.  Away from a
+ * shipyard you do it yourself (tools, skill, time); at a shipyard the yard
+ * does it at once, for cash, and sells the parts.
+ */
+
+namespace {
+
+std::string num(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+
+std::string trim_s(const std::string &s)
+{
+  size_t a = s.find_first_not_of(" \t\r\n");
+  if (a == std::string::npos) return "";
+  size_t b = s.find_last_not_of(" \t\r\n");
+  return s.substr(a, b - a + 1);
+}
+
+// "nails 10" -> ("nails", 10)
+std::pair<std::string, int> name_count(const std::string &s)
+{
+  std::string t = trim_s(s);
+  size_t sp = t.find_last_of(' ');
+  if (sp != std::string::npos) {
+    std::string tail = t.substr(sp + 1);
+    bool digits = !tail.empty();
+    for (int i = 0; i < tail.size(); i++) digits = digits && isdigit(tail[i]);
+    if (digits) {
+      return std::make_pair(trim_s(t.substr(0, sp)), atoi(tail.c_str()));
+    }
+  }
+  return std::make_pair(t, 1);
+}
+
+std::vector<std::string> split_alts(const std::string &s)
+{
+  std::vector<std::string> ret;
+  std::stringstream ss(s);
+  std::string part;
+  while (std::getline(ss, part, '|')) {
+    part = trim_s(part);
+    if (!part.empty()) ret.push_back(part);
+  }
+  return ret;
+}
+
+std::vector<Job> RECIPES, CONSTRUCTIONS;
+bool jobs_loaded = false;
+
+void load_jobs(const std::string &file, const std::string &tag,
+               std::vector<Job> &out)
+{
+  std::ifstream in((DATA_DIR + "/" + file).c_str());
+  std::string line;
+  Job job;
+  bool open = false;
+  while (std::getline(in, line)) {
+    std::string t = trim_s(line);
+    if (t.empty() || t[0] == '#') continue;
+    if (t == "done") {
+      if (open) out.push_back(job);
+      open = false;
+      continue;
+    }
+    size_t colon = t.find(':');
+    if (colon == std::string::npos) continue;
+    std::string key = trim_s(t.substr(0, colon)), val = trim_s(t.substr(colon + 1));
+    if (key == tag) {
+      job = Job();
+      job.name = val;
+      open = true;
+    } else if (!open) {
+      continue;
+    } else if (key == "category") {
+      job.category = val;
+    } else if (key == "result") {
+      std::pair<std::string, int> nc = name_count(val);
+      job.result = nc.first;
+      job.result_count = nc.second;
+    } else if (key == "time") {
+      job.minutes = atoi(val.c_str());
+    } else if (key == "skill") {
+      std::pair<std::string, int> nc = name_count(val);
+      job.skill = lookup_skill_type(nc.first);
+      job.skill_level = nc.second;
+    } else if (key == "tool") {
+      job.tools.push_back(split_alts(val));
+    } else if (key == "component") {
+      std::vector<std::string> alts = split_alts(val);
+      std::vector<std::pair<std::string, int> > group;
+      for (int i = 0; i < alts.size(); i++) group.push_back(name_count(alts[i]));
+      job.comps.push_back(group);
+    } else if (key == "needs") {
+      job.needs = val;
+    } else if (key == "terrain") {
+      job.terrain = val;
+    } else if (key == "furniture") {
+      job.furniture = val;
+    }
+  }
+}
+
+void ensure_jobs()
+{
+  if (jobs_loaded) return;
+  jobs_loaded = true;
+  load_jobs("recipes.dat", "recipe", RECIPES);
+  load_jobs("constructions.dat", "construction", CONSTRUCTIONS);
+}
+
+// ---- What you have: your pack, your hands, and the ground next to you
+
+int item_amount(Item &it, const std::string &name)
+{
+  if (it.get_name() == name) {
+    if (it.get_item_class() == ITEM_CLASS_AMMO) return std::max(1, it.charges);
+    return std::max(1, it.count);
+  }
+  if (!it.contents.empty() && it.contents[0].get_name() == name) return 1;
+  return 0;
+}
+
+} // namespace
+
+int Game::have_amount(const std::string &name)
+{
+  int n = 0;
+  for (int i = 0; i < player->inventory.size(); i++) {
+    n += item_amount(player->inventory[i], name);
+  }
+  if (player->weapon.is_real()) n += item_amount(player->weapon, name);
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      Tile* t = map->get_tile(player->pos.x + dx, player->pos.y + dy,
+                              player->pos.z);
+      if (!t) continue;
+      for (int i = 0; i < t->items.size(); i++) {
+        n += item_amount(t->items[i], name);
+      }
+    }
+  }
+  return n;
+}
+
+namespace {
+
+// Use up n of something from a list of items; returns how many are left
+int take_from(std::vector<Item> &items, const std::string &name, int n)
+{
+  for (int i = items.size() - 1; i >= 0 && n > 0; i--) {
+    Item &it = items[i];
+    int have = item_amount(it, name);
+    if (have == 0) continue;
+    if (it.get_name() == name && it.get_item_class() == ITEM_CLASS_AMMO &&
+        it.charges > n) {
+      it.charges -= n;
+      return 0;
+    }
+    if (it.get_name() == name && it.count > n) {
+      it.count -= n;
+      return 0;
+    }
+    n -= have;
+    items.erase(items.begin() + i);
+  }
+  return n;
+}
+
+} // namespace
+
+void Game::use_amount(const std::string &name, int n)
+{
+  n = take_from(player->inventory, name, n);
+  for (int dx = -1; dx <= 1 && n > 0; dx++) {
+    for (int dy = -1; dy <= 1 && n > 0; dy++) {
+      Tile* t = map->get_tile(player->pos.x + dx, player->pos.y + dy,
+                              player->pos.z);
+      if (t) n = take_from(t->items, name, n);
+    }
+  }
+}
+
+// Can you do this job?  Lines describing each requirement go in `lines`.
+bool Game::job_ready(const Job &job, std::vector<std::string> *lines)
+{
+  bool ok = true;
+  if (job.skill != SKILL_NULL && job.skill_level > 0) {
+    int lv = player->skills.get_level(job.skill);
+    bool good = lv >= job.skill_level;
+    ok = ok && good;
+    if (lines) lines->push_back(std::string(good ? "<c=ltgreen>" : "<c=ltred>") +
+                                "Skill: " + skill_type_user_name(job.skill) +
+                                " " + num(job.skill_level) + " (you: " +
+                                num(lv) + ")<c=/>");
+  }
+  for (int g = 0; g < job.tools.size(); g++) {
+    bool good = false;
+    std::string text;
+    for (int k = 0; k < job.tools[g].size(); k++) {
+      bool has = have_amount(job.tools[g][k]) > 0;
+      good = good || has;
+      text += (k ? " or " : "") + std::string(has ? "<c=ltgreen>" : "<c=ltgray>") +
+              job.tools[g][k] + "<c=/>";
+    }
+    ok = ok && good;
+    if (lines) lines->push_back(std::string(good ? "" : "<c=ltred>*<c=/> ") +
+                                "Tool: " + text);
+  }
+  for (int g = 0; g < job.comps.size(); g++) {
+    bool good = false;
+    std::string text;
+    for (int k = 0; k < job.comps[g].size(); k++) {
+      const std::pair<std::string, int> &c = job.comps[g][k];
+      int have = have_amount(c.first);
+      bool has = have >= c.second;
+      good = good || has;
+      text += (k ? " or " : "") + std::string(has ? "<c=ltgreen>" : "<c=ltgray>") +
+              num(c.second) + " " + c.first + " (" + num(have) + ")<c=/>";
+    }
+    ok = ok && good;
+    if (lines) lines->push_back(std::string(good ? "" : "<c=ltred>*<c=/> ") +
+                                "Uses: " + text);
+  }
+  return ok;
+}
+
+void Game::use_job_components(const Job &job)
+{
+  for (int g = 0; g < job.comps.size(); g++) {
+    for (int k = 0; k < job.comps[g].size(); k++) {
+      const std::pair<std::string, int> &c = job.comps[g][k];
+      if (have_amount(c.first) >= c.second) {
+        use_amount(c.first, c.second);
+        break;
+      }
+    }
+  }
+}
+
+// Does the target square suit this construction?
+bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
+{
+  Tile* t = map->get_tile(p);
+  if (!t || !t->terrain) {
+    why = "There's nothing there to build on.";
+    return false;
+  }
+  std::string ter = t->terrain->name;
+  if (entities.entity_at(p)) {
+    why = "Someone's in the way.";
+    return false;
+  }
+  if (boat_is_at(p)) {
+    why = "Your boat's in the way.";
+    return false;
+  }
+  if (job.needs == "water") {
+    if (!map->has_flag(TF_WATER, p) || ter == "wooden pier") {
+      why = "A pier goes out over water.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "window") {
+    if (ter.find("window") == std::string::npos) {
+      why = "That needs a window.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "door_frame") {
+    if (ter != "door frame" && ter != "broken door" && ter != "open broken door") {
+      why = "That needs an empty door frame.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "hole" || job.needs == "rubble") {
+    if (ter != job.needs) {
+      why = "That needs " + std::string(job.needs == "hole" ? "a pit" : "rubble") +
+            ".";
+      return false;
+    }
+    return true;
+  }
+// ground: open floor, not water, nothing on it
+  if (map->has_flag(TF_WATER, p) || !map->has_flag(TF_FLOOR, p) ||
+      t->furniture.is_real() || map->move_cost(p.x, p.y) == 0) {
+    why = "You need clear, open ground for that.";
+    return false;
+  }
+// Things lying there only get in the way of something solid
+  if (!t->items.empty() && (job.terrain.find("wall") != std::string::npos ||
+                            job.terrain.find("fence") != std::string::npos ||
+                            job.terrain == "closed door")) {
+    why = "Clear the things off that square first.";
+    return false;
+  }
+  return true;
+}
+
+// ---- Menus
+
+// A list of jobs on the left, the one under the cursor on the right.
+// Returns the chosen index, or -1.
+int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
+{
+  extern int TERM_COLS, TERM_ROWS;
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
+  int sel = 0, top = 0;
+  int list_w = 34, rows = TERM_ROWS - 4;
+  while (true) {
+    w.clear();
+    w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s", title.c_str());
+    if (sel < top) top = sel;
+    if (sel >= top + rows) top = sel - rows + 1;
+    std::string last_cat;
+    for (int i = top; i < jobs.size() && i < top + rows; i++) {
+      bool ready = job_ready(jobs[i], NULL);
+      nc_color col = (i == sel) ? (ready ? c_white : c_ltgray) :
+                                  (ready ? c_ltgreen : c_dkgray);
+      std::string label = jobs[i].name;
+      if (!jobs[i].category.empty()) {
+        std::string cat = jobs[i].category;
+        if (cat.size() < 10) cat += std::string(10 - cat.size(), ' ');
+        label = cat.substr(0, 10) + " " + label;
+      }
+      w.putstr_n(1, 2 + i - top, col, c_black, list_w - 2, "%s%s",
+                 i == sel ? "> " : "  ", label.c_str());
+    }
+    for (int y = 1; y < TERM_ROWS - 1; y++) {
+      w.putch(list_w, y, c_dkgray, c_black, LINE_XOXO);
+    }
+    if (!jobs.empty()) {
+      Job &j = jobs[sel];
+      int x = list_w + 2, y = 2, wd = TERM_COLS - x - 1;
+      w.putstr_n(x, y++, c_white, c_black, wd, "%s", j.name.c_str());
+      y++;
+      if (!j.result.empty()) {
+        w.putstr_n(x, y++, c_ltgray, c_black, wd, "Makes: %d %s",
+                   j.result_count, j.result.c_str());
+      }
+      if (!j.terrain.empty() || !j.furniture.empty()) {
+        std::string on = j.needs == "water" ? "over water" :
+                         j.needs == "window" ? "on a window" :
+                         j.needs == "door_frame" ? "in a door frame" :
+                         j.needs == "hole" ? "on a pit" :
+                         j.needs == "rubble" ? "on rubble" : "on open ground";
+        w.putstr_n(x, y++, c_ltgray, c_black, wd, "Builds: %s, %s",
+                   (j.terrain.empty() ? j.furniture : j.terrain).c_str(),
+                   on.c_str());
+      }
+      w.putstr_n(x, y++, c_ltgray, c_black, wd, "Time: %d minutes", j.minutes);
+      y++;
+      std::vector<std::string> lines;
+      bool ready = job_ready(j, &lines);
+      for (int i = 0; i < lines.size(); i++) {
+        w.putstr_n(x, y++, c_ltgray, c_black, wd, "%s", lines[i].c_str());
+      }
+      y++;
+      w.putstr_n(x, y, ready ? c_ltgreen : c_ltred, c_black, wd, "%s",
+                 ready ? "You can do this. Enter to start." :
+                         "You're missing something (marked *).");
+    }
+    w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
+               "up/down (j/k): choose   Enter: do it   Esc: back      "
+               "(materials can be in your pack or on the ground next to you)");
+    w.refresh();
+    long ch = input();
+    if (ch == KEY_ESC || ch == 'q') return -1;
+    if (ch == '\n' && !jobs.empty()) return sel;
+    Point p = input_direction(ch);
+    if (ch == KEY_DOWN || p.y == 1) sel = std::min((int)jobs.size() - 1, sel + 1);
+    if (ch == KEY_UP || p.y == -1) sel = std::max(0, sel - 1);
+  }
+}
+
+void Game::start_work(int kind, int index, Tripoint target, int cell,
+                      std::string part, int minutes, const std::string &what)
+{
+  work.kind = kind;
+  work.index = index;
+  work.target = target;
+  work.cell = cell;
+  work.part = part;
+  work.what = what;
+  int speed = std::max(10, player->get_speed());
+  player->set_activity(PLAYER_ACTIVITY_WORK, MINUTES(minutes) * 100 * 100 / speed);
+  add_msg("You start %s. (%d minutes)", what.c_str(), minutes);
+}
+
+void Game::crafting_menu()
+{
+  ensure_jobs();
+  if (RECIPES.empty()) {
+    add_msg("No recipes (data/recipes.dat is missing).");
+    return;
+  }
+  int i = job_menu("CRAFTING", RECIPES);
+  erase();
+  if (i == -1) return;
+  if (!job_ready(RECIPES[i], NULL)) {
+    add_msg("You don't have what you need to make %s.", RECIPES[i].name.c_str());
+    return;
+  }
+  start_work(WORK_CRAFT, i, player->pos, -1, "", RECIPES[i].minutes,
+             "making " + RECIPES[i].name);
+}
+
+void Game::construction_menu()
+{
+  ensure_jobs();
+  if (CONSTRUCTIONS.empty()) {
+    add_msg("Nothing to build (data/constructions.dat is missing).");
+    return;
+  }
+  int i = job_menu("CONSTRUCTION", CONSTRUCTIONS);
+  erase();
+  if (i == -1) return;
+  Job &j = CONSTRUCTIONS[i];
+  if (!job_ready(j, NULL)) {
+    add_msg("You don't have what you need for %s.", j.name.c_str());
+    return;
+  }
+  add_msg("<c=ltgreen>Build %s where? (direction)<c=/>", j.name.c_str());
+  draw_all();
+  Point dir = input_direction(input());
+  if (dir.x == -2 || (dir.x == 0 && dir.y == 0 && j.needs != "hole")) {
+    add_msg("Never mind.");
+    return;
+  }
+  Tripoint p = player->pos + dir;
+  std::string why;
+  if (!site_ok(j, p, why)) {
+    add_msg("%s", why.c_str());
+    return;
+  }
+  start_work(WORK_BUILD, i, p, -1, "", j.minutes, "building " + j.name);
+}
+
+// The work's done (or should be): check again, use things up, make the thing
+void Game::finish_work()
+{
+  ensure_jobs();
+  if (work.kind == WORK_CRAFT && work.index >= 0 && work.index < RECIPES.size()) {
+    Job &j = RECIPES[work.index];
+    if (!job_ready(j, NULL)) {
+      add_msg("You can't finish %s - something you needed is gone.",
+              j.name.c_str());
+      return;
+    }
+    use_job_components(j);
+    Item_type* type = ITEM_TYPES.lookup_name(j.result);
+    if (!type) {
+      add_msg("(No such item: %s)", j.result.c_str());
+      return;
+    }
+    int dropped = 0;
+    for (int k = 0; k < j.result_count; k++) {
+      Item it(type);
+      it.prep_for_generation();
+      if (!player->add_item(it)) {
+        map->add_item(it, player->pos);
+        dropped++;
+      }
+    }
+    add_msg("<c=ltgreen>You finish %s.%s<c=/>", work.what.c_str(),
+            dropped ? " Some of it goes at your feet." : "");
+    player->gain_experience(2 + j.minutes / 10);
+  } else if (work.kind == WORK_BUILD && work.index >= 0 &&
+             work.index < CONSTRUCTIONS.size()) {
+    Job &j = CONSTRUCTIONS[work.index];
+    std::string why;
+    if (!job_ready(j, NULL) || !site_ok(j, work.target, why)) {
+      add_msg("You can't finish %s. %s", j.name.c_str(), why.c_str());
+      return;
+    }
+    use_job_components(j);
+    Tile* t = map->get_tile(work.target);
+    if (!j.terrain.empty()) {
+      Terrain* ter = TERRAIN.lookup_name(j.terrain);
+      if (ter && t) t->set_terrain(ter);
+    }
+    if (!j.furniture.empty()) {
+      Furniture_type* ft = FURNITURE_TYPES.lookup_name(j.furniture);
+      if (ft && t) t->add_furniture(ft, get_furniture_uid());
+    }
+    add_msg("<c=ltgreen>You finish %s.<c=/>", work.what.c_str());
+    player->gain_experience(3 + j.minutes / 8);
+  } else if (work.kind == WORK_INSTALL) {
+    finish_part_work(true);
+  } else if (work.kind == WORK_REMOVE) {
+    finish_part_work(false);
+  }
+}
+
+// A hostile in sight stops the work (nothing's used up)
+bool Game::work_interrupted()
+{
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (e == player || !e->is_monster()) continue;
+    if (static_cast<Monster*>(e)->is_enemy(player) && player->can_sense(e) &&
+        rl_dist(player->pos, e->pos) <= 10) {
+      add_msg("<c=yellow>You stop %s - %s is coming.<c=/>", work.what.c_str(),
+              e->get_name_to_player().c_str());
+      return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Boat parts
+
+const Part_def PART_DEFS[] = {
+  { "locker",  "cargo locker",       "cargo locker",     30, 0, false,
+    "+2 crates in the hold",                 '=', c_brown,  60 },
+  { "plate",   "armor plate",        "armor plate",      45, 1, false,
+    "+12 hull",                              '#', c_ltgray, 120 },
+  { "mg",      "machine gun mount",  "deck machine gun", 60, 2, false,
+    "a machine gun (v fires it)",            'M', c_ltred,  400 },
+  { "cannon",  "cannon mount",       "deck cannon",      90, 2, false,
+    "a cannon that breaks walls (v)",        'C', c_red,    650 },
+  { "motor",   "outboard motor",     "outboard motor",   90, 2, true,
+    "faster under way (stern only)",         '&', c_ltcyan, 350 },
+  { "net",     "fishing net",        "fishing net",      20, 0, false,
+    "catches fish while you're aboard",      '%', c_cyan,   40 },
+  { "lantern", "deck lantern",       "deck lantern",     15, 0, false,
+    "lights the water around you at night",  '*', c_yellow, 35 },
+  { "bunk",    "bunk",               "bunk",             40, 0, false,
+    "wounds mend faster aboard",             'b', c_white,  50 },
+  { "still",   "solar still",        "solar still",      30, 0, false,
+    "a bottle of fresh water every 3 hours", '~', c_ltblue, 70 }
+};
+const int NUM_PART_DEFS = sizeof(PART_DEFS) / sizeof(PART_DEFS[0]);
+
+const Part_def* part_def(const std::string &id)
+{
+  for (int i = 0; i < NUM_PART_DEFS; i++) {
+    if (id == PART_DEFS[i].id) return &PART_DEFS[i];
+  }
+  return NULL;
+}
+
+int Game::boat_part_count(const std::string &id)
+{
+  int n = 0;
+  for (int i = 0; i < boat.deck.size(); i++) {
+    if (boat.deck[i] == id) n++;
+  }
+  return n;
+}
+
+// Can you get at the boat to work on her?
+bool Game::near_boat()
+{
+  if (!boat.exists) return false;
+  if (aboard) return true;
+  Tripoint deck = to_local(boat.pos);
+  return deck.z == player->pos.z && rl_dist(deck, player->pos) <= 2;
+}
+
+void Game::finish_part_work(bool install)
+{
+  const Part_def* pd = part_def(work.part);
+  if (!pd || work.cell < 0 || work.cell >= boat.deck.size()) return;
+  if (install) {
+    if (!boat.deck[work.cell].empty()) {
+      add_msg("Something's already fitted there.");
+      return;
+    }
+    if (have_amount(pd->item) < 1) {
+      add_msg("You can't finish - the %s is gone.", pd->item);
+      return;
+    }
+    use_amount(pd->item, 1);
+    boat.deck[work.cell] = pd->id;
+    boat.recompute();
+    add_msg("<c=ltgreen>You fit the %s.<c=/>", pd->name);
+    player->gain_experience(5 + pd->minutes / 10);
+  } else {
+    if (boat.deck[work.cell] != pd->id) return;
+    boat.deck[work.cell] = "";
+    boat.recompute();
+    Item_type* type = ITEM_TYPES.lookup_name(pd->item);
+    if (type) {
+      Item it(type);
+      if (!player->add_item(it)) map->add_item(it, player->pos);
+    }
+    add_msg("<c=ltgreen>You take out the %s.<c=/>", pd->name);
+  }
+}
+
+// The deck, drawn as a grid: stern on the left, bow on the right
+void Game::boat_editor(bool yard, int price_pct)
+{
+  extern int TERM_COLS, TERM_ROWS;
+  if (!boat.exists) {
+    add_msg("You don't have a boat.");
+    return;
+  }
+  if (!yard && !near_boat()) {
+    add_msg("You need to be aboard the %s, or right beside her.",
+            boat.name.c_str());
+    return;
+  }
+  boat.recompute();
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
+  int cur = 0;
+  std::string note;
+  nc_color note_col = c_ltgray;
+  while (true) {
+    int L = boat.length, cells = boat.deck.size();
+    if (cur >= cells) cur = cells - 1;
+    w.clear();
+    w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s%s",
+               yard ? "SHIPYARD - FITTING OUT THE " : "WORKING ON THE ",
+               boat.name.c_str());
+    w.putstr_n(1, 1, c_ltgray, c_black, TERM_COLS - 2,
+               "A %s: hull %d/%d, hold %d crates, speed %d, guns %d/%d mounts",
+               boat.class_name().c_str(), boat.hull, boat.hull_max,
+               boat.hold_max, boat.speed_rating(), boat.mounts_used(),
+               boat.mounts);
+// The grid
+    int gx = 4, gy = 4, cw = 7;
+    w.putstr_n(gx, gy - 1, c_dkgray, c_black, 60, "%s", "stern");
+    w.putstr_n(gx + L * cw - 3, gy - 1, c_dkgray, c_black, 20, "%s", "bow >");
+    for (int col = 0; col < L; col++) {
+      for (int side = 0; side < 2; side++) {
+        int c = col * 2 + side;
+        int x = gx + col * cw, y = gy + side * 3;
+        const Part_def* pd = part_def(boat.deck[c]);
+        bool sel = (c == cur);
+        nc_color frame = sel ? c_ltcyan : c_dkgray;
+        w.putch(x, y, frame, c_black, LINE_OXXO);
+        w.putch(x + cw - 1, y, frame, c_black, LINE_OOXX);
+        w.putch(x, y + 2, frame, c_black, LINE_XXOO);
+        w.putch(x + cw - 1, y + 2, frame, c_black, LINE_XOOX);
+        for (int k = 1; k < cw - 1; k++) {
+          w.putch(x + k, y, frame, c_black, LINE_OXOX);
+          w.putch(x + k, y + 2, frame, c_black, LINE_OXOX);
+        }
+        w.putch(x, y + 1, frame, c_black, LINE_XOXO);
+        w.putch(x + cw - 1, y + 1, frame, c_black, LINE_XOXO);
+        if (pd) {
+          w.putch(x + 3, y + 1, pd->col, c_black, pd->sym);
+        } else {
+          w.putch(x + 3, y + 1, c_dkgray, c_black, '.');
+        }
+      }
+    }
+    int py = gy + 7;
+    const Part_def* here = part_def(boat.deck[cur]);
+    w.putstr_n(1, py++, c_white, c_black, TERM_COLS - 2, "%s %s side, %s",
+               "Deck square:", (cur % 2) ? "starboard" : "port",
+               cur / 2 == 0 ? "at the stern" : cur / 2 == L - 1 ? "at the bow" :
+                                               "amidships");
+    if (here) {
+      w.putstr_n(3, py++, here->col, c_black, TERM_COLS - 4, "%s - %s",
+                 here->name, here->effect);
+    } else {
+      w.putstr_n(3, py++, c_dkgray, c_black, TERM_COLS - 4, "%s",
+                 "bare deck");
+    }
+    py++;
+// What you could fit
+    w.putstr_n(1, py++, c_white, c_black, TERM_COLS - 2, "%s",
+               yard ? "PARTS (the yard sells and fits them)" :
+                      "PARTS YOU'RE CARRYING");
+    std::vector<int> offer;
+    for (int i = 0; i < NUM_PART_DEFS; i++) {
+      int have = have_amount(PART_DEFS[i].item);
+      if (!yard && have == 0) continue;
+      offer.push_back(i);
+      const Part_def &pd = PART_DEFS[i];
+      std::string line = std::string(1, char('a' + offer.size() - 1)) + ") " +
+                         pd.name + " - " + pd.effect;
+      if (yard) {
+        line += "  $" + num(pd.price * price_pct / 100) +
+                (have ? "  (or yours: " + num(have) + ")" : "");
+      } else {
+        line += "  (" + num(pd.minutes) + " min" +
+                (pd.mechanics ? ", mechanics " + num(pd.mechanics) : "") + ")";
+      }
+      w.putstr_n(3, py++, c_ltgray, c_black, TERM_COLS - 4, "%s", line.c_str());
+    }
+    if (offer.empty()) {
+      w.putstr_n(3, py++, c_dkgray, c_black, TERM_COLS - 4, "%s",
+                 "None. Craft them (&) or buy them at a shipyard.");
+    }
+    if (!note.empty()) {
+      w.putstr_n(1, TERM_ROWS - 3, note_col, c_black, TERM_COLS - 2, "%s",
+                 note.c_str());
+    }
+    w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
+               yard ? "arrows: pick a square   a-i: fit a part there   "
+                      "x: take the part out   Esc: done" :
+                      "arrows: pick a square   a-i: fit a part there   "
+                      "x: take the part out   Esc: done   (needs a hammer or wrench)");
+    w.refresh();
+    long ch = input();
+    note = "";
+    note_col = c_yellow;
+    if (ch == KEY_ESC || ch == 'q') {
+      erase();
+      return;
+    }
+    Point p = input_direction(ch);
+    if (p.x != -2 && !(ch >= 'a' && ch <= 'i' && ch != 'h')) {
+      int col = cur / 2 + p.x, side = cur % 2 + p.y;
+      if (col >= 0 && col < L && side >= 0 && side < 2) cur = col * 2 + side;
+      continue;
+    }
+    bool tools_ok = have_amount("hammer") > 0 || have_amount("wrench") > 0;
+    if (ch == 'x') {
+      if (!here) {
+        note = "There's nothing fitted there.";
+        continue;
+      }
+      if (yard) {
+        boat.deck[cur] = "";
+        boat.recompute();
+        Item_type* type = ITEM_TYPES.lookup_name(here->item);
+        if (type) {
+          Item it(type);
+          if (!player->add_item(it)) map->add_item(it, player->pos);
+        }
+        note = std::string("The yard takes out the ") + here->name +
+               " and hands it to you.";
+        note_col = c_ltgreen;
+        continue;
+      }
+      if (!tools_ok) {
+        note = "You need a hammer or a wrench.";
+        continue;
+      }
+      erase();
+      start_work(WORK_REMOVE, -1, player->pos, cur, here->id,
+                 std::max(10, here->minutes / 2),
+                 std::string("taking out the ") + here->name);
+      return;
+    }
+    if (ch >= 'a' && ch < 'a' + (int)offer.size()) {
+      const Part_def &pd = PART_DEFS[offer[ch - 'a']];
+      if (here) {
+        note = std::string("The ") + here->name + " is in the way - take it "
+               "out first (x).";
+        continue;
+      }
+      if (pd.stern_only && cur / 2 != 0) {
+        note = std::string("A ") + pd.name + " goes at the stern.";
+        continue;
+      }
+      bool gun = (std::string(pd.id) == "mg" || std::string(pd.id) == "cannon");
+      if (gun && boat.mounts_used() >= boat.mounts) {
+        note = "Every gun mount is taken. A bigger boat has more.";
+        continue;
+      }
+      bool own = have_amount(pd.item) > 0;
+      if (yard) {
+        int price = own ? 20 * price_pct / 100 : pd.price * price_pct / 100;
+        if (cash < price) {
+          note = "That's $" + num(price) + ". You don't have it.";
+          continue;
+        }
+        cash -= price;
+        if (own) use_amount(pd.item, 1);
+        boat.deck[cur] = pd.id;
+        if (std::string(pd.id) == "mg") boat.mg_ammo += 50;
+        if (std::string(pd.id) == "cannon") boat.shells += 5;
+        boat.recompute();
+        note = std::string("The yard fits a ") + pd.name + " for $" +
+               num(price) + ".";
+        note_col = c_ltgreen;
+        player->check_mission(MISSION_OUTFIT, "boat");
+        continue;
+      }
+      if (!tools_ok) {
+        note = "You need a hammer or a wrench.";
+        continue;
+      }
+      if (player->skills.get_level(SKILL_MECHANICS) < pd.mechanics) {
+        note = std::string("Fitting a ") + pd.name + " takes Mechanics " +
+               num(pd.mechanics) + ". A shipyard could do it.";
+        continue;
+      }
+      erase();
+      start_work(WORK_INSTALL, -1, player->pos, cur, pd.id, pd.minutes,
+                 std::string("fitting the ") + pd.name);
+      return;
+    }
+  }
+}
+
+// Each turn: what the boat's fittings do for you
+void Game::boat_part_effects()
+{
+  if (!aboard || !boat.exists) return;
+  int nets = boat_part_count("net"), stills = boat_part_count("still");
+  if (nets > 0 && minute_timer(20) && rng(1, 100) <= 20 * nets) {
+    Item_type* fish = ITEM_TYPES.lookup_name("raw fish");
+    if (fish) {
+      Item it(fish);
+      if (player->add_item(it)) {
+        add_msg("<c=ltcyan>Something silver flops in the net - a fish.<c=/>");
+      }
+    }
+  }
+  if (stills > 0 && minute_timer(180)) {
+    Item_type* water = ITEM_TYPES.lookup_name("water");
+    for (int i = 0; i < stills && water; i++) {
+      Item it(water);
+      it.prep_for_generation();
+      if (player->add_item(it)) {
+        add_msg("<c=ltblue>The still has filled a bottle with fresh water.<c=/>");
+      }
+    }
+  }
+}
+
+void Game::boat_part_light()
+{
+  if (aboard && boat.exists && boat_part_count("lantern") > 0 &&
+      get_light_level() < 8) {
+    set_temp_light_level(8);
+  }
+}
+
+// Apply a hull patch: aboard or beside the boat
+bool Game::use_hull_patch(Item it)
+{
+  if (!near_boat()) {
+    add_msg("You need to be at your boat to patch her.");
+    return false;
+  }
+  if (boat.hull >= boat.hull_max) {
+    add_msg("The %s doesn't need patching.", boat.name.c_str());
+    return false;
+  }
+  player->remove_item_uid(it.get_uid());
+  int fix = std::min(15, boat.hull_max - boat.hull);
+  boat.hull += fix;
+  add_msg("<c=ltgreen>You nail the patch over the worst of it. Hull +%d.<c=/>",
+          fix);
+  player->use_ap(300);
+  return true;
+}
+
+// Older saves and class changes: make the deck the right size, gun counts
+// become gun parts.  Returns what parts that no longer fit were worth.
+int Game::fit_deck()
+{
+  int cells = BOAT_CLASSES[boat.cls].length * 2;
+  int refund = 0;
+// Guns from before there was a deck
+  int want_mg = boat.guns_mg - boat_part_count("mg");
+  int want_cannon = boat.guns_cannon - boat_part_count("cannon");
+  if (boat.deck.size() < cells) boat.deck.resize(cells, "");
+  for (int i = 0; i < boat.deck.size() && (want_mg > 0 || want_cannon > 0); i++) {
+    if (!boat.deck[i].empty()) continue;
+    if (want_mg > 0) { boat.deck[i] = "mg"; want_mg--; }
+    else { boat.deck[i] = "cannon"; want_cannon--; }
+  }
+// Too many squares, or too many guns, for this hull: sold with the old boat
+  int guns = 0;
+  for (int i = 0; i < boat.deck.size(); i++) {
+    const Part_def* pd = part_def(boat.deck[i]);
+    if (!pd) continue;
+    bool gun = (boat.deck[i] == "mg" || boat.deck[i] == "cannon");
+    if (gun) guns++;
+    if (i >= cells || (gun && guns > BOAT_CLASSES[boat.cls].mounts) ||
+        (pd->stern_only && i / 2 != 0)) {
+      refund += pd->price / 2;
+      boat.deck[i] = "";
+    }
+  }
+  boat.deck.resize(cells, "");
+  boat.recompute();
+  return refund;
+}

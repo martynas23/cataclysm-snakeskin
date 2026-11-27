@@ -826,6 +826,10 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     if (posz == 0 && terrain[0]->get_data_name() == "ocean") {
       add_reefs(terrain);
     }
+// Deadwater: every harbor laid out differently (port_gen.cpp)
+    if (posz == 0 && terrain[0]->get_data_name() == "port") {
+      randomize_port();
+    }
   }
 
 // If we're above ground, DON'T do adjacency maps!

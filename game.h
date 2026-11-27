@@ -2,6 +2,7 @@
 #define _GAME_H_
 
 #include "map.h"
+#include "skill.h"
 #include <set>
 #include "cuss.h"
 #include "worldmap.h"
@@ -54,6 +55,8 @@ struct Boat
   int move_cost;   // Action points spent per tile while sailing
   int hold_max;    // Cargo crates the hold can take
   int length;      // tiles, for drawing
+  std::vector<std::string> deck;   // Deadwater: part per deck square
+                                   // (workshop.cpp); 2 squares per tile
   int mounts;      // gun mounts
   int headx, heady; // Direction of travel, for drawing the bow
 
@@ -97,6 +100,41 @@ struct Market_state
 };
 int commodity_index(const std::string &name);   // -1 if not a market good
 int commodity_value(int c);                      // base price of a good
+
+// Deadwater: crafting and construction jobs (workshop.cpp)
+struct Job
+{
+  std::string name, category;
+  std::string result;
+  int result_count, minutes;
+  Skill_type skill;
+  int skill_level;
+  std::vector<std::vector<std::string> > tools;          // groups: any one
+  std::vector<std::vector<std::pair<std::string, int> > > comps;
+  std::string needs, terrain, furniture;                 // constructions
+  Job() : result_count(1), minutes(10), skill(SKILL_NULL), skill_level(0) { }
+};
+struct Part_def
+{
+  const char* id;
+  const char* name;
+  const char* item;      // the item you fit
+  int minutes, mechanics;
+  bool stern_only;
+  const char* effect;
+  char sym;
+  nc_color col;
+  int price;             // at a shipyard
+};
+enum Work_kind { WORK_NONE = 0, WORK_CRAFT, WORK_BUILD, WORK_INSTALL,
+                 WORK_REMOVE };
+struct Work
+{
+  int kind, index, cell;
+  Tripoint target;
+  std::string part, what;
+  Work() : kind(WORK_NONE), index(-1), cell(-1) { }
+};
 
 // Deadwater: a job from an islander (quests.cpp)
 enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
@@ -317,6 +355,28 @@ public:
   bool meet_islander(Entity* ent);        // talk / attack prompt
   void talk_to_islander(Entity* ent);   // the talk menu (quests.cpp)
   void islander_rumour(Entity* ent);     // "what's the news?" (islanders.cpp)
+// Crafting, construction, the boat editor (workshop.cpp)
+  Work work;
+  int have_amount(const std::string &name);
+  void use_amount(const std::string &name, int n);
+  bool job_ready(const Job &job, std::vector<std::string> *lines);
+  void use_job_components(const Job &job);
+  bool site_ok(const Job &job, Tripoint p, std::string &why);
+  int job_menu(const std::string &title, std::vector<Job> &jobs);
+  void start_work(int kind, int index, Tripoint target, int cell,
+                  std::string part, int minutes, const std::string &what);
+  void crafting_menu();
+  void construction_menu();
+  void finish_work();
+  bool work_interrupted();
+  int boat_part_count(const std::string &id);
+  bool near_boat();
+  void finish_part_work(bool install);
+  void boat_editor(bool yard, int price_pct = 100);
+  void boat_part_effects();
+  void boat_part_light();
+  bool use_hull_patch(Item it);
+  int fit_deck();
 // Quests (quests.cpp)
   std::vector<Quest> quests;
   std::map<int, int> quest_taken_day;   // settlement -> day you took its job

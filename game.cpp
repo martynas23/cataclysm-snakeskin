@@ -382,6 +382,7 @@ bool Game::main_loop()
   }
 // Reset all temp values.
   reset_temp_values();
+  boat_part_light();      // Deadwater: a deck lantern at night
 // Process active items; these may set temp values!
   process_active_items();
 /* TODO:  It's be nice to move all of this to Player::take_turn().  Then we
@@ -434,6 +435,7 @@ bool Game::main_loop()
 // Deadwater: deadlines, harbor arrivals, weather and things at sea
   check_contracts();
   sea_update();
+  boat_part_effects();    // Deadwater: nets, stills
   sync_cargo();
   if (check_player_death()) {
     return false;
@@ -564,6 +566,18 @@ there.<c=/>", map->get_name(player->pos).c_str());
       look_around(false, true);
       break;
 
+    case IACTION_CRAFT:
+      crafting_menu();
+      break;
+
+    case IACTION_CONSTRUCT:
+      construction_menu();
+      break;
+
+    case IACTION_BOAT_EDITOR:
+      boat_editor(false);
+      break;
+
     case IACTION_ZOOM_IN:
       change_zoom(1);
       break;
@@ -634,6 +648,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
         case IACT_APPLY:
           if (it.get_name().compare(0, 9, "crate of ") == 0) {
             unpack_crate(it);     // Deadwater: cargo crates (cargo.cpp)
+            break;
+          }
+          if (it.get_name() == "hull patch") {
+            use_hull_patch(it);   // Deadwater: workshop.cpp
             break;
           }
           add_msg( player->apply_item_message(it) );
@@ -717,6 +735,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
         case IACT_APPLY:
           if (it.get_name().compare(0, 9, "crate of ") == 0) {
             unpack_crate(it);     // Deadwater: cargo crates (cargo.cpp)
+            break;
+          }
+          if (it.get_name() == "hull patch") {
+            use_hull_patch(it);   // Deadwater: workshop.cpp
             break;
           }
 // Need to redraw the map
@@ -980,6 +1002,11 @@ void Game::handle_player_activity()
     return;
   }
   Player_activity *act = &(player->activity);
+// Deadwater: work stops when something hostile turns up
+  if (act->type == PLAYER_ACTIVITY_WORK && work_interrupted()) {
+    player->activity = Player_activity();
+    return;
+  }
   if (act->duration <= player->action_points) {
     player->action_points -= act->duration;
     complete_player_activity();
@@ -1007,6 +1034,10 @@ void Game::complete_player_activity()
       add_msg("You reload your %s.", reloaded->get_name().c_str());
       reloaded->reload(player, act->secondary_item_uid);
     } break;
+
+    case PLAYER_ACTIVITY_WORK:
+      finish_work();
+      break;
 
     case PLAYER_ACTIVITY_READ: {
       Item* read = player->ref_item_uid(act->primary_item_uid);
@@ -1234,6 +1265,14 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
           }
 // Did we hit an entity?
           Entity* entity_hit = entities.entity_at(path[i].x, path[i].y);
+// Deadwater: islanders and bandits shoot around their own people instead of
+// through them (guards were killing settlers who stood in the line of fire)
+          if (entity_hit && shooter && shooter != player &&
+              entity_hit != player && i != path.size() - 1 &&
+              shooter->is_monster() &&
+              !static_cast<Monster*>(shooter)->is_enemy(entity_hit)) {
+            entity_hit = NULL;
+          }
           if (entity_hit) {
             bool hit;
             Ranged_hit_type hit_type;

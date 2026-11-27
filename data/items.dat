@@ -4615,3 +4615,140 @@ tool
   weight: 0
   volume: 0
 done
+
+# Deadwater: food from the sea, and boat parts (workshop.cpp; fit them with B)
+food
+  name: raw fish
+  description:
+    A fish from your net, still flapping.  Better cooked.
+  done
+  glyph: % ltcyan black
+  weight: 3
+  volume: 6
+  food: 12
+  water: 2
+  charges: 1
+done
+
+food
+  name: cooked fish
+  description:
+    A fish cooked over a flame: white, flaky and filling.
+  done
+  glyph: % brown black
+  weight: 3
+  volume: 6
+  food: 30
+  water: 1
+  charges: 1
+done
+
+tool
+  name: hull patch
+  description:
+    Planks and tarred canvas, cut to nail over a hole in a hull.  Apply it
+    aboard or beside your boat to mend 15 points of hull.
+  done
+  glyph: ; brown black
+  weight: 40
+  volume: 120
+done
+
+weapon
+  name: cargo locker
+  description:
+    A strong wooden locker to bolt to a deck: room for two more crates.  Fit it with B.
+  done
+  glyph: = brown black
+  weight: 120
+  volume: 200
+  bash: 2
+done
+
+weapon
+  name: armor plate
+  description:
+    Steel and timber, made to bolt along a gunwale: +12 hull.  Fit it with B.
+  done
+  glyph: # ltgray black
+  weight: 180
+  volume: 160
+  bash: 2
+done
+
+weapon
+  name: deck machine gun
+  description:
+    A belt-fed machine gun on a pintle, to fit to a gun mount.  Fit it with B.
+  done
+  glyph: M ltred black
+  weight: 150
+  volume: 120
+  bash: 2
+done
+
+weapon
+  name: deck cannon
+  description:
+    A small cannon on a swivel, to fit to a gun mount.  Fit it with B.
+  done
+  glyph: C red black
+  weight: 400
+  volume: 200
+  bash: 2
+done
+
+weapon
+  name: outboard motor
+  description:
+    A salvaged outboard motor.  Fit it at the stern to go faster.  Fit it with B.
+  done
+  glyph: & ltcyan black
+  weight: 300
+  volume: 180
+  bash: 2
+done
+
+weapon
+  name: fishing net
+  description:
+    A weighted net to trail from a boat.  Catches fish as you sail.  Fit it with B.
+  done
+  glyph: % cyan black
+  weight: 30
+  volume: 60
+  bash: 2
+done
+
+weapon
+  name: deck lantern
+  description:
+    A lantern on a pole for the deck: light on the water at night.  Fit it with B.
+  done
+  glyph: * yellow black
+  weight: 15
+  volume: 30
+  bash: 2
+done
+
+weapon
+  name: bunk
+  description:
+    A narrow wooden bunk to fit aboard.  Wounds mend faster with a place to rest.  Fit it with B.
+  done
+  glyph: b white black
+  weight: 80
+  volume: 200
+  bash: 2
+done
+
+weapon
+  name: solar still
+  description:
+    Bottles and tarp that turn seawater to fresh in the sun.  Fit it with B.
+  done
+  glyph: ~ ltblue black
+  weight: 25
+  volume: 60
+  bash: 2
+done

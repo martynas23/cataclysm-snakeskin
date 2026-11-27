@@ -1,0 +1,162 @@
+# Deadwater crafting recipes (workshop.cpp).  Press & to craft.
+#
+# recipe: <name shown in the menu>
+#   category: <heading the menu groups it under>
+#   result: <item name> <count>
+#   time: <minutes>
+#   skill: <skill data name> <level>     (optional)
+#   tool: a | b | c                      (one of these; several tool lines =
+#                                         all of them)
+#   component: item count | item count   (one of these, used up; several
+#                                         component lines = all of them)
+# done
+#
+# Tools and components can be in your pack or on the ground next to you.
+
+recipe: rags
+  category: basics
+  result: rag 4
+  time: 5
+  tool: pocket knife | hunting knife | combat knife | chef knife | machete
+  component: t shirt 1 | tarp 1 | dress shirt 1 | tank top 1
+done
+
+recipe: rope
+  category: basics
+  result: rope 1
+  time: 20
+  skill: survival 1
+  component: rag 6
+done
+
+recipe: chunk of wood
+  category: wood
+  result: chunk of wood 1
+  time: 10
+  tool: hatchet | machete | large axe
+  component: tree branch 2
+done
+
+recipe: planks from a log
+  category: wood
+  result: wood plank 4
+  time: 40
+  tool: hatchet | large axe
+  component: log 1
+done
+
+recipe: plank from scrap
+  category: wood
+  result: wood plank 1
+  time: 15
+  tool: hatchet | large axe | machete
+  component: chunk of wood 2
+done
+
+recipe: wood dowels
+  category: wood
+  result: wood dowel 2
+  time: 15
+  tool: pocket knife | hunting knife | combat knife | chef knife
+  component: wood plank 1
+done
+
+recipe: bandages
+  category: medicine
+  result: bandages 2
+  time: 10
+  component: rag 3
+done
+
+recipe: first aid kit
+  category: medicine
+  result: first aid kit 1
+  time: 20
+  skill: first_aid 2
+  component: bandages 3
+  component: aspirin 1 | codeine 1
+  component: plastic bag 1 | paper box 1
+done
+
+recipe: cooked fish
+  category: food
+  result: cooked fish 1
+  time: 10
+  tool: lighter
+  component: raw fish 1
+done
+
+recipe: hull patch
+  category: boat
+  result: hull patch 1
+  time: 30
+  tool: hammer
+  component: wood plank 2
+  component: nails 10
+  component: tarp 1 | rag 4
+done
+
+recipe: cargo locker
+  category: boat parts
+  result: cargo locker 1
+  time: 60
+  skill: construction 1
+  tool: hammer
+  component: wood plank 6
+  component: nails 20
+done
+
+recipe: armor plate
+  category: boat parts
+  result: armor plate 1
+  time: 90
+  skill: mechanics 2
+  tool: hammer
+  tool: wrench | screwdriver
+  component: steel pipe 2 | metal pole 3
+  component: wood plank 2
+  component: nails 10
+done
+
+recipe: fishing net
+  category: boat parts
+  result: fishing net 1
+  time: 45
+  skill: survival 1
+  tool: pocket knife | hunting knife | combat knife | chef knife
+  component: rope 3
+  component: rag 4
+done
+
+recipe: deck lantern
+  category: boat parts
+  result: deck lantern 1
+  time: 20
+  skill: electronics 1
+  tool: screwdriver
+  component: flashlight 1
+  component: batteries 1
+  component: glass bottle 1 | plastic bottle 1
+  component: rope 1
+done
+
+recipe: bunk
+  category: boat parts
+  result: bunk 1
+  time: 45
+  tool: hammer
+  component: wood plank 4
+  component: nails 10
+  component: rag 4
+done
+
+recipe: solar still
+  category: boat parts
+  result: solar still 1
+  time: 30
+  skill: survival 2
+  tool: pocket knife | hunting knife | combat knife | chef knife
+  component: plastic bottle 2
+  component: tarp 1
+  component: rope 1
+done

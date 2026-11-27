@@ -10,6 +10,7 @@ enum Player_activity_type
   PLAYER_ACTIVITY_WAIT,
   PLAYER_ACTIVITY_RELOAD,
   PLAYER_ACTIVITY_READ,
+  PLAYER_ACTIVITY_WORK,     // Deadwater: crafting, building, boat work
   PLAYER_ACTIVITY_MAX
 };
 

@@ -578,6 +578,18 @@ there.<c=/>", map->get_name(player->pos).c_str());
       boat_editor(false);
       break;
 
+    case IACTION_SLEEP:
+      go_to_sleep();
+      break;
+
+    case IACTION_WAIT:
+      wait_menu();
+      break;
+
+    case IACTION_FOLLOW_COURSE:
+      follow_course();
+      break;
+
     case IACTION_ZOOM_IN:
       change_zoom(1);
       break;
@@ -1002,10 +1014,24 @@ void Game::handle_player_activity()
     return;
   }
   Player_activity *act = &(player->activity);
-// Deadwater: work stops when something hostile turns up
+// Deadwater: work stops when something hostile turns up; sleep ends when
+// you're rested or something comes for you
   if (act->type == PLAYER_ACTIVITY_WORK && work_interrupted()) {
     player->activity = Player_activity();
     return;
+  }
+  if (act->type == PLAYER_ACTIVITY_WAIT && danger_near(12, "waiting")) {
+    player->activity = Player_activity();
+    return;
+  }
+  if (act->type == PLAYER_ACTIVITY_SLEEP) {
+    if (minute_timer(3) && player->fatigue > 0) {
+      player->fatigue--;
+    }
+    if (sleep_interrupted()) {
+      player->activity = Player_activity();
+      return;
+    }
   }
   if (act->duration <= player->action_points) {
     player->action_points -= act->duration;
@@ -1037,6 +1063,11 @@ void Game::complete_player_activity()
 
     case PLAYER_ACTIVITY_WORK:
       finish_work();
+      break;
+
+    case PLAYER_ACTIVITY_SLEEP:
+      add_msg("<c=ltgreen>You wake up rested. It's %s.<c=/>",
+              time.get_text().c_str());
       break;
 
     case PLAYER_ACTIVITY_READ: {
@@ -1117,6 +1148,10 @@ void Game::make_sound(Sound snd, Tripoint pos)
   snd.volume -= rl_dist(pos, player->pos);
   if (snd.volume <= 0) {
     return; // To quiet to hear!
+  }
+// Deadwater: busy or asleep, you don't notice muttering and whistling
+  if (player->has_activity() && snd.volume < 10) {
+    return;
   }
 // TODO: Don't hardcode color
 // We don't punctuate the messages below - that's for the sound to do!

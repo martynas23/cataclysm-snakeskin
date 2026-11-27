@@ -349,6 +349,17 @@ const Ware WARES[] = {
   { "lighter",        5, 0 },
   { "flashlight",    20, 0 },
   { "rope",          10, 0 },
+  { "wood plank",     8, 0 },
+  { "nails",         15, 0 },
+  { "rag",            2, 0 },
+  { "tarp",          15, 0 },
+  { "plastic bottle", 3, 0 },
+  { "batteries",      6, 0 },
+  { "hammer",        25, 0 },
+  { "screwdriver",   12, 0 },
+  { "wrench",        20, 0 },
+  { "shovel",        25, 0 },
+  { "steel pipe",    14, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) },
   { "hatchet",       30, 0 },
   { "machete",       45, 0 },
   { "9mm",           40, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
@@ -410,33 +421,36 @@ void Game::outfitter_menu(int s)
     put(w, 1, 0, h.factions[set.faction].color, "OUTFITTER - " + set.name);
     put(w, 1, 1, c_yellow, "Cash $" + num(cash));
     put(w, 1, 3, c_white, "FOR SALE");
-    for (int k = 0; k < stock.size() && k < 16; k++) {
-      put(w, 3, 4 + k, c_ltgray, std::string(1, 'a' + k) + ") " +
-          WARES[stock[k]].item);
-      put(w, 28, 4 + k, c_green, "$" + num(WARES[stock[k]].price * markup / 100));
+// Two columns of wares (a-z)
+    for (int k = 0; k < stock.size() && k < 26; k++) {
+      int col = k / 16, row = k % 16;
+      w.putstr_n(1 + col * 24, 4 + row, c_ltgray, c_black, 18, "%s",
+                 (std::string(1, 'a' + k) + ") " + WARES[stock[k]].item).c_str());
+      put(w, 19 + col * 24, 4 + row, c_green,
+          "$" + num(WARES[stock[k]].price * markup / 100));
     }
-    put(w, 42, 3, c_white, "YOUR PACK (they'll buy)");
+    put(w, 50, 3, c_white, "YOUR PACK (they'll buy)");
     std::vector<Item> &inv = player->inventory;
     for (int k = 0; k < inv.size() && k < 16; k++) {
       std::string n = inv[k].get_name_full();
-      w.putstr_n(44, 4 + k, c_ltgray, c_black, 26, "%s",
+      w.putstr_n(50, 4 + k, c_ltgray, c_black, 22, "%s",
                  (std::string(1, 'A' + k) + ") " + n).c_str());
-      put(w, 71, 4 + k, c_yellow, "$" + num(item_value(inv[k])));
+      put(w, 73, 4 + k, c_yellow, "$" + num(item_value(inv[k])));
     }
     if (inv.empty()) {
-      put(w, 44, 4, c_dkgray, "Nothing to sell.");
+      put(w, 50, 4, c_dkgray, "Nothing to sell.");
     }
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);
     }
-    put(w, 1, 24, c_dkgray, "a-p: buy   A-P: sell from your pack   Esc: back");
+    put(w, 1, 24, c_dkgray, "a-z: buy   A-P: sell from your pack   Esc: back");
     w.refresh();
     long ch = input();
     note = "";
     if (ch == KEY_ESC || ch == 'q') {
       return;
     }
-    if (ch >= 'a' && ch < 'a' + (int)stock.size()) {
+    if (ch >= 'a' && ch < 'a' + (int)std::min((int)stock.size(), 26)) {
       const Ware &wr = WARES[stock[ch - 'a']];
       int p = wr.price * markup / 100;
       if (cash < p) {

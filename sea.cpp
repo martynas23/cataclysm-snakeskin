@@ -673,10 +673,109 @@ std::string Game::nav_heading()
     if (closest_d > 3) {
       aim = nav_route[closest];             // get back on the route
     } else {
-      aim = nav_route[std::min((int)nav_route.size() - 1, closest + 4)];
+      aim = nav_route[std::min((int)nav_route.size() - 1, closest + 2)];
     }
   }
   return h.settlements[nav_target].name + " " +
          num(rl_dist(here, h.settlements[nav_target].pos)) + "lg, steer " +
-         direction_to(here, aim);
+         direction_to(here, aim) + " (/ holds course)";
+}
+
+// Deadwater: hold the course (/).  Each press moves the boat one tile along
+// a path over water toward the next stretch of the marked route - you still
+// sail every step, and everything at sea still happens, but you don't run
+// aground guessing at a compass heading.
+void Game::follow_course()
+{
+  if (!aboard || !boat.exists) {
+    add_msg("You need to be at the helm.");
+    return;
+  }
+  if (nav_target < 0) {
+    add_msg("No course set. Mark a harbor on the chart (J, or M).");
+    return;
+  }
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  Point dest = h.settlements[nav_target].pos;
+  if (port_here() == nav_target) {
+    add_msg("You've arrived at %s.", h.settlements[nav_target].name.c_str());
+    return;
+  }
+  nav_heading();                       // re-plots if we're off the line
+  Point aim = dest;
+  int closest = -1, closest_d = 9999;
+  for (int i = 0; i < nav_route.size(); i++) {
+    int d = rl_dist(here, nav_route[i]);
+    if (d <= closest_d) { closest_d = d; closest = i; }
+  }
+  if (closest != -1) {
+    aim = (closest_d > 2) ? nav_route[closest] :
+          nav_route[std::min((int)nav_route.size() - 1, closest + 2)];
+    if (closest >= (int)nav_route.size() - 2) aim = dest;
+  }
+// Water tiles of the aimed-at world tile, as local positions
+  const int N = MAP_SIZE * SUBMAP_SIZE;
+  std::vector<int> cost(N * N, 999999), from(N * N, -1);
+  std::vector<char> goal(N * N, 0);
+  bool any_goal = false;
+  for (int x = 0; x < SUBMAP_SIZE; x++) {
+    for (int y = 0; y < SUBMAP_SIZE; y++) {
+      Tripoint l = to_local(Tripoint(aim.x * SUBMAP_SIZE + x,
+                                     aim.y * SUBMAP_SIZE + y, 0));
+      if (l.x < 0 || l.y < 0 || l.x >= N || l.y >= N) continue;
+      if (map->has_flag(TF_WATER, l) && map->get_name(l) != "reef") {
+        goal[l.x * N + l.y] = 1;
+        any_goal = true;
+      }
+    }
+  }
+  if (!any_goal) {
+    add_msg("You can't make out a way through from here - steer by hand.");
+    return;
+  }
+// Dijkstra over water from the boat (reefs cost a lot; not impassable)
+  std::priority_queue<std::pair<int, int>, std::vector<std::pair<int, int> >,
+                      std::greater<std::pair<int, int> > > open;
+  int start = player->pos.x * N + player->pos.y;
+  cost[start] = 0;
+  open.push(std::make_pair(0, start));
+  int found = -1, expanded = 0;
+  while (!open.empty() && expanded < 60000) {
+    std::pair<int, int> top = open.top();
+    open.pop();
+    int cur = top.second;
+    if (top.first != cost[cur]) continue;
+    expanded++;
+    if (goal[cur]) { found = cur; break; }
+    int cx = cur / N, cy = cur % N;
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        if (dx == 0 && dy == 0) continue;
+        int nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        Tripoint p(nx, ny, player->pos.z);
+        if (!map->has_flag(TF_WATER, p)) continue;
+        int step = 10 + ((dx && dy) ? 1 : 0);
+        if (map->get_name(p) == "reef") step += 200;
+        Entity* e = entities.entity_at(p);
+        if (e && e != player) step += 50;
+        int n = nx * N + ny;
+        if (cost[cur] + step < cost[n]) {
+          cost[n] = cost[cur] + step;
+          from[n] = cur;
+          open.push(std::make_pair(cost[n], n));
+        }
+      }
+    }
+  }
+  if (found == -1) {
+    add_msg("You can't make out a way through from here - steer by hand.");
+    return;
+  }
+  int step = found;
+  while (from[step] != start && from[step] != -1) step = from[step];
+  int sx = step / N - player->pos.x, sy = step % N - player->pos.y;
+  if (sx == 0 && sy == 0) return;
+  player_move(sx, sy);
 }

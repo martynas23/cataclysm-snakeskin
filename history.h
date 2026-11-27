@@ -135,6 +135,9 @@ public:
 
   Island_state island_state(int island_id);
   Hist_island* get_island(int island_id);
+// Deadwater: how bad the dead are outside a settlement's walls - 0 quiet,
+// 1 troubled, 2 half overrun.  Fixed per island (from its danger and name).
+  int island_threat(int island_id);
 // Overlay for the world map: true (and sets sym) if a settlement marker is here
   bool marker_at(int x, int y, glyph &sym);
 

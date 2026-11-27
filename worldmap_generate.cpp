@@ -193,6 +193,7 @@ void Worldmap::generate()
   apply_history();
   place_monsters();
   place_people();
+  island_threats();
 }
 
 void Worldmap::advance_history(int years)
@@ -208,10 +209,41 @@ void Worldmap::advance_history(int years)
   }
   place_monsters();
   place_people();
+  island_threats();
 }
 
 // Islanders in villages and at harbors, bandits in camps, the dead (or not)
 // in ruins - depending on how each place met its end.
+// Deadwater: on a settled island, the dead outside the walls depend on how
+// the island's doing - quiet islands are swept clean, half-overrun ones crawl
+void Worldmap::island_threats()
+{
+  Monster_genus* zombies = MONSTER_GENERA.lookup_name("zombies");
+  if (!zombies) return;
+  for (int x = 0; x < WORLDMAP_SIZE; x++) {
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      int i = idx(x, y);
+      if (altitude[i] <= 0 || footprint.count(i)) continue;
+      Hist_island* isl = history.get_island(get_island_id(x, y));
+      if (!isl || isl->settlement == -1) continue;
+      Hist_settlement &set = history.settlements[isl->settlement];
+      if (set.pos == Point(x, y)) continue;
+      int threat = history.island_threat(isl->id);
+      std::vector<Monster_spawn> &m = tiles[x][y].monsters;
+      if (threat == 0) {
+        for (int k = m.size() - 1; k >= 0; k--) {
+          if (m[k].genus == zombies) m.erase(m.begin() + k);
+        }
+      } else if (threat == 2 && rng(1, 100) <= 70) {
+        Monster_spawn sp;
+        sp.genus = zombies;
+        sp.population = rng(2, 4);
+        m.push_back(sp);
+      }
+    }
+  }
+}
+
 void Worldmap::place_people()
 {
   Monster_genus *people  = MONSTER_GENERA.lookup_name("people"),

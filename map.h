@@ -109,6 +109,8 @@ struct Submap
   Tile tiles[SUBMAP_SIZE][SUBMAP_SIZE];
   void add_reefs(World_terrain* terrain[5]);  // Deadwater
   void randomize_port();                     // Deadwater: port_gen.cpp
+  void wall_settlement(World_terrain* terrain[5]);   // port_gen.cpp
+  std::vector<Point> guard_posts;   // gate posts (not saved; spawned once)
 
 /* spec_used is the Mapgen_spec used to generate this.  It's tracked strictly
  * for debugging purposes.

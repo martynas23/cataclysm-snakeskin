@@ -283,6 +283,31 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
 - **Guards don't shoot through friends:** NPC shots skip entities they aren't hostile to, except at the end of the path. Before, guards killed settlers who stood in the line of fire.
 - **Every harbor is laid out differently (`port_gen.cpp`):** after the port spec places the coastline, `Submap::randomize_port()` strips what the template built and lays out 1-3 piers (random lengths, some wide, some with a T-head), a harbor office (random size, door facing the water, counter, job board), 1-3 warehouses, houses or sheds, crate stacks by the piers, and stone paths.
 - **Wider hulls:** the half-beam is (0.44 + 0.07 x class) x tile.
+- **Living on the islands:**
+  - **Sleep (`$`):** `PLAYER_ACTIVITY_SLEEP` runs until fatigue is gone (fatigue drops 1 every 3 minutes asleep). Danger within 6 tiles, or losing HP, wakes you (`sleep_interrupted`). You heal a third faster asleep, faster again in a bunk, and your flashlight switches off.
+  - **Wait (`|`):** 30 minutes, 1 hour, 3 hours, until dark, or until morning. Danger interrupts (`danger_near`).
+  - **New characters** start with two waters and jerky (`Player::prep_new_character`).
+- **Materials:**
+  - **Outfitter:** sells planks, nails, rags, tarp, bottles, batteries, hammer, screwdriver, wrench, shovel, and steel pipe (military and traders only), in two columns, a-z.
+  - **Loot:** ruins and village houses now hold planks, nails, rope, rags and tarps.
+  - **Constructions that give materials** (`yields:`): chop down a tree gives a log and 3 branches; tearing down a wooden wall or fence gives 3 planks and 10 nails; breaking up wooden furniture gives 2 planks and 5 nails.
+- **Walled settlements:** `Submap::wall_settlement()` (port_gen.cpp) puts a stockade on every side of a harbor or village submap that faces open land, with a 3-tile gate and two guard posts inside it. `Map::spawn_monsters` puts guards on the posts (`Monster::has_post` / `post`, absolute). A posted guard walks back to his post when he has nothing to fight.
+- **Island danger:** `History::island_threat(id)` gives 0 (quiet), 1 (troubled) or 2 (half overrun), fixed per island from its danger and name. `Worldmap::island_threats()` (run after `place_people`) clears zombie spawns on quiet settled islands and adds them on 70% of the land tiles of half-overrun ones. The harbor screen and islanders' news say which kind of island it is.
+- **Follow the course (`/`):** each press moves the boat one tile along a Dijkstra path over local water (reefs cost a lot) toward the route two leagues ahead, or toward the harbor near the end (`follow_course()`, sea.cpp). You still sail every step, and events still happen. The heading aims 2 route tiles ahead, not 4 (it used to cut corners across islands). Route dots now show through chart fog.
+- **Playtest fixes:**
+  - the message log is bottom-aligned again, so the newest messages show;
+  - no friendly idle chatter while you're busy, and people's idle-sound chance is 2;
+  - construction wording ("You set to work: ...", "Done: ...") and the menu says where a build goes and what it gives;
+  - courier jobs are less frequent and their pitches vary;
+  - the island line on the harbor screen is shortened.
+- **Balance notes from a long playthrough** (normal mode, $100 start):
+  - **Money:** a 3-crate 55-league contract pays ~$216 for a ~2 hour trip; a courier quest ~$190. $100 buys a hammer and materials for a hull patch.
+  - **Contract deadlines** (5-7 hours) are generous for 1-2 hour trips, and could be tighter for more pay.
+  - **Open water near home is empty:** no encounters in ~70 leagues of quiet sea, apart from one storm (which lost a crate, as designed).
+  - **Night** is near-blind (sight 1-4 tiles) without a light. A flashlight gives about 8 tiles. Fire pits give no light yet.
+  - **Survival:** one water item lasts about 6 hours.
+  - **Trees cast shadow stripes** on open water, which looks odd.
+  - **Known oddity:** "smoke zombie shoots the guard for 0 damage".
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

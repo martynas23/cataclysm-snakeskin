@@ -199,6 +199,17 @@ void Game::islander_rumour(Entity* ent)
     lines.push_back("\"My grandmother used to talk about " +
                     num(h.events[e].year) + ". " + h.events[e].text + "\"");
   }
+// How safe it is beyond the walls
+  if (isl && isl->settlement != -1) {
+    int threat = h.island_threat(isl->id);
+    lines.push_back(threat == 0 ?
+      "\"It's quiet here. We cleared the island years ago - you can walk "
+      "anywhere.\"" : threat == 1 ?
+      "\"Mind yourself past the fence. The odd one still comes up out of the "
+      "trees.\"" :
+      "\"Don't go past the gate unless you have to. The dead hold most of " +
+      isl->name + " - we only keep what's inside the stockade.\"");
+  }
 // A warning: the nearest bandit lair
   int best = -1, best_d = 9999;
   for (int s = 0; s < h.settlements.size(); s++) {

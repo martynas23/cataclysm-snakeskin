@@ -118,6 +118,11 @@ void load_jobs(const std::string &file, const std::string &tag,
       job.terrain = val;
     } else if (key == "furniture") {
       job.furniture = val;
+    } else if (key == "yields") {
+      std::vector<std::string> parts = split_alts(val);   // a 2 | b 3: all
+      for (int i = 0; i < parts.size(); i++) {
+        job.yields.push_back(name_count(parts[i]));
+      }
     }
   }
 }
@@ -297,6 +302,30 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+  if (job.needs == "tree") {
+    if (ter != "tree" && ter != "small tree" && ter != "fungal tree") {
+      why = "That needs a tree.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "wood_wall") {
+    if (ter != "wood wall" && ter != "short wood wall" &&
+        ter != "stockade fence" && ter != "picket fence") {
+      why = "That needs a wooden wall or fence.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "wood_furniture") {
+    std::string f = t->furniture.is_real() ? t->furniture.get_name() : "";
+    if (f != "crate" && f != "tall crate" && f != "table" && f != "wood chair" &&
+        f != "bench" && f != "desk" && f != "stool" && f != "floating crate") {
+      why = "That needs wooden furniture to break up.";
+      return false;
+    }
+    return true;
+  }
   if (job.needs == "hole" || job.needs == "rubble") {
     if (ter != job.needs) {
       why = "That needs " + std::string(job.needs == "hole" ? "a pit" : "rubble") +
@@ -362,15 +391,28 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
         w.putstr_n(x, y++, c_ltgray, c_black, wd, "Makes: %d %s",
                    j.result_count, j.result.c_str());
       }
-      if (!j.terrain.empty() || !j.furniture.empty()) {
+      if (!j.terrain.empty() || !j.furniture.empty() || !j.yields.empty()) {
         std::string on = j.needs == "water" ? "over water" :
                          j.needs == "window" ? "on a window" :
                          j.needs == "door_frame" ? "in a door frame" :
                          j.needs == "hole" ? "on a pit" :
-                         j.needs == "rubble" ? "on rubble" : "on open ground";
-        w.putstr_n(x, y++, c_ltgray, c_black, wd, "Builds: %s, %s",
-                   (j.terrain.empty() ? j.furniture : j.terrain).c_str(),
-                   on.c_str());
+                         j.needs == "rubble" ? "on rubble" :
+                         j.needs == "tree" ? "on a tree" :
+                         j.needs == "wood_wall" ? "on a wooden wall or fence" :
+                         j.needs == "wood_furniture" ? "on wooden furniture" :
+                                                       "on open ground";
+        std::string res = !j.terrain.empty() ? j.terrain :
+                          !j.furniture.empty() ? j.furniture : "cleared";
+        w.putstr_n(x, y++, c_ltgray, c_black, wd, "Where: %s   Leaves: %s",
+                   on.c_str(), res.c_str());
+        if (!j.yields.empty()) {
+          std::string g;
+          for (int k = 0; k < j.yields.size(); k++) {
+            g += (k ? ", " : "") + num(j.yields[k].second) + " " +
+                 j.yields[k].first;
+          }
+          w.putstr_n(x, y++, c_ltgreen, c_black, wd, "Gives: %s", g.c_str());
+        }
       }
       w.putstr_n(x, y++, c_ltgray, c_black, wd, "Time: %d minutes", j.minutes);
       y++;
@@ -408,7 +450,8 @@ void Game::start_work(int kind, int index, Tripoint target, int cell,
   work.what = what;
   int speed = std::max(10, player->get_speed());
   player->set_activity(PLAYER_ACTIVITY_WORK, MINUTES(minutes) * 100 * 100 / speed);
-  add_msg("You start %s. (%d minutes)", what.c_str(), minutes);
+  add_msg(kind == WORK_BUILD ? "You set to work: %s. (%d minutes)" :
+                               "You start %s. (%d minutes)", what.c_str(), minutes);
 }
 
 void Game::crafting_menu()
@@ -457,7 +500,7 @@ void Game::construction_menu()
     add_msg("%s", why.c_str());
     return;
   }
-  start_work(WORK_BUILD, i, p, -1, "", j.minutes, "building " + j.name);
+  start_work(WORK_BUILD, i, p, -1, "", j.minutes, j.name);
 }
 
 // The work's done (or should be): check again, use things up, make the thing
@@ -507,7 +550,17 @@ void Game::finish_work()
       Furniture_type* ft = FURNITURE_TYPES.lookup_name(j.furniture);
       if (ft && t) t->add_furniture(ft, get_furniture_uid());
     }
-    add_msg("<c=ltgreen>You finish %s.<c=/>", work.what.c_str());
+    if (j.needs == "wood_furniture") {
+      map->clear_furniture(work.target);
+    }
+    for (int k = 0; k < j.yields.size(); k++) {
+      Item_type* type = ITEM_TYPES.lookup_name(j.yields[k].first);
+      for (int n = 0; type && n < j.yields[k].second; n++) {
+        Item it(type);
+        map->add_item(it, work.target);
+      }
+    }
+    add_msg("<c=ltgreen>Done: %s.<c=/>", work.what.c_str());
     player->gain_experience(3 + j.minutes / 8);
   } else if (work.kind == WORK_INSTALL) {
     finish_part_work(true);
@@ -901,4 +954,106 @@ int Game::fit_deck()
   boat.deck.resize(cells, "");
   boat.recompute();
   return refund;
+}
+
+// ---------------------------------------------------------------------------
+// Sleep ($): lie down until you're rested.  Anything hostile close by, or
+// getting hurt, wakes you.  You mend faster asleep (player.cpp), more so in
+// a bunk aboard.
+
+void Game::go_to_sleep()
+{
+  if (player->fatigue < 60) {
+    add_msg("You're not tired enough to sleep.");
+    return;
+  }
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (e != player && e->is_monster() &&
+        static_cast<Monster*>(e)->is_enemy(player) && player->can_sense(e)) {
+      add_msg("<c=yellow>Not with %s in sight.<c=/>",
+              e->get_name_to_player().c_str());
+      return;
+    }
+  }
+  for (int i = 0; i < player->inventory.size(); i++) {
+    Item &it = player->inventory[i];
+    if (it.is_active() && it.get_name() == "flashlight") {
+      it.power_off();
+      add_msg("You switch off your flashlight.");
+    }
+  }
+  int minutes = std::min(600, player->fatigue * 3 + 15);
+  sleep_hp = 0;
+  for (int i = 0; i < HP_PART_MAX; i++) sleep_hp += player->current_hp[i];
+  player->set_activity(PLAYER_ACTIVITY_SLEEP, MINUTES(minutes) * 100);
+  if (aboard) {
+    add_msg(boat_part_count("bunk") ? "You turn in to your bunk." :
+            "You curl up in the bottom of the boat and sleep.");
+  } else {
+    add_msg("You find a spot and sleep.");
+  }
+}
+
+bool Game::sleep_interrupted()
+{
+  int hp = 0;
+  for (int i = 0; i < HP_PART_MAX; i++) hp += player->current_hp[i];
+  if (hp < sleep_hp) {
+    add_msg("<c=ltred>You wake with a start - you're hurt!<c=/>");
+    return true;
+  }
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (e == player || !e->is_monster()) continue;
+    if (static_cast<Monster*>(e)->is_enemy(player) &&
+        rl_dist(player->pos, e->pos) <= 6 && player->can_sense(e)) {
+      add_msg("<c=yellow>Something wakes you: %s, close by.<c=/>",
+              e->get_name_to_player().c_str());
+      return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Waiting (|): let time pass, until something comes
+
+bool Game::danger_near(int range, const char* doing)
+{
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (e == player || !e->is_monster()) continue;
+    if (static_cast<Monster*>(e)->is_enemy(player) && player->can_sense(e) &&
+        rl_dist(player->pos, e->pos) <= range) {
+      add_msg("<c=yellow>You stop %s - %s.<c=/>", doing,
+              e->get_name_to_player().c_str());
+      return true;
+    }
+  }
+  return false;
+}
+
+void Game::wait_menu()
+{
+  draw_all();
+  long ch = popup_getkey("Wait how long?\n\n  a) 30 minutes\n  b) an hour\n"
+                         "  c) three hours\n  d) until dark\n  e) until morning\n\n"
+                         "  any other key: never mind");
+  int minutes = 0;
+  int hour = time.get_hour(), minute = time.get_minute();
+  int now = hour * 60 + minute;
+  if (ch == 'a') minutes = 30;
+  else if (ch == 'b') minutes = 60;
+  else if (ch == 'c') minutes = 180;
+  else if (ch == 'd') minutes = ((20 * 60) - now + 24 * 60) % (24 * 60);
+  else if (ch == 'e') minutes = ((6 * 60) - now + 24 * 60) % (24 * 60);
+  else return;
+  if (minutes <= 0) minutes = 30;
+  if (danger_near(12, "waiting")) return;
+  player->set_activity(PLAYER_ACTIVITY_WAIT, MINUTES(minutes) * 100);
+  add_msg("You wait.");
 }

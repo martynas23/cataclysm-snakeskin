@@ -830,6 +830,11 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     if (posz == 0 && terrain[0]->get_data_name() == "port") {
       randomize_port();
     }
+// Deadwater: harbors and villages are walled where they face the wild
+    if (posz == 0 && (terrain[0]->get_data_name() == "port" ||
+                      terrain[0]->get_data_name() == "village")) {
+      wall_settlement(terrain);
+    }
   }
 
 // If we're above ground, DON'T do adjacency maps!
@@ -1734,6 +1739,29 @@ void Map::spawn_monsters(Worldmap *world, int worldx, int worldy,
   }
 // Fetch the monsters from the world
   std::vector<Monster_spawn>* monsters = world->get_spawns(worldx, worldy);
+
+// Deadwater: armed guards at the settlement's gates
+  {
+    int zd = zlevel + VERTICAL_MAP_SIZE - posz;
+    Submap* sm = (zd >= 0 && zd < VERTICAL_MAP_SIZE * 2 + 1) ?
+                 submaps[subx][suby][zd] : NULL;
+    Monster_type* guard = MONSTER_TYPES.lookup_name("guard");
+    if (sm && guard && !sm->guard_posts.empty()) {
+      for (int i = 0; i < sm->guard_posts.size(); i++) {
+        Tripoint p(subx * SUBMAP_SIZE + sm->guard_posts[i].x,
+                   suby * SUBMAP_SIZE + sm->guard_posts[i].y, zlevel);
+        if (move_cost(p.x, p.y, zlevel) <= 0 || GAME.entities.entity_at(p)) {
+          continue;
+        }
+        Monster* mon = new Monster(guard);
+        mon->pos = p;
+        mon->has_post = true;
+        mon->post = GAME.to_absolute(p);
+        GAME.entities.add_entity(mon);
+      }
+      sm->guard_posts.clear();
+    }
+  }
 
   if (monsters->empty()) {
     return; // No monsters here, skip the rest!

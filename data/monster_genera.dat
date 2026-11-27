@@ -189,7 +189,7 @@ Name: people
         attack_enemies
       done
     done
-    idle_sound_chance: 5
+    idle_sound_chance: 2
     idle_sound_volume: 3
     idle_sounds: w:5 muttering / w:3 whistling / w:1 coughing
     attack:

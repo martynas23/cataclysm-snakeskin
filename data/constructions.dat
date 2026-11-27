@@ -6,8 +6,10 @@
 #   skill: <skill data name> <level>   (optional)
 #   tool: a | b                        (as in recipes.dat)
 #   component: item count | item count
-#   needs: ground | water | window | door_frame | hole | rubble
+#   needs: ground | water | window | door_frame | hole | rubble | tree |
+#          wood_wall | wood_furniture
 #          (ground = open floor with nothing on it; water = sea or shallows)
+#   yields: item count | item count    (all of these, left on the square)
 #   terrain: <terrain it becomes>      (or)
 #   furniture: <furniture placed>
 # done
@@ -124,4 +126,27 @@ construction: clear rubble
   tool: shovel
   needs: rubble
   terrain: dirt
+done
+
+construction: chop down a tree
+  time: 45
+  tool: hatchet | large axe
+  needs: tree
+  terrain: dirt
+  yields: log 1 | tree branch 3
+done
+
+construction: tear down a wooden wall
+  time: 40
+  tool: hammer | crowbar
+  needs: wood_wall
+  terrain: dirt
+  yields: wood plank 3 | nails 10
+done
+
+construction: break up wooden furniture
+  time: 20
+  tool: hammer | crowbar | hatchet
+  needs: wood_furniture
+  yields: wood plank 2 | nails 5
 done

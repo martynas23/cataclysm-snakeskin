@@ -177,7 +177,7 @@ bool Game::make_quest(int s, Quest &q)
   std::vector<int> kinds;
   if (lair != -1 && lair_d <= 60) kinds.push_back(QUEST_BOUNTY);
   kinds.push_back(QUEST_CULL);
-  if (!harbors.empty()) { kinds.push_back(QUEST_COURIER); kinds.push_back(QUEST_COURIER); }
+  if (!harbors.empty()) kinds.push_back(QUEST_COURIER);
   kinds.push_back(QUEST_FETCH);
   kinds.push_back(QUEST_FETCH);
   if (ruin != -1) kinds.push_back(QUEST_SCOUT);
@@ -216,10 +216,16 @@ bool Game::make_quest(int s, Quest &q)
       q.cash = 30 + d * 4;
       q.xp = 30 + d * 2;
       q.standing = 6;
-      q.pitch = "I've a letter for my sister at " + t.name + " on " +
-                h.islands[t.island].name + ", " + num(d) + " leagues " +
-                direction_to(here.pos, t.pos) + ". The harbor master there will "
-                "pay you when it arrives.";
+      std::string where = t.name + " on " + h.islands[t.island].name + ", " +
+                          num(d) + " leagues " + direction_to(here.pos, t.pos);
+      const char* openers[] = {
+        "I've a letter for my sister at ",
+        "The council needs a sealed packet taken to ",
+        "My son's been gone a year. This is for the harbor master at ",
+        "There's a debt to settle, and the money's in this pouch. It goes to ",
+        "Take this list of what we're short of to " };
+      q.pitch = std::string(openers[rng(0, 4)]) + where + ". They'll pay "
+                "you when it arrives.";
     } break;
     case QUEST_FETCH: {
       const Fetch_kind &f = FETCHES[rng(0, NUM_FETCHES - 1)];

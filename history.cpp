@@ -1569,3 +1569,17 @@ bool History::load_data(std::istream& in, Worldmap* w)
   rebuild_markers();
   return !in.fail();
 }
+
+int History::island_threat(int island_id)
+{
+  Hist_island* isl = get_island(island_id);
+  if (!isl) {
+    return 1;
+  }
+  unsigned int h = 2166136261u;
+  for (int i = 0; i < isl->name.size(); i++) {
+    h = (h ^ (unsigned char)isl->name[i]) * 16777619u;
+  }
+  int roll = (int)(h % 100) + isl->danger / 2;
+  return roll < 45 ? 0 : roll < 90 ? 1 : 2;
+}

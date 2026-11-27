@@ -66,8 +66,8 @@ elements.append('1 BG </> 0 0 %d %d 0 0 0 %d %s' % (W, H, len(glyphs), drawing))
 elements.append('1 draw_minimap </> 1 1 19 9 0 0 0 0 ')
 
 
-def tb(name, x, y, w, h, align=0):
-    elements.append('2 %s </> %d %d %d %d 0 %d 0  </>' % (name, x, y, w, h, align))
+def tb(name, x, y, w, h, align=0, valign=0):
+    elements.append('2 %s </> %d %d %d %d 0 %d %d  </>' % (name, x, y, w, h, align, valign))
 
 
 tb('text_date', 22, 0, 33, 1)
@@ -83,7 +83,7 @@ tb('hp_l_leg', 7, 13, 6, 1)
 tb('hp_r_leg', 21, 13, 6, 1)
 tb('text_nearby', 0, 16, 55, 5)
 tb('text_quests', 0, 23, 55, 3)
-tb('text_messages', 0, 27, 55, 13)
+tb('text_messages', 0, 27, 55, 13, 0, 1)   # bottom-aligned: newest last
 
 out = 'i_hud </> %d %d %d ' % (W, H, len(elements)) + '\n'.join(elements) + '\n0 \n'
 path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

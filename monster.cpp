@@ -12,6 +12,7 @@ Monster::Monster()
   dead = false;
   killed_by_player = false;
   angry = false;
+  has_post = false;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -26,6 +27,7 @@ Monster::Monster(std::string name)
   dead = false;
   killed_by_player = false;
   angry = false;
+  has_post = false;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -41,6 +43,7 @@ Monster::Monster(Monster_type* newtype)
   dead = false;
   killed_by_player = false;
   angry = false;
+  has_post = false;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -66,6 +69,7 @@ void Monster::set_type(Monster_type* newtype)
   dead = false;
   killed_by_player = false;
   angry = false;
+  has_post = false;
   type = newtype;
   if (type) {
     current_hp = type->hp_dice.roll();
@@ -513,6 +517,28 @@ int Monster::get_armor(Damage_type damtype, Body_part part)
 // TODO: Rewrite this function.
 void Monster::wander()
 {
+// Deadwater: a gate guard stands his post, and walks back to it
+  if (has_post) {
+    Tripoint home = GAME.to_local(post);
+    if (rl_dist(pos, home) <= 1) {
+      pause();
+      return;
+    }
+    Tripoint best = pos;
+    int best_d = rl_dist(pos, home);
+    for (int x = pos.x - 1; x <= pos.x + 1; x++) {
+      for (int y = pos.y - 1; y <= pos.y + 1; y++) {
+        if (rl_dist(Tripoint(x, y, pos.z), home) < best_d &&
+            can_move_to(GAME.map, x, y, pos.z)) {
+          best_d = rl_dist(Tripoint(x, y, pos.z), home);
+          best = Tripoint(x, y, pos.z);
+        }
+      }
+    }
+    if (best == pos) pause();
+    else move_to(GAME.map, best);
+    return;
+  }
   std::vector<Tripoint> open_points;
   for (int x = pos.x - 1; x <= pos.x + 1; x++) {
     for (int y = pos.y - 1; y <= pos.y + 1; y++) {

@@ -112,6 +112,7 @@ struct Job
   std::vector<std::vector<std::string> > tools;          // groups: any one
   std::vector<std::vector<std::pair<std::string, int> > > comps;
   std::string needs, terrain, furniture;                 // constructions
+  std::vector<std::pair<std::string, int> > yields;      // left behind
   Job() : result_count(1), minutes(10), skill(SKILL_NULL), skill_level(0) { }
 };
 struct Part_def
@@ -357,6 +358,7 @@ public:
   void islander_rumour(Entity* ent);     // "what's the news?" (islanders.cpp)
 // Crafting, construction, the boat editor (workshop.cpp)
   Work work;
+  int sleep_hp;                        // hit points when you lay down
   int have_amount(const std::string &name);
   void use_amount(const std::string &name, int n);
   bool job_ready(const Job &job, std::vector<std::string> *lines);
@@ -366,6 +368,10 @@ public:
   void start_work(int kind, int index, Tripoint target, int cell,
                   std::string part, int minutes, const std::string &what);
   void crafting_menu();
+  void go_to_sleep();                  // $ (workshop.cpp)
+  void wait_menu();                    // | (workshop.cpp)
+  bool danger_near(int range, const char* doing);
+  bool sleep_interrupted();
   void construction_menu();
   void finish_work();
   bool work_interrupted();
@@ -450,6 +456,7 @@ public:
   std::map<int, int> cutter_asked;   // cutter uid -> turn it may ask again
   Point nav_route_from;             // where it was plotted from
   void compute_nav_route(Point start);
+  void follow_course();              // / : one step along the course
   Point last_sea_tile;               // for encounter rolls
   int sea_calm;                      // world tiles since the last encounter
   int storm_left, wind_dx, wind_dy;  // storm turns remaining; wind push

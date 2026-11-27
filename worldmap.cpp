@@ -378,7 +378,7 @@ Point Worldmap::get_point(int posx, int posy)
           else if (land * 4 >= zoom * zoom) sym = land_sym;
           else if (land > 0) sym = glyph('.', c_yellow, c_black);
         }
-        if (on_route && sym.symbol == '~') {
+        if (on_route && (sym.symbol == '~' || sym.symbol == ' ')) {
           sym = glyph(zoom > 1 ? ':' : '.', c_ltgreen, c_black);
         }
         if (has_cargo) {

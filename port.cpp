@@ -291,9 +291,12 @@ void Game::port_menu(int s)
 
     w.clear();
     put(w, 1, 0, fac.color, set.name + (lair ? ", a bandit lair" : " harbor"));
+    int threat = h.island_threat(set.island);
     put(w, 1, 1, c_ltgray, "Held by " + fac.name + " (" +
         faction_type_name(fac.type) + "), on " +
-        h.islands[set.island].name + ".");
+        h.islands[set.island].name + " - " +
+        (threat == 0 ? "quiet." : threat == 1 ? "troubled by the dead." :
+         "half overrun."));
     if (lair) {
       put(w, 1, 2, c_ltred, "Nobody here asks where cargo came from.");
     } else {

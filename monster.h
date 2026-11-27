@@ -75,6 +75,8 @@ public:
   Monster_type *type;
   int current_hp, max_hp;
   bool angry;   // Deadwater: hurt by the player; fights them regardless
+  bool has_post;     // Deadwater: a gate guard keeps to his post
+  Tripoint post;     // absolute position
 
 };
 

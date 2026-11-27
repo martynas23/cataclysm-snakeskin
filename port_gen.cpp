@@ -3,6 +3,7 @@
 #include "rng.h"
 #include "terrain.h"
 #include "globals.h"
+#include "world_terrain.h"
 
 /* Deadwater: every harbor laid out differently.
  *
@@ -278,5 +279,45 @@ void Submap::randomize_port()
       c.used[x][y] = true;
       n--;
     }
+  }
+}
+
+// Harbors and villages get a stockade along every side that faces open land
+// (not the sea, not more of the settlement), with a gate in the middle and a
+// guard post either side of it.
+void Submap::wall_settlement(World_terrain* terrain[5])
+{
+  Terrain* fence = TERRAIN.lookup_name("stockade fence");
+  Terrain* path = TERRAIN.lookup_name("stone path");
+  if (!fence) {
+    return;
+  }
+  for (int dir = 1; dir <= 4; dir++) {
+    World_terrain* n = terrain[dir];
+    if (!n || n->has_flag(WTF_WATER)) continue;
+    std::string nn = n->get_data_name();
+    if (nn == "port" || nn == "village" || nn == "ocean") continue;
+    for (int k = 0; k < S; k++) {
+      int x = (dir == 2) ? S - 1 : (dir == 4) ? 0 : k;
+      int y = (dir == 1) ? 0 : (dir == 3) ? S - 1 : k;
+      Tile &t = tiles[x][y];
+      if (!t.terrain || t.terrain->has_flag(TF_WATER)) continue;
+      bool gate = (k >= S / 2 - 1 && k <= S / 2 + 1);
+      if (gate) {
+        if (path) t.set_terrain(path);
+        t.furniture = Furniture();
+        continue;
+      }
+      t.set_terrain(fence);
+      t.furniture = Furniture();
+    }
+// Posts just inside the gate, one each side
+    int in = 2;
+    int ax = (dir == 2) ? S - 1 - in : (dir == 4) ? in : S / 2 - 2;
+    int ay = (dir == 1) ? in : (dir == 3) ? S - 1 - in : S / 2 - 2;
+    int bx = (dir == 2 || dir == 4) ? ax : S / 2 + 2;
+    int by = (dir == 1 || dir == 3) ? ay : S / 2 + 2;
+    guard_posts.push_back(Point(ax, ay));
+    guard_posts.push_back(Point(bx, by));
   }
 }

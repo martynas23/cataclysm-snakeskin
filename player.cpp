@@ -67,6 +67,16 @@ void Player::prep_new_character()
     Item tmp( clothes[i] );
     items_worn.push_back(tmp);
   }
+// Deadwater: a day's food and water to start with
+  const char* kit[] = { "water", "water", "beef jerky" };
+  for (int i = 0; i < 3; i++) {
+    Item_type* t = ITEM_TYPES.lookup_name(kit[i]);
+    if (t) {
+      Item it(t);
+      it.prep_for_generation();
+      inventory.push_back(it);
+    }
+  }
 }
 
 void Player::set_profession(Profession* prof)
@@ -733,6 +743,9 @@ void Player::natural_healing()
     return;
   }
   int interval = (GAME.aboard && GAME.boat_part_count("bunk") > 0) ? 25 : 45;
+  if (activity.type == PLAYER_ACTIVITY_SLEEP) {
+    interval = interval * 2 / 3;            // you mend faster asleep
+  }
   if (thirst >= 240 || hunger >= 480 || !GAME.minute_timer(interval)) {
     return;
   }

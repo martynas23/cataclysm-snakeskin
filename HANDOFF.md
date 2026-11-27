@@ -230,10 +230,10 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - a `%` in the boat name broke the look panel;
   - container contents (water in bottles, beans in cans) weren't saved (`Item::save_data` now writes `Contents:`);
   - worlds made with Create World had no history (the .map file now carries `DEADWATER_HISTORY` plus the overrides).
-- **Known, not done:**
-  - markets and job boards reset on load (you can reroll offers by reloading);
-  - sector files are written when you leave a sector, apart from the .sav, so items dropped before a death or reload can be duplicated;
-  - the Cataclysm II personal missions ("drink 2 rum") are still the XP source and should be replaced with Deadwater ones.
+- **Save-scumming closed:**
+  - Job boards and markets are saved (`BOARDS` / `MARKETS` after the monsters, read by tag so older saves still load), so reloading doesn't reroll offers or reset prices and stock.
+  - Sector files (`SAVE_DIR/<world>/map.X.Y`) are written whenever you leave a sector, not at save time. A save now mirrors them to `SAVE_DIR/saves/<world>.sectors`, and a load mirrors that copy back (`mirror_sectors()` in savegame.cpp), so the map always matches the .sav and dropped or looted things can't be duplicated or restored. Death deletes the copy along with the save.
+- **Known, not done:** the Cataclysm II personal missions ("drink 2 rum") are still the XP source and should be replaced with Deadwater ones.
 
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <sstream>
 #include <cstdio>
+#include <unistd.h>
 
 /* Deadwater: saving and loading.
  *
@@ -97,6 +98,98 @@ std::string save_path(const std::string &world)
   return SAVE_DIR + "/saves/" + world + ".sav";
 }
 
+// Deadwater: the local map's sector files (SAVE_DIR/<world>/map.X.Y) are
+// written whenever you sail out of a sector, not when you save.  So that a
+// reload can't bring back things you've since dropped, used or looted, a save
+// copies them aside (SAVE_DIR/saves/<world>.sectors) and a load puts that
+// copy back.
+std::string sector_dir(const std::string &world)
+{
+  return SAVE_DIR + "/" + world;
+}
+
+std::string snapshot_dir(const std::string &world)
+{
+  return SAVE_DIR + "/saves/" + world + ".sectors";
+}
+
+bool copy_file(const std::string &from, const std::string &to)
+{
+  std::ifstream in(from.c_str(), std::ios::binary);
+  std::ofstream out(to.c_str(), std::ios::binary | std::ios::trunc);
+  if (!in.is_open() || !out.is_open()) {
+    return false;
+  }
+  out << in.rdbuf();
+  return !out.fail();
+}
+
+std::vector<std::string> sector_files(const std::string &dir)
+{
+  std::vector<std::string> all = files_in(dir), ret;
+  for (int i = 0; i < all.size(); i++) {
+    if (all[i].compare(0, 4, "map.") == 0) {
+      ret.push_back(all[i]);
+    }
+  }
+  return ret;
+}
+
+// Make `to` hold exactly the sector files in `from`
+bool mirror_sectors(const std::string &from, const std::string &to)
+{
+  if (!directory_exists(to) && !create_directory(to)) {
+    return false;
+  }
+  std::vector<std::string> old = sector_files(to);
+  for (int i = 0; i < old.size(); i++) {
+    std::remove((to + "/" + old[i]).c_str());
+  }
+  std::vector<std::string> files = sector_files(from);
+  bool ok = true;
+  for (int i = 0; i < files.size(); i++) {
+    ok = copy_file(from + "/" + files[i], to + "/" + files[i]) && ok;
+  }
+  return ok;
+}
+
+void save_contract(std::ostream &out, const Contract &c)
+{
+  out << save_str(c.cargo) << " " << c.crates << " " << c.lost << " " <<
+         c.value << " " << c.from << " " << c.to << " " << c.faction << " " <<
+         c.pay << " " << c.deadline << " " << (c.overdue ? 1 : 0) << "\n";
+}
+
+Contract load_contract(std::istream &in)
+{
+  Contract c;
+  int od;
+  c.cargo = load_str(in);
+  in >> c.crates >> c.lost >> c.value >> c.from >> c.to >> c.faction >>
+        c.pay >> c.deadline >> od;
+  c.overdue = (od != 0);
+  return c;
+}
+
+void save_ints(std::ostream &out, const std::vector<int> &v)
+{
+  out << v.size();
+  for (int i = 0; i < v.size(); i++) {
+    out << " " << v[i];
+  }
+  out << "\n";
+}
+
+void load_ints(std::istream &in, std::vector<int> &v)
+{
+  int n = 0;
+  in >> n;
+  v.assign(std::max(0, n), 0);
+  for (int i = 0; i < n; i++) {
+    in >> v[i];
+  }
+}
+
 } // namespace
 
 bool Game::save_game()
@@ -110,6 +203,10 @@ bool Game::save_game()
     return false;
   }
   SUBMAP_POOL.save_all();    // the local map, as it is now
+  if (!mirror_sectors(sector_dir(worldmap->get_name()),
+                      snapshot_dir(worldmap->get_name()))) {
+    popup("Couldn't copy the map sectors aside; a reload may not match.");
+  }
 
   std::ofstream out(save_path(worldmap->get_name()).c_str());
   if (!out.is_open()) {
@@ -182,10 +279,7 @@ bool Game::save_game()
          patrol_faction << " " << sea_calm << "\n";
   out << contracts.size() << "\n";
   for (int i = 0; i < contracts.size(); i++) {
-    Contract &c = contracts[i];
-    out << save_str(c.cargo) << " " << c.crates << " " << c.lost << " " <<
-           c.value << " " << c.from << " " << c.to << " " << c.faction << " " <<
-           c.pay << " " << c.deadline << " " << (c.overdue ? 1 : 0) << "\n";
+    save_contract(out, contracts[i]);
   }
   out << standing.size();
   for (int i = 0; i < standing.size(); i++) {
@@ -212,6 +306,25 @@ bool Game::save_game()
     Tripoint a = to_absolute(mon->pos);
     out << save_str(mon->type ? mon->type->name : "") << " " << a.x << " " <<
            a.y << " " << a.z << " " << mon->current_hp << "\n";
+  }
+// Job boards and the day's markets, so reloading doesn't reroll the offers or
+// reset prices
+  out << "BOARDS " << boards.size() << "\n";
+  for (std::map<int, Port_board>::iterator it = boards.begin();
+       it != boards.end(); it++) {
+    out << it->first << " " << it->second.turn_made << " " <<
+           it->second.offers.size() << "\n";
+    for (int i = 0; i < it->second.offers.size(); i++) {
+      save_contract(out, it->second.offers[i]);
+    }
+  }
+  out << "MARKETS " << markets.size() << "\n";
+  for (std::map<int, Market_state>::iterator it = markets.begin();
+       it != markets.end(); it++) {
+    out << it->first << " " << it->second.day << "\n";
+    save_ints(out, it->second.stock);
+    save_ints(out, it->second.bought);
+    save_ints(out, it->second.sold);
   }
   out << "END\n";
   out.close();
@@ -330,13 +443,7 @@ bool Game::load_game(std::string world_name)
   in >> n;
   contracts.clear();
   for (int i = 0; i < n; i++) {
-    Contract c;
-    int od;
-    c.cargo = load_str(in);
-    in >> c.crates >> c.lost >> c.value >> c.from >> c.to >> c.faction >>
-          c.pay >> c.deadline >> od;
-    c.overdue = (od != 0);
-    contracts.push_back(c);
+    contracts.push_back(load_contract(in));
   }
   in >> n;
   standing.assign(n, 0);
@@ -363,6 +470,10 @@ bool Game::load_game(std::string world_name)
 // The map around the player
   Point wt(pa.x / SUBMAP_SIZE, pa.y / SUBMAP_SIZE);
   SUBMAP_POOL.reset();
+  if (directory_exists(snapshot_dir(worldmap->get_name()))) {
+    mirror_sectors(snapshot_dir(worldmap->get_name()),
+                   sector_dir(worldmap->get_name()));
+  }
   SUBMAP_POOL.load_area_centered_on(wt.x, wt.y);
   map = new Map;
   map->generate(worldmap, wt.x - MAP_SIZE / 2, wt.y - MAP_SIZE / 2, 0);
@@ -387,14 +498,44 @@ bool Game::load_game(std::string world_name)
     mon->current_hp = hp;
     entities.add_entity(mon);
   }
+// Job boards and markets (older saves don't have them; they rebuild)
+  boards.clear();
+  markets.clear();
+  {
+    std::string t;
+    in >> t;
+    if (t == "BOARDS") {
+      in >> n;
+      for (int i = 0; i < n; i++) {
+        int s, offers;
+        in >> s;
+        Port_board &b = boards[s];
+        in >> b.turn_made >> offers;
+        for (int k = 0; k < offers; k++) {
+          b.offers.push_back(load_contract(in));
+        }
+      }
+      in >> t;
+    }
+    if (t == "MARKETS") {
+      in >> n;
+      for (int i = 0; i < n; i++) {
+        int s;
+        in >> s;
+        Market_state &m = markets[s];
+        in >> m.day;
+        load_ints(in, m.stock);
+        load_ints(in, m.bought);
+        load_ints(in, m.sold);
+      }
+    }
+  }
   if (in.fail()) {
     popup("The save file is damaged (end).");
     return false;
   }
 
 // Things that are rebuilt rather than saved
-  boards.clear();
-  markets.clear();
   wake.clear();
   nav_route.clear();
   if (nav_target >= 0) {
@@ -480,6 +621,12 @@ bool Game::check_player_death()
   }
   if (worldmap) {
     std::string path = save_path(worldmap->get_name());
+    std::string snap = snapshot_dir(worldmap->get_name());
+    std::vector<std::string> files = sector_files(snap);
+    for (int i = 0; i < files.size(); i++) {
+      std::remove((snap + "/" + files[i]).c_str());
+    }
+    rmdir(snap.c_str());
     if (std::remove(path.c_str()) == 0) {
 
       ss << "\n\nYour save is gone with you.";

@@ -193,7 +193,6 @@ std::string interface_action_name(Interface_action action)
     case IACTION_BOAT_EDITOR:             return "boat_editor";
     case IACTION_SLEEP:                   return "sleep";
     case IACTION_WAIT:                    return "wait";
-    case IACTION_FOLLOW_COURSE:           return "follow_course";
     case IACTION_HELM:                    return "helm";
     case IACTION_ZOOM_OUT:                return "zoom_out";
     case IACTION_CYCLE_ZOOM:              return "cycle_zoom";

@@ -468,7 +468,6 @@ public:
   std::map<int, int> cutter_asked;   // cutter uid -> turn it may ask again
   Point nav_route_from;             // where it was plotted from
   void compute_nav_route(Point start);
-  void follow_course();              // / : one step along the course
   int seaworthiness();               // class + plating (sea.cpp)
 // The boat's footprint (boat_shape.cpp)
   std::vector<Tripoint> boat_footprint(Tripoint deck, int hx, int hy);
@@ -481,10 +480,9 @@ public:
   bool relocate_boat();
   bool sail_step(int dx, int dy);
 // The helm and driving (helm.cpp)
-  bool at_helm, autopilot;
+  bool at_helm;
   int throttle;                      // -1 astern, 0 stopped, 1.. ahead
   Point deck_uv;                     // the player's deck slot
-  Point course_step;                 // follow_course(): the next move
   int max_throttle();
   std::string throttle_text();
   void carry_player();
@@ -495,7 +493,6 @@ public:
   void walk_deck(int dx, int dy);
   void board_boat(Tripoint target);
   void toggle_helm();
-  void toggle_autopilot();
   Tripoint gun_tile(const std::string &id);
   void boat_tick();
   int footprint_reefs(Tripoint deck, int hx, int hy);

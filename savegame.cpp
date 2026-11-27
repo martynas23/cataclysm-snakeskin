@@ -742,7 +742,6 @@ bool Game::load_game(std::string world_name)
   reset_cargo_items();      // crate items are rebuilt from the contracts
   relocate_boat();          // a hull from an older save may need more room
   throttle = 0;
-  autopilot = false;
   if (aboard && boat.exists) {
     player->pos = to_local(boat.pos);
     deck_uv = Point(0, 0);

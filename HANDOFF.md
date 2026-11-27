@@ -293,7 +293,7 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Constructions that give materials** (`yields:`): chop down a tree gives a log and 3 branches; tearing down a wooden wall or fence gives 3 planks and 10 nails; breaking up wooden furniture gives 2 planks and 5 nails.
 - **Walled settlements:** `Submap::wall_settlement()` (port_gen.cpp) puts a stockade on every side of a harbor or village submap that faces open land, with a 3-tile gate and two guard posts inside it. `Map::spawn_monsters` puts guards on the posts (`Monster::has_post` / `post`, absolute). A posted guard walks back to his post when he has nothing to fight.
 - **Island danger:** `History::island_threat(id)` gives 0 (quiet), 1 (troubled) or 2 (half overrun), fixed per island from its danger and name. `Worldmap::island_threats()` (run after `place_people`) clears zombie spawns on quiet settled islands and adds them on 70% of the land tiles of half-overrun ones. The harbor screen and islanders' news say which kind of island it is.
-- **Follow the course (`/`):** each press moves the boat one tile along a Dijkstra path over local water (reefs cost a lot) toward the route two leagues ahead, or toward the harbor near the end (`follow_course()`, sea.cpp). You still sail every step, and events still happen. The heading aims 2 route tiles ahead, not 4 (it used to cut corners across islands). Route dots now show through chart fog.
+- **Follow the course:** removed. The user wants **no autopilot**: you steer every tile. The route dots and the heading in the HUD still show the way. Route dots show through chart fog.
 - **Playtest fixes:**
   - the message log is bottom-aligned again, so the newest messages show;
   - no friendly idle chatter while you're busy, and people's idle-sound chance is 2;
@@ -340,7 +340,6 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Going ashore and boarding:** you go ashore onto the first land tile beyond the hull in the direction you press, and board by walking into any hull tile (you land on the deck).
   - **Monsters:** `Entity::can_move_to` refuses hull tiles to everything but the player, and `Map::spawn_monsters` skips them. In sea.cpp, distance for drowned, raiders and cutters is `hull_distance()`.
   - **Building:** construction refuses hull tiles.
-  - **Courses:** `follow_course` plans with the footprint (turned or sliding), and reef cost counts every tile under the hull.
   - **Berths:** `berth_near` / `relocate_boat` find somewhere she fits after a class change (the purchase is refused and refunded if nowhere in the harbor fits) and after loading. `place_boat_near_player` uses them too.
   - **Drawing:** tiles and ASCII both draw the footprint (ASCII uses the bow glyph on the front row). `near_boat()` means within 1 tile of any hull tile.
 - **Paint:** `Boat::paint` (0 means colour by plating; 1-7 are red, blue, green, yellow, white, purple, black) overrides the plank colour in `paint_for`.
@@ -353,7 +352,7 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Deck slots:** every hull tile is a deck slot (`deck_slots(cls)`: the footprint at heading east, sorted stern to bow), and slot (0,0), the boat's position, is the wheel. `Boat::recompute()` re-lays a deck built for another hull (older saves, class changes) and keeps parts in order. `fit_deck(old_deck)` refunds what didn't fit.
   - **At the helm** (`at_helm`; `H` on the wheel tile): up and down change `throttle` (-1 astern, 0 stopped, 1..`max_throttle()`, which is speed_rating/50 rounded, +1 at Seamanship 4). Left and right turn one heading if the hull fits turned (`boat_try_turn`); diagonals do both. Each costs 25 AP.
   - **Each turn** `boat_tick()` (main loop, after the player) moves her |throttle| tiles along her heading (`boat_try_move`: footprint, reefs, flotsam, rough water, sea events). If blocked, she rams creatures (6-12 bash x speed) or runs aground (2-4 hull x speed) and stops. A crash interrupts waiting or sleep.
-  - **Autopilot** (`/`, from the helm): each step follows `follow_course()`'s planned move (`course_step`; the planner no longer moves anything itself), turning or sliding. It stops on arrival or when blocked.
+  - **No autopilot** (user request): `/`, `follow_course`, `course_step` and `toggle_autopilot` are gone. You steer every tile yourself.
   - **Off the helm:** movement walks the deck (`walk_deck`; `deck_uv` remembers your slot). `carry_player()` keeps you on your slot as she moves and turns. You can't step ashore while she's under way. Boarding puts you on the tile you climbed onto (`board_boat`). Loading puts you at the wheel, stopped.
   - **Guns** fire from their own tiles (`gun_tile("mg")` / `gun_tile("cannon")`).
 - **Boats are drawn from the tileset (`draw_vessel` in tiles.cpp):** each hull tile is a vehicle sprite: `vp_frame_wood_cover` planks (tarred tint at plating 1), or `vp_trunk_floor` plate (blue at plating 2, steel at plating 3, or tinted to the paint colour).
@@ -409,6 +408,6 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 
 ## Not done yet (roadmap)
 4. **Sea dangers:** sea zombies, storms, reefs, hull damage. Re-theme island monsters (there are only 13 types today).
-5. **Polish:** the title screen still shows the Cataclysm II banner (`cuss/i_starting_menu.cuss`), and the starting missions are leftovers ("take some codeine"). The Help menu's Key Commands, Item Index and Monster Index pages were never implemented upstream (`help.cpp`). Long sea trips are slow (about 25 tiles per world tile); consider autopilot on the world map.
+5. **Polish:** the title screen still shows the Cataclysm II banner (`cuss/i_starting_menu.cuss`), and the starting missions are leftovers ("take some codeine"). The Help menu's Key Commands, Item Index and Monster Index pages were never implemented upstream (`help.cpp`). Long sea trips are slow (about 25 tiles per world tile); the user has ruled out autopilot, so speed has to come from faster boats or shorter routes.
 
 Build in playable milestones, test each one with drive.ps1 screenshots, show me the screenshots, and commit when a milestone works. Start by asking me which milestone to do next, or do #1 (ports and cargo) if I don't say.

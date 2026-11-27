@@ -23,7 +23,7 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
-  at_helm = autopilot = false;
+  at_helm = false;
   throttle = 0;
   last_rough = 0;
   fog_left  = 0;
@@ -618,10 +618,6 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_WAIT:
       wait_menu();
-      break;
-
-    case IACTION_FOLLOW_COURSE:
-      toggle_autopilot();
       break;
 
     case IACTION_HELM:
@@ -1874,8 +1870,7 @@ void Game::update_hud()
     st << "\n";
     st << (throttle != 0 ? "<c=ltgreen>" : "<c=ltgray>") << throttle_text() <<
           "<c=/>";
-    if (autopilot) st << " <c=ltcyan>autopilot<c=/>";
-    else if (!at_helm && throttle != 0) st << " <c=yellow>(nobody steering)<c=/>";
+    if (!at_helm && throttle != 0) st << " <c=yellow>(nobody steering)<c=/>";
     st << "\n";
   } else if (boat.exists) {
     st << "<c=ltgray>Ashore<c=/> (the " << boat.name << " is moored)\n";

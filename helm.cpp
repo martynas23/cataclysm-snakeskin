@@ -16,9 +16,8 @@
  *   diagonals     turn and change the throttle together
  * Every turn the boat moves as many tiles as her throttle, on her own
  * (boat_tick).  Let go of the helm (H) and she carries on while you walk the
- * deck - to a gun, to the side, ashore when she's stopped.  / engages the
- * autopilot to the marked harbor; it steers around land and reefs and stops
- * on arrival.  Hitting land runs her aground (hull damage, she stops);
+ * deck - to a gun, to the side, ashore when she's stopped.  Nobody steers
+ * for you: hitting land runs her aground (hull damage, she stops);
  * creatures in the way are rammed.
  */
 
@@ -163,7 +162,6 @@ int heading_index(int hx, int hy)
 
 void Game::drive_input(int dx, int dy)
 {
-  autopilot = false;
   int turn = dx;                        // -1 port, +1 starboard
   int thr = -dy;                        // +1 more throttle
   if (turn != 0) {
@@ -194,7 +192,7 @@ void Game::walk_deck(int dx, int dy)
     return;
   }
   if (!map->has_flag(TF_WATER, target) && player->can_move_to(map, target.x, target.y)) {
-    if (throttle != 0 || autopilot) {
+    if (throttle != 0) {
       add_msg("She's still under way - stop her first.");
       return;
     }
@@ -217,7 +215,6 @@ void Game::board_boat(Tripoint target)
   aboard = true;
   at_helm = false;
   throttle = 0;
-  autopilot = false;
   deck_uv = slot_of_offset(boat.cls, Point(target.x - deck.x, target.y - deck.y),
                            boat.headx, boat.heady);
   carry_player();
@@ -234,7 +231,7 @@ void Game::toggle_helm()
   }
   if (at_helm) {
     at_helm = false;
-    add_msg("You let go of the wheel.%s", throttle != 0 || autopilot ?
+    add_msg("You let go of the wheel.%s", throttle != 0 ?
             " She holds her course and speed." : "");
     return;
   }
@@ -244,35 +241,8 @@ void Game::toggle_helm()
   }
   at_helm = true;
   add_msg("You take the helm. <c=yellow>Up/down<c=/>: throttle, "
-          "<c=yellow>left/right<c=/>: steer, <c=yellow>/<c=/>: autopilot, "
+          "<c=yellow>left/right<c=/>: steer, "
           "<c=yellow>H<c=/>: let go.");
-}
-
-void Game::toggle_autopilot()
-{
-  if (!aboard) {
-    add_msg("You need to be aboard.");
-    return;
-  }
-  if (autopilot) {
-    autopilot = false;
-    add_msg("Autopilot off. Throttle: %s.", throttle_text().c_str());
-    return;
-  }
-  if (!at_helm) {
-    add_msg("Take the helm first (stand on the wheel, H).");
-    return;
-  }
-  if (nav_target < 0) {
-    add_msg("No course set. Mark a harbor on the chart (J, or M).");
-    return;
-  }
-  autopilot = true;
-  if (throttle <= 0) throttle = max_throttle();
-  add_msg("<c=ltcyan>Autopilot set for %s, %s. Let time pass (. or |) - or "
-          "steer to take over.<c=/>",
-          worldmap->history.settlements[nav_target].name.c_str(),
-          throttle_text().c_str());
 }
 
 // The tile a gun is mounted on (local), or the player's tile
@@ -295,41 +265,10 @@ void Game::boat_tick()
   if (!boat.exists) return;
   if (!aboard) {
     throttle = 0;
-    autopilot = false;
     return;
   }
-  if (autopilot && throttle <= 0) throttle = max_throttle();
   int steps = abs(throttle);
   for (int s = 0; s < steps && !game_over; s++) {
-    if (autopilot) {
-      if (nav_target < 0 || port_here() == nav_target) {
-        autopilot = false;
-        throttle = 0;
-        add_msg("<c=ltgreen>The autopilot brings her in and stops.<c=/>");
-        player->activity = Player_activity();
-        return;
-      }
-      course_step = Point(0, 0);
-      follow_course();
-      Point d = course_step;
-      if (d.x == 0 && d.y == 0) {
-        autopilot = false;
-        throttle = 0;
-        player->activity = Player_activity();
-        return;
-      }
-      std::string why;
-      if (!boat_try_move(d.x, d.y, d.x, d.y, true, &why) &&
-          !boat_try_move(d.x, d.y, boat.headx, boat.heady, true, &why)) {
-        add_msg("<c=yellow>The autopilot can't get past - %s. It stops her."
-                "<c=/>", why == "land" ? "land" : why.c_str());
-        autopilot = false;
-        throttle = 0;
-        player->activity = Player_activity();
-        return;
-      }
-      continue;
-    }
     int sgn = throttle > 0 ? 1 : -1;
     int dx = boat.headx * sgn, dy = boat.heady * sgn;
     std::string why;
@@ -355,7 +294,6 @@ void Game::boat_tick()
       damage_hull(dmg, why == "edge" ? "She can't go any further that way!" :
                        "The keel bites - she runs aground!");
       throttle = 0;
-      autopilot = false;
     }
     player->activity = Player_activity();
     return;

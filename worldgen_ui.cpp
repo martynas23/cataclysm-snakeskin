@@ -1,7 +1,10 @@
 #include "worldgen_ui.h"
 #include "worldmap.h"
 #include "history.h"
+#include "catacurse.h"
 #include <sstream>
+#include <map>
+#include <cmath>
 #include <algorithm>
 
 extern int TERM_COLS, TERM_ROWS;   // catacurse.cpp
@@ -19,6 +22,11 @@ namespace {
 int SCREEN_X = 80, SCREEN_Y = 25;
 int MAP_COLS = 50, MAP_ROWS = 25;
 int PANEL_X = 50, PANEL_W = 30;
+// Deadwater: the world is drawn in pixels when there's room - a square of
+// PIX_SIZE pixels, its top-left corner at (PIX_OX, PIX_OY).  Otherwise the old
+// character overview.
+bool PIX_ON = false;
+int PIX_SIZE = 255, PIX_OX = 0, PIX_OY = 0;
 
 void fit_screen()
 {
@@ -29,7 +37,28 @@ void fit_screen()
   MAP_COLS = std::min(SCREEN_X - PANEL_W, MAP_ROWS * 2);
   PANEL_X = MAP_COLS;
   PANEL_W = SCREEN_X - PANEL_X;
+// Pixels, if the font and window allow at least one per world tile
+  int fw = 0, fh = 0, pw = 0, ph = 0;
+  get_font_size(fw, fh);
+  unsigned int* buf = tiles_buffer(pw, ph);
+  PIX_ON = false;
+  if (buf && fw > 0 && fh > 0) {
+    int avail_w = std::min(pw, (SCREEN_X - 34) * fw);
+    int avail_h = std::min(ph, SCREEN_Y * fh);
+    int mpw = std::min(avail_w, avail_h);
+    if (mpw >= WORLDMAP_SIZE) {
+      PIX_ON = true;
+      PIX_SIZE = mpw;
+      MAP_COLS = (mpw + fw - 1) / fw + 1;
+      PIX_OX = (MAP_COLS * fw - mpw) / 2;
+      PIX_OY = (avail_h - mpw) / 2;
+      PANEL_X = MAP_COLS;
+      PANEL_W = SCREEN_X - PANEL_X;
+    }
+  }
 }
+
+void draw_world_pixels(Worldmap* world, bool political, bool final);
 
 struct Line
 {
@@ -408,7 +437,7 @@ void political_page(Worldmap* world)
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   w.clear();
-  draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, true);
+  if (!PIX_ON) draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, true);
   put(w, PANEL_X + 1, 0, c_ltblue, PANEL_W - 2, "Who holds the islands");
   int y = 2;
   for (int f = 0; f < h.factions.size() && y < SCREEN_Y - 6; f++) {
@@ -430,6 +459,10 @@ void political_page(Worldmap* world)
   put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, "wild, never settled");
   put(w, PANEL_X + 1, SCREEN_Y - 1, c_dkgray, PANEL_W - 2, "Any key: back");
   w.refresh();
+  if (PIX_ON) {
+    draw_world_pixels(world, true, true);
+    present_screen();
+  }
   input();
 }
 
@@ -451,7 +484,7 @@ void collect_events(History &h)
     if (h.events[gen_seen].text.empty()) {
       continue;
     }
-    std::vector<std::string> w = wrap(h.events[gen_seen].text, PANEL_W - 3);
+    std::vector<std::string> w = wrap(h.events[gen_seen].text, PANEL_W - 4);
     for (int i = 0; i < w.size(); i++) {
       gen_log.push_back(Line((i == 0 ? "" : " ") + w[i], c_ltgray));
     }
@@ -531,6 +564,42 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
                                            h.factions[0].color, PANEL_W - 3,
                                            l[i]);
   }
+// The key to the map
+  y++;
+  put(w, PANEL_X + 2, y++, c_ltblue, PANEL_W - 3, "The map");
+  w.putch(PANEL_X + 2, y, c_blue, c_black, '#');
+  put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5, "home waters, calm");
+  w.putch(PANEL_X + 2, y, c_dkgray, c_black, '#');
+  put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5,
+      "heavy seas - need a sound hull");
+  w.putch(PANEL_X + 2, y, c_ltgray, c_black, ':');
+  put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5,
+      "storm belt - stoutest hulls only");
+  w.putch(PANEL_X + 2, y, c_red, c_black, '#');
+  put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5, "the dead mainland");
+  w.putch(PANEL_X + 2, y, c_ltgray, c_black, '*');
+  put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5,
+      "settlement (hollow = ruin)");
+  w.putch(PANEL_X + 2, y, c_white, c_black, 'o');
+  put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5, "where you start");
+// The latest history, as much as fits
+  y++;
+  int last = SCREEN_Y - 9;
+  if (y < last - 2) {
+    put(w, PANEL_X + 2, y++, c_ltblue, PANEL_W - 3, "Lately");
+    std::vector<std::string> recent;
+    for (int e = (int)h.events.size() - 1; e >= 0; e--) {
+      if (h.events[e].text.empty()) continue;
+      std::vector<std::string> wl = wrap(h.events[e].text, PANEL_W - 4);
+      if (recent.size() + wl.size() > last - y) break;
+      for (int k = (int)wl.size() - 1; k >= 0; k--) {
+        recent.insert(recent.begin(), (k == 0 ? "" : " ") + wl[k]);
+      }
+    }
+    for (int k = 0; k < recent.size(); k++) {
+      put(w, PANEL_X + 2, y++, c_ltgray, PANEL_W - 3, recent[k]);
+    }
+  }
   y = SCREEN_Y - 7;
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Enter  play this world");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "a      advance 10 years");
@@ -554,15 +623,207 @@ void gen_progress(Worldmap* world, std::string stage, int year)
   if (gen_skip && year > 0 && (year - world->history.fall_year) % 10 != 0) {
     return;
   }
-  draw_world_overview(*gen_win, world, 0, 0, MAP_COLS, MAP_ROWS, false);
+  if (!PIX_ON) {
+    draw_world_overview(*gen_win, world, 0, 0, MAP_COLS, MAP_ROWS, false);
+  }
   draw_gen_panel(world, year, false);
   gen_win->refresh();
+  if (PIX_ON) {
+    draw_world_pixels(world, false, false);
+    present_screen();
+  }
   int delay = gen_skip ? 1 : (year > 0 ? 70 : 350);
   timeout(delay);
   long ch = getch();
   timeout(-1);
   if (ch != ERR) {
     gen_skip = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The world in pixels: the land shaded by height and lit from the north-west,
+// its terrain showing through, shallows round every coast; then history on
+// top - each living faction's islands washed in its colour, ruined islands
+// greyed, the dead mainland reddened, and every settlement a dot (hollow
+// once it's a ruin).  final: the world is finished (rough water shows).
+// political: the faction wash is stronger.
+
+const int NC_RGB[17][3] = {
+  {0, 0, 0}, {192, 192, 192}, {192, 0, 0}, {0, 160, 0}, {0, 0, 200},
+  {0, 160, 160}, {180, 0, 180}, {150, 90, 20}, {96, 96, 96},
+  {255, 255, 255}, {255, 80, 80}, {80, 255, 80}, {90, 140, 255},
+  {90, 255, 255}, {255, 140, 200}, {255, 255, 80}, {0, 0, 0},
+};
+
+inline unsigned int pix_rgb(int r, int g, int b)
+{
+  r = std::max(0, std::min(255, r));
+  g = std::max(0, std::min(255, g));
+  b = std::max(0, std::min(255, b));
+  return (r << 16) | (g << 8) | b;
+}
+
+void draw_world_pixels(Worldmap* world, bool political, bool final)
+{
+  int pw, ph;
+  unsigned int* px = tiles_buffer(pw, ph);
+  if (!px) return;
+  const int W = WORLDMAP_SIZE, M = PIX_SIZE;
+  std::vector<unsigned int> tile_col(W * W, 0);
+  History &h = world->history;
+// Each island's wash: -1 none, else an RGB plus strength
+  std::map<int, int> wash_rgb, wash_a;
+  if (!h.islands.empty()) {
+    std::vector<int> ids = world->get_island_ids();
+    for (int k = 0; k < ids.size(); k++) {
+      int id = ids[k];
+      int c = -1, a = 0;
+      switch (h.island_state(id)) {
+        case ISLAND_MAINLAND: c = pix_rgb(150, 30, 25); a = 70; break;
+        case ISLAND_RUINS:    c = pix_rgb(70, 70, 70);  a = 120; break;
+        case ISLAND_WILD:     break;
+        default: {
+          Hist_island* hi = h.get_island(id);
+          if (hi && hi->settlement >= 0 && hi->settlement < h.settlements.size()) {
+            int f = h.settlements[hi->settlement].faction;
+            if (f >= 0 && f < h.factions.size()) {
+              const int* q = NC_RGB[h.factions[f].color & 15];
+              c = pix_rgb(q[0], q[1], q[2]);
+              a = political ? 150 : 95;
+            }
+          }
+        }
+      }
+      if (c != -1) {
+        wash_rgb[id] = c;
+        wash_a[id] = a;
+      }
+    }
+  }
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int alt = world->get_altitude(x, y);
+      int r, g, b;
+      if (alt <= 0) {
+        bool shallow = false;
+        for (int dx = -1; dx <= 1 && !shallow; dx++) {
+          for (int dy = -1; dy <= 1 && !shallow; dy++) {
+            int nx = x + dx, ny = y + dy;
+            shallow = nx >= 0 && ny >= 0 && nx < W && ny < W &&
+                      world->get_altitude(nx, ny) > 0;
+          }
+        }
+        r = 20; g = 40; b = 110;
+        if (shallow) { r = 38; g = 78; b = 150; }
+        else if (final) {
+          int rough = world->roughness(x, y);
+          if (rough == 1) { r = 15; g = 31; b = 88; }
+          if (rough >= 2) {
+            r = 10; g = 20; b = 64;
+            if ((x * 7 + y * 13) % 11 == 0) { r = 70; g = 90; b = 140; }
+          }
+        }
+      } else {
+// Height: green lowlands to tan heights
+        float t = std::min(1.0f, alt / 500.0f);
+        r = (int)(100 + 125 * t);
+        g = (int)(160 - 12 * t);
+        b = 70;
+        World_terrain* ter = world->get_tile(x, y)->terrain;
+        if (ter) {
+          if (ter->name == "river" || ter->name == "fresh water") {
+            r = 60; g = 110; b = 190;
+          } else {
+            const int* q = NC_RGB[ter->sym.fg & 15];
+            r = (r * 70 + q[0] * 30) / 100;
+            g = (g * 70 + q[1] * 30) / 100;
+            b = (b * 70 + q[2] * 30) / 100;
+          }
+        }
+// Light from the north-west
+        int a0 = (x > 0 && y > 0) ? world->get_altitude(x - 1, y - 1) : alt;
+        int a1 = (x < W - 1 && y < W - 1) ? world->get_altitude(x + 1, y + 1) : alt;
+        a0 = std::max(a0, 0);
+        a1 = std::max(a1, 0);
+        float shade = 1.0f + (a0 - a1) / 400.0f;
+        shade = std::max(0.72f, std::min(1.3f, shade));
+        r = (int)(r * shade);
+        g = (int)(g * shade);
+        b = (int)(b * shade);
+// History's mark on it
+        int id = world->get_island_id(x, y);
+        std::map<int, int>::iterator it = wash_rgb.find(id);
+        if (it != wash_rgb.end()) {
+          int c = it->second, a = wash_a[id];
+          if (c == pix_rgb(70, 70, 70)) {        // ruins: drain the colour
+            int grey = (r + g + b) / 3;
+            r = (r * (255 - a) + grey * a) / 255 * 3 / 4;
+            g = (g * (255 - a) + grey * a) / 255 * 3 / 4;
+            b = (b * (255 - a) + grey * a) / 255 * 3 / 4;
+          } else {
+            r = (r * (255 - a) + ((c >> 16) & 255) * a) / 255;
+            g = (g * (255 - a) + ((c >> 8) & 255) * a) / 255;
+            b = (b * (255 - a) + (c & 255) * a) / 255;
+          }
+        }
+      }
+      tile_col[x * W + y] = pix_rgb(r, g, b);
+    }
+  }
+  for (int yy = 0; yy < M; yy++) {
+    int py = PIX_OY + yy;
+    if (py < 0 || py >= ph) continue;
+    unsigned int* row = px + py * pw;
+    int ty = yy * W / M;
+    for (int xx = 0; xx < M; xx++) {
+      int pxx = PIX_OX + xx;
+      if (pxx >= 0 && pxx < pw) row[pxx] = tile_col[(xx * W / M) * W + ty];
+    }
+  }
+// Settlements: ruins first, so the living draw on top
+  int R = std::max(2, M / W + 1);
+  for (int pass = 0; pass < 2; pass++) {
+    for (int k = 0; k < h.settlements.size(); k++) {
+      Hist_settlement &st = h.settlements[k];
+      bool alive = (st.state == SETTLEMENT_ALIVE);
+      if (alive != (pass == 1)) continue;
+      int cx = PIX_OX + (st.pos.x * 2 + 1) * M / (2 * W),
+          cy = PIX_OY + (st.pos.y * 2 + 1) * M / (2 * W);
+      unsigned int fill = pix_rgb(90, 90, 90);
+      if (alive && st.faction >= 0 && st.faction < h.factions.size()) {
+        const int* q = NC_RGB[h.factions[st.faction].color & 15];
+        fill = pix_rgb(q[0], q[1], q[2]);
+      }
+      for (int dy = -R - 1; dy <= R + 1; dy++) {
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+          int X = cx + dx, Y = cy + dy;
+          if (X < 0 || Y < 0 || X >= pw || Y >= ph) continue;
+          bool edge = (abs(dx) == R + 1 || abs(dy) == R + 1);
+          bool inner = (abs(dx) < R && abs(dy) < R);
+          if (edge) px[Y * pw + X] = 0x000000;
+          else if (alive || !inner) px[Y * pw + X] = fill;
+        }
+      }
+    }
+  }
+// Where you start: a white ring round the home island's settlement
+  if (final && !h.settlements.empty() && !h.factions.empty() &&
+      h.factions[0].ended == -1) {
+    for (int k = 0; k < h.settlements.size(); k++) {
+      Hist_settlement &st = h.settlements[k];
+      if (st.faction != 0 || st.state != SETTLEMENT_ALIVE) continue;
+      if (world->get_island_id(st.pos.x, st.pos.y) != 0) continue;
+      int cx = PIX_OX + (st.pos.x * 2 + 1) * M / (2 * W),
+          cy = PIX_OY + (st.pos.y * 2 + 1) * M / (2 * W);
+      int rr = R + 5;
+      for (int a = 0; a < 360; a += 2) {
+        int X = cx + (int)(rr * cos(a * 3.14159f / 180)),
+            Y = cy + (int)(rr * sin(a * 3.14159f / 180));
+        if (X >= 0 && Y >= 0 && X < pw && Y < ph) px[Y * pw + X] = 0xFFFFFF;
+      }
+      break;
+    }
   }
 }
 
@@ -706,9 +967,13 @@ bool worldgen_screen(Worldmap* world)
     bool reroll = false;
     while (!reroll) {
       w.clear();
-      draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, false);
+      if (!PIX_ON) draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, false);
       draw_gen_panel(world, world->history.present_year, true);
       w.refresh();
+      if (PIX_ON) {
+        draw_world_pixels(world, false, true);
+        present_screen();
+      }
       long ch = input();
       if (ch == '\n') {
         gen_win = NULL;

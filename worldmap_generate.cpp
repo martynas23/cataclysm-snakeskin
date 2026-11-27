@@ -89,6 +89,10 @@ bool inbounds(int x, int y)
   return (x >= 0 && x < W && y >= 0 && y < W);
 }
 
+// Deadwater: the mainland's coastline, as a depth from its edge, for each
+// position along it (generate_landforms fills it; separate_mainland uses it)
+std::vector<float> COASTLINE;
+
 const int DX4[4] = { -1, 1,  0, 0 };
 const int DY4[4] = {  0, 0, -1, 1 };
 
@@ -395,6 +399,7 @@ void Worldmap::generate_landforms(Point &home)
   std::vector<float> elev(W * W);
   std::vector<bool> open_sea(W * W, false);  // used to pick the sea level
   const float coast_depth = W * 0.14f;
+  COASTLINE.assign(W, coast_depth);
 
   for (int x = 0; x < W; x++) {
     for (int y = 0; y < W; y++) {
@@ -402,6 +407,7 @@ void Worldmap::generate_landforms(Point &home)
       edge_coords(mainland_side, x, y, depth, along);
 // The mainland coast wanders in and out along the edge
       float cline = coast_depth + 14.0f * coast.fbm(along, 0.5f, 1 / 22.0f, 3);
+      COASTLINE[along] = cline;
       float mainland = 1.0f / (1.0f + exp(-(cline - depth) / 2.5f));
       float off = depth - cline;
       float shelf = (off > 0 ? exp(-off / 22.0f) : 1.0f);
@@ -413,7 +419,7 @@ void Worldmap::generate_landforms(Point &home)
         r = 0;
       }
       r = r * r * r;                // sharp ridges: island arcs
-      float e = 0.60f * n + 0.30f * r + 0.20f * g +
+      float e = 0.60f * n + 0.30f * r + 0.08f * g +
                 0.50f * mainland + 0.12f * shelf;
 
 // Keep the three other edges of the world open sea
@@ -445,7 +451,7 @@ void Worldmap::generate_landforms(Point &home)
     }
   }
   std::sort(sample.begin(), sample.end());
-  float sea = sample.empty() ? 0.5f : sample[(int)(sample.size() * 0.86f)];
+  float sea = sample.empty() ? 0.5f : sample[(int)(sample.size() * 0.80f)];
 
 // The home island: a guaranteed rise near the middle of the map
   int center = W / 2, shift = W / 15;
@@ -475,38 +481,28 @@ void Worldmap::generate_landforms(Point &home)
   home = Point(hx, hy);
 }
 
-// Deadwater: islands mustn't run into the mainland.  The mainland's core is
-// what survives eroding it by 2 tiles (so thin necks break); grown back, that
-// core is the mainland.  Any other land within 2 tiles of it sinks, leaving a
-// channel - islands stand off the coast instead of welding onto it.
+// Deadwater: no peninsulas.
+//
+// The mainland ends at its coastline (COASTLINE): land past it is never
+// mainland, however it joins on.  Any other land within CHANNEL tiles of the
+// mainland sinks, so islands stand off the coast with open water between.
+//
+// Islands lose thin arms: an opening (erode, then grow back) with a disc 5
+// tiles across trims every spit and neck narrower than that.  A rock too
+// small to survive the opening at all is kept as it was.
 void Worldmap::separate_mainland()
 {
-  const int R = 2;
-  std::vector<char> land(W * W, 0), core(W * W, 0), keep(W * W, 0);
+  const int CHANNEL = 4;
+  std::vector<char> land(W * W, 0), main(W * W, 0);
   for (int i = 0; i < W * W; i++) land[i] = altitude[i] > 0;
-// Erode
-  for (int x = 0; x < W; x++) {
-    for (int y = 0; y < W; y++) {
-      if (!land[x * W + y]) continue;
-      bool solid = true;
-      for (int dx = -R; dx <= R && solid; dx++) {
-        for (int dy = -R; dy <= R && solid; dy++) {
-          int nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= W || ny >= W) continue;  // edge = land
-          solid = land[nx * W + ny];
-        }
-      }
-      core[x * W + y] = solid;
-    }
-  }
-// The part of the eroded core that touches the mainland edge
+// The mainland: land inside the coastline, reached from the edge
   std::vector<int> stack;
   for (int x = 0; x < W; x++) {
     for (int y = 0; y < W; y++) {
       int depth, along;
       edge_coords(mainland_side, x, y, depth, along);
-      if (depth == 0 && core[x * W + y]) {
-        keep[x * W + y] = 1;
+      if (depth == 0 && land[x * W + y]) {
+        main[x * W + y] = 1;
         stack.push_back(x * W + y);
       }
     }
@@ -519,38 +515,94 @@ void Worldmap::separate_mainland()
       int nx = x + DX4[d], ny = y + DY4[d];
       if (!inbounds(nx, ny)) continue;
       int n = nx * W + ny;
-      if (core[n] && !keep[n]) {
-        keep[n] = 1;
-        stack.push_back(n);
-      }
+      if (!land[n] || main[n]) continue;
+      int depth, along;
+      edge_coords(mainland_side, nx, ny, depth, along);
+      if (depth > COASTLINE[along] + 0.5f) continue;
+      main[n] = 1;
+      stack.push_back(n);
     }
   }
-// Grow it back over the original land
-  std::vector<char> main(W * W, 0);
-  for (int x = 0; x < W; x++) {
-    for (int y = 0; y < W; y++) {
-      if (!keep[x * W + y]) continue;
-      for (int dx = -R; dx <= R; dx++) {
-        for (int dy = -R; dy <= R; dy++) {
-          int nx = x + dx, ny = y + dy;
-          if (inbounds(nx, ny) && land[nx * W + ny]) main[nx * W + ny] = 1;
-        }
-      }
-    }
-  }
-// Sink other land right beside it
+// Sink everything else near it
   for (int x = 0; x < W; x++) {
     for (int y = 0; y < W; y++) {
       int i = x * W + y;
       if (!land[i] || main[i]) continue;
       bool near_main = false;
-      for (int dx = -R; dx <= R && !near_main; dx++) {
-        for (int dy = -R; dy <= R && !near_main; dy++) {
+      for (int dx = -CHANNEL; dx <= CHANNEL && !near_main; dx++) {
+        for (int dy = -CHANNEL; dy <= CHANNEL && !near_main; dy++) {
+          if (dx * dx + dy * dy > CHANNEL * CHANNEL + 1) continue;
           int nx = x + dx, ny = y + dy;
           near_main = inbounds(nx, ny) && main[nx * W + ny];
         }
       }
-      if (near_main) altitude[i] = -20;
+      if (near_main) {
+        altitude[i] = -20;
+        land[i] = 0;
+      }
+    }
+  }
+// Trim the islands: erode with a disc of radius 2, grow back, and
+  const int R = 2, R2 = R * R + 1;
+  std::vector<char> core(W * W, 0), opened(W * W, 0);
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      int i = x * W + y;
+      if (!land[i] || main[i]) continue;
+      bool solid = true;
+      for (int dx = -R; dx <= R && solid; dx++) {
+        for (int dy = -R; dy <= R && solid; dy++) {
+          if (dx * dx + dy * dy > R2) continue;
+          int nx = x + dx, ny = y + dy;
+          solid = inbounds(nx, ny) && land[nx * W + ny] && !main[nx * W + ny];
+        }
+      }
+      core[i] = solid;
+    }
+  }
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      if (!core[x * W + y]) continue;
+      for (int dx = -R; dx <= R; dx++) {
+        for (int dy = -R; dy <= R; dy++) {
+          if (dx * dx + dy * dy > R2) continue;
+          int nx = x + dx, ny = y + dy;
+          if (inbounds(nx, ny)) opened[nx * W + ny] = 1;
+        }
+      }
+    }
+  }
+// ... sink what the opening took off, unless it took the whole islet
+  std::vector<char> seen(W * W, 0);
+  for (int i = 0; i < W * W; i++) {
+    if (!land[i] || main[i] || seen[i]) continue;
+    std::vector<int> comp(1, i), st(1, i);
+    seen[i] = 1;
+    bool survives = false;
+    while (!st.empty()) {
+      int t = st.back();
+      st.pop_back();
+      survives = survives || opened[t];
+      int x = t / W, y = t % W;
+      for (int d = 0; d < 4; d++) {
+        int nx = x + DX4[d], ny = y + DY4[d];
+        if (!inbounds(nx, ny)) continue;
+        int n = nx * W + ny;
+        if (land[n] && !main[n] && !seen[n]) {
+          seen[n] = 1;
+          comp.push_back(n);
+          st.push_back(n);
+        }
+      }
+    }
+    if (!survives) {
+      if (comp.size() > 16) {               // a sliver, not a rock: drop it
+        for (int k = 0; k < comp.size(); k++) altitude[comp[k]] = -10;
+      }
+      continue;
+    }
+    for (int k = 0; k < comp.size(); k++) {
+      if (!opened[comp[k]]) altitude[comp[k]] = -10;
     }
   }
 }
@@ -1116,19 +1168,33 @@ void Worldmap::compute_danger()
   if (home_dist < 1 || home_dist == 9999) {
     home_dist = W / 3;
   }
-// Home waters are quiet; danger climbs toward the mainland.  The far side of
-// the world, away from both, is wild but not deadly.
+// Deadwater: home waters are quiet, and danger climbs the farther out you go
+// in any direction - rings round home, their edges roughened by noise, so
+// every side of the world has its middle and its far, deadly waters.  Close
+// to the mainland it is deadlier still.
+  int hx = 0, hy = 0, hn = 0;
   for (int i = 0; i < W * W; i++) {
+    if (island_id[i] == 0) { hx += i / W; hy += i % W; hn++; }
+  }
+  if (hn) { hx /= hn; hy /= hn; } else { hx = hy = W / 2; }
+  Value_noise wobble;
+  for (int i = 0; i < W * W; i++) {
+    int x = i / W, y = i % W;
     if (island_id[i] == mainland_id) {
       danger[i] = 100;
-    } else if (island_id[i] == 0) {
-      danger[i] = 3;
-    } else if (dist[i] <= home_dist) {
-      float f = 1.0f - (float)dist[i] / home_dist;
-      danger[i] = 8 + (int)(82 * pow(f, 1.5f));
-    } else {
-      danger[i] = 8 + std::min(12, (dist[i] - home_dist) / 4);
+      continue;
     }
+    if (island_id[i] == 0) {
+      danger[i] = 3;
+      continue;
+    }
+    float d = sqrt((float)(x - hx) * (x - hx) + (float)(y - hy) * (y - hy));
+    float ring = (d + 24.0f) / 144.0f + 0.10f * wobble.fbm(x, y, 1 / 26.0f, 3);
+    ring = std::max(0.0f, std::min(1.0f, ring));
+    float m = 0.0f;
+    if (dist[i] <= home_dist) m = 1.0f - (float)dist[i] / home_dist;
+    float f = std::max(0.80f * pow(ring, 1.3f), pow(m, 1.5f));
+    danger[i] = 8 + (int)(82 * f);
   }
 }
 

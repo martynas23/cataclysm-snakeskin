@@ -1165,8 +1165,9 @@ glyph Worldmap::chart_glyph(int x, int y)
   return glyph(' ', c_black, c_black);
 }
 
-// Rough water: heavy seas from about halfway to the mainland, the storm belt
-// close to it; and both along the far edges of the world, away from home.
+// Rough water follows danger (compute_danger: rings out from home, worst
+// toward the mainland): heavy seas in the middle waters, the storm belt in the
+// far ones and close to the mainland; and storms at the world's very edge.
 void Worldmap::compute_roughness()
 {
   rough.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 0);
@@ -1185,10 +1186,7 @@ void Worldmap::compute_roughness()
       if (mainland_side != 1) e = std::min(e, WORLDMAP_SIZE - 1 - x);
       if (mainland_side != 2) e = std::min(e, WORLDMAP_SIZE - 1 - y);
       if (mainland_side != 3) e = std::min(e, x);
-      if (rl_dist(Point(x, y), Point(hx, hy)) > 30) {
-        if (e < 5) lv = 2;
-        else if (e < 13) lv = std::max(lv, 1);
-      }
+      if (rl_dist(Point(x, y), Point(hx, hy)) > 30 && e < 4) lv = 2;
       rough[x * WORLDMAP_SIZE + y] = lv;
     }
   }

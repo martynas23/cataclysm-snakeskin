@@ -1,4 +1,5 @@
 #include "game.h"
+int quest_item_count(Player* p, const std::string &name);  // quests.cpp
 #include "history.h"
 #include "window.h"
 #include "rng.h"
@@ -723,8 +724,18 @@ void Game::contracts_screen()
 // A quest: chart where it takes you (or back to whoever gave it)
   if (ch >= 'a' && ch <= 'e' && ch - 'a' < (int)quests.size()) {
     Quest &q = quests[ch - 'a'];
-    int dest = (q.done || q.type == QUEST_FETCH || q.target_place < 0) ?
-               q.giver : q.target_place;
+    if (q.type == QUEST_RETRIEVE && !q.done &&
+        quest_item_count(player, q.target) < q.need) {
+      int L = (q.target_place <= -10) ? -10 - q.target_place : -1;
+      if (L >= 0 && L < worldmap->landmarks.size()) {
+        reveal_chart(worldmap->landmarks[L].pos, 1, true);
+        add_msg("<c=ltblue>The %s is on your chart (M).<c=/>",
+                worldmap->landmark_name(L).c_str());
+      }
+      return;
+    }
+    int dest = (q.done || q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE ||
+                q.target_place < 0) ? q.giver : q.target_place;
     set_nav_target(dest);
     return;
   }

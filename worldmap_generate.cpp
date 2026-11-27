@@ -198,6 +198,7 @@ void Worldmap::generate()
   apply_history();
   place_monsters();
   place_people();
+  place_landmarks();
   island_threats();
   compute_roughness();
 }
@@ -216,6 +217,7 @@ void Worldmap::advance_history(int years)
   place_monsters();
   place_people();
   island_threats();
+  landmark_monsters();
 }
 
 // Islanders in villages and at harbors, bandits in camps, the dead (or not)

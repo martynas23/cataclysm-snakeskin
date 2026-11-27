@@ -594,6 +594,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
       interact_adjacent();
       break;
 
+    case IACTION_LIST_AROUND:
+      list_around();
+      break;
+
     case IACTION_LOOK:
       look_around(false);
       break;
@@ -2140,6 +2144,15 @@ active items!");
       player->gain_experience(100);
       break;
 
+    case DEBUG_ACTION_REVEAL_CHART:            // test mode: chart everything
+      ensure_chart();
+      chart.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 1);
+      for (int s = 0; s < worldmap->history.settlements.size(); s++) {
+        know_harbor(s);
+      }
+      add_msg("The whole sea is charted.");
+      break;
+
     default:
       add_msg("Nothing coded for %s yet.", debug_action_name(act).c_str());
   }
@@ -3176,4 +3189,81 @@ void Game::property_crime(Tripoint where, int kind)
     add_msg("<c=red>%s have had enough of you!<c=/>",
             worldmap->history.factions[fac].name.c_str());
   }
+}
+
+// V: everything you can see - creatures on the left, items on the right,
+// nearest first, with how far and which way (CDDA's list)
+void Game::list_around()
+{
+  extern int TERM_COLS, TERM_ROWS;
+  int range = player->sight_range(get_light_level());
+  struct Seen { int d; std::string text; nc_color col; };
+  std::vector<Seen> mons, things;
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (e == player || e->pos.z != player->pos.z || !player->can_sense(e)) continue;
+    Seen s;
+    s.d = rl_dist(player->pos, e->pos);
+    bool hostile = e->is_monster() && static_cast<Monster*>(e)->is_enemy(player);
+    s.col = hostile ? c_ltred : is_islander(e) ? c_ltgreen : c_ltgray;
+    s.text = e->get_name() + "  " + itos(s.d) + " " +
+             direction_to(Point(player->pos.x, player->pos.y), Point(e->pos.x, e->pos.y));
+    mons.push_back(s);
+  }
+  for (int dx = -range; dx <= range; dx++) {
+    for (int dy = -range; dy <= range; dy++) {
+      Tripoint t(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+      if (map->item_count(t) == 0) continue;
+      if (!map->senses(player->pos, t, range, SENSE_SIGHT)) continue;
+      std::vector<Item>* its = map->items_at(t);
+      for (int i = 0; its && i < its->size(); i++) {
+        Seen s;
+        s.d = rl_dist(player->pos, t);
+        s.col = (*its)[i].get_name() == "corpse" ? c_dkgray : c_ltgray;
+        std::string dir = (dx == 0 && dy == 0) ? "here" :
+          itos(s.d) + " " + direction_to(Point(player->pos.x, player->pos.y),
+                                         Point(t.x, t.y));
+        s.text = (*its)[i].get_name_full() + "  " + dir;
+        things.push_back(s);
+      }
+    }
+  }
+  for (int a = 0; a < mons.size(); a++)
+    for (int b = a + 1; b < mons.size(); b++)
+      if (mons[b].d < mons[a].d) std::swap(mons[a], mons[b]);
+  for (int a = 0; a < things.size(); a++)
+    for (int b = a + 1; b < things.size(); b++)
+      if (things[b].d < things[a].d) std::swap(things[a], things[b]);
+  int W = TERM_COLS, H = TERM_ROWS, half = W / 2, rows = H - 4, page = 0;
+  int pages = std::max(1, ((int)std::max(mons.size(), things.size()) + rows - 1) / rows);
+  while (true) {
+    Window w(0, 0, W, H);
+    w.clear();
+    w.putstr_n(1, 0, c_yellow, c_black, W - 2, "AROUND YOU  (as far as you can see: %d)",
+               range);
+    w.putstr_n(1, 2, c_white, c_black, half - 2, "CREATURES (%d)", (int)mons.size());
+    w.putstr_n(half + 1, 2, c_white, c_black, half - 2, "ITEMS (%d)", (int)things.size());
+    for (int y = 2; y < H - 1; y++) w.putch(half - 1, y, c_dkgray, c_black, LINE_XOXO);
+    for (int k = 0; k < rows; k++) {
+      int i = page * rows + k;
+      if (i < mons.size()) {
+        w.putstr_n(2, 3 + k, mons[i].col, c_black, half - 4, "%s", mons[i].text.c_str());
+      }
+      if (i < things.size()) {
+        w.putstr_raw(half + 2, 3 + k, things[i].col, c_black, things[i].text.substr(0, half - 4));
+      }
+    }
+    if (mons.empty()) w.putstr_n(2, 3, c_dkgray, c_black, half - 4, "nothing");
+    if (things.empty()) w.putstr_n(half + 2, 3, c_dkgray, c_black, half - 4, "nothing");
+    std::string keys = "Esc: close";
+    if (pages > 1) keys += "   < >: page " + itos(page + 1) + "/" + itos(pages);
+    w.putstr_n(1, H - 1, c_dkgray, c_black, W - 2, "%s", keys.c_str());
+    w.refresh();
+    long ch = input();
+    if (ch == '<') { if (page > 0) page--; continue; }
+    if (ch == '>') { if (page < pages - 1) page++; continue; }
+    break;
+  }
+  erase();
 }

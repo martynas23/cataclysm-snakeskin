@@ -313,6 +313,13 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       P.square(x, y, q, c, !alive);
     }
   }
+// Abandoned places you've charted: a diamond, green / amber / red by danger
+  for (int i = 0; i < wm->landmarks.size(); i++) {
+    Worldmap::Landmark &L = wm->landmarks[i];
+    if (!wm->charted(L.pos.x, L.pos.y)) continue;
+    unsigned int c = L.difficulty == 1 ? 0x9BE07A : L.difficulty == 2 ? 0xF0C040 : 0xFF5A4A;
+    P.diamond(SX(L.pos.x) + ppt / 2.0f, SY(L.pos.y) + ppt / 2.0f, q / 2.0f + 2, c);
+  }
 // The marked harbor
   Point target(-9, -9);
   if (wm->chart_target >= 0 && wm->chart_target < h.settlements.size()) {
@@ -383,6 +390,19 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       l.y = (int)(SY(st.pos.y) + ppt / 2.0f - fh / 2.0f);
       l.c = (h.factions[st.faction].type == FACTION_BANDITS) ? 0xFF7A6A : 0x8FEAFF;
       l.alt_x = (int)(SX(st.pos.x) + ppt / 2.0f - q / 2.0f - 4 - fw * (int)l.s.size());
+      ls.push_back(l);
+    }
+    for (int i = 0; i < wm->landmarks.size(); i++) {
+      Worldmap::Landmark &L = wm->landmarks[i];
+      if (!wm->charted(L.pos.x, L.pos.y)) continue;
+      Lab l;
+      std::string nm = wm->landmark_name(i);
+      if (!nm.empty()) nm[0] = toupper(nm[0]);
+      l.s = nm;
+      l.x = (int)(SX(L.pos.x) + ppt / 2.0f + q / 2.0f + 6);
+      l.alt_x = (int)(SX(L.pos.x) + ppt / 2.0f - q / 2.0f - 6 - fw * (int)l.s.size());
+      l.y = (int)(SY(L.pos.y) + ppt / 2.0f - fh / 2.0f);
+      l.c = L.difficulty == 1 ? 0xB8F0A0 : L.difficulty == 2 ? 0xF6D670 : 0xFF8A7A;
       ls.push_back(l);
     }
     int min_size = ppt >= 12 ? 6 : ppt >= 6 ? 15 : 45;

@@ -1014,9 +1014,10 @@ bool Entity::can_sense(Entity* entity)
   if (has_sense(SENSE_INFRARED)) {
     return true;
   }
-// TODO: Use a range other than 15
+// Deadwater: the player sees as far as the light (and fog) allows
+  int sight = is_player() ? sight_range(GAME.get_light_level()) : 15;
   if (has_sense(SENSE_SIGHT) &&
-      GAME.map->senses(pos, entity->pos, 15, SENSE_SIGHT)) {
+      GAME.map->senses(pos, entity->pos, sight, SENSE_SIGHT)) {
     return true;
   }
 // TODO:  Use a range other than 10

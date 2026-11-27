@@ -132,6 +132,33 @@ std::string wrap_text(const std::string &text, int width)
 
 } // namespace
 
+// For other files (port.cpp): how many of a thing you carry, bags included
+int quest_item_count(Player* p, const std::string &name)
+{
+  return count_items(p, name);
+}
+
+// Deadwater: retrieval quests keep their landmark in target_place as -10 - i
+int quest_landmark(const Quest &q)
+{
+  return (q.type == QUEST_RETRIEVE && q.target_place <= -10) ? -10 - q.target_place : -1;
+}
+
+struct Retrieve_kind { const char* item; const char* pitch; };
+const Retrieve_kind RETRIEVES[] = {
+  { "battered logbook", "My brother went out to the old %s on %s for medicine. "
+    "He never came back. His logbook will still be there - bring it home." },
+  { "strongbox", "Before the Fall my family kept a strongbox at the %s on %s. "
+    "Whatever's in it, half of it's yours." },
+  { "medicine case", "The doctor took a case of medicine to the %s on %s when the "
+    "dead came. We need it more than she does now." },
+  { "tin of seed corn", "There's a tin of seed corn at the %s on %s - enough to "
+    "plant a field. Bring it and we'll eat next winter." },
+  { "bundle of photographs", "My mother's photographs are at the %s on %s. "
+    "Everything else is gone. Please." },
+};
+const int NUM_RETRIEVES = sizeof(RETRIEVES) / sizeof(RETRIEVES[0]);
+
 // The settlement holding the island at this local position, or -1
 int Game::settlement_at(Tripoint local)
 {
@@ -166,6 +193,13 @@ std::string Game::quest_text(const Quest &q)
     case QUEST_SCOUT:   return "Look over the ruins of " + place;
     case QUEST_SALVAGE: return "Haul in " + num(q.need) + " floating crates (" +
                                num(q.have) + "/" + num(q.need) + ")";
+    case QUEST_RETRIEVE: {
+      int L = quest_landmark(q);
+      if (L < 0 || L >= worldmap->landmarks.size()) return "Fetch the " + q.target;
+      Hist_island* li = h.get_island(worldmap->landmarks[L].island);
+      return "Fetch the " + q.target + " from the " + worldmap->landmark_name(L) +
+             " on " + (li ? li->name : std::string("an island"));
+    }
   }
   return "?";
 }
@@ -199,6 +233,12 @@ bool Game::make_quest(int s, Quest &q, int pref)
       if (ri && !h.resettled(o) && d < ruin_d) { ruin_d = d; ruin = o; }
     }
   }
+// Abandoned places in reach, for retrieval jobs
+  std::vector<int> places;
+  for (int i = 0; i < worldmap->landmarks.size(); i++) {
+    int d = rl_dist(here.pos, worldmap->landmarks[i].pos);
+    if (d >= 6 && d <= 70) places.push_back(i);
+  }
 // pref: 0 anything, 1 a job at sea, 2 a job on this island
   int threat = h.island_threat(here.island);
   std::vector<int> kinds;
@@ -208,6 +248,10 @@ bool Game::make_quest(int s, Quest &q, int pref)
     if (!harbors.empty()) kinds.push_back(QUEST_COURIER);
     if (ruin != -1) kinds.push_back(QUEST_SCOUT);
     kinds.push_back(QUEST_SALVAGE);
+    if (!places.empty()) {
+      kinds.push_back(QUEST_RETRIEVE);
+      kinds.push_back(QUEST_RETRIEVE);
+    }
   }
   if (pref != 1) {
     kinds.push_back(QUEST_FETCH);
@@ -273,6 +317,31 @@ bool Game::make_quest(int s, Quest &q, int pref)
       q.pitch = std::string(f.why) + " Bring me " + num(q.need) + " " +
                 f.item + " and I'll make it worth your while.";
     } break;
+    case QUEST_RETRIEVE: {
+      int L = places[rng(0, places.size() - 1)];
+      Worldmap::Landmark &lm = worldmap->landmarks[L];
+      const Retrieve_kind &r = RETRIEVES[rng(0, NUM_RETRIEVES - 1)];
+      int d = rl_dist(here.pos, lm.pos);
+      Hist_island* li = h.get_island(lm.island);
+      q.target = r.item;
+      q.target_place = -10 - L;
+      q.need = 1;
+      q.have = 0;                   // 1 once it's been put in the building
+      q.cash = (lm.difficulty == 1 ? 70 : lm.difficulty == 2 ? 160 : 320) + d * 2;
+      q.xp = lm.difficulty == 1 ? 50 : lm.difficulty == 2 ? 110 : 200;
+      q.standing = 10;
+      q.deadline = 0;
+      char buf[400];
+      snprintf(buf, sizeof(buf), r.pitch, worldmap->landmark_name(L).c_str(),
+               li ? li->name.c_str() : "an island");
+      const char* warn[] = { "", " It's quiet out there, they say.",
+                             " The dead are thick there - go armed.",
+                             " Nobody who's gone there has come back. The pay's "
+                             "to match." };
+      q.pitch = std::string(buf) + " It's " + num(d) + " leagues " +
+                direction_to(here.pos, lm.pos) + "." +
+                warn[std::max(1, std::min(3, lm.difficulty))];
+    } break;
     case QUEST_SCOUT: {
       Hist_settlement &r = h.settlements[ruin];
       q.target_place = ruin;
@@ -313,7 +382,8 @@ void Game::talk_to_islander(Entity* ent)
   for (int i = 0; alive && i < quests.size(); i++) {
     Quest &q = quests[i];
     if (q.giver != s) continue;
-    if (q.done || (q.type == QUEST_FETCH && count_items(player, q.target) >= q.need)) {
+    if (q.done || ((q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) &&
+                   count_items(player, q.target) >= q.need)) {
       ready = i;
       break;
     }
@@ -483,6 +553,9 @@ void Game::offer_quest(int s, Entity* ent)
       know_harbor(q.target_place);
       reveal_chart(h.settlements[q.target_place].pos, 2, true);
     }
+    if (quest_landmark(q) >= 0) {
+      reveal_chart(worldmap->landmarks[quest_landmark(q)].pos, 1, true);
+    }
     add_msg("<c=ltcyan>New quest from %s of %s: %s.<c=/>", q.giver_name.c_str(),
             set.name.c_str(), quest_text(q).c_str());
   } else {
@@ -494,7 +567,7 @@ void Game::finish_quest(int i)
 {
   History &h = worldmap->history;
   Quest q = quests[i];
-  if (q.type == QUEST_FETCH) {
+  if (q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) {
     take_items(player, q.target, q.need);
   }
   quests.erase(quests.begin() + i);
@@ -579,6 +652,37 @@ void Game::quest_event(int type, const std::string &target, int place)
 void Game::check_quests()
 {
   History &h = worldmap->history;
+// Retrieval: once you're ashore at the place, the thing is in its main building
+  Point wt = player_world_tile();
+  for (int i = 0; i < quests.size() && !aboard; i++) {
+    Quest &q = quests[i];
+    int L = quest_landmark(q);
+    if (L < 0 || L >= worldmap->landmarks.size() || q.have != 0) continue;
+    Worldmap::Landmark &lm = worldmap->landmarks[L];
+    if (rl_dist(wt, lm.pos) > 1) continue;
+    Item_type* type = ITEM_TYPES.lookup_name(q.target);
+    if (!type) continue;
+// Somewhere on the building's floor
+    Tripoint origin = to_local(Tripoint(lm.pos.x * SUBMAP_SIZE, lm.pos.y * SUBMAP_SIZE,
+                                        player->pos.z));
+    Tripoint spot(-1, -1, -1);
+    for (int tries = 0; tries < 400 && spot.x < 0; tries++) {
+      Tripoint t(origin.x + rng(2, SUBMAP_SIZE - 3), origin.y + rng(2, SUBMAP_SIZE - 3),
+                 player->pos.z);
+      std::string ter = map->get_name(t);
+      bool indoors = ter.find("floor") != std::string::npos;
+      if (!map->has_flag(TF_WATER, t) && player->can_move_to(map, t.x, t.y) &&
+          (indoors || tries > 300)) {
+        spot = t;
+      }
+    }
+    if (spot.x < 0) continue;
+    Item it(type);
+    map->add_item(it, spot);
+    q.have = 1;
+    add_msg("<c=ltcyan>If the %s is anywhere, it's in the %s here.<c=/>",
+            q.target.c_str(), worldmap->get_name(lm.pos.x, lm.pos.y).c_str());
+  }
   for (int i = 0; i < quests.size(); i++) {
     Quest &q = quests[i];
     if (!q.done && q.deadline > 0 && time.get_turn() > q.deadline) {
@@ -603,7 +707,7 @@ std::vector<std::string> Game::quest_lines()
     if (q.done) {
       line = "<c=ltgreen>" + line + " - back to " +
              h.settlements[q.giver].name + "<c=/>";
-    } else if (q.type == QUEST_FETCH &&
+    } else if ((q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) &&
                count_items(player, q.target) >= q.need) {
       line = "<c=ltgreen>" + line + " - you have them; back to " +
              h.settlements[q.giver].name + "<c=/>";

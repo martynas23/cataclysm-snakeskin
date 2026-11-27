@@ -605,6 +605,61 @@ weapon
 done
 
 weapon
+  name: battered logbook
+  description:
+    A water-stained logbook, its last pages in a hurried hand.  Someone
+    wants it back.
+  done
+  glyph: ? brown black
+  weight: 3
+  volume: 3
+done
+
+weapon
+  name: strongbox
+  description:
+    A small locked steel box, heavier than it looks.  Someone wants it
+    back.
+  done
+  glyph: [ ltgray black
+  weight: 3
+  volume: 3
+done
+
+weapon
+  name: medicine case
+  description:
+    A doctor's case with a red cross on the lid, still latched.  Someone
+    wants it back.
+  done
+  glyph: + ltred black
+  weight: 3
+  volume: 3
+done
+
+weapon
+  name: tin of seed corn
+  description:
+    A sealed tin of seed corn - enough to plant a field.  Someone wants it
+    back.
+  done
+  glyph: % yellow black
+  weight: 3
+  volume: 3
+done
+
+weapon
+  name: bundle of photographs
+  description:
+    Family photographs tied with string, curled at the edges.  Someone
+    wants them back.
+  done
+  glyph: ? white black
+  weight: 3
+  volume: 3
+done
+
+weapon
   name: dead plant
   description:
     A potted plant of some kind, long dead.

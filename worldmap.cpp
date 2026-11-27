@@ -484,7 +484,9 @@ Point Worldmap::get_point(int posx, int posy)
         status = s.name + " harbor";
         status_col = history.factions[s.faction].color;
       } else if (isl->last_settlement != -1) {
-        status = "ruins of " + history.settlements[isl->last_settlement].name;
+        int d = get_danger(isl->center.x, isl->center.y);
+        status = "ruins of " + history.settlements[isl->last_settlement].name +
+                 " (" + landmark_danger_word(d < 30 ? 1 : d < 60 ? 2 : 3) + ")";
         status_col = c_dkgray;
       } else {
         status = "wild";
@@ -497,6 +499,14 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px, row++, place == "uncharted" ? c_dkgray : c_white,
                      c_black, pw, "%s", place.c_str());
     w_panel.putstr_n(px, row++, status_col, c_black, pw, "%s", status.c_str());
+    int lm = charted(posx, posy) ? landmark_at(posx, posy) : -1;
+    if (lm >= 0) {
+      int df = landmarks[lm].difficulty;
+      w_panel.putstr_n(px, row++, df == 1 ? c_ltgreen : df == 2 ? c_yellow : c_ltred,
+                       c_black, pw, "abandoned %s", landmark_name(lm).c_str());
+      w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "(%s)",
+                       landmark_danger_word(df).c_str());
+    }
     if (chart_boat.x >= 0 && rl_dist(chart_boat, Point(posx, posy)) == 0) {
       w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "where you are");
     } else if (chart_boat.x >= 0) {
@@ -530,6 +540,8 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "harbor (owner)");
       w_panel.putch(px, row, c_dkgray, c_black, '#');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins (hollow)");
+      w_panel.putch(px, row, c_yellow, c_black, '*');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "abandoned place");
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "black: uncharted");
       w_panel.putch(px, row, c_blue, c_black, '#');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
@@ -1142,6 +1154,15 @@ void Worldmap::save_overrides(std::ostream& out)
        it != footprint.end(); it++) {
     out << " " << it->first << " " << it->second;
   }
+  out << "\nLANDMARKS " << landmarks.size();
+  for (int i = 0; i < landmarks.size(); i++) {
+    Landmark &L = landmarks[i];
+    out << " " << L.kind << " " << L.difficulty << " " << L.island << " " <<
+           L.pos.x << " " << L.pos.y << " " << L.tiles.size();
+    for (int k = 0; k < L.tiles.size(); k++) {
+      out << " " << L.tiles[k].x << " " << L.tiles[k].y;
+    }
+  }
   out << "\n";
 }
 
@@ -1168,6 +1189,28 @@ bool Worldmap::load_overrides(std::istream& in)
     int key, s;
     in >> key >> s;
     footprint[key] = s;
+  }
+// Landmarks (newer saves only): peek for the tag, and step back if absent
+  landmarks.clear();
+  std::streampos mark = in.tellg();
+  std::string t2;
+  if (in >> t2 && t2 == "LANDMARKS") {
+    int m;
+    in >> m;
+    for (int i = 0; i < m && in.good(); i++) {
+      Landmark L;
+      int nt;
+      in >> L.kind >> L.difficulty >> L.island >> L.pos.x >> L.pos.y >> nt;
+      for (int k = 0; k < nt; k++) {
+        Point p;
+        in >> p.x >> p.y;
+        L.tiles.push_back(p);
+      }
+      landmarks.push_back(L);
+    }
+  } else {
+    in.clear();
+    in.seekg(mark);
   }
   return !in.fail();
 }

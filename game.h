@@ -141,7 +141,7 @@ struct Work
 
 // Deadwater: a job from an islander (quests.cpp)
 enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
-                  QUEST_SCOUT, QUEST_SALVAGE };
+                  QUEST_SCOUT, QUEST_SALVAGE, QUEST_RETRIEVE };
 struct Quest
 {
   int type;
@@ -352,6 +352,7 @@ public:
   void examine_tile(Tripoint pos);         // what x did next to you
 // Deadwater: e - interact with the tile next to you (CDDA's examine)
   void interact_adjacent();
+  void list_around();                     // V: everything you can see
   void chop_tree(Tripoint where);         // workshop.cpp
   Point ask_direction(const std::string &what);  // prompt over the map
 // Taking or breaking what belongs to a settlement, seen by its people

@@ -164,6 +164,7 @@ std::string interface_action_name(Interface_action action)
     case IACTION_SMASH:                   return "smash";
     case IACTION_EXAMINE:                 return "examine";
     case IACTION_INTERACT:                return "interact";
+    case IACTION_LIST_AROUND:             return "list_around";
     case IACTION_LOOK:                    return "look";
     case IACTION_GRAB:                    return "grab";
     case IACTION_INVENTORY:               return "inventory";
@@ -235,6 +236,7 @@ std::string debug_action_name(Debug_action action)
     case DEBUG_ACTION_MEMORY_INFO:    return "memory_info";
     case DEBUG_ACTION_PLACE_BONUS:    return "place_bonus";
     case DEBUG_ACTION_GAIN_XP:        return "gain_xp";
+    case DEBUG_ACTION_REVEAL_CHART:  return "reveal_chart";
     case DEBUG_ACTION_MAX:            return "BUG - DEBUG_ACTION_MAX";
     default:                          return "BUG - Unnamed Debug_action";
   }

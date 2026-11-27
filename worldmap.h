@@ -39,6 +39,8 @@ class Worldmap;
 typedef void (*Worldgen_progress)(Worldmap* world, std::string stage, int year);
 extern Worldgen_progress WORLDGEN_PROGRESS;
 
+std::string landmark_danger_word(int difficulty);  // quiet / dangerous / deadly
+
 class Worldmap
 {
 public:
@@ -93,6 +95,17 @@ public:
   std::set<int>* chart_harbors;
   bool charted(int x, int y);
   int footprint_settlement(int x, int y);  // settlement whose village it is, or -1
+// Deadwater: abandoned places worth exploring (landmarks.cpp)
+  struct Landmark {
+    int kind, difficulty, island;      // difficulty 1 quiet .. 3 deadly
+    Point pos;                         // the main building's world tile
+    std::vector<Point> tiles;
+  };
+  std::vector<Landmark> landmarks;
+  int landmark_at(int x, int y);           // index, or -1
+  std::string landmark_name(int i);        // "ranger outpost"
+  void place_landmarks();
+  void landmark_monsters();
   glyph chart_glyph(int x, int y);
   void advance_history(int years);  // run history on, then redo danger/monsters
 

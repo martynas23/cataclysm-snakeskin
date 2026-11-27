@@ -236,8 +236,14 @@ void Game::islander_rumour(Entity* ent)
       }
     }
   }
+  std::string nest_line, place_line;
+  int place_i = -1;
   if (best != -1) {
-    know_harbor(best);                  // now you know where they nest
+    nest_line = "\"Watch yourself out there. " +
+                h.factions[h.settlements[best].faction].name +
+                " keep a nest at " + h.settlements[best].name + ", " +
+                num(best_d) + " leagues " +
+                direction_to(here, h.settlements[best].pos) + " of here.\"";
     lines.push_back("\"Watch yourself out there. " +
                     h.factions[h.settlements[best].faction].name +
                     " keep a nest at " + h.settlements[best].name + ", " +
@@ -266,8 +272,37 @@ void Game::islander_rumour(Entity* ent)
     lines.push_back(tip);
     lines.push_back(tip);   // traders love to talk prices
   }
+// An abandoned place you haven't charted
+  for (int tries = 0; tries < 12 && !worldmap->landmarks.empty(); tries++) {
+    int i = rng(0, worldmap->landmarks.size() - 1);
+    Worldmap::Landmark &L = worldmap->landmarks[i];
+    int d = rl_dist(here, L.pos);
+    if (d > 50 || worldmap->charted(L.pos.x, L.pos.y)) continue;
+    Hist_island* li = h.get_island(L.island);
+    const char* how[] = { "",
+      "Quiet, they say - picked over, but there'll be something.",
+      "The dead are thick there. Nobody goes alone.",
+      "Nobody who's gone in has come back out. If there's anything left in "
+      "these islands worth having, it's there." };
+    place_line = "\"There's an old " + worldmap->landmark_name(i) + " on " +
+                 (li ? li->name : std::string("an island")) + ", " + num(d) +
+                 " leagues " + direction_to(here, L.pos) + ". " +
+                 how[std::max(1, std::min(3, L.difficulty))] + "\"";
+    place_i = i;
+    lines.push_back(place_line);
+    lines.push_back(place_line);
+    break;
+  }
   if (lines.empty()) {
     lines.push_back("\"...\"");
   }
-  add_msg("%s: %s", who.c_str(), lines[rng(0, lines.size() - 1)].c_str());
+  std::string said = lines[rng(0, lines.size() - 1)];
+  add_msg("%s: %s", who.c_str(), said.c_str());
+// What you're told goes on your chart
+  if (!nest_line.empty() && said == nest_line) {
+    know_harbor(best);
+  }
+  if (place_i >= 0 && said == place_line) {
+    reveal_chart(worldmap->landmarks[place_i].pos, 1, true);
+  }
 }

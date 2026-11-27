@@ -170,6 +170,13 @@ static void dump_world()
   }
   const char* side_names[4] = { "north", "east", "south", "west" };
   fprintf(f, "mainland side: %s\n", side_names[world->get_mainland_side()]);
+  fprintf(f, "landmarks: %d\n", (int)world->landmarks.size());
+  for (int i = 0; i < world->landmarks.size(); i++) {
+    fprintf(f, "  %s (difficulty %d) at %d,%d, %d tiles\n",
+            world->landmark_name(i).c_str(), world->landmarks[i].difficulty,
+            world->landmarks[i].pos.x, world->landmarks[i].pos.y,
+            (int)world->landmarks[i].tiles.size());
+  }
   int land = 0, mainland = 0, islands = 0, rivers = 0, lakes = 0, home = 0;
   std::vector<int> ids = world->get_island_ids();
   for (int i = 0; i < ids.size(); i++) {

@@ -85,6 +85,13 @@ void Game::draw_pixel_minimap()
   if (nav_target >= 0 && nav_target < h.settlements.size()) {
     target = h.settlements[nav_target].pos;
   }
+// Abandoned places
+  for (int i = 0; i < worldmap->landmarks.size(); i++) {
+    Worldmap::Landmark &L = worldmap->landmarks[i];
+    if (!worldmap->charted(L.pos.x, L.pos.y)) continue;
+    P.diamond(MX(L.pos.x + 0.5f), MY(L.pos.y + 0.5f), 3.0f,
+              L.difficulty == 1 ? 0x9BE07A : L.difficulty == 2 ? 0xF0C040 : 0xFF5A4A);
+  }
 // Cargo destinations
   for (int i = 0; i < contracts.size(); i++) {
     int s = contracts[i].to;

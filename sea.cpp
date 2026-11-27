@@ -69,11 +69,11 @@ void Game::sea_tick()
   last_sea_tile = here;
   sea_calm++;
   if (port_here() != -1 || worldmap->get_altitude(here.x, here.y) > 0 ||
-      sea_calm < 5) {
+      sea_calm < 3) {
     return;   // no trouble in harbor, over shallows, or right after trouble
   }
   int danger = worldmap->get_danger(here.x, here.y);
-  int chance = 140 + danger * 6;      // per 10000
+  int chance = 900 + danger * 10;     // per 10000: roughly one in 8 leagues
   if (TESTING_MODE) {
     chance *= 15;                     // --test: trouble finds you fast
   }
@@ -147,8 +147,138 @@ void Game::sea_encounter()
   int w_storm = (storm_left > 0 ? 0 : 22), w_dead = 12 + danger / 2;
   int w_raid = (bandit_fac == -1) ? 0 : std::max(3, 45 - bandit_dist);
   int w_patrol = (patrol_faction == -1) ? 0 : 35;
-  int w_flot = 18;
-  int roll = rng(1, w_storm + w_dead + w_raid + w_patrol + w_flot);
+  int w_flot = 16;
+// Deadwater: the quieter things that happen at sea
+  int w_castaway = 8, w_bottle = 7, w_derelict = 8, w_shoal = 8,
+      w_fog = (fog_left > 0 ? 0 : 8), w_beast = 5, w_trader = 7;
+  w_storm = (storm_left > 0 ? 0 : 14);
+  int roll = rng(1, w_storm + w_dead + w_raid + w_patrol + w_flot + w_castaway +
+                    w_bottle + w_derelict + w_shoal + w_fog + w_beast +
+                    w_trader);
+
+  if ((roll -= w_castaway) <= 0) {
+    Tripoint p = find_sea_spot(5, 9);
+    Furniture_type* raft = FURNITURE_TYPES.lookup_name("castaway raft");
+    if (p.x != -1 && raft) {
+      Furniture f;
+      f.set_type(raft);
+      f.set_uid(get_furniture_uid());
+      map->add_furniture(f, p);
+      add_msg("<c=ltcyan>Someone's waving from a raft lashed out of doors and "
+              "barrels. A castaway! Sail alongside to pick them up.<c=/>");
+    }
+    return;
+  }
+  if ((roll -= w_bottle) <= 0) {
+    Tripoint p = find_sea_spot(3, 7);
+    Furniture_type* bottle = FURNITURE_TYPES.lookup_name("message bottle");
+    if (p.x != -1 && bottle) {
+      Furniture f;
+      f.set_type(bottle);
+      f.set_uid(get_furniture_uid());
+      map->add_furniture(f, p);
+      add_msg("Something glints on the swell - a corked bottle with paper "
+              "inside.");
+    }
+    return;
+  }
+  if ((roll -= w_derelict) <= 0) {
+    Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
+    Tripoint c = find_sea_spot(6, 9);
+    if (c.x == -1 || !crate) return;
+    int made = 0;
+    for (int i = 0; i < rng(2, 4) * 3 && made < 4; i++) {
+      Tripoint p(c.x + rng(-2, 2), c.y + rng(-2, 2), c.z);
+      if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) ||
+          entities.entity_at(p) || boat_is_at(p)) continue;
+      Furniture f;
+      f.set_type(crate);
+      f.set_uid(get_furniture_uid());
+      map->add_furniture(f, p);
+      made++;
+    }
+    bool dead = one_in(2);
+    if (dead) {
+      for (int i = 0; i < rng(1, 2); i++) spawn_sea_monster("drowned", 6, 9);
+    }
+    add_msg("<c=yellow>A fishing boat wallows on her side, half sunk, her "
+            "cargo spilled across the water.%s<c=/>",
+            dead ? " Her crew are still aboard - and still moving." : "");
+    return;
+  }
+  if ((roll -= w_shoal) <= 0) {
+    int nets = boat_part_count("net");
+    if (nets > 0) {
+      Item_type* fish = ITEM_TYPES.lookup_name("raw fish");
+      int got = 0;
+      for (int i = 0; fish && i < 2 + nets; i++) {
+        Item it(fish);
+        if (player->add_item(it)) got++;
+      }
+      add_msg("<c=ltcyan>Gulls dive on a shoal boiling at the surface. You "
+              "run the net through it and haul in %d fish.<c=/>", got);
+    } else {
+      add_msg("Gulls dive screaming on a shoal boiling at the surface. With "
+              "a fishing net you'd eat well tonight.");
+    }
+    return;
+  }
+  if ((roll -= w_fog) <= 0) {
+    fog_left = rng(HOURS(1) / 2, HOURS(1));
+    add_msg("<c=ltgray>A fog bank rolls over the water. You can barely see "
+            "your own bow.<c=/>");
+    return;
+  }
+  if ((roll -= w_beast) <= 0) {
+    if (one_in(3)) {
+      damage_hull(rng(1, 3), "Something huge rises under the keel and the "
+                  "whole boat lurches!");
+    } else {
+      add_msg("<c=ltblue>A long grey back breaks the surface beside you, "
+              "blows, and slides under again. Whatever it was, it was bigger "
+              "than the %s.<c=/>", boat.name.c_str());
+    }
+    return;
+  }
+  if ((roll -= w_trader) <= 0) {
+    draw_all();
+    long ch = popup_getkey("A trader's lugger comes alongside, her master "
+                           "grinning.\n\"Short of anything, friend?\"\n\n"
+                           "  a) 3 bottles of water   $14\n"
+                           "  b) 2 bandages           $18\n"
+                           "  c) patch 10 hull        $45\n"
+                           "  d) 50 machine gun rounds $55\n\n"
+                           "  You have $%d.   Any other key: wave them off",
+                           cash);
+    int cost = 0;
+    if (ch == 'a') cost = 14;
+    else if (ch == 'b') cost = 18;
+    else if (ch == 'c') cost = 45;
+    else if (ch == 'd' && boat.guns_mg) cost = 55;
+    if (cost == 0) {
+      add_msg("The lugger sheers off.");
+      return;
+    }
+    if (cash < cost) {
+      add_msg("\"Come back when you've the money.\" The lugger sheers off.");
+      return;
+    }
+    cash -= cost;
+    if (ch == 'a' || ch == 'b') {
+      Item_type* t = ITEM_TYPES.lookup_name(ch == 'a' ? "water" : "bandages");
+      for (int i = 0; t && i < (ch == 'a' ? 3 : 2); i++) {
+        Item it(t);
+        it.prep_for_generation();
+        if (!player->add_item(it)) map->add_item(it, player->pos);
+      }
+    } else if (ch == 'c') {
+      boat.hull = std::min(boat.hull_max, boat.hull + 10);
+    } else {
+      boat.mg_ammo += 50;
+    }
+    add_msg("You pay the trader $%d. \"Fair winds.\"", cost);
+    return;
+  }
 
   if ((roll -= w_storm) <= 0) {
     storm_left = rng(HOURS(1) / 2, HOURS(1) + HOURS(1) / 2);
@@ -215,6 +345,9 @@ void Game::sea_update()
 {
   if (!worldmap || !player || game_over) {
     return;
+  }
+  if (fog_left > 0 && --fog_left == 0) {
+    add_msg("The fog thins and lifts.");
   }
   History &h = worldmap->history;
 
@@ -366,7 +499,77 @@ void Game::check_flotsam(Tripoint local)
   if (f && f->get_name() == "floating crate") {
     map->clear_furniture(local);
     haul_flotsam();
+  } else if (f && f->get_name() == "castaway raft") {
+    map->clear_furniture(local);
+    rescue_castaway();
+  } else if (f && f->get_name() == "message bottle") {
+    map->clear_furniture(local);
+    read_bottle();
   }
+}
+
+// A castaway: grateful, and they know these waters
+void Game::rescue_castaway()
+{
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  const char* kit[] = { "water", "rope", "9mm", "bandages", "lighter",
+                        "hunting knife" };
+  Item_type* t = ITEM_TYPES.lookup_name(kit[rng(0, 5)]);
+  std::string gift;
+  if (t) {
+    Item it(t);
+    it.prep_for_generation();
+    gift = it.get_name();
+    if (!player->add_item(it)) map->add_item(it, player->pos);
+  }
+// They point you at the nearest harbor you don't know yet
+  int best = -1, best_d = 9999;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &set = h.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE || known_harbors.count(s)) continue;
+    int d = rl_dist(here, set.pos);
+    if (d < best_d) { best_d = d; best = s; }
+  }
+  add_msg("<c=ltgreen>You haul a half-drowned fisherman over the side. He "
+          "presses his %s on you - all he has.<c=/>", gift.c_str());
+  if (best != -1) {
+    know_harbor(best);
+    reveal_chart(h.settlements[best].pos, 3);
+    add_msg("\"I'm from %s, %d leagues %s. If you're ever there, they'll "
+            "remember you.\" (It's on your chart now.)",
+            h.settlements[best].name.c_str(), best_d,
+            direction_to(here, h.settlements[best].pos).c_str());
+    change_standing(h.settlements[best].faction, 8, false);
+  }
+  player->gain_experience(30);
+}
+
+// A message in a bottle: someone's last word, and where they left something
+void Game::read_bottle()
+{
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  std::vector<int> ruins;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &set = h.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE && rl_dist(here, set.pos) <= 60 &&
+        !ruins_searched.count(s)) {
+      ruins.push_back(s);
+    }
+  }
+  if (ruins.empty()) {
+    add_msg("You fish out the bottle. The note inside has bled into a blue "
+            "smear.");
+    return;
+  }
+  Hist_settlement &r = h.settlements[ruins[rng(0, ruins.size() - 1)]];
+  reveal_chart(r.pos, 3);
+  add_msg("<c=ltcyan>The note is water-stained but legible: \"We held %s "
+          "as long as we could. The stores are under the floor of the big "
+          "house. Whoever finds this - take them.\"<c=/>", r.name.c_str());
+  add_msg("(%s is %d leagues %s. It's on your chart now.)", r.name.c_str(),
+          rl_dist(here, r.pos), direction_to(here, r.pos).c_str());
 }
 
 // Water ripples: vary the sea's glyphs by world position (drifting slowly
@@ -649,6 +852,11 @@ std::string Game::nav_heading()
   }
   History &h = worldmap->history;
   Point here = player_world_tile();
+  if (port_here() == nav_target) {         // made it: course done
+    nav_target = -1;
+    nav_route.clear();
+    return "";
+  }
 // Point at the next part of the route that's a few leagues ahead, so the
 // heading steers you around islands; the last stretch points at the harbor.
   Point aim = h.settlements[nav_target].pos;
@@ -700,6 +908,8 @@ void Game::follow_course()
   Point dest = h.settlements[nav_target].pos;
   if (port_here() == nav_target) {
     add_msg("You've arrived at %s.", h.settlements[nav_target].name.c_str());
+    nav_target = -1;
+    nav_route.clear();
     return;
   }
   nav_heading();                       // re-plots if we're off the line

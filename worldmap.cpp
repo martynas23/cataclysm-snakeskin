@@ -316,6 +316,7 @@ Point Worldmap::get_point(int posx, int posy)
   std::string search_term;
 
   int zoom = 1;
+  bool labels = true;      // Deadwater: island and harbor names, CDDA style
   bool done = false;
   while (!done) {
     std::set<int> route;
@@ -394,6 +395,51 @@ Point Worldmap::get_point(int posx, int posy)
           sym = sym.invert();
         }
         w_worldmap.putglyph(x, y, sym);
+      }
+    }
+// Deadwater: names on the chart - islands in yellow, harbors in their
+// faction's colour - for places you've charted.  Labels never overlap.
+    if (labels) {
+      std::vector<std::string> taken(winy, std::string(winx, ' '));
+      struct Label { int x, y; std::string text; nc_color fg, bg; };
+      std::vector<Label> ls;
+      for (int s = 0; s < history.settlements.size(); s++) {
+        Hist_settlement &set = history.settlements[s];
+        if (set.state != SETTLEMENT_ALIVE) continue;
+        if (chart_harbors && !chart_harbors->count(s)) continue;
+        Label l;
+        l.x = winx / 2 + (set.pos.x - posx) / zoom + 1;
+        l.y = winy / 2 + (set.pos.y - posy) / zoom;
+        l.text = set.name;
+        bool bandits = history.factions[set.faction].type == FACTION_BANDITS;
+        l.fg = c_black;
+        l.bg = bandits ? c_red : c_cyan;
+        ls.push_back(l);
+      }
+      for (int i = 0; i < history.islands.size(); i++) {
+        Hist_island &isl = history.islands[i];
+        if (isl.size < (zoom > 1 ? 40 : 12)) continue;
+        if (!charted(isl.center.x, isl.center.y)) continue;
+        Label l;
+        l.text = isl.name;
+        l.x = winx / 2 + (isl.center.x - posx) / zoom - l.text.size() / 2;
+        l.y = winy / 2 + (isl.center.y - posy) / zoom - 1;
+        l.fg = c_black;
+        l.bg = c_brown;
+        ls.push_back(l);
+      }
+      for (int i = 0; i < ls.size(); i++) {
+        Label &l = ls[i];
+        int len = l.text.size();
+        if (l.y < 0 || l.y >= winy || l.x < 0 || l.x + len > winx) continue;
+        bool clear = true;
+        for (int k = -1; k <= len && clear; k++) {
+          int x = l.x + k;
+          if (x >= 0 && x < winx && taken[l.y][x] != ' ') clear = false;
+        }
+        if (!clear) continue;
+        for (int k = 0; k < len; k++) taken[l.y][l.x + k] = 'x';
+        w_worldmap.putstr_n(l.x, l.y, l.fg, l.bg, len, "%s", l.text.c_str());
       }
     }
     w_worldmap.refresh();
@@ -480,6 +526,8 @@ Point Worldmap::get_point(int posx, int posy)
     row = ydim - 5;
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "arrows, HJKL: move");
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "c: names %s",
+                     labels ? "off" : "on");
     w_panel.putstr_n(px, row++, here_settlement != -1 ? c_yellow : c_dkgray,
                      c_black, pw, here_settlement != -1 ?
                      "Enter: mark harbor" : "(cursor on a harbor)");
@@ -580,6 +628,7 @@ Point Worldmap::get_point(int posx, int posy)
       case 'H': posx -= 10 * zoom; break;
       case 'L': posx += 10 * zoom; break;
       case 'z': zoom = (zoom == 1 ? 4 : 1); break;
+      case 'c': labels = !labels; break;
 
       case '0':
         posx = (chart_boat.x >= 0 ? chart_boat.x : origx);

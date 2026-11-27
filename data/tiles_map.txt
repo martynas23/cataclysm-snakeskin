@@ -364,3 +364,5 @@ item: fishing net = rope_30
 item: deck lantern = oil_lamp
 item: bunk = cot
 item: solar still = still
+furniture: castaway raft = vp_board_horizontal+npc_male
+furniture: message bottle = bottle_glass

@@ -460,6 +460,9 @@ public:
   Point last_sea_tile;               // for encounter rolls
   int sea_calm;                      // world tiles since the last encounter
   int storm_left, wind_dx, wind_dy;  // storm turns remaining; wind push
+  int fog_left;                      // Deadwater: fog bank turns remaining
+  void rescue_castaway();
+  void read_bottle();
   std::vector<Tripoint> wake;        // recent boat positions (absolute)
   int raider_faction, patrol_faction;
 

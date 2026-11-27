@@ -23,6 +23,7 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  fog_left  = 0;
   tile_bullet_on = false;
   last_goal_tile = Point(-1, -1);
   last_sea_spawn = -1;
@@ -2742,7 +2743,10 @@ int Game::get_light_level()
 {
   int ret = time.get_light_level();
   if (temp_light_level > ret) {
-    return temp_light_level;
+    ret = temp_light_level;
+  }
+  if (fog_left > 0 && aboard && ret > 4) {
+    ret = 4;                    // Deadwater: fog at sea
   }
   return ret;
 }

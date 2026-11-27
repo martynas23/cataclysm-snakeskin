@@ -901,6 +901,21 @@ void Game::boat_part_light()
       get_light_level() < 8) {
     set_temp_light_level(8);
   }
+// Fire pits and open fires light the ground around them
+  if (time.get_light_level() < 7 && map && player) {
+    for (int x = player->pos.x - 6; x <= player->pos.x + 6; x++) {
+      for (int y = player->pos.y - 6; y <= player->pos.y + 6; y++) {
+        Tile* t = map->get_tile(x, y, player->pos.z);
+        if (!t || !t->terrain) continue;
+        if (t->terrain->name == "fire pit" ||
+            (t->field.is_valid() && t->field.type &&
+             t->field.type->name == "fire")) {
+          set_temp_light_level(7);
+          return;
+        }
+      }
+    }
+  }
 }
 
 // Apply a hull patch: aboard or beside the boat

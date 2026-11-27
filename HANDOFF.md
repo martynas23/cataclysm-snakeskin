@@ -308,6 +308,24 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Survival:** one water item lasts about 6 hours.
   - **Trees cast shadow stripes** on open water, which looks odd.
   - **Known oddity:** "smoke zombie shoots the guard for 0 damage".
+- **Busier seas (sea.cpp):** the encounter chance per league sailed is now 9% + 0.1% per danger point (it was 1.4%), with at least 3 leagues between events. New events, each a real thing in the water where it makes sense:
+  - castaway raft: sail onto it to rescue; a gift, +8 standing, and their home harbor goes on your chart;
+  - message bottle: reveals a ruin within 60 leagues;
+  - derelict boat: a cluster of floating crates, sometimes with drowned crew;
+  - shoal: fish if you have nets;
+  - fog bank: sight capped at 4 at sea for 30-60 minutes (`fog_left`);
+  - sea beast: flavour, sometimes 1-3 hull damage;
+  - trader lugger: buy water, bandages, a hull patch or MG rounds at sea.
+
+  Storm weight is lowered to 14.
+- **Nights:** moonlight is 3 / 4 / 7 / 4 (new, waxing, full, waning). It was 1 / 2 / 4 / 2, and new-moon sight was about one tile. Fire pits and fires light 7 tiles within 6 squares (`boat_part_light`).
+- **Contracts:** time allowed is distance x 26 turns + 1 hour (was x 39 + 2 hours). Delivering with more than 40% of the window left pays +20% ("That was quick!").
+- **The chart is labelled, CDDA style:** island names in black on yellow (islands of size 12+, or 40+ zoomed out) and harbor names in black on cyan (red for bandit lairs), for places you've charted or know of. Labels never overlap. `c` toggles them.
+- **Fix:** arriving at the marked harbor clears the course.
+- **Playtest notes:**
+  - an 84-league run in normal mode had a floating crate, drowned, fog, a shoal, and a raider skiff that chased me to the harbor (hull 60 to 45, torso 100 to 80);
+  - the fast-run bonus fired and paid $277 for 3 crates;
+  - raider skiffs both shoot you (now that bullets cross water) and damage the hull - one chase is survivable, but watch it.
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

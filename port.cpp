@@ -331,7 +331,7 @@ void Game::port_menu(int s)
           Contract &c = offers[i];
           Hist_settlement &d = h.settlements[c.to];
           int dist = rl_dist(set.pos, d.pos);
-          int time_allowed = dist * TURNS_PER_LEAGUE * 3 + HOURS(2);
+          int time_allowed = dist * TURNS_PER_LEAGUE * 2 + HOURS(1);
           std::string line = std::string(1, OFFER_KEYS[i]) + ") " +
             crates_of(c.crates, c.cargo) + " to " + d.name + " (" +
             h.islands[d.island].name + ")";
@@ -429,7 +429,7 @@ void Game::port_menu(int s)
         continue;
       }
       int dist = rl_dist(set.pos, h.settlements[c.to].pos);
-      c.deadline = time.get_turn() + dist * TURNS_PER_LEAGUE * 3 + HOURS(2);
+      c.deadline = time.get_turn() + dist * TURNS_PER_LEAGUE * 2 + HOURS(1);
       contracts.push_back(c);
       know_harbor(c.to);               // they tell you where it's going
       offers.erase(offers.begin() + oi);
@@ -447,6 +447,17 @@ void Game::port_menu(int s)
           continue;
         }
         int pay = c.overdue ? c.pay / 2 : c.pay;
+// A quick run - well inside the time allowed - earns a bonus
+        if (!c.overdue && c.from >= 0 && c.to >= 0) {
+          int window = rl_dist(h.settlements[c.from].pos,
+                               h.settlements[c.to].pos) * TURNS_PER_LEAGUE * 2 +
+                       HOURS(1);
+          if (c.deadline - time.get_turn() > window * 2 / 5) {
+            pay += pay / 5;
+            add_msg("<c=ltgreen>\"That was quick!\" A bonus for the fast "
+                    "run.<c=/>");
+          }
+        }
         if (c.lost > 0) {      // short delivery: paid for what arrives
           pay = pay * c.crates / (c.crates + c.lost);
         }

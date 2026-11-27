@@ -279,3 +279,29 @@ name: pup tent
   done
   components: c:6 metal pole / c:1 tarp
 done
+
+# Deadwater: things that drift up at sea (sea.cpp)
+name: castaway raft
+  glyph: & white black
+  move_cost:  0
+  height:      30
+  weight:     100
+  HP:          20
+  Smash:
+    failure_sound: "thunk."
+    success_sound: wood splintering.
+  done
+  Flags: flammable
+done
+
+name: message bottle
+  glyph: ! ltcyan black
+  move_cost:  0
+  height:      5
+  weight:     5
+  HP:          2
+  Smash:
+    failure_sound: "clink."
+    success_sound: glass breaking.
+  done
+done

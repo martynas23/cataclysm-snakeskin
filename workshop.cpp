@@ -277,7 +277,7 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     why = "Someone's in the way.";
     return false;
   }
-  if (boat_is_at(p)) {
+  if (boat_occupies(p)) {
     why = "Your boat's in the way.";
     return false;
   }
@@ -634,7 +634,7 @@ bool Game::near_boat()
   if (!boat.exists) return false;
   if (aboard) return true;
   Tripoint deck = to_local(boat.pos);
-  return deck.z == player->pos.z && rl_dist(deck, player->pos) <= 2;
+  return deck.z == player->pos.z && hull_distance(player->pos) <= 1;   // beside any part of her
 }
 
 void Game::finish_part_work(bool install)
@@ -1075,4 +1075,25 @@ void Game::wait_menu()
   if (danger_near(12, "waiting")) return;
   player->set_activity(PLAYER_ACTIVITY_WAIT, MINUTES(minutes) * 100);
   add_msg("You wait.");
+}
+
+// A tin of paint: a fresh coat for the hull (apply it at the boat)
+bool Game::use_paint(Item it)
+{
+  static const char* colours[] = { "", "red", "blue", "green", "yellow", "white", "purple", "black" };
+  int idx = 0;
+  for (int i = 1; i < 8; i++) {
+    if (it.get_name() == std::string("tin of ") + colours[i] + " paint") idx = i;
+  }
+  if (!boat.exists || !near_boat()) {
+    add_msg("You need to be at your boat to paint her.");
+    return false;
+  }
+  if (idx == 0) return false;
+  player->remove_item_uid(it.get_uid());
+  boat.paint = idx;
+  player->use_ap(600);
+  add_msg("<c=ltgreen>You give the %s a coat of %s paint. She looks like a "
+          "new boat.<c=/>", boat.name.c_str(), colours[idx]);
+  return true;
 }

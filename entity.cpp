@@ -1058,6 +1058,10 @@ bool Entity::can_move_to(Map* map, int x, int y, int z)
   if (!map) {
     return false;
   }
+// Deadwater: nothing walks or swims through the player's hull
+  if (!is_player() && GAME.boat_occupies(Tripoint(x, y, z))) {
+    return false;
+  }
 // Deadwater: swimmers cross water, boats keep to it
   Entity_AI ai = get_AI();
   bool water = map->has_flag(TF_WATER, x, y, z);

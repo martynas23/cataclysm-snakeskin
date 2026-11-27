@@ -48,6 +48,7 @@ struct Boat
   int plating, engine, hold_level;   // upgrade levels
   int invested;                 // spent on upgrades (counts toward trade-in)
   int guns_mg, guns_cannon;     // guns on the mounts
+  int paint;                    // Deadwater: hull colour, 0 = by plating
   int mg_ammo, shells;
   int cannon_ready;             // turn the cannon can fire again
 // Derived by recompute()
@@ -61,6 +62,7 @@ struct Boat
   int headx, heady; // Direction of travel, for drawing the bow
 
   Boat() : exists(false), name("Gull"), cls(0), plating(0), engine(0),
+           paint(0),
            hold_level(0), invested(0), guns_mg(0), guns_cannon(0),
            mg_ammo(0), shells(0), cannon_ready(0), hull(1), hull_max(1),
            headx(1), heady(0)
@@ -163,6 +165,8 @@ struct Port_board
 };
 
 bool is_islander(Entity* ent);   // Deadwater: settlers and guards
+int boat_beam(int cls);          // boat_shape.cpp: tiles across
+std::vector<Point> boat_offsets(int length, int beam, int hx, int hy);
 const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2;
 // Deadwater: tiles (tiles.cpp)
 extern bool TILES_MODE;
@@ -380,6 +384,7 @@ public:
   void finish_part_work(bool install);
   void boat_editor(bool yard, int price_pct = 100);
   void boat_gallery();                 // tiles.cpp
+  bool use_paint(Item it);             // workshop.cpp
   void boat_part_effects();
   void boat_part_light();
   bool use_hull_patch(Item it);
@@ -460,6 +465,17 @@ public:
   void compute_nav_route(Point start);
   void follow_course();              // / : one step along the course
   int seaworthiness();               // class + plating (sea.cpp)
+// The boat's footprint (boat_shape.cpp)
+  std::vector<Tripoint> boat_footprint(Tripoint deck, int hx, int hy);
+  std::vector<Tripoint> boat_tiles();
+  bool boat_occupies(Tripoint local);
+  int hull_distance(Tripoint local);
+  bool footprint_ok(Tripoint deck, int hx, int hy, bool entities_block,
+                    std::string *why);
+  bool berth_near(Tripoint centre, int max_rad);
+  bool relocate_boat();
+  bool sail_step(int dx, int dy);
+  int footprint_reefs(Tripoint deck, int hx, int hy);
   void rough_water_tick(Point wt);
   int last_rough;
   Point last_sea_tile;               // for encounter rolls

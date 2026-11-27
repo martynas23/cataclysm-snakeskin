@@ -4752,3 +4752,82 @@ weapon
   volume: 60
   bash: 2
 done
+
+# Deadwater: hull paint (apply at your boat)
+tool
+  name: tin of red paint
+  description:
+    A tin of marine paint, red.  Apply it at your boat to give the hull a
+    fresh coat.
+  done
+  glyph: ! red black
+  weight: 12
+  volume: 10
+done
+
+tool
+  name: tin of blue paint
+  description:
+    A tin of marine paint, blue.  Apply it at your boat to give the hull a
+    fresh coat.
+  done
+  glyph: ! blue black
+  weight: 12
+  volume: 10
+done
+
+tool
+  name: tin of green paint
+  description:
+    A tin of marine paint, green.  Apply it at your boat to give the hull a
+    fresh coat.
+  done
+  glyph: ! green black
+  weight: 12
+  volume: 10
+done
+
+tool
+  name: tin of yellow paint
+  description:
+    A tin of marine paint, yellow.  Apply it at your boat to give the hull a
+    fresh coat.
+  done
+  glyph: ! yellow black
+  weight: 12
+  volume: 10
+done
+
+tool
+  name: tin of white paint
+  description:
+    A tin of marine paint, white.  Apply it at your boat to give the hull a
+    fresh coat.
+  done
+  glyph: ! white black
+  weight: 12
+  volume: 10
+done
+
+tool
+  name: tin of purple paint
+  description:
+    A tin of marine paint, purple.  Apply it at your boat to give the hull a
+    fresh coat.
+  done
+  glyph: ! magenta black
+  weight: 12
+  volume: 10
+done
+
+tool
+  name: tin of black paint
+  description:
+    A tin of marine paint, black.  Apply it at your boat to give the hull a
+    fresh coat.
+  done
+  glyph: ! dkgray black
+  weight: 12
+  volume: 10
+done
+

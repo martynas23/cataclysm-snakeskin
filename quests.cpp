@@ -506,6 +506,16 @@ void Game::pay_quest(const Quest &q, const std::string &line)
   }
   cash += q.cash;
   change_standing(q.faction, q.standing, false);
+  if (one_in(4)) {                        // and a little something extra
+    const char* tins[] = { "tin of red paint", "tin of blue paint", "tin of green paint", "tin of yellow paint", "tin of white paint", "tin of purple paint", "tin of black paint" };
+    Item_type* t = ITEM_TYPES.lookup_name(tins[rng(0, 6)]);
+    if (t) {
+      Item it(t);
+      if (!player->add_item(it)) map->add_item(it, player->pos);
+      add_msg("\"Here - we've no use for it.\" They hand you a %s.",
+              it.get_name().c_str());
+    }
+  }
   add_msg("<c=ltgreen>%s Quest done for %s of %s: +$%d.<c=/>", line.c_str(),
           q.giver_name.c_str(), h.settlements[q.giver].name.c_str(), q.cash);
   player->gain_experience(q.xp);

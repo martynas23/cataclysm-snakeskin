@@ -95,7 +95,7 @@ Tripoint Game::find_sea_spot(int min_d, int max_d)
     }
     Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
     if (map->has_flag(TF_WATER, p) && !entities.entity_at(p) &&
-        map->get_name(p) != "reef" && !boat_is_at(p)) {
+        map->get_name(p) != "reef" && !boat_occupies(p)) {
       return p;
     }
   }
@@ -190,7 +190,7 @@ void Game::sea_encounter()
     for (int i = 0; i < rng(2, 4) * 3 && made < 4; i++) {
       Tripoint p(c.x + rng(-2, 2), c.y + rng(-2, 2), c.z);
       if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) ||
-          entities.entity_at(p) || boat_is_at(p)) continue;
+          entities.entity_at(p) || boat_occupies(p)) continue;
       Furniture f;
       f.set_type(crate);
       f.set_uid(get_furniture_uid());
@@ -361,7 +361,7 @@ void Game::sea_update()
       if (one_in(4)) {   // the wind shoves the boat
         int nx = player->pos.x + wind_dx, ny = player->pos.y + wind_dy;
         Tripoint t(nx, ny, player->pos.z);
-        if (map->has_flag(TF_WATER, t) && !entities.entity_at(t)) {
+        if (footprint_ok(t, boat.headx, boat.heady, true, NULL)) {
           player->pos = t;
           boat.pos = to_absolute(t);
           if (map->get_name(t) == "reef") {
@@ -389,7 +389,7 @@ void Game::sea_update()
       it++;
       continue;
     }
-    int d = rl_dist(ent->pos, player->pos);
+    int d = aboard ? hull_distance(ent->pos) : rl_dist(ent->pos, player->pos);
     bool gone = false;
     if (d > 45) {
       gone = true;            // left behind
@@ -965,9 +965,12 @@ void Game::follow_course()
         int nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
         Tripoint p(nx, ny, player->pos.z);
-        if (!map->has_flag(TF_WATER, p)) continue;
+// The whole hull must fit: turned to face the step, or sliding with her
+// current heading (sail_step tries both, in that order)
+        if (!footprint_ok(p, dx, dy, false, NULL) &&
+            !footprint_ok(p, boat.headx, boat.heady, false, NULL)) continue;
         int step = 10 + ((dx && dy) ? 1 : 0);
-        if (map->get_name(p) == "reef") step += 200;
+        step += 150 * footprint_reefs(p, dx, dy);    // keep the hull off reefs
         Entity* e = entities.entity_at(p);
         if (e && e != player) step += 50;
         int n = nx * N + ny;

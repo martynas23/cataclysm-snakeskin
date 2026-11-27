@@ -95,7 +95,7 @@ terrain: air pump = t_gas_pump
 terrain: ticket dispenser = f_vending_c
 terrain: projector = t_console
 terrain: mall map = f_sign
-terrain: wooden pier = t_swater_dp+t_dock
+terrain: wooden pier = t_swater_dp+draw_pier
 
 # --- furniture
 furniture: wood chair = f_chair
@@ -366,3 +366,11 @@ item: bunk = cot
 item: solar still = still
 furniture: castaway raft = vp_board_horizontal+npc_male
 furniture: message bottle = bottle_glass
+# hull paint
+item: tin of red paint = r_paint
+item: tin of blue paint = b_paint
+item: tin of green paint = g_paint
+item: tin of yellow paint = y_paint
+item: tin of white paint = w_paint
+item: tin of purple paint = p_paint
+item: tin of black paint = tin

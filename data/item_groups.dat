@@ -176,7 +176,7 @@ name: items_office
 done
 
 name: items_misc_housewares
-  items: w:6 hammer / w:5 nails / w:6 rope / w:4 tarp / w:8 wood plank / w:10 pocket knife / w:1 hunting knife / w:1 baseball bat / w:30 golf club / w:5 rag / w:8 broom / w:5 showerhead / w:10 dumbbell / w:8 backpack / w:5 purse / w:1 gold ring / w:1 diamond necklace / w:15 batteries / w:5 bandages / w:2 first aid kit / w:15 flashlight / w:15 glass bottle / w:20 flower pot / w:15 frying pan
+  items: w:2 tin of white paint / w:2 tin of blue paint / w:1 tin of yellow paint / w:6 hammer / w:5 nails / w:6 rope / w:4 tarp / w:8 wood plank / w:10 pocket knife / w:1 hunting knife / w:1 baseball bat / w:30 golf club / w:5 rag / w:8 broom / w:5 showerhead / w:10 dumbbell / w:8 backpack / w:5 purse / w:1 gold ring / w:1 diamond necklace / w:15 batteries / w:5 bandages / w:2 first aid kit / w:15 flashlight / w:15 glass bottle / w:20 flower pot / w:15 frying pan
 done
 
 name: items_sport_equipment
@@ -436,5 +436,5 @@ name: items_ruins_floor
 done
 
 name: items_ruins_crate
-  items: w:20 9mm / w:20 .22 LR / w:15 00 shot / w:10 5.56 NATO / w:10 beans / w:6 SPAM / w:8 chicken soup / w:6 first aid kit / w:8 bandages / w:5 rope / w:8 nails / w:6 wood plank / w:4 tarp / w:3 steel pipe
+  items: w:20 9mm / w:20 .22 LR / w:15 00 shot / w:10 5.56 NATO / w:10 beans / w:6 SPAM / w:8 chicken soup / w:6 first aid kit / w:8 bandages / w:5 rope / w:8 nails / w:6 wood plank / w:4 tarp / w:3 steel pipe / w:2 tin of red paint / w:2 tin of blue paint / w:2 tin of green paint / w:2 tin of yellow paint / w:1 tin of purple paint / w:1 tin of black paint
 done

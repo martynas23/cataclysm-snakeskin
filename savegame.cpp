@@ -382,6 +382,7 @@ bool Game::save_game()
       out << "\n";
     }
   }
+  out << "PAINT " << boat.paint << "\n";
   out << "DECK " << boat.deck.size();
   for (int i = 0; i < boat.deck.size(); i++) {
     out << " " << save_str(boat.deck[i]);
@@ -692,6 +693,11 @@ bool Game::load_game(std::string world_name)
     }
     worldmap->chart_known = &chart;
     worldmap->chart_harbors = &known_harbors;
+    boat.paint = 0;
+    if (t == "PAINT") {
+      in >> boat.paint;
+      in >> t;
+    }
     if (t == "DECK") {
       in >> n;
       boat.deck.clear();
@@ -734,6 +740,7 @@ bool Game::load_game(std::string world_name)
   new_messages = 0;
   game_over = false;
   reset_cargo_items();      // crate items are rebuilt from the contracts
+  relocate_boat();          // a hull from an older save may need more room
   add_msg("<c=ltgreen>Welcome back to %s. It is %s.<c=/>",
           worldmap->get_name().c_str(), time.get_text().c_str());
   return true;

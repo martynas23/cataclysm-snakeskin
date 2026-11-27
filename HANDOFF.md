@@ -334,6 +334,21 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
 - **Hull colour follows plating:** `paint_for(style, plating)` gives bare timber, tarred with an ochre rail, painted blue plate with a white rail, or grey armour with a red stripe. `Game::boat_gallery()` (`G` in the boat editor, or in the yard's fit-out screen) draws every class at every plating level.
 - **New start: no boat.** You start ashore in the harbor with `boat.exists = false`. Asking any islander for work gives a first-boat job (`make_first_boat_quest`; quest `target_place == -2` marks it): bring 4 planks, 2 ropes, 3 bandages, 2 jerky or 6 branches, or put down 2-3 zombies on troubled islands. The reward is the Gull, moored nearby (`place_boat_near_player`). Cargo jobs and the shipyard refuse you until you have a boat.
 - **Choosing your work:** after that, asking for work offers a job on the water (bounty, drowned cull, courier, scout, salvage), a job on the island (fetch supplies, firewood, planks or rags, or zombie culls on troubled islands), or anything (`make_quest(s, q, pref)`).
+- **Wide boats (`boat_shape.cpp`):** beam is 1 for the skiff and cutter, 2 for the trawler and 3 for the coaster (`boat_beam`).
+  - **Footprint:** `boat_offsets(length, beam, heading)` gives every tile whose centre lies in the rotated rectangle. It works at all 8 headings; a beam of 2 is offset half a tile so the deck tile is always covered. That one shape drives everything below.
+  - **Sailing:** `sail_step()` moves only if `footprint_ok` (every tile in bounds, water, nobody in it). Otherwise it slides keeping the heading; otherwise "no room" or "X is in the way". The reef check uses the whole hull, but damages only when the hull moves onto a new reef tile. Flotsam is picked up from under any hull tile.
+  - **Going ashore and boarding:** you go ashore onto the first land tile beyond the hull in the direction you press, and board by walking into any hull tile (you land on the deck).
+  - **Monsters:** `Entity::can_move_to` refuses hull tiles to everything but the player, and `Map::spawn_monsters` skips them. In sea.cpp, distance for drowned, raiders and cutters is `hull_distance()`.
+  - **Building:** construction refuses hull tiles.
+  - **Courses:** `follow_course` plans with the footprint (turned or sliding), and reef cost counts every tile under the hull.
+  - **Berths:** `berth_near` / `relocate_boat` find somewhere she fits after a class change (the purchase is refused and refunded if nowhere in the harbor fits) and after loading. `place_boat_near_player` uses them too.
+  - **Drawing:** tiles and ASCII both draw the footprint (ASCII uses the bow glyph on the front row). `near_boat()` means within 1 tile of any hull tile.
+- **Paint:** `Boat::paint` (0 means colour by plating; 1-7 are red, blue, green, yellow, white, purple, black) overrides the plank colour in `paint_for`.
+  - **Using it:** "tin of X paint" items, applied at the boat (`use_paint`).
+  - **Where to get it:** ruin crates and houses; outfitters (white for traders and settlers, red for traders, black for military and bandits); and a 1-in-4 chance as an extra on any paid quest.
+  - **Saving and display:** saved as `PAINT`; the gallery has a paint row.
+- **Piers are drawn by hand** (`draw_pier_tile`, alias `t_swater_dp+draw_pier`). ChestHole's pier pieces are a narrow walkway with water baked in, which looked too thin. Fences and railings use similar thin art on purpose.
+- **Test mode (`--test`)** starts aboard a boat; normal games start without one.
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

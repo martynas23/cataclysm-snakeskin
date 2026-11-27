@@ -307,7 +307,19 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
       cash -= net;            // negative: you're paid the difference
 // Guns move across if they fit; the rest are sold with the old boat
 // Deck parts move across where they fit; the rest are sold (half price)
+      int old_cls = boat.cls;
+      std::vector<std::string> old_deck = boat.deck;
       boat.cls = k;
+      boat.recompute();
+      if (!relocate_boat()) {              // nowhere in this harbor she fits
+        boat.cls = old_cls;
+        boat.deck = old_deck;
+        boat.recompute();
+        cash += net;
+        note = "There's no berth in this harbor a " + std::string(nc.name) +
+               " would fit. Try a bigger harbor.";
+        continue;
+      }
       boat.plating = boat.engine = boat.hold_level = 0;
       boat.invested = 0;
       int sold = fit_deck();
@@ -491,8 +503,7 @@ Tripoint Game::aim_boat_gun(int range, std::string gun)
   }
 }
 
-// The boat is drawn as a line of hull tiles along its heading, its length set
-// by its class.  Only the deck under you is solid; the rest is paint.
+// The boat is drawn over every tile of her footprint (boat_shape.cpp).
 void Game::draw_boat_hull(Tripoint b)
 {
   long bow = '>';
@@ -505,18 +516,20 @@ void Game::draw_boat_hull(Tripoint b)
   else if (boat.headx ==  1 && boat.heady ==  1) bow = '\\';
   long side = (boat.headx != 0 && boat.heady == 0) ? '=' :
               (boat.headx == 0 ? 'H' : '#');
-  int half = boat.length / 2;
   nc_color col = (boat.guns_mg || boat.guns_cannon) ? c_ltgray : c_brown;
-  for (int i = -half; i <= half; i++) {
-    if (i == 0) {
+// Deadwater: every tile of the footprint; the bow row gets the bow glyph
+  std::vector<Tripoint> t = boat_footprint(b, boat.headx, boat.heady);
+  int best_u = -9999;
+  for (int i = 0; i < t.size(); i++) {
+    int u = (t[i].x - b.x) * boat.headx + (t[i].y - b.y) * boat.heady;
+    if (u > best_u) best_u = u;
+  }
+  for (int i = 0; i < t.size(); i++) {
+    Tripoint p = t[i];
+    if (p == b || entities.entity_at(p) || map->furniture_at(p)) {
       continue;
     }
-    Tripoint p(b.x + boat.headx * i, b.y + boat.heady * i, b.z);
-    if (!map->has_flag(TF_WATER, p) || entities.entity_at(p) ||
-        map->furniture_at(p)) {
-      continue;
-    }
-    long sym = (i == half) ? bow : side;
-    put_map_glyph(p, glyph(sym, col, c_black));
+    int u = (p.x - b.x) * boat.headx + (p.y - b.y) * boat.heady;
+    put_map_glyph(p, glyph(u == best_u ? bow : side, col, c_black));
   }
 }

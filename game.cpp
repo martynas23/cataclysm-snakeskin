@@ -226,8 +226,14 @@ bool Game::setup_new_game(int world_index)
     }
     player->pos = best;
   }
+  if (TESTING_MODE && place_boat_near_player()) {   // --test: start aboard
+    player->pos = to_local(boat.pos);
+    aboard = true;
+  }
+  if (!boat.exists)
   add_msg("<c=yellow>You wash up with nothing but the clothes on your back. "
           "No boat - and on these islands, no boat means no life.<c=/>");
+  if (!boat.exists)
   add_msg("<c=yellow>Talk to the islanders (<c=white>c<c=yellow>) - someone "
           "here might trade an old skiff for a job done.<c=/>");
 /*
@@ -685,6 +691,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
             use_hull_patch(it);   // Deadwater: workshop.cpp
             break;
           }
+          if (it.get_name().compare(0, 7, "tin of ") == 0) {
+            use_paint(it);        // Deadwater: workshop.cpp
+            break;
+          }
           add_msg( player->apply_item_message(it) );
           player->apply_item_uid(it.get_uid());
           break;
@@ -770,6 +780,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
           }
           if (it.get_name() == "hull patch") {
             use_hull_patch(it);   // Deadwater: workshop.cpp
+            break;
+          }
+          if (it.get_name().compare(0, 7, "tin of ") == 0) {
+            use_paint(it);        // Deadwater: workshop.cpp
             break;
           }
 // Need to redraw the map
@@ -1538,6 +1552,10 @@ void Game::player_move(int xdif, int ydif)
 // Deadwater: sailing.  Aboard, you can move over any water; stepping onto
 // land means going ashore and leaving the boat moored.
   if (aboard && !ent) {
+    sail_step(xdif, ydif);       // Deadwater: the whole hull (boat_shape.cpp)
+    return;
+  }
+  if (false) {
     if (map->has_flag(TF_WATER, newx, newy, player->pos.z)) {
       wake.push_back(boat.pos);
       if (wake.size() > 6) {
@@ -1569,9 +1587,9 @@ void Game::player_move(int xdif, int ydif)
     }
     return;
   }
-  if (!aboard && !ent && boat_is_at(target)) {
+  if (!aboard && !ent && boat_occupies(target)) {
     aboard = true;
-    player->pos = target;
+    player->pos = to_local(boat.pos);      // on deck, wherever you climbed
     player->use_ap(100);
     add_msg("You climb aboard the %s.", boat.name.c_str());
     return;
@@ -2865,6 +2883,12 @@ bool Game::boat_is_at(Tripoint local)
 // water).  Returns false if there's no water within range.
 bool Game::place_boat_near_player()
 {
+// Deadwater: somewhere the whole hull fits (boat_shape.cpp)
+  boat.exists = true;
+  if (boat.headx == 0 && boat.heady == 0) boat.headx = 1;
+  if (berth_near(player->pos, SUBMAP_SIZE * 4)) {
+    return true;
+  }
   Tripoint best_shallow(-1, -1, -1);
   for (int rad = 1; rad <= SUBMAP_SIZE * 4; rad++) {
     for (int dx = -rad; dx <= rad; dx++) {

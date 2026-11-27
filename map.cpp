@@ -1787,7 +1787,8 @@ debugmsg("Spawning monsters at World[%d:%d](%s), Submap[%d:%d:%d](%s)",
   std::vector<Point> available_tiles;
   for (int x = minx; x <= maxx; x++) {
     for (int y = miny; y <= maxy; y++) {
-      if (move_cost(x, y, zlevel) > 0) {
+      if (move_cost(x, y, zlevel) > 0 &&
+          !GAME.boat_occupies(Tripoint(x, y, zlevel))) {   // not under the hull
         available_tiles.push_back( Point(x, y) );
       }
     }

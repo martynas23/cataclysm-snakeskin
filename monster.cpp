@@ -192,6 +192,29 @@ void Monster::drop_loot()
                          "MRE (meat)" };
   const char* blades[] = { "machete", "combat knife", "hunting knife", "pocket knife" };
   const char* booze[] = { "whisky", "rum", "vodka", "cigarettes" };
+// The dead were people once: what they died in, and what was in their pockets
+  std::string genus = (type->genus ? type->genus->name : "");
+  if (genus == "zombies" || n.find("drowned") != std::string::npos) {
+    const char* tops[] = { "t shirt", "t shirt", "dress shirt", "tank top",
+                           "wool sweater", "jean jacket" };
+    const char* bottoms[] = { "jeans", "jeans", "cargo pants", "skirt" };
+    const char* feet[] = { "sneakers", "boots", "oxfords" };
+    const char* pockets[] = { "lighter", "cigarettes", "pocket knife",
+                              "beef jerky", "bundle of money", "bandages",
+                              "batteries", "aspirin" };
+    drop_one(tops, 6, 75, pos);
+    drop_one(bottoms, 4, 45, pos);
+    drop_one(feet, 3, 30, pos);
+    const Loot l[] = { { "rag", 30 }, { "rag", 15 } };
+    drop_from(l, 2, pos);
+    drop_one(pockets, 8, 20, pos);
+    if (n == "zombie brute") {
+      const Loot b[] = { { "work gloves", 30 }, { "hard hat", 20 },
+                         { "steel-toed boots", 20 } };
+      drop_from(b, 3, pos);
+    }
+    return;
+  }
   if (n == "settler") {
     drop_one(shirts, 4, 80, pos);
     drop_one(shoes, 3, 60, pos);

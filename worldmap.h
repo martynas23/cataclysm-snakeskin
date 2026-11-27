@@ -92,6 +92,7 @@ public:
   std::vector<char>* chart_known;
   std::set<int>* chart_harbors;
   bool charted(int x, int y);
+  int footprint_settlement(int x, int y);  // settlement whose village it is, or -1
   glyph chart_glyph(int x, int y);
   void advance_history(int years);  // run history on, then redo danger/monsters
 

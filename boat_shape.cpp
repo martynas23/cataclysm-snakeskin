@@ -136,6 +136,8 @@ bool Game::berth_near(Tripoint centre, int max_rad)
 {
   const int hs[8][2] = { {1,0}, {0,1}, {-1,0}, {0,-1}, {1,1}, {-1,1},
                          {-1,-1}, {1,-1} };
+// First look for a berth she can leave (berth_roomy); failing that, any
+  for (int pass = 0; pass < 2; pass++)
   for (int rad = 0; rad <= max_rad; rad++) {
     for (int dx = -rad; dx <= rad; dx++) {
       for (int dy = -rad; dy <= rad; dy++) {
@@ -146,6 +148,7 @@ bool Game::berth_near(Tripoint centre, int max_rad)
           int hy = (k < 0) ? boat.heady : hs[k][1];
           if (hx == 0 && hy == 0) continue;
           if (!footprint_ok(p, hx, hy, true, NULL)) continue;
+          if (pass == 0 && !berth_roomy(p, hx, hy)) continue;
           boat.pos = to_absolute(p);
           boat.headx = hx;
           boat.heady = hy;
@@ -155,6 +158,42 @@ bool Game::berth_near(Tripoint centre, int max_rad)
           }
           return true;
         }
+      }
+    }
+  }
+  return false;
+}
+
+// A berth she can leave: alongside something you can step aboard from, with
+// room to make three tiles ahead or astern and then turn either way
+bool Game::berth_roomy(Tripoint p, int hx, int hy)
+{
+  const int hs[8][2] = { {1,0}, {1,1}, {0,1}, {-1,1}, {-1,0}, {-1,-1},
+                         {0,-1}, {1,-1} };
+  std::vector<Tripoint> t = boat_footprint(p, hx, hy);
+  bool touches = false;
+  for (int i = 0; i < t.size() && !touches; i++) {
+    for (int d = 0; d < 4 && !touches; d++) {
+      Tripoint n(t[i].x + (d == 0) - (d == 1), t[i].y + (d == 2) - (d == 3), t[i].z);
+      touches = !map->has_flag(TF_WATER, n) && player->can_move_to(map, n.x, n.y);
+    }
+  }
+  if (!touches) return false;
+  int cur = 0;
+  for (int i = 0; i < 8; i++) if (hs[i][0] == hx && hs[i][1] == hy) cur = i;
+  for (int sgn = -1; sgn <= 1; sgn += 2) {
+    bool clear = true;
+    for (int k = 1; k <= 3 && clear; k++) {
+      clear = footprint_ok(Tripoint(p.x + hx * k * sgn, p.y + hy * k * sgn, p.z),
+                           hx, hy, false, NULL);
+    }
+    if (!clear) continue;
+    Tripoint q(p.x + hx * 3 * sgn, p.y + hy * 3 * sgn, p.z);
+    for (int d = -1; d <= 1; d += 2) {
+      const int* n = hs[(cur + d + 8) % 8];
+      if (footprint_ok(Tripoint(q.x + n[0] * sgn, q.y + n[1] * sgn, q.z), n[0], n[1],
+                       false, NULL)) {
+        return true;
       }
     }
   }

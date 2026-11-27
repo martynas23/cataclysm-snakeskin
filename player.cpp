@@ -1,5 +1,6 @@
 #include "player.h"
 #include "cuss.h"
+#include "window.h"
 #include "game.h"
 #include "files.h"  // For CUSS_DIR
 #include "rng.h"
@@ -242,9 +243,9 @@ int Player::maximum_volume()
   return ret;
 }
 
-Item Player::inventory_single()
+Item Player::inventory_single(const std::string &title)
 {
-  std::vector<Item> items = inventory_ui(true, false);
+  std::vector<Item> items = inventory_ui(true, false, title);
   if (items.empty()) {
     return Item();
   }
@@ -253,278 +254,222 @@ Item Player::inventory_single()
 
 std::vector<Item> Player::drop_items()
 {
-  std::vector<Item> ret = inventory_ui(false, true);
+  std::vector<Item> ret = inventory_ui(false, true, "Drop what?");
   return ret;
 }
 
-std::vector<Item> Player::inventory_ui(bool single, bool remove)
+// Deadwater: the inventory, laid out for the whole window - what you carry on
+// the left, grouped by kind; what you wield and wear on the right; weight and
+// volume in their own columns; long names cut to fit.  Letters run down the
+// screen in order.  single: pick one item.  remove: take the picked items
+// out of your inventory (dropping).
+namespace {
+void next_letter(char &l)
 {
-  Window w_inv(0, 0, 80, 24);
-  cuss::interface i_inv;
-  std::string inv_file = CUSS_DIR + "/i_inventory.cuss";
-// Sanity checks
-  if (!i_inv.load_from_file(inv_file)) {
-    return std::vector<Item>();
-  }
-  cuss::element *ele_list_items = i_inv.find_by_name("list_items");
-  if (ele_list_items == NULL) {
-    debugmsg("No element 'list_items' in %s", inv_file.c_str());
-    return std::vector<Item>();
-  }
-  int offset_size = ele_list_items->sizey;
-// Set static text fields, which are different depending on single/remove
-// So, we have a vector of indices for each item category.
-  bool include_weapon = false;
+  if (l == 'z') l = 'A';
+  else if (l == 'Z') l = '!';
+  else l++;
+}
+std::string fit_name(const std::string &s, int w)
+{
+  if (w <= 1) return "";
+  if (s.size() <= w) return s;
+  return s.substr(0, w - 1) + "~";
+}
+}
 
-// Set up letter for weapon, if any exists
+std::vector<Item> Player::inventory_ui(bool single, bool remove,
+                                       const std::string &title)
+{
+  extern int TERM_COLS, TERM_ROWS;
+  int W = TERM_COLS, H = TERM_ROWS;
+  Window w(0, 0, W, H);
+  struct Row { int kind; int index; char letter; };  // 0 heading, 1 carried
+  std::vector<Row> left;
   char letter = 'a';
   char weapon_letter = 0;
-  if (weapon.get_type()) {
-    weapon_letter = 'a';
-    letter = 'b';
-    std::stringstream weapon_ss;
-    weapon_ss << weapon_letter << " - " << weapon.get_name_full();
-    i_inv.set_data("text_weapon", weapon_ss.str());
-  } else {
-    i_inv.set_data("text_weapon", "<c=dkgray>No weapon<c=/>");
+  if (weapon.is_real()) {
+    weapon_letter = letter;
+    next_letter(letter);
   }
-// Start with clothing - it's simple!
-  std::vector<char> clothing_letters;
-  std::vector<bool> include_clothing;
-  std::vector<std::string> clothing_name, clothing_weight, clothing_volume;
-
+  std::vector<char> worn_letter(items_worn.size(), 0);
   for (int i = 0; i < items_worn.size(); i++) {
-    include_clothing.push_back(false);
-
-    std::stringstream clothing_ss;
-    Item_type_clothing *clothing =
-      static_cast<Item_type_clothing*>(items_worn[i].get_type());
-
-    clothing_ss << letter << " - " << items_worn[i].get_name_full();
-    clothing_name.push_back(clothing_ss.str());
-
-    clothing_weight.push_back( itos( items_worn[i].get_weight() ) );
-      
-    int capacity = clothing->carry_capacity;
-    if (capacity == 0) {
-      clothing_volume.push_back("<c=dkgray>+0<c=/>");
-    } else {
-      std::stringstream volume_ss;
-      volume_ss << "<c=green>+" << capacity << "<c=/>";
-      clothing_volume.push_back(volume_ss.str());
-    }
-
-    clothing_letters.push_back(letter);
-    if (letter == 'z') {
-      letter = 'A';
-    } else if (letter == 'Z') {
-      letter = '!';
-    } else {
-      letter++;
+    worn_letter[i] = letter;
+    next_letter(letter);
+  }
+  std::vector<char> item_letter(inventory.size(), 0);
+  for (int n = 0; n < ITEM_CLASS_MAX; n++) {
+    bool any = false;
+    for (int i = 0; i < inventory.size(); i++) {
+      if (inventory[i].get_item_class() != n) continue;
+      if (!any) {
+        Row r = { 0, n, 0 };
+        left.push_back(r);
+        any = true;
+      }
+      item_letter[i] = letter;
+      Row r = { 1, i, letter };
+      left.push_back(r);
+      next_letter(letter);
     }
   }
-// Populate those vectors!
-  std::vector<int>  item_indices[ITEM_CLASS_MAX];
-  std::vector<char> item_letters[ITEM_CLASS_MAX];
-  std::vector<bool> include_item;
-  for (int i = 0; i < inventory.size(); i++) {
-    include_item.push_back(false);
-    Item_class iclass = inventory[i].get_item_class();
-    item_indices[iclass].push_back(i);
-    item_letters[iclass].push_back(letter);
-// TODO: Better inventory letters.  This still isn't unlimited.
-    if (letter == 'z') {
-      letter = 'A';
-    } else if (letter == 'Z') {
-      letter = '!';
-    } else {
-      letter++;
-    }
-  }
-// Now, populate the string lists
-  std::vector<std::string> item_name, item_weight, item_volume;
-  populate_item_lists(this, offset_size, item_indices, item_letters,
-                      include_item, item_name, item_weight, item_volume);
-
-// Set interface data
-  i_inv.set_data("weight_current", current_weight());
-  i_inv.set_data("weight_maximum", maximum_weight());
-  i_inv.set_data("volume_current", current_volume());
-  i_inv.set_data("volume_maximum", maximum_volume());
-  if (single) {
-    i_inv.set_data("text_instructions", "\
-<c=magenta>Press Esc to cancel.\nPress - to select nothing.<c=/>");
-  } else {
-    i_inv.set_data("text_instructions", "\
-<c=magenta>Press Esc to cancel.\nPress Enter to confirm selection.<c=/>");
-    if (remove) {
-      i_inv.set_data("text_after", "<c=brown>After:<c=/>");
-      i_inv.set_data("text_after2", "<c=brown>After:<c=/>");
-    }
-  }
-  for (int i = 0; i < offset_size && i < item_name.size(); i++) {
-    i_inv.add_data("list_items",  item_name[i]);
-    i_inv.add_data("list_weight", item_weight[i]);
-    i_inv.add_data("list_volume", item_volume[i]);
-  }
-  for (int i = 0; i < offset_size && i < clothing_name.size(); i++) {
-    i_inv.add_data("list_clothing", clothing_name[i]);
-    i_inv.add_data("list_clothing_weight", clothing_weight[i]);
-    i_inv.add_data("list_clothing_volume", clothing_volume[i]);
-  }
-
-  int offset = 0;
-  int weight_after = current_weight(), volume_after = current_volume();
+  std::vector<bool> inc_item(inventory.size(), false);
+  std::vector<bool> inc_worn(items_worn.size(), false);
+  bool inc_weapon = false;
+  int LW = W * 3 / 5, RX = LW + 2, RW = W - RX - 1;
+  int top = 4, rows = std::max(4, H - top - 2);
+  int pages = std::max(1, ((int)left.size() + rows - 1) / rows), page = 0;
   bool done = false;
-
   while (!done) {
+    w.clear();
+    std::string head = title.empty() ? (single ? "Your things" : "Pick items") :
+                                       title;
+    w.putstr_n(1, 0, c_yellow, c_black, W - 2, "%s", head.c_str());
+// What you're carrying, and what you would be after dropping these
+    int wt = current_weight(), vol = current_volume();
+    int wt_max = maximum_weight(), vol_max = maximum_volume();
+    std::stringstream cs;
+    cs << "Carrying  <c=" << (wt > wt_max ? "ltred" : "white") << ">" << wt <<
+          "<c=/>/" << wt_max << " weight    <c=" <<
+          (vol > vol_max ? "ltred" : "white") << ">" << vol << "<c=/>/" <<
+          vol_max << " volume";
     if (!single && remove) {
-      i_inv.set_data("weight_after", weight_after);
-      i_inv.set_data("volume_after", volume_after);
+      int dw = 0, dv = 0;
+      if (inc_weapon) { dw += weapon.get_weight(); dv += weapon.get_volume(); }
+      for (int i = 0; i < inventory.size(); i++) {
+        if (inc_item[i]) { dw += inventory[i].get_weight(); dv += inventory[i].get_volume(); }
+      }
+      for (int i = 0; i < items_worn.size(); i++) {
+        if (inc_worn[i]) dw += items_worn[i].get_weight();
+      }
+      cs << "      after: <c=ltgreen>" << wt - dw << "<c=/> / <c=ltgreen>" <<
+            vol - dv << "<c=/>";
     }
-    i_inv.draw(&w_inv);
+    w.putstr(1, 1, c_ltgray, c_black, cs.str());
+// Column heads
+    w.putstr_n(1, 3, c_white, c_black, LW, "CARRIED");
+    w.putstr_n(LW - 11, 3, c_dkgray, c_black, 5, "%5s", "wgt");
+    w.putstr_n(LW - 5, 3, c_dkgray, c_black, 5, "%5s", "vol");
+    w.putstr_n(RX, 3, c_white, c_black, RW, "WIELDED AND WORN");
+    w.putstr_n(RX + RW - 12, 3, c_dkgray, c_black, 5, "%5s", "wgt");
+    w.putstr_n(RX + RW - 6, 3, c_dkgray, c_black, 6, "%6s", "holds");
+    for (int y = 3; y < H - 1; y++) w.putch(LW + 1, y, c_dkgray, c_black, LINE_XOXO);
+// Carried
+    if (left.empty()) {
+      w.putstr_n(3, top, c_dkgray, c_black, LW - 4, "Nothing in your pack.");
+    }
+    for (int k = 0; k < rows && page * rows + k < left.size(); k++) {
+      Row &r = left[page * rows + k];
+      int y = top + k;
+      if (r.kind == 0) {
+        w.putstr_n(1, y, c_ltblue, c_black, LW - 2, "%s",
+                   item_class_name_plural(Item_class(r.index)).c_str());
+        continue;
+      }
+      Item &it = inventory[r.index];
+      bool sel = inc_item[r.index];
+      nc_color c = sel ? c_ltgreen : c_ltgray;
+      w.putch(3, y, sel ? c_ltgreen : c_yellow, c_black, r.letter);
+      w.putch(5, y, c, c_black, sel ? '+' : '-');
+      std::string nm = fit_name(it.get_name_full(), LW - 20);
+      w.putstr_n(7, y, c, c_black, LW - 20, "%s", nm.c_str());
+      w.putstr_n(LW - 11, y, c, c_black, 5, "%5d", it.get_weight());
+      w.putstr_n(LW - 5, y, c, c_black, 5, "%5d", it.get_volume());
+    }
+// Wielded and worn
+    int y = top;
+    w.putstr_n(RX, y++, c_ltblue, c_black, RW, "Wielded");
+    if (weapon.is_real()) {
+      nc_color c = inc_weapon ? c_ltgreen : c_ltgray;
+      w.putch(RX + 2, y, inc_weapon ? c_ltgreen : c_yellow, c_black, weapon_letter);
+      w.putch(RX + 4, y, c, c_black, inc_weapon ? '+' : '-');
+      w.putstr_n(RX + 6, y, c, c_black, RW - 20, "%s",
+                 fit_name(weapon.get_name_full(), RW - 20).c_str());
+      w.putstr_n(RX + RW - 12, y++, c, c_black, 5, "%5d", weapon.get_weight());
+    } else {
+      w.putstr_n(RX + 2, y++, c_dkgray, c_black, RW - 2, "nothing");
+    }
+    y++;
+    w.putstr_n(RX, y++, c_ltblue, c_black, RW, "Worn");
+    if (items_worn.empty()) {
+      w.putstr_n(RX + 2, y++, c_dkgray, c_black, RW - 2, "nothing");
+    }
+    for (int i = 0; i < items_worn.size() && y < H - 2; i++) {
+      bool sel = inc_worn[i];
+      nc_color c = sel ? c_ltgreen : c_ltgray;
+      w.putch(RX + 2, y, sel ? c_ltgreen : c_yellow, c_black, worn_letter[i]);
+      w.putch(RX + 4, y, c, c_black, sel ? '+' : '-');
+      w.putstr_n(RX + 6, y, c, c_black, RW - 20, "%s",
+                 fit_name(items_worn[i].get_name_full(), RW - 20).c_str());
+      w.putstr_n(RX + RW - 12, y, c, c_black, 5, "%5d", items_worn[i].get_weight());
+      int cap = items_worn[i].get_volume_capacity();
+      if (cap > 0) {
+        w.putstr_n(RX + RW - 6, y, c_green, c_black, 6, "%6s",
+                   ("+" + itos(cap)).c_str());
+      }
+      y++;
+    }
+// Keys
+    std::string keys = single ? "letter: choose   -: nothing   Esc: cancel" :
+                                "letters: mark   Enter: done   Esc: cancel";
+    if (pages > 1) {
+      keys += "   < >: page " + itos(page + 1) + "/" + itos(pages);
+    }
+    w.putstr_n(1, H - 1, c_dkgray, c_black, W - 2, "%s", keys.c_str());
+    w.refresh();
+
     long ch = input();
+    if (ch == KEY_ESC) {
+      return std::vector<Item>();
+    }
     if (single && ch == '-') {
       std::vector<Item> ret;
       ret.push_back(Item());
       return ret;
-    } else if (ch == '<' && offset > 0) {
-      offset--;
-      i_inv.clear_data("list_items");
-      i_inv.clear_data("list_weight");
-      i_inv.clear_data("list_volume");
-      for (int i = offset * offset_size;
-           i < (offset + 1) * offset_size && i < item_name.size();
-           i++) {
-        i_inv.add_data("list_items",  item_name[i]);
-        i_inv.add_data("list_weight", item_weight[i]);
-        i_inv.add_data("list_volume", item_volume[i]);
-      }
-    } else if (ch == '>' && item_name.size() > (offset + 1) * offset_size) {
-      offset++;
-      i_inv.clear_data("list_items");
-      i_inv.clear_data("list_weight");
-      i_inv.clear_data("list_volume");
-      for (int i = offset * offset_size;
-           i < (offset + 1) * offset_size && i < item_name.size();
-           i++) {
-        i_inv.add_data("list_items",  item_name[i]);
-        i_inv.add_data("list_weight", item_weight[i]);
-        i_inv.add_data("list_volume", item_volume[i]);
-      }
-    } else if (ch == KEY_ESC) {
-      std::vector<Item> empty;
-      return empty;
-    } else if (ch == '\n') {
+    }
+    if (ch == '<') { if (page > 0) page--; continue; }
+    if (ch == '>') { if (page < pages - 1) page++; continue; }
+    if (ch == '\n') {
+      if (!single) done = true;
+      continue;
+    }
+    bool found = false;
+    if (weapon_letter && ch == weapon_letter) {
+      inc_weapon = !inc_weapon;
+      found = true;
+    }
+    for (int i = 0; !found && i < items_worn.size(); i++) {
+      if (ch == worn_letter[i]) { inc_worn[i] = !inc_worn[i]; found = true; }
+    }
+    for (int i = 0; !found && i < inventory.size(); i++) {
+      if (ch == item_letter[i]) { inc_item[i] = !inc_item[i]; found = true; }
+    }
+    if (found && single) {
       done = true;
-    } else { // Anything else warrants a check for the matching key!
-      bool found = false;
-      if (ch == weapon_letter) {
-        found = true;
-        include_weapon = !include_weapon;
-        std::stringstream weapon_ss;
-        weapon_ss << (include_weapon ? "<c=green>" : "<c=ltgray>") << 
-                     weapon_letter << (include_weapon ? " + " : " - ") <<
-                     weapon.get_name_full();
-        i_inv.set_data("text_weapon", weapon_ss.str());
-      }
-      if (!found) {
-        for (int i = 0; i < clothing_letters.size(); i++) {
-          if (ch == clothing_letters[i]) {
-            found = true;
-            include_clothing[i] = !include_clothing[i];
-            bool inc = include_clothing[i];
-            std::stringstream clothing_ss;
-            clothing_ss << (inc ? "<c=green>" : "<c=ltgray>") <<
-                           clothing_letters[i] << (inc ? " + " : " - ") <<
-                           items_worn[i].get_name_full();
-            clothing_name[i] = clothing_ss.str();
-          }
-        }
-      }
-      if (!found) { // Not the weapon, not clothing - let's check inventory
-        for (int n = 0; n < ITEM_CLASS_MAX; n++) {
-          for (int i = 0; i < item_letters[n].size(); i++) {
-            if (ch == item_letters[n][i]) {
-              found = true;
-              int index = item_indices[n][i];
-              include_item[index] = !include_item[index];
-              bool inc = include_item[index];
-              std::stringstream item_ss;
-              item_ss << (inc ? "<c=green>" : "<c=ltgray>") <<
-                         item_letters[n][i] << (inc ? " + " : " - ") <<
-                         inventory[index].get_name_full();
-// It's easiest to just set up the text lists for items from scratch!
-              populate_item_lists(this, offset_size, item_indices, item_letters,
-                                  include_item, item_name, item_weight,
-                                  item_volume);
-            }
-          }
-        }
-      }
-      if (found) {
-        if (single) {
-          done = true;
-        }
-// Need to refresh our lists!
-        i_inv.clear_data("list_items");
-        i_inv.clear_data("list_weight");
-        i_inv.clear_data("list_volume");
-        for (int i = offset * offset_size;
-             i < (offset + 1) * offset_size && i < item_name.size();
-             i++) {
-          i_inv.add_data("list_items",  item_name[i]);
-          i_inv.add_data("list_weight", item_weight[i]);
-          i_inv.add_data("list_volume", item_volume[i]);
-        }
-        i_inv.set_data("list_clothing", clothing_name);
-      }
-    } // Last check for ch
-  } // while (!done)
+    }
+  }
 
-/* If we reach this point, either we're in single-mode and we've selected an
- * item, or we're in multiple mode and we've hit Enter - either with some items
- * items selected or without.
- * Things set at this point:
- * include_weapon - a bool marked true if we selected our weapon
- * include_item - a set of bools, true if the item with that index is selected
- * include_clothing - like include_item but for items_worn
- */
   std::vector<Item> ret;
-  if (include_weapon) {
+  if (inc_weapon) {
     ret.push_back(weapon);
   }
-  for (int i = 0; i < include_item.size(); i++) {
-    if (include_item[i]) {
-      ret.push_back( inventory[i] );
-    }
+  for (int i = 0; i < inventory.size(); i++) {
+    if (inc_item[i]) ret.push_back(inventory[i]);
   }
-  for (int i = 0; i < include_clothing.size(); i++) {
-    if (include_clothing[i]) {
-      ret.push_back( items_worn[i] );
-    }
+  for (int i = 0; i < items_worn.size(); i++) {
+    if (inc_worn[i]) ret.push_back(items_worn[i]);
   }
-
   if (remove) {
-    if (include_weapon) {
+    if (inc_weapon) {
       weapon = Item();
     }
-/* We go through these vectors backwards - to guarantee that the indices remain
- * valid, even after removing items!
- */
-    for (int i = include_item.size() - 1; i >= 0; i--) {
-      if (include_item[i]) {
-        inventory.erase(inventory.begin() + i);
-      }
+    for (int i = inventory.size() - 1; i >= 0; i--) {
+      if (inc_item[i]) inventory.erase(inventory.begin() + i);
     }
-    for (int i = include_clothing.size() - 1; i >= 0; i--) {
-      if (include_clothing[i]) {
-        items_worn.erase(items_worn.begin() + i);
-      }
+    for (int i = items_worn.size() - 1; i >= 0; i--) {
+      if (inc_worn[i]) items_worn.erase(items_worn.begin() + i);
     }
-
   }
-
   return ret;
 }
 
@@ -545,7 +490,7 @@ Item Player::pick_ammo_for(Item *it)
     return get_item_of_type(it->ammo);
   }
 // TODO: Limit this to valid ammo slots
-  Item ret = inventory_single();
+  Item ret = inventory_single("Load it with what?");
   if (!ret.is_real()) {
     GAME.add_msg("Never mind.");
     return Item();

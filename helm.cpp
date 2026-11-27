@@ -1,5 +1,6 @@
 #include "game.h"
 #include "rng.h"
+#include "monster.h"
 #include <cmath>
 #include <algorithm>
 #include <sstream>
@@ -12,10 +13,13 @@
  *
  * At the helm (H, standing on the wheel) the movement keys drive:
  *   up / down     throttle: astern, stopped, ahead 1 .. top speed
- *   left / right  turn one heading (45 degrees) to port / starboard
- *   diagonals     turn and change the throttle together
- * Every turn the boat moves as many tiles as her throttle, on her own
- * (boat_tick).  Let go of the helm (H) and she carries on while you walk the
+ *   left / right  put the wheel over: the steering cursor ahead of the bow
+ *                 moves one heading (45 degrees), up to 90 each way
+ *   diagonals     both at once
+ * As in CDDA she doesn't turn standing still: every tile she makes, she
+ * swings one heading toward the cursor if there's room, so you steer her out
+ * of a berth by going ahead or astern with the wheel over.  Every turn the
+ * boat moves as many tiles as her throttle, on her own (boat_tick).  Let go of the helm (H) and she carries on while you walk the
  * deck - to a gun, to the side, ashore when she's stopped.  Nobody steers
  * for you: hitting land runs her aground (hull damage, she stops);
  * creatures in the way are rammed.
@@ -137,17 +141,6 @@ bool Game::boat_try_move(int dx, int dy, int hx, int hy, bool events,
   return true;
 }
 
-// Turning in place (the wheel hard over)
-bool Game::boat_try_turn(int hx, int hy)
-{
-  Tripoint deck = to_local(boat.pos);
-  if (!footprint_ok(deck, hx, hy, true, NULL)) return false;
-  boat.headx = hx;
-  boat.heady = hy;
-  carry_player();
-  return true;
-}
-
 namespace {
 const int HEADINGS[8][2] = { {1,0}, {1,1}, {0,1}, {-1,1}, {-1,0}, {-1,-1},
                              {0,-1}, {1,-1} };      // clockwise from east
@@ -160,21 +153,39 @@ int heading_index(int hx, int hy)
 }
 }
 
+// The heading one step from (hx, hy) toward (tx, ty), or (hx, hy) itself
+static void step_toward(int hx, int hy, int tx, int ty, int &ox, int &oy)
+{
+  int cur = heading_index(hx, hy), want = heading_index(tx, ty);
+  int rel = (want - cur + 8) % 8;
+  if (rel > 4) rel -= 8;
+  int i = (rel == 0) ? cur : (cur + (rel > 0 ? 1 : 7)) % 8;
+  ox = HEADINGS[i][0];
+  oy = HEADINGS[i][1];
+}
+
 void Game::drive_input(int dx, int dy)
 {
   int turn = dx;                        // -1 port, +1 starboard
   int thr = -dy;                        // +1 more throttle
+  if (steer_hx == 0 && steer_hy == 0) {
+    steer_hx = boat.headx;
+    steer_hy = boat.heady;
+  }
   if (turn != 0) {
-    int i = (heading_index(boat.headx, boat.heady) + (turn > 0 ? 1 : 7)) % 8;
-    if (!boat_try_turn(HEADINGS[i][0], HEADINGS[i][1])) {
-      add_msg("There's no room to turn her here.");
-    }
+// The wheel: the cursor moves a heading, never more than 90 degrees off the bow
+    int cur = heading_index(boat.headx, boat.heady);
+    int rel = (heading_index(steer_hx, steer_hy) - cur + 8) % 8;
+    if (rel > 4) rel -= 8;
+    rel = std::max(-2, std::min(2, rel + (turn > 0 ? 1 : -1)));
+    int i = (cur + rel + 8) % 8;
+    steer_hx = HEADINGS[i][0];
+    steer_hy = HEADINGS[i][1];
   }
   if (thr != 0) {
     throttle = std::max(-1, std::min(max_throttle(), throttle + thr));
   }
   player->use_ap(25);
-  if (thr != 0) add_msg("Throttle: %s.", throttle_text().c_str());
 }
 
 void Game::walk_deck(int dx, int dy)
@@ -240,6 +251,8 @@ void Game::toggle_helm()
     return;
   }
   at_helm = true;
+  steer_hx = boat.headx;
+  steer_hy = boat.heady;
   add_msg("You take the helm. <c=yellow>Up/down<c=/>: throttle, "
           "<c=yellow>left/right<c=/>: steer, "
           "<c=yellow>H<c=/>: let go.");
@@ -268,11 +281,27 @@ void Game::boat_tick()
     return;
   }
   int steps = abs(throttle);
+  if (steer_hx == 0 && steer_hy == 0) {
+    steer_hx = boat.headx;
+    steer_hy = boat.heady;
+  }
   for (int s = 0; s < steps && !game_over; s++) {
     int sgn = throttle > 0 ? 1 : -1;
+// Swing a heading toward the wheel as she makes this tile, if there's room
+    int nhx, nhy;
+    step_toward(boat.headx, boat.heady, steer_hx, steer_hy, nhx, nhy);
+    if ((nhx != boat.headx || nhy != boat.heady) &&
+        boat_try_move(nhx * sgn, nhy * sgn, nhx, nhy, true, NULL)) {
+      continue;
+    }
     int dx = boat.headx * sgn, dy = boat.heady * sgn;
     std::string why;
     if (boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) continue;
+// Islanders wading in the way get out of it
+    if (clear_islanders_ahead(dx, dy, boat.headx, boat.heady) &&
+        boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
+      continue;
+    }
 // Blocked: ram whatever's in the water, or run aground
     Tripoint deck = to_local(boat.pos);
     std::vector<Tripoint> ahead =
@@ -298,4 +327,41 @@ void Game::boat_tick()
     player->activity = Player_activity();
     return;
   }
+}
+
+// Friendly islanders in the tiles the hull is about to take step aside
+// (onto any free tile next to them she won't cover).  Returns true if the way
+// is now clear of them and nothing else is there.
+bool Game::clear_islanders_ahead(int dx, int dy, int hx, int hy)
+{
+  Tripoint deck = to_local(boat.pos);
+  std::vector<Tripoint> ahead =
+    boat_footprint(Tripoint(deck.x + dx, deck.y + dy, deck.z), hx, hy);
+  bool moved = false;
+  for (int i = 0; i < ahead.size(); i++) {
+    Entity* e = entities.entity_at(ahead[i]);
+    if (!e || e == player) continue;
+    if (!is_islander(e) || !e->is_monster() || static_cast<Monster*>(e)->angry) {
+      return false;
+    }
+    bool done = false;
+    for (int ox = -1; ox <= 1 && !done; ox++) {
+      for (int oy = -1; oy <= 1 && !done; oy++) {
+        Tripoint q(e->pos.x + ox, e->pos.y + oy, e->pos.z);
+        bool in_way = boat_occupies(q);
+        for (int k = 0; k < ahead.size() && !in_way; k++) in_way = (ahead[k] == q);
+        if (in_way || entities.entity_at(q) || !e->can_move_to(map, q.x, q.y)) {
+          continue;
+        }
+        if (player->can_sense(e)) {
+          add_msg("%s scrambles out of the way.",
+                  capitalize(e->get_name_to_player()).c_str());
+        }
+        e->pos = q;
+        done = moved = true;
+      }
+    }
+    if (!done) return false;
+  }
+  return moved;
 }

@@ -27,6 +27,7 @@ enum Interface_action
   IACTION_CLOSE,
   IACTION_SMASH,
   IACTION_EXAMINE,
+  IACTION_INTERACT,
   IACTION_LOOK,
   IACTION_GRAB,
 // Inventory interaction

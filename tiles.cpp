@@ -1071,8 +1071,7 @@ void Game::change_zoom(int dir)
   const int levels[] = { 12, 16, 24, 32, 48 };
   const int n = 5;
   if (!TILES_MODE || !TS.loaded) {
-    add_msg("Zoom works in tiles mode (` switches to tiles).");
-    return;
+    return;                             // tiles only; no message (UI, not game)
   }
   int cur = 2;
   for (int i = 0; i < n; i++) {
@@ -1086,9 +1085,6 @@ void Game::change_zoom(int dir)
     if (cur >= n) cur = n - 1;
   }
   TILE_ZOOM = levels[cur];
-  int cols, rows;
-  view_cells(cols, rows);
-  add_msg("Zoom: %d px tiles (%d x %d view).", TILE_ZOOM, cols, rows);
 }
 
 // The local map view, as tiles, in the w_map rectangle
@@ -1323,6 +1319,18 @@ void Game::draw_tiles_view()
     int cx = tile_cursor.x - x0, cy = tile_cursor.y - y0;
     if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {
       draw_cursor(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, 0xFFE040);
+    }
+  }
+// Deadwater: at the helm, the steering cursor - where the wheel points her,
+// a couple of tiles off the bow (CDDA's vehicle facing indicator)
+  if (aboard && at_helm && boat.exists) {
+    int sx = steer_hx, sy = steer_hy;
+    if (sx == 0 && sy == 0) { sx = boat.headx; sy = boat.heady; }
+    Tripoint deck = to_local(boat.pos);
+    int d = BOAT_CLASSES[boat.cls].length / 2 + 2;
+    int cx = deck.x + sx * d - x0, cy = deck.y + sy * d - y0;
+    if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {
+      draw_cursor(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, 0x60E8FF);
     }
   }
 }

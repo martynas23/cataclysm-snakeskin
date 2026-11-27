@@ -45,9 +45,10 @@ public:
   int maximum_volume();
 
   Item              use_inventory_single();
-  Item              inventory_single();
+  Item              inventory_single(const std::string &title = "");
   std::vector<Item> drop_items(); // Provides an interface via inventory()
-  std::vector<Item> inventory_ui(bool single = false, bool remove = false);
+  std::vector<Item> inventory_ui(bool single = false, bool remove = false,
+                                 const std::string &title = "");
 
   virtual Item pick_ammo_for      (Item *it);
   virtual Tripoint pick_target_for(Item *it); // E.g. when using a tool

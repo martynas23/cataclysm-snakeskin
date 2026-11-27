@@ -1234,3 +1234,10 @@ int Worldmap::roughness(int x, int y)
   if (rough.size() != WORLDMAP_SIZE * WORLDMAP_SIZE) compute_roughness();
   return rough[x * WORLDMAP_SIZE + y];
 }
+
+int Worldmap::footprint_settlement(int x, int y)
+{
+  if (x < 0 || y < 0 || x >= WORLDMAP_SIZE || y >= WORLDMAP_SIZE) return -1;
+  std::map<int, int>::iterator it = footprint.find(x * WORLDMAP_SIZE + y);
+  return it == footprint.end() ? -1 : it->second;
+}

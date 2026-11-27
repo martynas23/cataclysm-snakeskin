@@ -124,20 +124,31 @@ void Game::add_grudge(int faction, int kind)
 std::string Game::grudge_text(int faction, int form)
 {
   int g = (faction >= 0 && faction < grudge.size()) ? grudge[faction] : 0;
-  bool theft = g & GRUDGE_THEFT, blood = g & GRUDGE_BLOOD;
+  bool theft = g & GRUDGE_THEFT, blood = g & GRUDGE_BLOOD,
+       damage = g & GRUDGE_DAMAGE;
   if (form == 0) {
-    return (theft && blood) ? "murdering thief" : theft ? "thief" :
-           blood ? "murderer" : "outlaw";
+    return (theft && blood) ? "murdering thief" : blood ? "murderer" :
+           (theft && damage) ? "thieving vandal" : theft ? "thief" :
+           damage ? "vandal" : "outlaw";
   }
+  std::vector<std::string> what;
   if (form == 1) {
-    return (theft && blood) ? "Thieves and killers aren't welcome" :
-           theft ? "Thieves aren't welcome" :
-           blood ? "Not after the blood you spilled - you're not welcome" :
-                   "Their friends' enemies aren't welcome";
+    if (theft) what.push_back("Thieves");
+    if (blood) what.push_back(what.empty() ? "Killers" : "killers");
+    if (damage) what.push_back(what.empty() ? "Vandals" : "vandals");
+    if (what.empty()) return "Their friends' enemies aren't welcome";
+  } else {
+    if (theft) what.push_back("your thefts");
+    if (blood) what.push_back("the blood you spilled");
+    if (damage) what.push_back("the damage you did");
+    if (what.empty()) return "your crimes against their friends";
   }
-  return (theft && blood) ? "your thefts and the blood you spilled" :
-         theft ? "your thefts" : blood ? "the blood you spilled" :
-                 "your crimes against their friends";
+  std::string s;
+  for (int i = 0; i < what.size(); i++) {
+    if (i > 0) s += (i == what.size() - 1) ? " and " : ", ";
+    s += what[i];
+  }
+  return form == 1 ? s + " aren't welcome" : s;
 }
 
 // You drew blood on an island: its faction turns on you, and every islander

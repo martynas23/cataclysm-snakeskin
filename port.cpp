@@ -304,9 +304,13 @@ void Game::port_menu(int s)
       put(w, 16, 2, standing_color(st), standing_text(st) + " (" +
           (st > 0 ? "+" : "") + num(st) + ")");
     }
-    put(w, 1, 3, c_yellow, "Cash $" + num(cash) + "    Hold " +
-        num(hold_used()) + "/" + num(boat.hold_max) + " crates    Hull " +
-        num(boat.hull) + "/" + num(boat.hull_max));
+    if (boat.exists) {
+      put(w, 1, 3, c_yellow, "Cash $" + num(cash) + "    Hold " +
+          num(hold_used()) + "/" + num(boat.hold_max) + " crates    Hull " +
+          num(boat.hull) + "/" + num(boat.hull_max));
+    } else {
+      put(w, 1, 3, c_yellow, "Cash $" + num(cash) + "    No boat yet");
+    }
     int repair_cost = (lair ? 5 : 3);
     if (player->skills.get_level(SKILL_MECHANICS) >= 3) {
       repair_cost--;            // you do half the work yourself
@@ -319,7 +323,12 @@ void Game::port_menu(int s)
       put(w, 1, y++, c_ltred, grudge_text(set.faction, 1) + " at " +
           set.name + ".");
     } else {
-      if (!lair) {
+      if (!lair && !boat.exists) {
+        put(w, 1, y++, c_white, "JOB BOARD");
+        put(w, 3, y++, c_dkgray, "Cargo work needs a boat.");
+        put(w, 3, y++, c_dkgray, "The islanders (c) may have work for you.");
+        y++;
+      } else if (!lair) {
         put(w, 1, y++, c_white, "JOB BOARD");
         if (no_work) {
           put(w, 3, y++, c_yellow, "The harbor master won't give work to "
@@ -343,8 +352,8 @@ void Game::port_menu(int s)
         }
         y++;
       }
-      put(w, 1, y++, c_white, "YOUR HOLD");
-      if (contracts.empty()) {
+      if (boat.exists) put(w, 1, y++, c_white, "YOUR HOLD");
+      if (contracts.empty() && boat.exists) {
         put(w, 3, y++, c_dkgray, "Empty.");
       }
       for (int i = 0; i < contracts.size() && y < 21; i++) {
@@ -390,10 +399,14 @@ void Game::port_menu(int s)
 // Two lines of keys: they don't fit in 80 columns any more
     std::string keys = "Esc: leave", keys2;
     if (!hostile) {
-      if (!lair && !no_work && !offers.empty()) keys += "   " +
+      if (!lair && !no_work && !offers.empty() && boat.exists) keys += "   " +
         std::string(OFFER_KEYS, offers.size()) + ": take a job";
-      keys += "   d: deliver   1-9: sell";
-      keys2 = "m: market   o: outfitter   y: shipyard   n: charts";
+      if (boat.exists) {
+        keys += "   d: deliver   1-9: sell";
+        keys2 = "m: market   o: outfitter   y: shipyard   n: charts";
+      } else {
+        keys2 = "m: market   o: outfitter   n: charts";
+      }
       if (boat.hull < boat.hull_max) keys2 += "   r: repair ($" +
                                               num(repair_cost) + "/pt)";
       bool owes = false;
@@ -420,7 +433,8 @@ void Game::port_menu(int s)
       continue;
     }
 
-    int oi = (lair || no_work) ? -1 : offer_index(ch, offers.size());
+    int oi = (lair || no_work || !boat.exists) ? -1 :
+             offer_index(ch, offers.size());
     if (oi != -1 && !boat.exists) {
       note = "You need a boat to carry cargo. Talk to the islanders (c).";
       note_col = c_yellow;

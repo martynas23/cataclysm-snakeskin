@@ -609,6 +609,14 @@ void Game::draw_sea_overlay()
       }
     }
   }
+  if (aboard && at_helm && boat.exists && !tiles) {   // the steering cursor
+    int sx = steer_hx, sy = steer_hy;
+    if (sx == 0 && sy == 0) { sx = boat.headx; sy = boat.heady; }
+    Tripoint deck = to_local(boat.pos);
+    int d = BOAT_CLASSES[boat.cls].length / 2 + 2;
+    put_map_glyph(Tripoint(deck.x + sx * d, deck.y + sy * d, deck.z),
+                  glyph('X', c_ltcyan, c_black));
+  }
   if (!aboard || tiles) {    // tiles draw the wake as foam
     return;
   }

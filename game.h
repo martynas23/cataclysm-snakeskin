@@ -172,7 +172,7 @@ int deck_slot_index(int cls, Point uv);
 int helm_slot(int cls);
 Point slot_offset(int cls, Point uv, int hx, int hy);
 Point slot_of_offset(int cls, Point off, int hx, int hy);
-const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2;
+const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2, GRUDGE_DAMAGE = 4;
 // Deadwater: tiles (tiles.cpp)
 extern bool TILES_MODE;
 extern int TILE_ZOOM;      // drawn tile size in pixels
@@ -350,6 +350,12 @@ public:
   void change_zoom(int dir);               // -1 out, +1 in, 0 cycle
   void look_around(bool examine, bool talk = false);  // x / X / c
   void examine_tile(Tripoint pos);         // what x did next to you
+// Deadwater: e - interact with the tile next to you (CDDA's examine)
+  void interact_adjacent();
+  Point ask_direction(const std::string &what);  // prompt over the map
+// Taking or breaking what belongs to a settlement, seen by its people
+  int property_owner(Tripoint local);     // faction, or -1
+  void property_crime(Tripoint where, int kind);
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,
                      bool show_path, int minx, int miny, int maxx, int maxy);
@@ -485,13 +491,15 @@ public:
 // The helm and driving (helm.cpp)
   bool at_helm;
   int throttle;                      // -1 astern, 0 stopped, 1.. ahead
+  int steer_hx, steer_hy;            // where the wheel points her (0,0 unset)
+  bool clear_islanders_ahead(int dx, int dy, int hx, int hy);
+  bool berth_roomy(Tripoint deck, int hx, int hy);
   Point deck_uv;                     // the player's deck slot
   int max_throttle();
   std::string throttle_text();
   void carry_player();
   bool boat_try_move(int dx, int dy, int hx, int hy, bool events,
                      std::string *why);
-  bool boat_try_turn(int hx, int hy);
   void drive_input(int dx, int dy);
   void walk_deck(int dx, int dy);
   void board_boat(Tripoint target);

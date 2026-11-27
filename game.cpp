@@ -1,4 +1,6 @@
 #include "game.h"
+#include "catacurse.h"
+#include "navdraw.h"
 #include "worldgen_ui.h"
 #include "window.h"
 #include "stringfunc.h"
@@ -24,6 +26,7 @@ Game::Game()
   player    = NULL;
   aboard    = false;
   at_helm = false;
+  steer_hx = steer_hy = 0;
   throttle = 0;
   last_rough = 0;
   fog_left  = 0;
@@ -530,19 +533,20 @@ there.<c=/>", map->get_name(player->pos).c_str());
         std::vector<Item> *items = map->items_at(player->pos);
         if (player->add_item( (*items)[0] )) {
           items->clear();
+          property_crime(player->pos, GRUDGE_THEFT);
         }
       } else {
+        int before = map->item_count(player->pos);
         pickup_items(player->pos);
+        if (map->item_count(player->pos) < before) {
+          property_crime(player->pos, GRUDGE_THEFT);
+        }
       }
       break;
 
     case IACTION_OPEN: {
-      add_msg("<c=ltgreen>Open where? (Press direction key)<c=/>");
-      draw_all();
-      Point dir = input_direction(input());
-      if (dir.x == -2) { // Error
-        add_msg("Invalid direction.");
-      } else {
+      Point dir = ask_direction("Open where?");
+      if (dir.x != -2) {
         Tripoint open = player->pos + dir;
         if (map->apply_signal("open", open, player)) {
           player->use_ap(100);
@@ -551,12 +555,8 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_CLOSE: {
-      add_msg("<c=ltgreen>Close where? (Press direction key)<c=/>");
-      draw_all();
-      Point dir = input_direction(input());
-      if (dir.x == -2) { // Error
-        add_msg("Invalid direction.");
-      } else {
+      Point dir = ask_direction("Close where?");
+      if (dir.x != -2) {
         Tripoint close = player->pos + dir;
         Entity* ent = entities.entity_at(close);
         if (ent == player) {
@@ -572,12 +572,8 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_SMASH: {
-      add_msg("<c=ltgreen>Smash where? (Press direction key)<c=/>");
-      draw_all();
-      Point dir = input_direction(input());
-      if (dir.x == -2) { // Error
-        add_msg("Invalid direction.");
-      } else {
+      Point dir = ask_direction("Smash where?");
+      if (dir.x != -2) {
         Tripoint sm = player->pos + dir;
         if (!map->is_smashable(sm)) {
           add_msg("Nothing to smash there.");
@@ -585,12 +581,17 @@ there.<c=/>", map->get_name(player->pos).c_str());
           add_msg("You smash the %s.", map->get_name(sm).c_str());
           map->smash(sm, player->std_attack().roll_damage());
           player->use_ap(100);
+          property_crime(sm, GRUDGE_DAMAGE);
         }
       }
     } break;
 
     case IACTION_EXAMINE:
       look_around(true);
+      break;
+
+    case IACTION_INTERACT:
+      interact_adjacent();
       break;
 
     case IACTION_LOOK:
@@ -639,12 +640,8 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_GRAB: {
       if (player->dragged.empty()) {
-        add_msg("<c=ltgreen>Grab where? (Press direction key)<c=/>");
-        draw_all();
-        Point dir = input_direction(input());
-        if (dir.x == -2) { // Error
-          add_msg("Invalid direction.");
-        } else {
+        Point dir = ask_direction("Grab what?");
+        if (dir.x != -2) {
           Tripoint target = player->pos + dir;
           player->dragged = map->grab_furniture(player->pos, target);
           if (player->dragged.empty()) {
@@ -665,7 +662,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_INVENTORY: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Your things");
       Item_action act = it.show_info();
 
       switch (act) {
@@ -740,7 +737,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_WIELD: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Wield what?");
       add_msg( player->sheath_weapon_message() );
       player->sheath_weapon();
       add_msg( player->wield_item_message(it) );
@@ -748,19 +745,19 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_WEAR: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Wear what?");
       add_msg( player->wear_item_message(it) );
       player->wear_item_uid(it.get_uid());
     } break;
 
     case IACTION_TAKE_OFF: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Take off what?");
       add_msg( player->take_off_item_message(it) );
       player->take_off_item_uid(it.get_uid());
     } break;
 
     case IACTION_APPLY: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Use what?");
       Item_action act = it.default_action();
 
       switch (act) {
@@ -809,14 +806,14 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_READ: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Read what?");
       add_msg( player->read_item_message(it) );
       player->read_item_uid(it.get_uid());
     } break;
       
 
     case IACTION_RELOAD: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Reload what?");
       player->reload_prep(it.get_uid());
     } break;
 
@@ -825,7 +822,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
       break;
 
     case IACTION_THROW: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Throw what?");
       if (!it.is_real()) {
         add_msg("Never mind.");
       } else {
@@ -875,7 +872,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
       break;
 
     case IACTION_EAT: {
-      Item it = player->inventory_single();
+      Item it = player->inventory_single("Eat or drink what?");
       add_msg( player->eat_item_message(it) );
       player->eat_item_uid(it.get_uid());
     } break;
@@ -1881,10 +1878,14 @@ void Game::update_hud()
   }
   nc_color hull_col = (boat.hull * 3 < boat.hull_max) ? c_ltred :
                       (boat.hull * 3 < boat.hull_max * 2) ? c_yellow : c_ltgreen;
-  st << "Hull <c=" << color_tag(hull_col) << ">" << boat.hull << "/" <<
-        boat.hull_max << "<c=/>  Hold " << hold_used() << "/" << boat.hold_max <<
-        "  <c=yellow>$" << cash << "<c=/>\n";
-  if (boat.mounts_used() > 0) {
+  if (boat.exists) {
+    st << "Hull <c=" << color_tag(hull_col) << ">" << boat.hull << "/" <<
+          boat.hull_max << "<c=/>  Hold " << hold_used() << "/" << boat.hold_max <<
+          "  <c=yellow>$" << cash << "<c=/>\n";
+  } else {
+    st << "<c=yellow>$" << cash << "<c=/>\n";
+  }
+  if (boat.exists && boat.mounts_used() > 0) {
     if (boat.guns_mg) st << "MG " << boat.mg_ammo << " rounds  ";
     if (boat.guns_cannon) {
       st << "Cannon " << boat.shells << " shells";
@@ -3060,4 +3061,113 @@ void Game::remember(Tripoint a)
     v.assign(SUBMAP_SIZE * SUBMAP_SIZE, 0);
   }
   v[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE] = 1;
+}
+
+// Deadwater: a prompt over the top of the map view - not in the message log,
+// which is for what happens in the game
+Point Game::ask_direction(const std::string &what)
+{
+  draw_all();
+  std::string s = what + "  (direction, . here, Esc: never mind)";
+  if (TILES_MODE && tiles_ready() && pixel_screen_ok()) {
+    int fw, fh;
+    get_font_size(fw, fh);
+    tiles_fill(0, 0, (s.size() + 2) * fw, fh + 4, 0x000000);
+    tiles_text(fw, 2, s.c_str(), 0xA0FFA0, false);
+    present_screen();
+  } else {
+    w_map->putstr_n(0, 0, c_ltgreen, c_black, w_map->sizex(), "%s", s.c_str());
+    w_map->refresh();
+  }
+  return input_direction(input());
+}
+
+// e: the tile next to you - talk to whoever's there, open a door, look in a
+// crate or locker and take what you want, or see what it is
+void Game::interact_adjacent()
+{
+  Point dir = ask_direction("Interact with what?");
+  if (dir.x == -2) {
+    return;
+  }
+  Tripoint t = player->pos + dir;
+  bool here = (dir.x == 0 && dir.y == 0);
+  Entity* e = here ? NULL : entities.entity_at(t);
+  if (e && e != player) {
+    if (is_islander(e) && e->is_monster() && !static_cast<Monster*>(e)->angry &&
+        !people_hostile_at(e->pos)) {
+      talk_to_islander(e);
+      player->use_ap(100);
+    } else {
+      add_msg("That's %s.", e->get_name_to_player().c_str());
+    }
+    return;
+  }
+  if (!here && map->apply_signal("open", t, player)) {
+    player->use_ap(100);
+    return;
+  }
+  int before = map->item_count(t);
+  examine_tile(t);
+  if (map->item_count(t) < before) {
+    property_crime(t, GRUDGE_THEFT);
+  }
+}
+
+// The faction whose village this tile is part of (a living settlement), or -1
+int Game::property_owner(Tripoint local)
+{
+  if (!worldmap) {
+    return -1;
+  }
+  Tripoint a = to_absolute(local);
+  int s = worldmap->footprint_settlement(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
+  History &h = worldmap->history;
+  if (s < 0 || s >= h.settlements.size() ||
+      h.settlements[s].state != SETTLEMENT_ALIVE) {
+    return -1;
+  }
+  return h.settlements[s].faction;
+}
+
+// You took (GRUDGE_THEFT) or broke (GRUDGE_DAMAGE) something of a
+// settlement's.  If one of its people saw it, they hold it against you; do it
+// often enough and their guards come for you.  Unseen, nobody knows.
+void Game::property_crime(Tripoint where, int kind)
+{
+  int fac = property_owner(where);
+  if (fac < 0) {
+    return;
+  }
+  Entity* witness = NULL;
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end() && !witness; it++) {
+    Entity* e = *it;
+    if (!is_islander(e) || !e->is_monster() || static_cast<Monster*>(e)->angry ||
+        e->pos.z != player->pos.z || rl_dist(e->pos, player->pos) > 15 ||
+        faction_at(e->pos) != fac) {
+      continue;
+    }
+    if (map->senses(e->pos, player->pos, 15, SENSE_SIGHT)) {
+      witness = e;
+    }
+  }
+  if (!witness) {
+    return;
+  }
+  int before = get_standing(fac);
+  add_grudge(fac, kind);
+  change_standing(fac, kind == GRUDGE_THEFT ? -12 : -15, true);
+  std::string who = capitalize(witness->get_name_to_player());
+  if (kind == GRUDGE_THEFT) {
+    add_msg("<c=ltred>%s sees you take it. \"Thief! That's ours!\"<c=/>",
+            who.c_str());
+  } else {
+    add_msg("<c=ltred>%s sees you smash it. \"Hey! That belongs to us!\"<c=/>",
+            who.c_str());
+  }
+  if (before > -40 && get_standing(fac) <= -40) {
+    add_msg("<c=red>%s have had enough of you!<c=/>",
+            worldmap->history.factions[fac].name.c_str());
+  }
 }

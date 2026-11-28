@@ -235,7 +235,7 @@ name: items_hunting_guns
 done
 
 name: items_gun_accessories
-  items: w:10 holster / w:6 cap / w:15 safety glasses / w:2 work gloves
+  items: w:10 holster / w:6 cap / w:15 safety glasses / w:2 work gloves / w:3 ballistic vest / w:2 combat helmet / w:3 tactical gloves / w:3 combat boots / w:2 combat trousers / w:1 plate carrier
 done
 
 name: items_hats
@@ -321,7 +321,7 @@ name: items_survival_food
 done
 
 name: items_security_equipment
-  items: w:1 rope / w:4 pocket knife / w:2 dumbbell / w:3 cap / w:3 safety glasses / w:1 dust mask / w:3 leather gloves / w:2 boots / w:8 holster / w:2 codeine / w:2 amphetamine / w:4 crowbar / w:8 bandages / w:5 first aid kit / w:20 flashlight / w:5 Basic First Aid
+  items: w:1 rope / w:4 pocket knife / w:2 dumbbell / w:3 cap / w:3 safety glasses / w:1 dust mask / w:3 leather gloves / w:2 boots / w:8 holster / w:2 codeine / w:2 amphetamine / w:4 crowbar / w:8 bandages / w:5 first aid kit / w:20 flashlight / w:5 Basic First Aid / w:2 ballistic vest / w:1 combat helmet / w:2 tactical gloves
 done
 
 name: items_security_weapons

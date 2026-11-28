@@ -619,10 +619,16 @@ void Game::finish_work()
         map->add_item(it, work.target);
       }
     }
+    if (!j.terrain.empty() || !j.furniture.empty()) {
+      Tripoint a = to_absolute(work.target);
+      built_by_you.insert(Point(a.x, a.y));
+    }
     add_msg("<c=ltgreen>Done: %s.<c=/>", work.what.c_str());
     player->gain_experience(3 + j.minutes / 8);
   } else if (work.kind == WORK_INSTALL) {
     finish_part_work(true);
+  } else if (work.kind == WORK_MEND) {
+    finish_mend();
   } else if (work.kind == WORK_REMOVE) {
     finish_part_work(false);
   }
@@ -985,15 +991,14 @@ void Game::boat_part_light()
       get_light_level() < 8) {
     set_temp_light_level(8);
   }
-// Fire pits and open fires light the ground around them
+// Lit hearths and open fires light the ground around them
   if (time.get_light_level() < 7 && map && player) {
     for (int x = player->pos.x - 6; x <= player->pos.x + 6; x++) {
       for (int y = player->pos.y - 6; y <= player->pos.y + 6; y++) {
         Tile* t = map->get_tile(x, y, player->pos.z);
         if (!t || !t->terrain) continue;
-        if (t->terrain->name == "fire pit" ||
-            (t->field.is_valid() && t->field.type &&
-             t->field.type->name == "fire")) {
+        if (t->field.is_valid() && t->field.type &&
+            (t->field.type->name == "fire" || t->field.type->name == "hearth fire")) {
           set_temp_light_level(7);
           return;
         }
@@ -1211,3 +1216,63 @@ void Game::chop_tree(Tripoint where)
   }
   start_work(WORK_BUILD, idx, where, -1, "", j.minutes, j.name);
 }
+
+// ---- Mending clothes: a with a sewing kit.  A rag mends a step (torn ->
+// ripped ...); new clothes take two rags to reinforce (++).  Survival helps.
+
+int quest_item_count(Player* p, const std::string &name);
+void quest_take_items(Player* p, const std::string &name, int n);
+
+void Game::mend_clothing()
+{
+  Item it = player->inventory_single("Mend what?");
+  if (!it.is_real()) {
+    return;
+  }
+  if (it.get_item_class() != ITEM_CLASS_CLOTHING) {
+    add_msg("You can't mend %s.", it.get_name_indefinite().c_str());
+    return;
+  }
+  if (it.wear == -1) {
+    add_msg("Your %s is as good as needle and thread can make it.", it.get_name().c_str());
+    return;
+  }
+  int rags = (it.wear == 0) ? 2 : 1;
+  if (quest_item_count(player, "rag") < rags) {
+    add_msg("You need %d %s to patch it with.", rags, rags == 1 ? "rag" : "rags");
+    return;
+  }
+  bool reinforce = (it.wear == 0);
+  start_work(WORK_MEND, it.get_uid(), player->pos, -1, "",
+             reinforce ? 40 : 20,
+             std::string(reinforce ? "reinforcing your " : "mending your ") + it.get_name());
+}
+
+void Game::finish_mend()
+{
+  Item* it = player->ref_item_uid(work.index);
+  if (!it || it->get_item_class() != ITEM_CLASS_CLOTHING) {
+    return;
+  }
+  bool reinforce = (it->wear == 0);
+  int rags = reinforce ? 2 : 1;
+  if (quest_item_count(player, "rag") < rags) {
+    add_msg("You've run out of rags.");
+    return;
+  }
+  quest_take_items(player, "rag", rags);
+  int skill = player->skills.get_level(SKILL_SURVIVAL);
+  int chance = reinforce ? 35 + 8 * skill : 70 + 5 * skill;
+  if (rng(1, 100) <= chance) {
+    it->wear--;
+    add_msg(reinforce ? "You reinforce your %s." : "You mend your %s.", it->get_name().c_str());
+    player->gain_experience(2);
+  } else if (!reinforce && one_in(6) && it->wear < 4) {
+    it->wear++;
+    add_msg("<c=yellow>The patch tears loose and takes more of your %s with it.<c=/>",
+            it->get_name().c_str());
+  } else {
+    add_msg("The patch on your %s won't hold.", it->get_name().c_str());
+  }
+}
+

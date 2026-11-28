@@ -256,8 +256,8 @@ void Monster::drop_loot()
     const Loot l[] = { { "Ruger Mini-14", 35 }, { "5.56 NATO", 50 },
                        { "baton", 50 }, { "boots", 70 }, { "cargo pants", 50 },
                        { "jean jacket", 40 }, { "bandages", 40 }, { "water", 40 },
-                       { "cap", 30 } };
-    drop_from(l, 9, pos);
+                       { "cap", 30 }, { "ballistic vest", 6 }, { "combat helmet", 5 } };
+    drop_from(l, 11, pos);
   } else if (n == "bandit" || n == "bandit rifleman") {
     drop_one(blades, 4, 70, pos);
     drop_one(booze, 4, 50, pos);
@@ -266,8 +266,9 @@ void Monster::drop_loot()
                        { "bundle of money", 30 }, { "bandages", 20 } };
     drop_from(l, 6, pos);
     if (n == "bandit rifleman") {
-      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO", 50 } };
-      drop_from(r, 2, pos);
+      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO", 50 }, { "plate carrier", 3 },
+                         { "combat boots", 8 } };
+      drop_from(r, 4, pos);
     }
   }
 }

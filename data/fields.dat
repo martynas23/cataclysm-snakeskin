@@ -247,3 +247,21 @@ name: corrosive gas
     fire: 3
   done
 done
+
+# Snakeskin: a fire laid in a stove, fireplace or fire pit (hearth.cpp).  It
+# never spreads and burns down at one point a turn; fuel you add stacks.
+name: hearth fire
+  spread_chance: 0
+  spread_cost: 99999
+  flags: solid
+  level:
+    name: hearth fire
+    glyph: 4 yellow black
+    duration: 600
+    duration_lost_without_fuel: 0
+    danger: 60
+    verb: burns
+    parts_hit: legs
+    fire: 4
+  done
+done

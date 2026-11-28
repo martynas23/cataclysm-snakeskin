@@ -50,11 +50,10 @@ name: sofa
   Smash:
     failure_sound: "whack."
     success_sound: "crunch."
-    armor: bash 15
+    armor: bash 3
     armor: pierce 20
-    ignore_chance: 40
   Done
-  Components: c:4 wood plank
+  Components: c:3 wood plank / c:4 rag
   flags: flammable
 done
 
@@ -63,7 +62,11 @@ name: plastic chair
   move_cost:  300
   height:      35
   weight:     120
-  HP:          50
+  HP:          20
+  Smash:
+    failure_sound: "whack."
+    success_sound: "crack!"
+  done
 done
 
 name: stool

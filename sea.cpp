@@ -773,13 +773,7 @@ void Game::damage_hull(int amount, std::string why)
   if (boat.hull <= 0) {
     boat.hull = 0;
     draw_all();
-    popup("Water pours through the broken hull faster than you can bail. The "
-          "%s rolls over and sinks, taking everything in her hold with her. "
-          "The shore is too far. The cold takes you before the dead do.",
-          boat.name.c_str());
-    add_msg("<c=red>The %s goes down. You drown.<c=/>", boat.name.c_str());
-    game_over = true;
-    player->action_points = 0;
+    boat_sunk();                              // swim.cpp: into the water
   }
 }
 

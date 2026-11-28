@@ -441,6 +441,12 @@ bool Game::save_game()
     out << " " << body_heat[i] << " " << body_wet[i] << " " << body_clock[i];
   }
   out << "\n";
+  out << "BUILT " << built_by_you.size();          // optional: what you built
+  for (std::set<Point, Pointcomp>::iterator it = built_by_you.begin();
+       it != built_by_you.end(); it++) {
+    out << " " << it->x << " " << it->y;
+  }
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -844,6 +850,18 @@ bool Game::load_game(std::string world_name)
   } else {
     weather = WEATHER_CLEAR;
     weather_until = 0;
+  }
+  built_by_you.clear();
+  in >> std::ws;
+  if (in.peek() == 'B') {                    // optional: BUILT
+    std::string bt;
+    int n = 0;
+    in >> bt >> n;
+    for (int i = 0; i < n; i++) {
+      int x, y;
+      in >> x >> y;
+      built_by_you.insert(Point(x, y));
+    }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters
     if (story_marks[i].first >= 0 && story_marks[i].first < quests.size()) {

@@ -130,7 +130,7 @@ struct Part_def
   int price;             // at a shipyard
 };
 enum Work_kind { WORK_NONE = 0, WORK_CRAFT, WORK_BUILD, WORK_INSTALL,
-                 WORK_REMOVE };
+                 WORK_REMOVE, WORK_MEND };
 struct Work
 {
   int kind, index, cell;
@@ -460,9 +460,34 @@ public:
   bool debug_spawn_ship(int kind);
   int on_ship;                           // the ship whose deck you're standing on, or -1
   bool stow_item(Item it);               // into your pack if it fits; no questions
-  void ship_hold_menu(int id, bool sinking);
+  void ship_hold_menu(int id, int mode);  // 0 search, 1 she sinks after, 2 you take her
   bool step_onto_ship(Tripoint target);  // from your boat, a pier or the shore
+// swim.cpp
+  int swim_breath;                       // turns of hard swimming left in you
+  bool swimming();                       // in deep water, nothing under you
+  bool clinging();                       // holding on to floating wreckage
+  bool swim_move(Tripoint target);       // a stroke into deep water
+  void swim_tick();
+  void boat_sunk();                      // into the water you go
+  bool rescue_aboard(Tripoint target);   // a friendly crew haul you out
+  bool claim_ship(int id);               // an abandoned ship becomes yours
+  void debug_teleport_quiet(Point wt);
+// arson (game.cpp)
+  std::map<int, int> arson_day;          // settlement -> day its buildings last burned by you
+  std::map<int, int> arson_tiles;        // faction -> tiles of theirs you've burned (this session)
+  void arson_burned(Tripoint local);     // a fire you set took one of their tiles
+  bool crime_by_fire;                    // property_crime: you set it alight
+  int rain_on_fire(Tripoint local);      // extra burn-down for an open fire in the rain
+// mending clothes (workshop.cpp): a sewing kit and rags
+  void mend_clothing();
+  void finish_mend();
+// hearth.cpp
+  bool is_hearth(const std::string &terrain);  // wood stove, fireplace, fire pit
+  int hearth_burning(Tripoint t);        // turns of fire left there
+  bool tend_hearth(Tripoint t);          // light it or feed it
+  bool near_fire();                      // warmed by a fire (climate)
   bool crew_ashore(int uid);             // one of a landing party
+  bool ships_at_war(const Ship_info &a, const Ship_info &b);  // bandits and everyone else
   bool crew_return(Monster* m);          // a recalled crewman's turn: back aboard
   void land_crew(int id);                // put her fighters ashore near you
   bool shore_tile(Tripoint p);           // dry, open ground a man can stand on
@@ -618,6 +643,7 @@ public:
   std::map<int, int> tribute_day;       // settlement -> day it last paid you
 // plants.cpp: fruit trees and bushes, picked once a season
   std::map<Point, int, Pointcomp> plants_picked;  // abs tile -> year*4+season
+  std::set<Point, Pointcomp> built_by_you;        // abs tiles you built: yours to wreck
   bool plant_picked(Tripoint abs);
   bool harvest_plant(Tripoint local);
   std::vector<std::pair<int, int> > story_marks;   // load: quest index -> chapter

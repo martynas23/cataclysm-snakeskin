@@ -239,6 +239,10 @@ void Game::board_boat(Tripoint target)
 
 void Game::toggle_helm()
 {
+  if (!aboard && on_ship >= 0 && ships.count(on_ship) && ships[on_ship].derelict) {
+    claim_ship(on_ship);                     // an empty ship's wheel: take her
+    return;
+  }
   if (!aboard) {
     add_msg("You're not aboard.");
     return;

@@ -138,6 +138,11 @@ int quest_item_count(Player* p, const std::string &name)
   return count_items(p, name);
 }
 
+void quest_take_items(Player* p, const std::string &name, int n)
+{
+  take_items(p, name, n);
+}
+
 // Snakeskin: retrieval quests keep their landmark in target_place as -10 - i
 std::string quest_wrap(const std::string &text, int width)
 {

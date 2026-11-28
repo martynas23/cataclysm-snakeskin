@@ -490,8 +490,36 @@ bool Tile::damage(Damage_type type, int dam)
   return false;
 }
 
+// Snakeskin: what's left of a smashed thing ("1-3 wood plank / 0-2 nails").
+// Items are looked up here, not at load (terrain loads before items).
+void drop_debris(const std::string &spec, std::vector<Item> &items)
+{
+  std::stringstream ss(spec);
+  std::string part;
+  while (std::getline(ss, part, '/')) {
+    part = trim(part);
+    if (part.empty()) continue;
+    int lo = 1, hi = 1;
+    size_t sp = part.find(' ');
+    std::string count = part.substr(0, sp);
+    if (sp != std::string::npos && !count.empty() && isdigit(count[0])) {
+      size_t dash = count.find('-');
+      lo = atoi(count.c_str());
+      hi = (dash == std::string::npos) ? lo : atoi(count.c_str() + dash + 1);
+      part = trim(part.substr(sp + 1));
+    }
+    Item_type* it = ITEM_TYPES.lookup_name(part);
+    if (!it) continue;
+    int n = rng(lo, hi);
+    for (int i = 0; i < n; i++) items.push_back(Item(it));
+  }
+}
+
 void Tile::destroy()
 {
+  if (terrain && !terrain->debris.empty()) {
+    drop_debris(terrain->debris, items);
+  }
 // If HP is negative, then we run damage *again* with the extra damage
   int extra = 0 - hp;
   Terrain* result = TERRAIN.lookup_name( terrain->destroy_result );
@@ -2112,7 +2140,7 @@ bool Map::remove_item_uid(int uid)
 
 bool Map::add_field(Field_type* type, Tripoint pos, std::string creator)
 {
-  return add_field(type, pos.x, pos.y, pos.z);
+  return add_field(type, pos.x, pos.y, pos.z, creator);
 }
 
 bool Map::add_field(Field_type* type, int x, int y, int z, std::string creator)

@@ -1507,8 +1507,30 @@ void Entity::sheath_weapon()
   }
 }
 
+// Snakeskin: one under-layer, one ordinary layer and one outer layer on each
+// body part (socks and one pair of shoes; a shirt, a sweater and a coat)
+Item* Entity::wear_conflict(Item &it)
+{
+  if (it.get_item_class() != ITEM_CLASS_CLOTHING) return NULL;
+  Item_type_clothing* a = static_cast<Item_type_clothing*>(it.get_type());
+  for (int i = 0; i < items_worn.size(); i++) {
+    if (items_worn[i].get_uid() == it.get_uid() ||
+        items_worn[i].get_item_class() != ITEM_CLASS_CLOTHING) continue;
+    Item_type_clothing* b = static_cast<Item_type_clothing*>(items_worn[i].get_type());
+    if (a->layer != b->layer) continue;
+    for (int p = 0; p < BODY_PART_MAX; p++) {
+      if (a->covers[p] && b->covers[p]) return &items_worn[i];
+    }
+  }
+  return NULL;
+}
+
 void Entity::wear_item_uid(int uid)
 {
+  Item* has = ref_item_uid(uid);
+  if (has && wear_conflict(*has)) {
+    return;
+  }
   if (weapon.is_real() && weapon.get_uid() == uid) {
     if (weapon.get_item_class() == ITEM_CLASS_CLOTHING) {
       items_worn.push_back(weapon);
@@ -1978,6 +2000,10 @@ std::string Entity::wear_item_message(Item &it)
   }
   if (is_wearing_item_uid(uid)) { 
     return "You're already wearing that.";
+  }
+  Item* in_way = wear_conflict(it);
+  if (in_way) {
+    return "You're already wearing " + in_way->get_name_indefinite() + ".";
   }
   std::stringstream ret;
   ret << get_name_to_player() << " " << conjugate("put") << " on " <<

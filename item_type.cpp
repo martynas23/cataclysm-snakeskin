@@ -38,6 +38,7 @@ Item_type_clothing::Item_type_clothing()
   encumbrance = 0;
   warmth = 0;
   waterproof = false;
+  layer = 1;
   for (int i = 0; i < BODY_PART_MAX; i++) {
     covers[i] = false;
   }
@@ -453,6 +454,12 @@ bool Item_type_clothing::handle_data(std::string ident, std::istream &data)
 
   } else if (ident == "warmth:") {
     data >> warmth;
+    std::getline(data, junk);
+
+  } else if (ident == "layer:") {
+    std::string l;
+    data >> l;
+    layer = (l == "under") ? 0 : (l == "outer") ? 2 : 1;
     std::getline(data, junk);
 
   } else if (ident == "waterproof:") {

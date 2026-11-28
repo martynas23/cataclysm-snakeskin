@@ -279,6 +279,10 @@ bool Terrain::load_data(std::istream &data)
       std::getline(data, destroy_result);
       destroy_result = trim(destroy_result);
 
+    } else if (ident == "debris:") {
+      std::getline(data, debris);
+      debris = trim(debris);
+
     } else if (ident == "signal:") {
       std::string signal_name;
       std::getline(data, signal_name);

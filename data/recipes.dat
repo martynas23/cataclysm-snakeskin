@@ -242,3 +242,11 @@ recipe: nails from scrap
   tool: hammer
   component: scrap metal 3
 done
+
+recipe: fire drill
+  category: basics
+  result: fire drill 1
+  time: 15
+  component: tree branch 2 | chunk of wood 2
+  component: rag 2 | rope 1
+done

@@ -122,6 +122,7 @@ public:
   bool covers[BODY_PART_MAX];
   int warmth;        // Snakeskin: degrees C it adds on the parts it covers
   bool waterproof;   // keeps the rain off what it covers
+  int layer;         // Snakeskin: 0 under, 1 normal, 2 outer - one of each per body part
 
 };
 

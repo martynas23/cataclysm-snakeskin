@@ -69,6 +69,7 @@ public:
 
   virtual void heal_damage(int damage, HP_part part = HP_PART_NULL);
   virtual int  get_armor(Damage_type damtype, Body_part part = BODY_PART_NULL);
+  virtual void absorb_damage(Damage_type damtype, int &damage, Body_part part);
   virtual int  get_protection(Body_part part = BODY_PART_NULL);
 
 // Interface & status functions

@@ -92,6 +92,7 @@ struct Terrain
   Terrain_smash smash;
   bool smashable;
   std::string destroy_result;
+  std::string debris;   // Snakeskin: "1-3 wood plank / 0-2 nails" left when destroyed
 // A map of what happens when a tool's signal is applied
   std::map<std::string,Terrain_signal_handler> signal_handlers;
 

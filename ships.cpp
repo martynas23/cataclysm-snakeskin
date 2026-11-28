@@ -50,6 +50,11 @@ std::string num(int n)
 
 } // namespace
 
+const char* ship_kind_name(int k)
+{
+  return (k >= 0 && k < SHIP_KIND_MAX) ? SHIP_NAME[k] : "ship";
+}
+
 Tripoint Game::ship_local(const Ship_info &si)
 {
   return to_local(si.pos);
@@ -105,6 +110,12 @@ bool Game::ship_hostile(const Ship_info &si)
   return false;
 }
 
+bool Game::ships_at_war(const Ship_info &a, const Ship_info &b)
+{
+  if (a.derelict || b.derelict) return false;
+  return (a.kind == SHIP_BANDIT) != (b.kind == SHIP_BANDIT);
+}
+
 // Who a crewman fights: you if his ship is against you, and the dead
 bool Game::crew_enemy(Entity* crewman, Entity* other)
 {
@@ -113,6 +124,10 @@ bool Game::crew_enemy(Entity* crewman, Entity* other)
   }
   if (other->is_player()) {
     return ship_hostile(ships[crew_ship[crewman->uid]]);
+  }
+// Another ship's crew: bandits and honest boats fight on sight
+  if (crew_ship.count(other->uid) && ships.count(crew_ship[other->uid])) {
+    return ships_at_war(ships[crew_ship[crewman->uid]], ships[crew_ship[other->uid]]);
   }
   Monster* m = other->is_monster() ? static_cast<Monster*>(other) : NULL;
   std::string g = (m && m->type && m->type->genus) ? m->type->genus->name : "";
@@ -538,6 +553,17 @@ void Game::ships_tick()
       si.best_d = 999999;
     }
     bool fights = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT);
+// The nearest ship she's at war with: patrols and bandits go for each other
+// (and bandits for any honest boat); honest boats run from bandits
+    int foe = -1, foe_d = 9999;
+    for (std::map<int, Ship_info>::iterator ot = ships.begin(); ot != ships.end(); ot++) {
+      if (ot->first == id || !ships_at_war(si, ot->second)) continue;
+      int od = rl_dist(Point(si.pos.x, si.pos.y), Point(ot->second.pos.x, ot->second.pos.y));
+      if (od < foe_d) {
+        foe_d = od;
+        foe = ot->first;
+      }
+    }
     float dx, dy;
     if (hostile && fights && d <= 30) {       // after you
       dx = player->pos.x - lp.x;
@@ -545,6 +571,12 @@ void Game::ships_tick()
     } else if (si.angry && !fights && d <= 25) {   // away from you
       dx = lp.x - player->pos.x;
       dy = lp.y - player->pos.y;
+    } else if (foe != -1 && fights && foe_d <= 25 && foe_d > 2) {   // after her
+      dx = ships[foe].pos.x - si.pos.x;
+      dy = ships[foe].pos.y - si.pos.y;
+    } else if (foe != -1 && !fights && foe_d <= 15) {               // away from her
+      dx = si.pos.x - ships[foe].pos.x;
+      dy = si.pos.y - ships[foe].pos.y;
     } else {
       if (there && si.kind != SHIP_FISHER) {  // past you: on to where she's bound
         if (si.goal.x >= 0) {
@@ -874,7 +906,7 @@ bool Game::step_onto_ship(Tripoint target)
 }
 
 // What's aboard her: take what you want, a thing at a time or all that fits
-void Game::ship_hold_menu(int id, bool sinking)
+void Game::ship_hold_menu(int id, int mode)
 {
   extern int TERM_COLS, TERM_ROWS;
   if (!ships.count(id)) {
@@ -888,7 +920,8 @@ void Game::ship_hold_menu(int id, bool sinking)
     std::string title = std::string("ABOARD THE ABANDONED ") + SHIP_NAME[ships[id].kind];
     for (int c = 0; c < title.size(); c++) title[c] = toupper(title[c]);
     w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s%s", title.c_str(),
-               sinking ? "  (what you leave goes down with her)" : "");
+               mode == 1 ? "  (what you leave goes down with her)" :
+               mode == 2 ? "  (what you leave goes over the side)" : "");
     w.putstr_n(1, 1, c_ltgray, c_black, TERM_COLS - 2, "Carrying %d/%d weight, %d/%d volume",
                player->current_weight(), player->maximum_weight(),
                player->current_volume(), player->maximum_volume());
@@ -952,7 +985,7 @@ bool Game::ship_interact()
                          SHIP_NAME[si.kind], (int)si.hold.size(),
                          si.hold.size() == 1 ? "thing" : "things");
   if (ch == 'a') {
-    ship_hold_menu(id, false);
+    ship_hold_menu(id, 0);
     player->use_ap(100);
     return true;
   }
@@ -1026,7 +1059,7 @@ bool Game::ship_interact()
   if (floated > 0) ss << "; her cargo goes over the side in crates";
   ss << ".";
   add_msg("%s", ss.str().c_str());
-  ship_hold_menu(id, true);                  // pick through it, then she goes
+  ship_hold_menu(id, 1);                  // pick through it, then she goes
   add_msg("The bare hull settles and goes under.");
   remove_ship(id);
   player->set_activity(PLAYER_ACTIVITY_WAIT, MINUTES(60) * 100);

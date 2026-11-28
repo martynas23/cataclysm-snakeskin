@@ -268,7 +268,7 @@ void Game::body_tick()
                     b == BODY_PART_LEFT_HAND || b == BODY_PART_RIGHT_HAND ||
                     b == BODY_PART_LEFT_FOOT || b == BODY_PART_RIGHT_FOOT);
       if (seen[hp] && minor) continue;
-      warmth[hp] += minor ? c->warmth * 0.5f : c->warmth;
+      warmth[hp] += (minor ? c->warmth * 0.5f : c->warmth) * it.wear_warmth();
       seen[hp] = true;
       if (c->waterproof && !minor) dry_cover[hp] = true;
       if (c->waterproof) sealed[hp] += minor ? c->warmth * 0.5f : c->warmth;
@@ -282,13 +282,7 @@ void Game::body_tick()
   Point wt = player_world_tile();
   float water_t = (worldmap ? worldmap->get_temperature(wt.x, wt.y) : 15) +
                   season_offset(time) * 0.6f - 2.0f;
-  bool fire = false;
-  for (int dx = -3; dx <= 3 && !fire; dx++) {
-    for (int dy = -3; dy <= 3 && !fire; dy++) {
-      Tile* t = map->get_tile(player->pos + Point(dx, dy));
-      fire = t && t->field.is_valid() && t->field.type && t->field.type->name == "fire";
-    }
-  }
+  bool fire = near_fire();       // hearth.cpp: an open fire, or a stove heating the room
   int rain = 0;
   if (!indoors) {
     switch (w) {

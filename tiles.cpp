@@ -1508,7 +1508,29 @@ void Game::draw_tiles_view()
         Item &it = t->items.back();
         draw_thing("item", it.get_name(), it.top_glyph(), px, py);
       }
-      if (t->field.is_valid()) {
+      if (t->field.is_valid() && t->field.type && t->field.type->name == "hearth fire") {
+// A fire laid in a stove or pit: small flames over it, not the tileset's
+// solid blaze (which hides the stove)
+        int w = TW_DRAW, h = TH_DRAW;
+        unsigned int seed = hash3(tx, ty, GAME.time.get_turn());
+        for (int k = 0; k < 3; k++) {
+          float cx = px + w * (0.32f + 0.18f * k) + (int)((seed >> (k * 3)) % 3) - 1;
+          float base = py + h * 0.78f;
+          float fh = h * (k == 1 ? 0.42f : 0.30f) * (0.85f + ((seed >> (k * 5)) % 4) * 0.08f);
+          float fw = w * 0.11f;
+          for (int yy = 0; yy < (int)fh; yy++) {
+            float f = yy / fh;                 // 0 at the base, 1 at the tip
+            float half = fw * (1.0f - f) * (f < 0.25f ? 0.7f + f * 1.2f : 1.0f);
+            for (int xx = (int)(-half); xx <= (int)half; xx++) {
+              float edge = half > 0 ? std::fabs((float)xx) / (half + 0.5f) : 1.0f;
+              unsigned int col = (edge < 0.4f && f < 0.6f) ? 0xFFF2A0 :
+                                 (edge < 0.75f ? 0xFFA020 : 0xD8401A);
+              int x = (int)cx + xx, y = (int)base - yy;
+              if (cv.visible(x, y)) cv.blend(x, y, col, 235);
+            }
+          }
+        }
+      } else if (t->field.is_valid()) {
 // By the field's type ("acid"), not its strength ("acid splatter")
         draw_thing("field", t->field.type ? t->field.type->name :
                    t->field.get_name(), t->field.top_glyph(), px, py);

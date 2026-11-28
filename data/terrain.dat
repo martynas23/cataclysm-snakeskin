@@ -77,6 +77,7 @@ name: underbrush
     ignore_chance: 25
   done
   flags: flammable plural mutable
+  debris: 0-2 tree branch
 done
 
 name: small tree
@@ -90,6 +91,7 @@ name: small tree
     armor: bash 1d10 + 5
   done
   flags: flammable mutable
+  debris: 1-3 tree branch
 done
 
 name: hedge
@@ -105,6 +107,7 @@ name: hedge
     ignore_chance: 10
   done
   flags: opaque flammable
+  debris: 1-3 tree branch
 done
 
 name: sand
@@ -206,6 +209,12 @@ name: short stone wall
   destroy: rubble
   flags: opaque
   height: 25
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 18
+  done
+  debris: 1-3 rock
 done
 
 name: stone wall
@@ -214,6 +223,12 @@ name: stone wall
   hp: 800
   destroy: rubble
   flags: opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 22
+  done
+  debris: 2-4 rock
 done
 
 name: short wood wall
@@ -223,6 +238,12 @@ name: short wood wall
   destroy: rubble
   flags: opaque flammable
   height: 25
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 1-2 wood plank / 0-3 nails
 done
 
 name: wood wall
@@ -231,6 +252,12 @@ name: wood wall
   hp: 400
   destroy: rubble
   flags: opaque flammable
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 8
+  done
+  debris: 1-3 wood plank / 0-4 nails
 done
 
 name: column
@@ -239,6 +266,12 @@ name: column
   hp: 400
   destroy: rubble
   flags: opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 20
+  done
+  debris: 1-3 rock
 done
 
 name: wood column
@@ -247,6 +280,12 @@ name: wood column
   hp: 400
   destroy: rubble
   flags: opaque flammable
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 8
+  done
+  debris: 1-2 wood plank / 1-3 chunk of wood
 done
 
 name: cubicle wall
@@ -263,6 +302,7 @@ name: cubicle wall
     armor: pierce 2d6
   done
   flags: opaque flammable
+  debris: 1-2 wood plank
 done
 
 name: picket fence
@@ -277,6 +317,7 @@ name: picket fence
     armor: bash 1d7
   done
   flags: opaque flammable
+  debris: 1-2 wood plank / 0-2 nails
 done
 
 name: stockade fence
@@ -291,6 +332,7 @@ name: stockade fence
     armor: bash 1d8
   done
   flags: opaque flammable
+  debris: 1-3 chunk of wood
 done
 
 name: chain-link fence
@@ -306,6 +348,7 @@ name: chain-link fence
     armor: bash 1d10
     armor: cut 3d8
   done
+  debris: 1-3 scrap metal
 done
 
 name: iron fence
@@ -314,6 +357,12 @@ name: iron fence
   height: 80
   hp: 80
   destroy: pavement
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 12
+  done
+  debris: 1-3 scrap metal / 0-1 metal pole
 done
 
 name: field fence
@@ -329,6 +378,7 @@ name: field fence
     armor: cut 1d6
   done
   flags: flammable no_items
+  debris: 1-2 wood plank
 done
 
 name: floor
@@ -446,6 +496,12 @@ name: door frame
   hp: 150
   destroy: floor
   flags: flammable floor
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 1-2 wood plank
 done
 
 name: broken door
@@ -474,6 +530,7 @@ name: broken door
     armor: pierce 1d10 + 4
   done
   flags: flammable
+  debris: 1-2 wood plank / 0-2 nails
 done
 
 name: open broken door
@@ -489,6 +546,11 @@ name: open broken door
   done
 
   flags: flammable
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+  done
+  debris: 1-2 wood plank / 0-2 nails
 done
 
 name: closed door
@@ -533,6 +595,10 @@ name: open door
   done
 
   flags: flammable
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+  done
 done
 
 name: locked door
@@ -617,6 +683,12 @@ name: window frame
   hp: 150
   destroy: rubble
   flags: flammable no_items
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 4
+  done
+  debris: 1-2 wood plank
 done
 
 name: window
@@ -650,6 +722,7 @@ name: display rack
   done
 
   flags: flammable container
+  debris: 1-3 scrap metal
 done
 
 name: display fridge
@@ -674,15 +747,27 @@ name: broken display fridge
   hp: 100
   destroy: rubble
   flags: container
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 4
+  done
+  debris: 1-3 scrap metal
 done
 
 name: counter
   glyph: % blue black
   movecost: 180
   height: 25
-  hp: 250
+  hp: 120
   destroy: rubble
   flags: flammable opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 2-3 wood plank / 0-3 nails
 done
 
 name: conveyor belt
@@ -692,6 +777,12 @@ name: conveyor belt
   hp: 50
   destroy: rubble
   flags: flammable
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 2-4 scrap metal / 0-2 rag
 done
 
 name: stairs up
@@ -799,6 +890,14 @@ name: stove
   movecost: 0
   height: 30
   flags: opaque container
+  hp: 120
+  destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 10
+  done
+  debris: 3-5 scrap metal
 done
   
 name: bed
@@ -808,6 +907,12 @@ name: bed
   height: 20
   destroy: floor
   flags: flammable opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 4
+  done
+  debris: 2-3 wood plank / 2-4 rag
 done
 
 name: shelves
@@ -823,6 +928,7 @@ name: shelves
   done
 
   flags: flammable opaque plural container
+  debris: 1-3 wood plank / 0-2 nails
 done
 
 name: dresser
@@ -837,6 +943,7 @@ name: dresser
   done
 
   flags: flammable container
+  debris: 2-3 wood plank / 0-2 nails
 done
 
 name: sink
@@ -844,6 +951,12 @@ name: sink
   movecost: 0
   hp: 30
   destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 1-2 scrap metal
 done
 
 name: toilet
@@ -851,6 +964,12 @@ name: toilet
   movecost: 150
   hp: 50
   destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 1-2 rock
 done
 
 name: fridge
@@ -860,6 +979,12 @@ name: fridge
   hp: 100
   destroy: rubble
   flags: opaque container
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 8
+  done
+  debris: 2-4 scrap metal
 done
 
 name: safe
@@ -878,6 +1003,12 @@ name: safe
   done
 
   flags: sealed container opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 30
+  done
+  debris: 4-6 scrap metal
 done
 
 name: open safe
@@ -886,6 +1017,12 @@ name: open safe
   height: 50
   hp: 250
   destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 30
+  done
+  debris: 4-6 scrap metal
 done
 
 name: dumpster
@@ -895,6 +1032,12 @@ name: dumpster
   hp: 200
   destroy: rubble
   flags: container
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 12
+  done
+  debris: 4-8 scrap metal
 done
 
 name: gas pump
@@ -904,6 +1047,12 @@ name: gas pump
   hp: 80
   destroy: rubble
   flags: explosive
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 10
+  done
+  debris: 2-4 scrap metal
 done
 
 # Purely cosmetic (for now...)
@@ -913,6 +1062,12 @@ name: air pump
   height: 75
   hp: 80
   destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 10
+  done
+  debris: 2-3 scrap metal
 done
 
 name: affixed bench
@@ -921,6 +1076,12 @@ name: affixed bench
   height: 30
   hp:     50
   destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 1-3 scrap metal
 done
 
 name: affixed table
@@ -929,6 +1090,12 @@ name: affixed table
   height: 50
   hp:     60
   destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 1-3 scrap metal
 done
 
 name: server rack
@@ -941,6 +1108,7 @@ name: server rack
   done
   destroy: rubble
   flags: flammable container
+  debris: 2-4 scrap metal
 done
 
 name: grave
@@ -973,6 +1141,7 @@ name: wood railing
   done
   destroy: wood floor
   flags: no_items
+  debris: 1-2 wood plank
 done
 
 name: machinery
@@ -988,6 +1157,7 @@ name: machinery
   done
   destroy: rubble
   flags: opaque plural
+  debris: 3-6 scrap metal
 done
 
 name: snack machine
@@ -1017,6 +1187,7 @@ name: broken snack machine
   done
   destroy: rubble
   flags: container
+  debris: 2-4 scrap metal
 done
 
 name: ticket dispenser
@@ -1031,6 +1202,7 @@ name: ticket dispenser
     armor: cut 3d10
   done
   destroy: rubble
+  debris: 1-2 scrap metal
 done
 
 name: projector
@@ -1046,6 +1218,7 @@ name: projector
     armor: pierce 5d8
   done
   destroy: rubble
+  debris: 1-2 scrap metal
 done
 
 name: mall map
@@ -1116,6 +1289,7 @@ name: dead tree
     armor: bash 1d20 + 30
   done
   flags: flammable mutable
+  debris: 2-4 tree branch / 0-1 log
 done
 
 name: stump
@@ -1237,4 +1411,34 @@ name: flagstone floor
   glyph: . ltgray black
   movecost: 100
   flags: floor indoors
+done
+
+# Snakeskin: hearths (hearth.cpp) - e to light or feed
+name: wood stove
+  glyph: { ltred black
+  movecost: 0
+  height: 40
+  hp: 150
+  destroy: rubble
+  smash:
+    failure_sound: "clang."
+    success_sound: "crash!"
+    armor: bash 10
+  done
+  debris: 3-5 scrap metal
+done
+
+name: fireplace
+  glyph: { brown black
+  movecost: 0
+  height: 60
+  hp: 400
+  destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 18
+  done
+  flags: opaque
+  debris: 2-4 rock
 done

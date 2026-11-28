@@ -725,7 +725,17 @@ void Field::process(Map* map, Tripoint pos)
 
   duration--;
 
+// Snakeskin: rain damps an open fire; a fire you set that burns down someone's
+// building is arson (game.cpp)
+  std::string burning = map->get_name(pos);
+  if (type->name == "fire") {
+    duration -= GAME.rain_on_fire(pos);
+  }
+
   bool found_fuel = consume_fuel(map, pos);
+  if (creator == "you" && map->get_name(pos) != burning) {
+    GAME.arson_burned(pos);
+  }
 // Lose extra duration if we didn't find fuel
   if (!found_fuel && level_data) {
     duration -= level_data->duration_lost_without_fuel;

@@ -17,6 +17,7 @@ Item::Item(Item_type* T)
   charges = 0;
   subcharges = 0;
   fire_mode = 0;
+  wear = 0;
   hp = 100;   // TODO: Use Item_type durability instead
   corpse = NULL;
   active = ITEM_ACTIVE_OFF;
@@ -51,6 +52,8 @@ Item::Item(const Item &rhs)
   fire_mode   = rhs.fire_mode;
   active      = rhs.active;
   corpse      = rhs.corpse;
+  hp          = rhs.hp;
+  wear        = rhs.wear;
 // Note lack of UID copy - is this correct?
 
   if (!rhs.contents.empty()) {
@@ -75,6 +78,8 @@ Item& Item::operator=(const Item& rhs)
   fire_mode   = rhs.fire_mode;
   uid         = rhs.uid;    // Will this cause bugs?
   corpse      = rhs.corpse;
+  hp          = rhs.hp;
+  wear        = rhs.wear;
 
   contents.clear();
   if (!rhs.contents.empty()) {
@@ -238,12 +243,40 @@ std::string Item::get_name_plural()
   return ret.str();
 }
 
+std::string Item::wear_word()
+{
+  switch (wear) {
+    case -1: return "++";
+    case 1:  return "scratched";
+    case 2:  return "ripped";
+    case 3:  return "torn";
+    case 4:  return "shredded";
+  }
+  return "";
+}
+
+float Item::wear_armor()
+{
+  const float m[] = { 1.25f, 1.0f, 0.85f, 0.65f, 0.45f, 0.25f };
+  return m[std::max(-1, std::min(4, wear)) + 1];
+}
+
+float Item::wear_warmth()
+{
+  return wear > 0 ? 1.0f - 0.1f * wear : 1.0f;
+}
+
 std::string Item::get_name_full()
 {
   if (!type) {
     return "typeless item (0)";
   }
   std::stringstream ret;
+  if (wear == -1) {
+    ret << "<c=ltgreen>++<c=/> ";
+  } else if (wear > 0) {
+    ret << "<c=" << (wear >= 3 ? "ltred" : "yellow") << ">" << wear_word() << "<c=/> ";
+  }
   ret << get_name();
   ret << get_contents_suffix();
 
@@ -1092,6 +1125,9 @@ std::string Item::save_data()
   ret << "Charges: " << charges << std::endl;
   ret << "Subcharges: " << subcharges << std::endl;
   ret << "HP: " << hp << std::endl;
+  if (wear != 0) {
+    ret << "Wear: " << wear << std::endl;
+  }
   ret << "Fire_mode: " << fire_mode << std::endl;
   ret << "UID: " << uid << std::endl;
   if (active != ITEM_ACTIVE_OFF) {
@@ -1167,6 +1203,10 @@ bool Item::load_data(std::istream& data)
 
     } else if (ident == "hp:") {
       data >> hp;
+      std::getline(data, junk);
+
+    } else if (ident == "wear:") {
+      data >> wear;
       std::getline(data, junk);
 
     } else if (ident == "fire_mode:") {

@@ -261,6 +261,7 @@ public:
  */
   virtual std::string drop_item_message     (Item &it);
   virtual std::string wear_item_message     (Item &it);
+  Item* wear_conflict(Item &it);   // worn thing on the same layer of a body part
   virtual std::string take_off_item_message (Item &it);
   virtual std::string wield_item_message    (Item &it);
   virtual std::string apply_item_message    (Item &it);

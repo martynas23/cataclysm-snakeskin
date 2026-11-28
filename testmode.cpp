@@ -196,6 +196,29 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       out << row << "\n";
     }
   }
+// {toship}: into the water just west of an empty ship's hull (then l climbs)
+  if (cmd == "toship" && map && player) {
+    for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+      if (!it->second.derelict && arg != "any") continue;
+      std::vector<Tripoint> hull = ship_tiles(ship_local(it->second), it->second,
+                                              it->second.hx, it->second.hy);
+      for (int i = 0; i < hull.size(); i++) {
+        Tripoint w(hull[i].x - 1, hull[i].y, hull[i].z);
+        if (ship_covering(w) == -1 && map->has_flag(TF_WATER, w) && !entities.entity_at(w) &&
+            !boat_occupies(w)) {
+          aboard = false;
+          at_helm = false;
+          player->pos = w;
+          return;
+        }
+      }
+    }
+  }
+// {hull:n}: knock the boat's hull down to n (0 sinks her)
+  if (cmd == "hull" && boat.exists) {
+    int to = atoi(arg.c_str());
+    if (boat.hull > to) damage_hull(boat.hull - to, "(test)");
+  }
 // {wxstats:hours}: run the weather forward hour by hour (clock restored
 // after) and log how often each kind came up, by season
   if (cmd == "wxstats" && player) {
@@ -314,6 +337,12 @@ Point Game::debug_place(std::string where)
 
 void Game::debug_teleport(Point wt)
 {
+  debug_teleport_quiet(wt);
+  add_msg("(debug) You're at %d,%d.", player_world_tile().x, player_world_tile().y);
+}
+
+void Game::debug_teleport_quiet(Point wt)
+{
 // Move the map the way sailing does (shift_if_needed), so everyone keeps
 // their place in the world and is there when you come back
   int sx = (wt.x - MAP_SIZE / 2) - map->posx, sy = (wt.y - MAP_SIZE / 2) - map->posy;
@@ -359,5 +388,4 @@ void Game::debug_teleport(Point wt)
   }
   last_sea_tile = player_world_tile();
   reveal_chart(player_world_tile(), 2, true);
-  add_msg("(debug) You're at %d,%d.", player_world_tile().x, player_world_tile().y);
 }

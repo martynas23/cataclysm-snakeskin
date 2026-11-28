@@ -327,6 +327,24 @@ construction: fire pit
   terrain: fire pit
 done
 
+construction: wood stove
+  category: furniture
+  time: 90
+  tool: hammer
+  component: scrap metal 8
+  component: nails 6 | wood dowel 6
+  needs: ground
+  terrain: wood stove
+done
+
+construction: stone fireplace
+  category: furniture
+  time: 120
+  component: rock 14
+  needs: ground
+  terrain: fireplace
+done
+
 # ---- Earthworks
 
 construction: dig a pit

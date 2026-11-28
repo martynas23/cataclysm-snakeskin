@@ -526,6 +526,15 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
 
 - **Mortal figures, tougher zombies, landing parties (2026-11-28):** everyone in the legends now ages and dies (old worlds retire anyone over 100 on load). Zombies: genus hp 6d6+60, speed 85, accuracy 12, hit 12 bash, bite 14 pierce; fast/brute/drowned scaled up too. Plain zombies draw as one of mon_zombie_rot/tough/survivor by uid (the old mon_zombie looked like a gnome). Hostile bandit/patrol boats put their crews ashore after you, then call them back and sail off.
 
+- **Hearths, layers, armour and wear, smashing loot, swimming, claiming ships, ship fights, arson (2026-11-28):**
+  - **Hearths:** stoves, fireplaces and fire pits can be lit and fed.
+  - **Clothes:** one item per layer on each body part; armour works for the first time (it never did); clothing wears and can be mended or reinforced (++); rare combat armour.
+  - **Smashing:** breakable terrain drops debris.
+  - **Sinking:** a sunk boat is survivable - swim, drown, cling to wreckage, get rescued by a friendly crew.
+  - **Ships:** take abandoned ships with H; bandit and honest ships fight each other.
+  - **Arson:** fires you set count as arson and turn the owners against you.
+  - Details in CLAUDE.md 6.18.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

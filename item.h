@@ -122,6 +122,10 @@ public:
   int count;
   int charges, subcharges;
   int hp;
+  int wear;      // Snakeskin: clothing condition, -1 reinforced (++) .. 4 shredded
+  std::string wear_word();          // "++", "", "scratched", "ripped", "torn", "shredded"
+  float wear_armor();               // armour multiplier for the condition
+  float wear_warmth();              // warmth multiplier
   int fire_mode;  // Only applies to launchers (for now?) - it's an index for
                   // the type's std::vector<int> modes
 private:

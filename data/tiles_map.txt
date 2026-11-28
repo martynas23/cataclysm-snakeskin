@@ -83,6 +83,8 @@ terrain: snack machine = f_vending_c
 terrain: broken snack machine = f_vending_o
 terrain: fountain = t_water_pump
 terrain: fire pit = f_fireplace
+terrain: wood stove = f_woodstove
+terrain: fireplace = f_fireplace
 terrain: hole = t_pit
 terrain: empty = none
 terrain: hedge = t_shrub
@@ -142,6 +144,7 @@ monster: bandit rifleman = npc_female
 # --- fields
 field: smoke = fd_smoke
 field: fire = fd_fire
+field: hearth fire = fd_fire
 field: acid = fd_acid
 field: blood = fd_blood
 field: steam = fd_hot_air2

@@ -273,8 +273,17 @@ void next_letter(char &l)
 std::string fit_name(const std::string &s, int w)
 {
   if (w <= 1) return "";
-  if (s.size() <= w) return s;
-  return s.substr(0, w - 1) + "~";
+// Colour tags (<c=yellow>...<c=/>) take no room on screen
+  std::string plain;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s.compare(i, 3, "<c=") == 0) {
+      size_t e = s.find('>', i);
+      if (e != std::string::npos) { i = e; continue; }
+    }
+    plain += s[i];
+  }
+  if (plain.size() <= w) return s;
+  return plain.substr(0, w - 1) + "~";
 }
 }
 
@@ -721,20 +730,73 @@ int Player::get_armor(Damage_type damtype, Body_part part)
       Item_type* type = items_worn[i].get_type();
       Item_type_clothing* clothing = static_cast<Item_type_clothing*>(type);
       //debugmsg("%s covers %s and provides %d:%d:%d", items_worn[i].get_name().c_str(), body_part_name(part).c_str(), clothing->armor_bash, clothing->armor_cut, clothing->armor_pierce);
+      int a = 0;
       switch (damtype) {
         case DAMAGE_BASH:
-          ret += clothing->armor_bash;
+          a = clothing->armor_bash;
           break;
         case DAMAGE_CUT:
-          ret += clothing->armor_cut;
+          a = clothing->armor_cut;
           break;
         case DAMAGE_PIERCE:
-          ret += clothing->armor_pierce;
+          a = clothing->armor_pierce;
           break;
+      }
+      if (a > 0) {
+        float m = items_worn[i].wear_armor();
+        ret += std::max(m > 1.0f ? a + 1 : 0, (int)(a * m + 0.5f));
       }
     }
   }
   return ret;
+}
+
+// Snakeskin: worn armour takes the edge off a hit (it never did - the old
+// Item::absorb_damage skipped clothing), and the outermost thing over the spot
+// wears for it: scratched, ripped, torn, shredded, gone.  A sewing kit mends
+// it, and reinforces it (++) past new.
+void Player::absorb_damage(Damage_type damtype, int &damage, Body_part part)
+{
+  if (damage <= 0 || part == BODY_PART_NULL) {
+    return;
+  }
+  int armor = get_armor(damtype, part);
+  if (armor <= 0) {
+    return;
+  }
+  int before = damage;
+  damage -= rng(armor / 2, armor);
+  if (damage < 0) damage = 0;
+// The outermost piece over that spot takes the wear
+  int pick = -1, best_layer = -1;
+  for (int i = 0; i < items_worn.size(); i++) {
+    if (!items_worn[i].covers(part) ||
+        items_worn[i].get_item_class() != ITEM_CLASS_CLOTHING) continue;
+    int layer = static_cast<Item_type_clothing*>(items_worn[i].get_type())->layer;
+    if (layer > best_layer) {
+      best_layer = layer;
+      pick = i;
+    }
+  }
+  if (pick < 0) {
+    return;
+  }
+  int chance = std::min(45, (damtype == DAMAGE_BASH ? 1 : 3) * (before - damage + 1));
+  if (rng(1, 100) > chance) {
+    return;
+  }
+  Item &it = items_worn[pick];
+  if (it.wear == -1) {
+    it.wear = 0;                              // the reinforcing takes it first
+    GAME.add_msg("<c=yellow>The reinforcing on your %s gives way.<c=/>", it.get_name().c_str());
+  } else if (it.wear >= 4) {
+    GAME.add_msg("<c=ltred>Your %s falls apart.<c=/>", it.get_name().c_str());
+    items_worn.erase(items_worn.begin() + pick);
+  } else {
+    it.wear++;
+    GAME.add_msg("<c=yellow>Your %s %s %s.<c=/>", it.get_name().c_str(),
+                 it.has_flag(ITEM_FLAG_PLURAL) ? "are" : "is", it.wear_word().c_str());
+  }
 }
 
 int Player::get_protection(Body_part part)

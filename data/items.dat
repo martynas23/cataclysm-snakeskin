@@ -789,7 +789,7 @@ clothing
   volume: 100
   armor_bash: 8
   armor_cut: 12
-  armor_pierce: 18
+  armor_pierce: 6
   warmth: 2
 done
 
@@ -806,7 +806,7 @@ clothing
   volume: 200
   armor_bash:   10
   armor_cut:    16
-  armor_pierce: 18
+  armor_pierce: 6
   bash:    8
   to_hit: -1
   warmth: 3
@@ -906,6 +906,7 @@ done
 
 clothing
   name: t shirt
+  layer: under
   description:
     A short-sleeved, thin cotton shirt, emblazoned with a logo or slogan.
   done
@@ -932,6 +933,7 @@ done
 
 clothing
   name: tank top
+  layer: under
   description:
     A sleeveless cotton shirt.
   done
@@ -959,6 +961,7 @@ done
  
 clothing
   name: leather jacket
+  layer: outer
   description:
     A tough leather jacket.  Provides decent protection for your arms and torso.
   done
@@ -976,6 +979,7 @@ done
 
 clothing
   name: jean jacket
+  layer: outer
   description:
     A jacket made of durable denim, providing protection from cuts and scrapes
     for your arms and torso.
@@ -994,6 +998,7 @@ done
 
 clothing
   name: puffy coat
+  layer: outer
   description:
     A big puffy coat.  Very warm, and provides some padding against impacts.
   done
@@ -1027,6 +1032,7 @@ done
 
 clothing
   name: cotton gloves
+  layer: under
   description:
     A pair of light cotton gloves.  Provides a bit of warmth.
   done
@@ -1137,6 +1143,7 @@ done
 
 clothing
   name: sneakers
+  layer: outer
   description:
     Comfortable rubber shoes.  Designed to help you run faster!
   done
@@ -1153,6 +1160,7 @@ done
 
 clothing
   name: oxfords
+  layer: outer
   description:
     Men's dress shoes, made out of fine, tough leather.
   done
@@ -1170,6 +1178,7 @@ done
 
 clothing
   name: boots
+  layer: outer
   description:
     A pair of tough leather boots.  Not great for running in, but they do
     provide good protection against damage.
@@ -1188,6 +1197,7 @@ done
 
 clothing
   name: steel-toed boots
+  layer: outer
   description:
     A pair of touch leather boots, with a layer of steel covering the front.
     Not great for running in, but they do provide great protection against
@@ -4998,18 +5008,20 @@ done
 
 clothing
   name: oilskin coat
+  layer: outer
   description:
     A long sailor's coat of oiled canvas, lined with wool.  Rain runs off it.
   done
   glyph: [ yellow black
   weight: 12
   volume: 40
-  armor_bash: 2
-  armor_cut: 2
   encumbrance: 2
   covers: torso arms
   warmth: 10
   waterproof: 1
+  armor_bash: 2
+  armor_cut: 3
+  armor_pierce: 1
 done
 
 clothing
@@ -5026,6 +5038,7 @@ done
 
 clothing
   name: wool mittens
+  layer: outer
   description:
     Knitted mittens.  Clumsy, but your fingers stay warm.
   done
@@ -5036,6 +5049,8 @@ clothing
   covers: hands
   warmth: 7
   flags: plural
+  armor_bash: 1
+  armor_cut: 1
 done
 
 # Snakeskin: more clothes, for buying, finding and making
@@ -5055,6 +5070,7 @@ done
 
 clothing
   name: sea boots
+  layer: outer
   description:
     Tall rubber boots, lined with felt.  Your feet stay dry on a wet deck.
   done
@@ -5065,6 +5081,9 @@ clothing
   warmth: 5
   waterproof: 1
   flags: plural
+  armor_bash: 2
+  armor_cut: 5
+  armor_pierce: 3
 done
 
 clothing
@@ -5078,10 +5097,13 @@ clothing
   encumbrance: 1
   covers: torso arms
   warmth: 12
+  armor_bash: 2
+  armor_cut: 2
 done
 
 clothing
   name: wool socks
+  layer: under
   description:
     Thick knitted socks.
   done
@@ -5095,6 +5117,7 @@ done
 
 clothing
   name: long johns
+  layer: under
   description:
     Long underwear, top and bottom in one.  Worn under everything else.
   done
@@ -5132,6 +5155,7 @@ done
 
 clothing
   name: wetsuit
+  layer: under
   description:
     A neoprene suit that keeps you warm in the water.
   done
@@ -5142,6 +5166,8 @@ clothing
   covers: torso arms legs
   warmth: 6
   waterproof: 1
+  armor_bash: 1
+  armor_cut: 3
 done
 
 clothing
@@ -5155,10 +5181,12 @@ clothing
   covers: hands
   warmth: 2
   flags: plural
+  armor_cut: 1
 done
 
 clothing
   name: foot wraps
+  layer: under
   description:
     Strips of rag wound round your feet.
   done
@@ -5180,10 +5208,13 @@ clothing
   volume: 5
   covers: head
   warmth: 3
+  armor_bash: 1
+  armor_cut: 1
 done
 
 clothing
   name: patchwork cloak
+  layer: outer
   description:
     A cloak pieced together from rags and scraps.  It keeps the wind off.
   done
@@ -5193,10 +5224,13 @@ clothing
   encumbrance: 1
   covers: torso arms
   warmth: 6
+  armor_bash: 1
+  armor_cut: 2
 done
 
 clothing
   name: tarp poncho
+  layer: outer
   description:
     A tarp with a hole cut for your head.  Ugly, but the rain runs off it.
   done
@@ -5211,6 +5245,7 @@ done
 
 clothing
   name: blanket coat
+  layer: outer
   description:
     A long coat cut from wool blankets.  Heavy and very warm.
   done
@@ -5220,6 +5255,8 @@ clothing
   encumbrance: 2
   covers: torso arms legs
   warmth: 12
+  armor_bash: 2
+  armor_cut: 2
 done
 
 tool
@@ -5263,5 +5300,120 @@ weapon
   glyph: , ltgray black
   weight: 6
   volume: 6
+  flags: plural
+done
+
+tool
+  name: fire drill
+  description:
+    A spindle, a hearth board and a bow strung with cord.  Spin it hard enough
+    and long enough and the tinder catches.
+  done
+  glyph: ; brown black
+  weight: 6
+  volume: 4
+done
+
+# Snakeskin: combat armour - rare, from before the Fall (gun shops, security
+# stores, now and then off a guard or a rifleman)
+clothing
+  name: ballistic vest
+  description:
+    A soft body-armour vest of woven aramid panels.  It stops pistol rounds
+    and slows rifle fire, and turns most blades.
+  done
+  glyph: [ dkgray black
+  covers: torso
+  weight: 30
+  volume: 60
+  armor_bash: 6
+  armor_cut: 20
+  armor_pierce: 22
+  encumbrance: 2
+  warmth: 3
+done
+
+clothing
+  name: plate carrier
+  description:
+    A heavy carrier with ceramic plates front and back.  It will stop a rifle
+    round or two, and it weighs like it.
+  done
+  glyph: [ green black
+  covers: torso
+  weight: 75
+  volume: 90
+  armor_bash: 10
+  armor_cut: 25
+  armor_pierce: 32
+  encumbrance: 4
+  warmth: 4
+done
+
+clothing
+  name: combat helmet
+  description:
+    A composite military helmet with a padded liner and a chin strap.
+  done
+  glyph: [ green black
+  covers: head
+  weight: 14
+  volume: 60
+  armor_bash: 12
+  armor_cut: 18
+  armor_pierce: 24
+  encumbrance: 1
+  warmth: 3
+done
+
+clothing
+  name: tactical gloves
+  description:
+    Close-fitting gloves with padded, armoured knuckles and cut-proof palms.
+  done
+  glyph: [ dkgray black
+  covers: hands
+  weight: 2
+  volume: 4
+  armor_bash: 3
+  armor_cut: 10
+  armor_pierce: 4
+  encumbrance: 1
+  warmth: 3
+  flags: plural
+done
+
+clothing
+  name: combat boots
+  layer: outer
+  description:
+    Tall laced military boots with a stiff sole and a reinforced toe.
+  done
+  glyph: [ dkgray black
+  covers: feet
+  weight: 22
+  volume: 70
+  armor_bash: 6
+  armor_cut: 12
+  armor_pierce: 10
+  encumbrance: 2
+  warmth: 5
+  flags: plural
+done
+
+clothing
+  name: combat trousers
+  description:
+    Ripstop trousers with knee pads and aramid panels sewn into the thighs.
+  done
+  glyph: [ green black
+  covers: legs
+  weight: 10
+  volume: 30
+  armor_bash: 3
+  armor_cut: 10
+  armor_pierce: 8
+  encumbrance: 1
+  warmth: 5
   flags: plural
 done

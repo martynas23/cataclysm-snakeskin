@@ -391,6 +391,11 @@ bool Tool_action::activate(Item* it, Entity* user, Tripoint pos)
     for (int i = 0; i < pos_list.size(); i++) {
       Tripoint cur_pos = pos_list[i];
       field.drop(cur_pos, user_name);
+      if (user && user->is_player() && field.type && field.type->name == "fire") {
+        GAME.crime_by_fire = true;                    // setting fire to their things
+        GAME.property_crime(cur_pos, GRUDGE_DAMAGE);
+        GAME.crime_by_fire = false;
+      }
     }
     had_effect = true;
   }

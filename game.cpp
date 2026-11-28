@@ -37,7 +37,9 @@ Game::Game()
   ship_spawn_wait = 0;
   next_ship_id = 1;
   loot_into_ship = -1;
+  crime_by_fire = false;
   on_ship = -1;
+  swim_breath = 80;
   weather_until = 0;
   body_band = 0;
   for (int i = 0; i < HP_PART_MAX; i++) {
@@ -517,6 +519,7 @@ bool Game::main_loop()
     Perf_timer pt(PERF_CLIMATE);
     weather_tick();       // Snakeskin: the weather, and the cold or heat on you
     body_tick();
+    swim_tick();
   }
   boat_part_effects();    // Snakeskin: nets, stills
   sync_cargo();
@@ -653,8 +656,13 @@ there.<c=/>", map->get_name(player->pos).c_str());
         if (!map->is_smashable(sm)) {
           add_msg("Nothing to smash there.");
         } else {
-          add_msg("You smash the %s.", map->get_name(sm).c_str());
+          std::string was = map->get_name(sm);
           map->smash(sm, player->std_attack().roll_damage());
+          if (map->get_name(sm) != was) {
+            add_msg("You smash the %s to pieces.", was.c_str());
+          } else {
+            add_msg("You smash the %s.", was.c_str());
+          }
           player->use_ap(100);
           property_crime(sm, GRUDGE_DAMAGE);
         }
@@ -837,6 +845,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_APPLY: {
       Item it = player->inventory_single("Use what?");
+      if (it.is_real() && it.get_name() == "sewing kit") {
+        mend_clothing();                     // workshop.cpp
+        break;
+      }
       Item_action act = it.default_action();
 
       switch (act) {
@@ -1644,6 +1656,10 @@ void Game::player_move(int xdif, int ydif)
   Entity* ent = entities.entity_at(newx, newy, player->pos.z);
   std::string tername = map->get_name(newx, newy, player->pos.z);
   Tripoint target(newx, newy, player->pos.z);
+// Snakeskin: swimming up to a friendly ship - her crew haul you out
+  if (rescue_aboard(target)) {
+    return;
+  }
 // Snakeskin: walking into a friendly islander - talk, or decide to attack
   if (ent && is_islander(ent) && !people_hostile_at(ent->pos) &&
       meet_islander(ent)) {
@@ -1720,6 +1736,9 @@ void Game::player_move(int xdif, int ydif)
   }
   if (!aboard && !ent && boat_occupies(target)) {
     board_boat(target);
+    return;
+  }
+  if (!aboard && on_ship < 0 && !ent && swim_move(target)) {
     return;
   }
   if (false) {
@@ -2338,7 +2357,7 @@ active items!");
     } break;
 
     case DEBUG_ACTION_SPAWN_MERCHANT: {      // test mode: a lugger close by
-      int kind = int_input_popup("Ship 0-4 (fishing trader patrol nomad bandit), 8 crate, 9 lugger:");
+      int kind = int_input_popup("Ship 0-4 (fishing trader patrol nomad bandit), 7 empty, 8 crate, 9 lugger:");
       if (kind == 8) {                       // a floating crate off the side
         Tripoint p = find_sea_spot(2, 3);
         Furniture_type* ft = FURNITURE_TYPES.lookup_name("floating crate");
@@ -2353,6 +2372,18 @@ active items!");
       }
       if (kind >= 0 && kind < SHIP_KIND_MAX) {
         add_msg(debug_spawn_ship(kind) ? "(debug) A ship appears." : "(debug) No room.");
+        break;
+      }
+      if (kind == 7) {                       // an empty fishing boat
+        if (debug_spawn_ship(SHIP_FISHER)) {
+          int id = next_ship_id - 1;
+          std::vector<int> crew = ships[id].crew;
+          for (int c = 0; c < crew.size(); c++) {
+            Entity* e = entities.lookup_uid(crew[c]);
+            if (e) e->dead = true;
+          }
+          add_msg("(debug) An empty boat appears.");
+        }
         break;
       }
       int owner = merchant_owner(player_world_tile());
@@ -3379,6 +3410,9 @@ void Game::interact_adjacent()
     chop_tree(t);
     return;
   }
+  if (tend_hearth(t)) {
+    return;
+  }
   int before = map->item_count(t);
   std::map<int, std::pair<int, int> > had = carried_snapshot();
   examine_tile(t);
@@ -3414,8 +3448,66 @@ int Game::property_owner(Tripoint local)
 // You took (GRUDGE_THEFT) or broke (GRUDGE_DAMAGE) something of a
 // settlement's.  If one of its people saw it, they hold it against you; do it
 // often enough and their guards come for you.  Unseen, nobody knows.
+// Snakeskin: arson.  Every tile of a settlement's (or a harbor's) that a fire
+// you set burns away costs you with its owners, and they hold a grudge;
+// anyone of theirs who sees the flames near you turns on you.
+void Game::arson_burned(Tripoint local)
+{
+  Tripoint a = to_absolute(local);
+  if (built_by_you.count(Point(a.x, a.y))) {
+    return;
+  }
+  int fac = property_owner(local);
+  if (fac < 0 || !worldmap) {
+    return;
+  }
+  History &h = worldmap->history;
+  int s = worldmap->footprint_settlement(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
+  for (int i = 0; s < 0 && i < h.settlements.size(); i++) {
+    if (h.settlements[i].state == SETTLEMENT_ALIVE &&
+        h.settlements[i].pos == Point(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE)) s = i;
+  }
+  int today = time.get_turn() / DAYS(1);
+  if (s >= 0 && (!arson_day.count(s) || arson_day[s] != today)) {
+    arson_day[s] = today;
+    add_msg("<c=ltred>Smoke and flame pour from the buildings of %s.<c=/>",
+            h.settlements[s].name.c_str());
+    add_grudge(fac, GRUDGE_DAMAGE);
+    change_standing(fac, -10, false);
+  }
+  if (++arson_tiles[fac] % 3 == 0) {
+    change_standing(fac, -4, false);
+  }
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (is_islander(e) && e->is_monster() && faction_at(e->pos) == fac &&
+        rl_dist(e->pos, player->pos) <= 12 && e->can_sense(map, player->pos.x, player->pos.y)) {
+      provoke_islanders(e->pos);
+      break;
+    }
+  }
+}
+
+int Game::rain_on_fire(Tripoint local)
+{
+  if (map->has_flag(TF_INDOORS, local)) return 0;
+  switch (weather_now()) {
+    case WEATHER_DRIZZLE:  return 2;
+    case WEATHER_RAIN:     return 6;
+    case WEATHER_THUNDER:  return 12;
+    case WEATHER_SNOW:     return 2;
+    case WEATHER_BLIZZARD: return 6;
+  }
+  return 0;
+}
+
 Entity* Game::property_crime(Tripoint where, int kind)
 {
+  Tripoint abs_where = to_absolute(where);
+  if (built_by_you.count(Point(abs_where.x, abs_where.y))) {
+    return NULL;                             // your own work
+  }
   int fac = property_owner(where);
   if (fac < 0) {
     return NULL;
@@ -3440,9 +3532,13 @@ Entity* Game::property_crime(Tripoint where, int kind)
   }
   int before = get_standing(fac);
   add_grudge(fac, kind);
-  change_standing(fac, kind == GRUDGE_THEFT ? -12 : -15, true);
+  change_standing(fac, kind == GRUDGE_THEFT ? -12 : crime_by_fire ? -25 : -15, true);
   std::string who = capitalize(witness->get_name_to_player());
-  if (kind == GRUDGE_THEFT) {
+  if (crime_by_fire) {
+    add_msg("<c=ltred>%s sees you set the fire. \"Fire! Get water - and get that one!\"<c=/>",
+            who.c_str());
+    provoke_islanders(witness->pos);
+  } else if (kind == GRUDGE_THEFT) {
     add_msg("<c=ltred>%s sees you take it. \"Thief! That's ours!\"<c=/>",
             who.c_str());
   } else {
@@ -3616,7 +3712,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       if (e && e != player && is_islander(e)) return true;
       if (tile->signal_applies("open")) return true;
       std::string ter = map->get_name(t);
-      if (is_tree_name(ter) || fruit_season(ter) >= 0) return true;
+      if (is_tree_name(ter) || fruit_season(ter) >= 0 || is_hearth(ter)) return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;
       return map->furniture_at(t) != NULL;
     }

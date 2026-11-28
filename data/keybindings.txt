@@ -67,3 +67,4 @@ p         = monster_path
 b         = place_bonus
 x         = gain_xp
 c         = reveal_chart
+l         = spawn_merchant

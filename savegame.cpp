@@ -7,6 +7,7 @@
 #include <fstream>
 #include <sstream>
 #include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
 
 /* Snakeskin: saving and loading.
@@ -292,6 +293,11 @@ bool Game::save_game()
   }
   out << "\n";
   out << "HOME " << home_settlement << " " << home_faction << " " << home_role << "\n";
+  out << "TRIBUTE " << tribute_day.size();
+  for (std::map<int, int>::iterator it = tribute_day.begin(); it != tribute_day.end(); it++) {
+    out << " " << it->first << " " << it->second;
+  }
+  out << "\n";
 
 // Monsters around you
   int count = 0;
@@ -554,6 +560,17 @@ bool Game::load_game(std::string world_name)
     if (in.peek() == 'H') {
       in >> tag >> home_settlement >> home_faction >> home_role;
     }
+    tribute_day.clear();
+    in >> std::ws;
+    if (in.peek() == 'T') {
+      int n2;
+      in >> tag >> n2;
+      for (int i = 0; i < n2; i++) {
+        int k, v;
+        in >> k >> v;
+        tribute_day[k] = v;
+      }
+    }
   }
 
 // The map around the player
@@ -734,6 +751,9 @@ bool Game::load_game(std::string world_name)
         in >> q.type >> q.giver >> q.faction;
         q.giver_name = load_str(in);
         q.target = load_str(in);
+        if (q.target.compare(0, 9, "islander:") == 0) {
+          q.faction_target = atoi(q.target.c_str() + 9);
+        }
         in >> q.target_place >> q.need >> q.have >> q.cash >> q.xp >>
               q.standing >> q.deadline >> done;
         q.done = (done != 0);

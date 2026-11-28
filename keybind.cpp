@@ -237,6 +237,7 @@ std::string debug_action_name(Debug_action action)
     case DEBUG_ACTION_PLACE_BONUS:    return "place_bonus";
     case DEBUG_ACTION_GAIN_XP:        return "gain_xp";
     case DEBUG_ACTION_REVEAL_CHART:  return "reveal_chart";
+    case DEBUG_ACTION_SPAWN_MERCHANT: return "spawn_merchant";
     case DEBUG_ACTION_MAX:            return "BUG - DEBUG_ACTION_MAX";
     default:                          return "BUG - Unnamed Debug_action";
   }

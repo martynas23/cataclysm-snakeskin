@@ -1,5 +1,7 @@
 #include "field.h"
 #include "map.h"
+#include "history.h"
+#include "worldmap.h"
 #include "rng.h"
 #include "globals.h"
 #include "monster.h"
@@ -1765,7 +1767,14 @@ void Map::spawn_monsters(Worldmap *world, int worldx, int worldy,
         if (move_cost(p.x, p.y, zlevel) <= 0 || GAME.entities.entity_at(p)) {
           continue;
         }
-        Monster* mon = new Monster(guard);
+        Monster_type* mt = guard;
+        int pf = GAME.faction_at(p);      // a lair's gate is kept by its own
+        if (pf >= 0 && GAME.worldmap &&
+            GAME.worldmap->history.factions[pf].type == FACTION_BANDITS) {
+          Monster_type* br = MONSTER_TYPES.lookup_name("bandit rifleman");
+          if (br) mt = br;
+        }
+        Monster* mon = new Monster(mt);
         mon->pos = p;
         mon->has_post = true;
         mon->post = GAME.to_absolute(p);

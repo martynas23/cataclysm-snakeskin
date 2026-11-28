@@ -399,6 +399,29 @@ name: drowned
   done
 done
 
+name: merchant lugger
+  name_plural: merchant luggers
+  genus: the sea
+  glyph: B brown black
+  chance: 0
+  hp: 55
+  speed: 150
+  accuracy: 3
+  dodge: 3
+  AI:
+    awareness: 6
+    attention: 60
+    recognizes: water_only
+    goals:
+    done
+  done
+  attack:
+    verb: swing a boathook / swings a boathook
+    speed: 100
+    bash: 3
+  done
+done
+
 name: raider skiff
   name_plural: raider skiffs
   genus: the sea

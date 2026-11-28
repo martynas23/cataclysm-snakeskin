@@ -34,9 +34,13 @@ std::string num(int n)
 
 } // namespace
 
+// Islanders you can talk to: people, and bandits of a gang that'll have you
 bool is_islander(Entity* ent)
 {
-  return genus_of(ent) == "people";
+  std::string g = genus_of(ent);
+  if (g == "people") return true;
+  return g == "bandits" && !static_cast<Monster*>(ent)->angry &&
+         GAME.gang_friendly_at(ent->pos);
 }
 
 // Islanders: enemies are anything not of their people, and the player only
@@ -51,6 +55,12 @@ bool Monster::is_enemy(Entity* ent)
       return angry || GAME.people_hostile_at(pos);
     }
     return genus_of(ent) != "people";
+  }
+  if (type && type->name == "merchant lugger") {
+    return false;             // a merchant runs; she never fights
+  }
+  if (genus_of(this) == "bandits" && ent->is_player()) {
+    return angry || !GAME.gang_friendly_at(pos);
   }
   return Entity::is_enemy(ent);
 }

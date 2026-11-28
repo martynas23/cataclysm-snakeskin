@@ -183,6 +183,13 @@ std::string Game::quest_text(const Quest &q)
                                (q.target == "drowned" ? "" : "s") + " (" +
                                num(q.have) + "/" + num(q.need) + ")";
     case QUEST_COURIER: return "Carry a letter to " + place;
+    case QUEST_RAID:    return "Rob or sink " + num(q.need) + " merchant luggers (" +
+                               num(q.have) + "/" + num(q.need) + ")";
+    case QUEST_EXTORT:  return "Collect tribute from " + place;
+    case QUEST_HIT:     return "Kill " + num(q.need) + " of " +
+                               (q.faction_target >= 0 ?
+                                h.factions[q.faction_target].name : std::string("the islanders")) +
+                               " (" + num(q.have) + "/" + num(q.need) + ")";
     default: break;
   }
   if (q.target_place == -2 && q.type == QUEST_FETCH) {
@@ -238,6 +245,10 @@ bool Game::make_quest(int s, Quest &q, int pref)
   for (int i = 0; i < worldmap->landmarks.size(); i++) {
     int d = rl_dist(here.pos, worldmap->landmarks[i].pos);
     if (d >= 6 && d <= 70) places.push_back(i);
+  }
+// A bandit at a lair gets gang work
+  if (h.factions[here.faction].type == FACTION_BANDITS) {
+    return make_gang_quest(s, q);
   }
 // pref: 0 anything, 1 a job at sea, 2 a job on this island
   int threat = h.island_threat(here.island);
@@ -371,6 +382,79 @@ bool Game::make_quest(int s, Quest &q, int pref)
       break;
   }
   q.cash = q.cash * (100 + 5 * speech) / 100;   // a good talker gets more
+  return true;
+}
+
+// Gang work: raid the luggers, squeeze a harbor, or kill someone's people
+bool Game::make_gang_quest(int s, Quest &q)
+{
+  History &h = worldmap->history;
+  Hist_settlement &here = h.settlements[s];
+  std::vector<int> marks, rivals;
+  for (int o = 0; o < h.settlements.size(); o++) {
+    Hist_settlement &t = h.settlements[o];
+    if (o == s || t.state != SETTLEMENT_ALIVE) continue;
+    int d = rl_dist(here.pos, t.pos);
+    if (d > 60) continue;
+    if (h.factions[t.faction].type == FACTION_BANDITS) {
+      if (t.faction != here.faction) rivals.push_back(o);
+    } else {
+      marks.push_back(o);
+    }
+  }
+  std::vector<int> kinds;
+  kinds.push_back(QUEST_RAID);
+  kinds.push_back(QUEST_RAID);
+  if (!marks.empty()) { kinds.push_back(QUEST_EXTORT); kinds.push_back(QUEST_HIT); }
+  if (!rivals.empty()) kinds.push_back(QUEST_BOUNTY);
+  q.type = kinds[rng(0, kinds.size() - 1)];
+  switch (q.type) {
+    case QUEST_RAID:
+      q.need = rng(1, 3);
+      q.cash = 60 * q.need;
+      q.xp = 40 * q.need;
+      q.standing = 10;
+      q.pitch = "The luggers have got fat and careless. Take " + num(q.need) +
+                " of them - their cargo, or the boat and all.";
+      break;
+    case QUEST_EXTORT: {
+      q.target_place = marks[rng(0, marks.size() - 1)];
+      Hist_settlement &t = h.settlements[q.target_place];
+      int d = rl_dist(here.pos, t.pos);
+      q.need = 1;
+      q.cash = 50 + d * 2;
+      q.xp = 60;
+      q.standing = 10;
+      q.pitch = t.name + " on " + h.islands[t.island].name + ", " + num(d) +
+                " leagues " + direction_to(here.pos, t.pos) + ", hasn't paid us "
+                "in a while. Go and remind them.";
+    } break;
+    case QUEST_HIT: {
+      int o = marks[rng(0, marks.size() - 1)];
+      q.faction_target = h.settlements[o].faction;
+      q.target = "islander:" + num(q.faction_target);
+      q.need = rng(2, 3);
+      q.cash = 80 * q.need;
+      q.xp = 50 * q.need;
+      q.standing = 12;
+      q.pitch = h.factions[q.faction_target].name + " hanged one of ours. Kill " +
+                num(q.need) + " of their people - guards, fishermen, I don't care.";
+    } break;
+    default: {
+      int o = rivals[rng(0, rivals.size() - 1)];
+      q.type = QUEST_BOUNTY;
+      q.target = "bandit";
+      q.target_place = o;
+      q.need = rng(2, 4);
+      q.cash = 70 * q.need;
+      q.xp = 45 * q.need;
+      q.standing = 12;
+      q.pitch = h.factions[h.settlements[o].faction].name + " out of " +
+                h.settlements[o].name + " are fishing our waters. Kill " +
+                num(q.need) + " of them.";
+    }
+  }
+  q.cash = q.cash * (100 + 5 * player->skills.get_level(SKILL_SPEECH)) / 100;
   return true;
 }
 
@@ -528,15 +612,18 @@ void Game::offer_quest(int s, Entity* ent)
     return;
   }
   draw_all();
-  long pick = popup_getkey("\"What kind of work are you after?\"\n\n"
-                           "  a) a job on the water - bounties, letters, "
-                           "salvage, scouting\n"
-                           "  b) a job here on the island - supplies, "
-                           "firewood, the dead\n"
-                           "  c) whatever needs doing\n\n"
-                           "  any other key: never mind");
-  int pref = (pick == 'a') ? 1 : (pick == 'b') ? 2 : (pick == 'c') ? 0 : -1;
-  if (pref == -1) return;
+  int pref = 0;
+  if (h.factions[set.faction].type != FACTION_BANDITS) {
+    long pick = popup_getkey("\"What kind of work are you after?\"\n\n"
+                             "  a) a job on the water - bounties, letters, "
+                             "salvage, scouting\n"
+                             "  b) a job here on the island - supplies, "
+                             "firewood, the dead\n"
+                             "  c) whatever needs doing\n\n"
+                             "  any other key: never mind");
+    pref = (pick == 'a') ? 1 : (pick == 'b') ? 2 : (pick == 'c') ? 0 : -1;
+    if (pref == -1) return;
+  }
   Quest q;
   make_quest(s, q, pref);
   std::stringstream ss;
@@ -621,8 +708,14 @@ void Game::quest_event(int type, const std::string &target, int place)
     Quest &q = quests[i];
     if (q.done) continue;
     bool hit = false;
-    if (type == QUEST_BOUNTY && (q.type == QUEST_BOUNTY || q.type == QUEST_CULL) &&
+    if (type == QUEST_BOUNTY && (q.type == QUEST_BOUNTY || q.type == QUEST_CULL ||
+                                 q.type == QUEST_HIT) &&
         q.target == target) {
+      hit = true;
+    } else if (type == QUEST_RAID && q.type == QUEST_RAID) {
+      hit = true;
+    } else if (type == QUEST_EXTORT && q.type == QUEST_EXTORT &&
+               q.target_place == place) {
       hit = true;
     } else if (type == QUEST_SALVAGE && q.type == QUEST_SALVAGE) {
       hit = true;

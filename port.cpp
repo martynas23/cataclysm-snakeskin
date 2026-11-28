@@ -335,6 +335,10 @@ void Game::port_menu(int s)
           "come in.");
       put(w, 1, y++, c_ltred, grudge_text(set.faction, 1) + " at " +
           set.name + ".");
+      if (home_kind() == FACTION_BANDITS && boat.exists) {
+        y++;
+        put(w, 1, y++, c_yellow, "x) demand tribute");
+      }
     } else {
       if (!lair && !boat.exists) {
         put(w, 1, y++, c_white, "JOB BOARD");
@@ -441,6 +445,10 @@ void Game::port_menu(int s)
       return;
     }
     if (hostile) {
+      if ((ch == 'x' || ch == 'X') && home_kind() == FACTION_BANDITS && boat.exists) {
+        note = demand_tribute(s);
+        note_col = c_yellow;
+      }
       continue;
     }
     if (ch == 'n') {

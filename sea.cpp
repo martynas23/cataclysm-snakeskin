@@ -50,7 +50,7 @@ std::string type_name(Entity* ent)
 bool is_sea_thing(const std::string &name)
 {
   return name == "drowned" || name == "raider skiff" ||
-         name == "patrol cutter";
+         name == "patrol cutter" || name == "merchant lugger";
 }
 
 } // namespace
@@ -147,6 +147,10 @@ void Game::sea_encounter()
 
   int w_storm = (storm_left > 0 ? 0 : 22), w_dead = 12 + danger / 2;
   int w_raid = (bandit_fac == -1) ? 0 : std::max(3, 45 - bandit_dist);
+  bool bandit = (home_kind() == FACTION_BANDITS);
+  if (bandit) w_raid = 0;             // your own kind leave you be
+  int owner = merchant_owner(here);
+  int w_merchant = (owner == -1) ? 0 : bandit ? 30 : 10;
   int w_patrol = (patrol_faction == -1) ? 0 : 35;
   int w_flot = 16;
 // Snakeskin: the quieter things that happen at sea
@@ -155,7 +159,16 @@ void Game::sea_encounter()
   w_storm = (storm_left > 0 ? 0 : 14);
   int roll = rng(1, w_storm + w_dead + w_raid + w_patrol + w_flot + w_castaway +
                     w_bottle + w_derelict + w_shoal + w_fog + w_beast +
-                    w_trader);
+                    w_trader + w_merchant);
+
+  if ((roll -= w_merchant) <= 0) {
+    if (spawn_merchant(owner)) {
+      add_msg("A merchant lugger out of %s is under sail %s.",
+              h.factions[owner].name.c_str(), bandit ?
+              "- and her crew have seen you" : "nearby");
+    }
+    return;
+  }
 
   if ((roll -= w_castaway) <= 0) {
     Tripoint p = find_sea_spot(5, 9);
@@ -166,7 +179,7 @@ void Game::sea_encounter()
       f.set_uid(get_furniture_uid());
       map->add_furniture(f, p);
       add_msg("<c=ltcyan>Someone's waving from a raft lashed out of doors and "
-              "barrels. A castaway! Sail alongside to pick them up.<c=/>");
+              "barrels. A castaway!<c=/>");
     }
     return;
   }
@@ -310,8 +323,7 @@ void Game::sea_encounter()
     if (spawn_sea_monster("raider skiff", 8, 11)) {
       raider_faction = bandit_fac;
       add_msg("<c=ltred>A low skiff full of armed men comes about and races "
-              "for you - %s. Outrun them, or fight them off before they get "
-              "alongside.<c=/>", h.factions[bandit_fac].name.c_str());
+              "for you - %s.<c=/>", h.factions[bandit_fac].name.c_str());
     }
     return;
   }
@@ -388,6 +400,8 @@ void Game::sea_update()
     bool gone = false;
     if (d > 45) {
       gone = true;            // left behind
+    } else if (name == "merchant lugger") {
+      merchant_tick(ent, d, gone);
     } else if (name == "drowned" && aboard && d <= 1 && one_in(8)) {
       damage_hull(1, "A drowned thing claws at the planks.");
     } else if (name == "raider skiff") {

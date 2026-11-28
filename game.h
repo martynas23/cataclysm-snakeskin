@@ -141,7 +141,8 @@ struct Work
 
 // Snakeskin: a job from an islander (quests.cpp)
 enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
-                  QUEST_SCOUT, QUEST_SALVAGE, QUEST_RETRIEVE };
+                  QUEST_SCOUT, QUEST_SALVAGE, QUEST_RETRIEVE,
+                  QUEST_RAID, QUEST_EXTORT, QUEST_HIT };   // append only (saved)
 struct Quest
 {
   int type;
@@ -153,9 +154,11 @@ struct Quest
   int cash, xp, standing;    // reward
   int deadline;              // turn; 0 = no deadline
   bool done;                 // objective met: go back and report
+  int faction_target;        // QUEST_HIT: whose people
   std::string pitch;         // what they said (not saved)
   Quest() : type(0), giver(-1), faction(-1), target_place(-1), need(1),
-            have(0), cash(0), xp(0), standing(0), deadline(0), done(false) { }
+            have(0), cash(0), xp(0), standing(0), deadline(0), done(false),
+            faction_target(-1) { }
 };
 
 struct Port_board
@@ -414,6 +417,7 @@ public:
   std::map<int, int> quest_taken_day;   // settlement -> day you took its job
   int settlement_at(Tripoint local);
   std::string quest_text(const Quest &q);
+  bool make_gang_quest(int s, Quest &q);
   bool make_quest(int s, Quest &q, int pref = 0);
   bool make_first_boat_quest(int s, Quest &q);
   void offer_quest(int s, Entity* ent);
@@ -491,6 +495,17 @@ public:
   int last_sea_spawn;                // uid of the last spawn_sea_monster()
   std::map<int, int> cutter_faction; // patrol cutter uid -> its faction
   std::map<int, int> cutter_asked;   // cutter uid -> turn it may ask again
+// bandits.cpp: gangs, merchant luggers, tribute
+  std::map<int, int> merchant_faction;  // lugger uid -> who she sails for
+  std::map<int, int> merchant_met;      // lugger uid -> already hailed
+  std::map<int, int> tribute_day;       // settlement -> day it last paid you
+  bool gang_friendly_at(Tripoint local);
+  int  merchant_owner(Point here);
+  bool spawn_merchant(int faction);
+  void merchant_tick(Entity* ent, int d, bool &gone);
+  void rob_merchant(Entity* ent, int faction);
+  void merchant_sunk(Entity* ent);
+  std::string demand_tribute(int s);
   int seaworthiness();               // class + plating (sea.cpp)
 // The boat's footprint (boat_shape.cpp)
   std::vector<Tripoint> boat_footprint(Tripoint deck, int hx, int hy);

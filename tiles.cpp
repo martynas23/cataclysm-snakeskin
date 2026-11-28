@@ -1319,6 +1319,7 @@ void Game::draw_tiles_view()
           float hx = player->pos.x - tx, hy = player->pos.y - ty;
           normalize(hx, hy);
           bool patrol = (ids[0] == "boat_patrol");
+          bool merchant = (ids[0] == "boat_merchant");
           int ihx = (hx > 0.38f) ? 1 : (hx < -0.38f) ? -1 : 0;
           int ihy = (hy > 0.38f) ? 1 : (hy < -0.38f) ? -1 : 0;
           draw_vessel(cv, px + TW_DRAW * 0.5f, py + TH_DRAW * 0.5f, ihx, ihy,
@@ -1328,7 +1329,10 @@ void Game::draw_tiles_view()
           int sx = px + (full - small) / 2 - (int)(hx * full * 0.2f);
           int sy = py + (full - small) / 2 - (int)(hy * full * 0.2f);
           TW_DRAW = TH_DRAW = small;
-          if (patrol) {
+          if (merchant) {
+            draw_islander("settler", mon->uid, merchant_faction.count(mon->uid) ?
+                          merchant_faction[mon->uid] : -1, sx, sy);
+          } else if (patrol) {
             draw_islander("guard", mon->uid, patrol_faction, sx, sy);
           } else {
             draw_islander("rifleman", mon->uid, raider_faction, sx, sy);

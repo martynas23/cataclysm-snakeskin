@@ -128,6 +128,7 @@ monster: blinker = mon_shadow
 monster: drowned = mon_zombie_swimmer
 monster: raider skiff = boat_raider+npc_male
 monster: patrol cutter = boat_patrol+npc_female
+monster: merchant lugger = boat_merchant+npc_male
 monster: settler = npc_male
 monster: guard = npc_female
 monster: bandit = npc_male

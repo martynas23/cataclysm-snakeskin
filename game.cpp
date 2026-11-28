@@ -1040,9 +1040,11 @@ void Game::clean_up_dead_entities()
         std::string n = mon->type ? mon->type->name : "";
         std::string g = (mon->type && mon->type->genus) ?
                         mon->type->genus->name : "";
+        if (n == "merchant lugger") merchant_sunk(ent);
         std::string key = (n == "drowned") ? "drowned" :
                           (g == "zombies") ? "zombie" :
                           (g == "bandits" || n == "raider skiff") ? "bandit" :
+                          (g == "people") ? "islander:" + std::to_string(faction_at(ent->pos)) :
                           (g == "crabs") ? "crab" : "";
         if (!key.empty()) {
           player->check_mission(MISSION_KILL, key);
@@ -2164,6 +2166,14 @@ active items!");
       }
       add_msg("The whole sea is charted.");
       break;
+
+    case DEBUG_ACTION_SPAWN_MERCHANT: {      // test mode: a lugger close by
+      int owner = merchant_owner(player_world_tile());
+      if (spawn_sea_monster("merchant lugger", 1, 2)) {
+        merchant_faction[last_sea_spawn] = owner;
+        add_msg("A merchant lugger appears.");
+      }
+    } break;
 
     default:
       add_msg("Nothing coded for %s yet.", debug_action_name(act).c_str());

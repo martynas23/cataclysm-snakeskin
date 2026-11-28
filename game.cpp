@@ -190,7 +190,8 @@ bool Game::setup_new_game(int world_index)
   home_role = START_CHOICE.role;
   story_chapter = 1;
   story_target = story_target2 = -1;
-  player->name = START_CHOICE.name.empty() ? hist.random_person_name() : START_CHOICE.name;
+  player->name = START_CHOICE.name.empty() ? hist.random_person_name(player->male) :
+                                             START_CHOICE.name;
   player->male = START_CHOICE.male;
   {
     int nroles = 0;

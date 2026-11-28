@@ -1097,9 +1097,11 @@ bool role_screen(Worldmap* world, int s)
   int count = 0;
   const Start_role* roles = start_roles(fac.type, count);
   int sel = 0;
+  static bool name_rolled = false;      // a name we picked, not one typed in
   if (START_CHOICE.name.empty()) {
-    START_CHOICE.name = h.random_person_name();
     START_CHOICE.male = one_in(2);
+    START_CHOICE.name = h.random_person_name(START_CHOICE.male);
+    name_rolled = true;
   }
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
@@ -1152,9 +1154,18 @@ bool role_screen(Worldmap* world, int s)
       sel = (sel + count - 1) % count;
     } else if (ch == 'n' || ch == 'N') {
       std::string nn = string_edit_popup(START_CHOICE.name, "Your name:");
-      if (!nn.empty()) START_CHOICE.name = nn;
+      if (!nn.empty() && nn != START_CHOICE.name) {
+        START_CHOICE.name = nn;
+        name_rolled = false;
+      }
     } else if (ch == 's' || ch == 'S') {
       START_CHOICE.male = !START_CHOICE.male;
+// A name we rolled gets a first name to match; yours stays as you wrote it
+      if (name_rolled) {
+        size_t sp = START_CHOICE.name.find(' ');
+        std::string surname = (sp == std::string::npos) ? "" : START_CHOICE.name.substr(sp);
+        START_CHOICE.name = h.random_first_name(START_CHOICE.male) + surname;
+      }
     }
   }
 }

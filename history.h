@@ -150,7 +150,8 @@ public:
   bool marker_at(int x, int y, glyph &sym);
 
   std::string chronicle();   // the full history as readable text
-  std::string random_person_name();   // for the player, at the start
+  std::string random_person_name(bool male);   // for the player, at the start
+  std::string random_first_name(bool male);
 // Changes during play (story finales).  Each logs its event in the present.
   int  colonize(int faction, int island, int population, std::string text);
   void fall(int s, Settlement_state how, std::string text);

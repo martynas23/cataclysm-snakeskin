@@ -21,6 +21,20 @@ const char* FIRST_NAMES[] = {
   "Wren", "Yuri", "Zara", "Marek", "Ines", "Tomas", "Ruth", "Oskar", "Lidia",
   "Mateo", "Noor", "Dmitri", "Ilse", "Kofi", "Aiko", "Sven", "Rosa", "Emil"
 };
+// Snakeskin: the same names sorted by sex, for the player (whose name should
+// match the sex they pick); a few go either way
+const char* MALE_NAMES[] = {
+  "Abel", "Amos", "Arlo", "Bram", "Cal", "Dale", "Eli", "Ezra", "Finn", "Gil",
+  "Hal", "Ike", "Jude", "Lars", "Ned", "Odo", "Pete", "Ray", "Sam", "Tam", "Ugo",
+  "Vic", "Wade", "Yuri", "Marek", "Tomas", "Oskar", "Mateo", "Dmitri", "Kofi",
+  "Sven", "Emil", "Kai", "Kit", "Quinn"
+};
+const char* FEMALE_NAMES[] = {
+  "Ada", "Agnes", "Ana", "Bea", "Cora", "Dora", "Edda", "Faye", "Greta", "Hana",
+  "Iris", "Juno", "Lena", "Mae", "Mira", "Nell", "Opal", "Pia", "Rhea", "Sade",
+  "Tess", "Una", "Vera", "Wren", "Zara", "Ines", "Ruth", "Lidia", "Noor", "Ilse",
+  "Aiko", "Rosa", "Kai", "Kit", "Quinn"
+};
 const char* SURNAMES[] = {
   "Abbott", "Barlow", "Calder", "Crane", "Dunmore", "Ellery", "Fenwick",
   "Garrow", "Hale", "Harrow", "Ives", "Jessop", "Keel", "Lowell", "Marsh",
@@ -1505,9 +1519,14 @@ bool History::marker_at(int x, int y, glyph &sym)
 // ---------------------------------------------------------------------------
 // Output
 
-std::string History::random_person_name()
+std::string History::random_person_name(bool male)
 {
-  return person_name();
+  return random_first_name(male) + " " + PICK(SURNAMES);
+}
+
+std::string History::random_first_name(bool male)
+{
+  return male ? PICK(MALE_NAMES) : PICK(FEMALE_NAMES);
 }
 
 int History::colonize(int faction, int island, int population, std::string text)

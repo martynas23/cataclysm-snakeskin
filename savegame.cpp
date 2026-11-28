@@ -8,6 +8,7 @@
 #include <sstream>
 #include <cstdio>
 #include <cstdlib>
+#include <cctype>
 #include <unistd.h>
 
 /* Snakeskin: saving and loading.
@@ -292,7 +293,8 @@ bool Game::save_game()
     out << " " << grudge[i];
   }
   out << "\n";
-  out << "HOME " << home_settlement << " " << home_faction << " " << home_role << "\n";
+  out << "HOME " << home_settlement << " " << home_faction << " " << home_role << " " <<
+         TIME_BASE_YEAR << "\n";
   {
     History &sh = worldmap->history;
     out << "STORY " << story_chapter << " " << story_target << " " << story_target2 <<
@@ -572,8 +574,11 @@ bool Game::load_game(std::string world_name)
                    worldmap->history.settlements[home_settlement].faction : -1;
     home_role = 0;
     in >> std::ws;            // peek, don't seek: text-mode seeks drift
+    TIME_BASE_YEAR = time.get_year();   // older saves: their first spring
     if (in.peek() == 'H') {
       in >> tag >> home_settlement >> home_faction >> home_role;
+      in >> std::ws;
+      if (isdigit(in.peek())) in >> TIME_BASE_YEAR;
     }
     story_chapter = 1;
     story_target = story_target2 = -1;

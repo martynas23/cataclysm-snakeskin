@@ -1170,6 +1170,163 @@ void Game::change_zoom(int dir)
   TILE_ZOOM = levels[cur];
 }
 
+
+// ---------------------------------------------------------------------------
+// Snakeskin: seasons and the time of day, painted over the tiles.  Ground is
+// sorted into plants, sand, water and built things; each season recolours
+// them (spring fresh with flowers, summer lush, autumn turning, winter under
+// snow), and the light follows the sun: warm at dawn and dusk, dark and blue
+// at night.
+
+namespace {
+
+enum Season_ground { SG_PLANTS, SG_SAND, SG_WATER, SG_BUILT };
+
+Season_ground season_ground(Terrain* t)
+{
+  if (t->has_flag(TF_WATER)) return SG_WATER;
+  const std::string &n = t->name;
+  const char* plants[] = { "grass", "tree", "forest", "shrub", "brush", "bush",
+                           "flower", "field", "farm", "moss", "marsh", "swamp",
+                           "mangrove", "crop", "weed" };
+  for (int i = 0; i < 15; i++) {
+    if (n.find(plants[i]) != std::string::npos) return SG_PLANTS;
+  }
+  if (n == "dirt" || n == "mud") return SG_PLANTS;
+  if (n.find("sand") != std::string::npos || n.find("beach") != std::string::npos) {
+    return SG_SAND;
+  }
+  return SG_BUILT;
+}
+
+inline int clamp255(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+inline unsigned int mix_rgb(unsigned int c, int r2, int g2, int b2, int m256)
+{
+  int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+  r += ((r2 - r) * m256) >> 8;
+  g += ((g2 - g) * m256) >> 8;
+  b += ((b2 - b) * m256) >> 8;
+  return (clamp255(r) << 16) | (clamp255(g) << 8) | clamp255(b);
+}
+
+unsigned int tile_hash(int x, int y)
+{
+  unsigned int h = (unsigned int)x * 73856093u ^ (unsigned int)y * 19349663u;
+  h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+  return h;
+}
+
+void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
+                 int clip_w, int clip_h, Season season, Season_ground g,
+                 int ax, int ay)
+{
+  unsigned int hs = tile_hash(ax, ay);
+  int turn = 128 + (int)(hs % 128);              // autumn: how far this tile has turned
+  for (int y = y0; y < y0 + h && y < clip_h; y++) {
+    if (y < 0) continue;
+    unsigned int* row = px + y * stride;
+    for (int x = x0; x < x0 + w && x < clip_w; x++) {
+      if (x < 0) continue;
+      unsigned int c = row[x];
+      int r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255;
+      int lum = (r * 3 + gg * 6 + b) / 10;
+      switch (season) {
+        case SEASON_WINTER:
+          if (g == SG_PLANTS) {
+            c = mix_rgb(c, 232, 238, 246, 120 + lum * 90 / 255);   // snow, thickest on top
+          } else if (g == SG_SAND) {
+            c = mix_rgb(c, 226, 232, 240, 90);
+          } else if (g == SG_WATER) {
+            c = mix_rgb(c, lum, lum + 6, lum + 14, 90);           // grey winter sea
+          } else {
+            c = mix_rgb(c, 225, 230, 238, 40);
+          }
+          break;
+        case SEASON_AUTUMN:
+          if (g == SG_PLANTS && gg > r && gg > b) {
+            int green = gg - (r > b ? r : b);
+            int nr = r + green * 9 / 10 + 20, ng = gg - green * 2 / 5, nb = b * 3 / 4;
+            c = mix_rgb(c, clamp255(nr), clamp255(ng), clamp255(nb), turn);
+          } else if (g == SG_WATER) {
+            c = mix_rgb(c, lum, lum, lum + 8, 30);
+          }
+          break;
+        case SEASON_SUMMER:
+          if (g == SG_PLANTS) {
+            c = (clamp255(r * 96 / 100) << 16) | (clamp255(gg * 110 / 100 + 4) << 8) |
+                clamp255(b * 92 / 100);
+          } else if (g == SG_WATER || g == SG_SAND) {
+            c = mix_rgb(c, clamp255(r + 12), clamp255(gg + 12), clamp255(b + 10), 128);
+          }
+          break;
+        default:                                    // spring: fresh and light
+          if (g == SG_PLANTS) {
+            c = (clamp255(r * 102 / 100 + 4) << 16) | (clamp255(gg * 106 / 100 + 10) << 8) |
+                clamp255(b);
+          }
+          break;
+      }
+      row[x] = c;
+    }
+  }
+// Spring flowers on some grassy tiles
+  if (season == SEASON_SPRING && g == SG_PLANTS && hs % 5 == 0) {
+    const unsigned int cols[3] = { 0xF4E04A, 0xF29BC2, 0xFFFFFF };
+    for (int k = 0; k < 3; k++) {
+      unsigned int hk = tile_hash(ax * 7 + k, ay * 13 - k);
+      int fx = x0 + 2 + (int)(hk % (unsigned)(w > 4 ? w - 4 : 1));
+      int fy = y0 + 2 + (int)((hk >> 8) % (unsigned)(h > 4 ? h - 4 : 1));
+      unsigned int fc = cols[(hk >> 16) % 3];
+      for (int dy = 0; dy < 2; dy++) {
+        for (int dx = 0; dx < 2; dx++) {
+          int X = fx + dx, Y = fy + dy;
+          if (X >= 0 && Y >= 0 && X < clip_w && Y < clip_h) px[Y * stride + X] = fc;
+        }
+      }
+    }
+  }
+}
+
+// The light: day 0..1 (Time::daylight); warm while the sun is low
+void daylight_tint(unsigned int* px, int stride, int w, int h, float day, bool evening)
+{
+  if (day >= 0.999f) return;
+  int k = (int)(256 * (0.36f + 0.64f * day));          // brightness
+  float low = 1.0f - (day < 0.5f ? (0.5f - day) : (day - 0.5f)) * 2.0f;  // peaks mid-twilight
+  if (day < 0.15f) low = 0;
+  int warm = (int)(low * (evening ? 70 : 45));          // orange at dusk, paler at dawn
+  int blue = (int)((1.0f - day) * 34);
+  for (int y = 0; y < h; y++) {
+    unsigned int* row = px + y * stride;
+    for (int x = 0; x < w; x++) {
+      unsigned int c = row[x];
+      int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+      r = (r * k >> 8) + warm - blue / 2;
+      g = (g * k >> 8) + warm / 3 - blue / 4;
+      b = (b * k >> 8) + blue - warm / 3;
+      row[x] = (clamp255(r) << 16) | (clamp255(g) << 8) | clamp255(b);
+    }
+  }
+}
+
+// A small "z" over a sleeper
+void sleep_mark(unsigned int* px, int stride, int x0, int y0, int clip_w, int clip_h)
+{
+  const char* zz[5] = { "####", "...#", "..#.", ".#..", "####" };
+  for (int y = 0; y < 5; y++) {
+    for (int x = 0; x < 4; x++) {
+      if (zz[y][x] != '#') continue;
+      for (int s = 0; s < 2; s++) {
+        int X = x0 + x + s, Y = y0 + y;
+        if (X >= 0 && Y >= 0 && X < clip_w && Y < clip_h) px[Y * stride + X] = 0xE8F0FF;
+      }
+    }
+  }
+}
+
+} // namespace
+
 // The local map view, as tiles, in the w_map rectangle
 void Game::draw_tiles_view()
 {
@@ -1287,6 +1444,20 @@ void Game::draw_tiles_view()
     }
   }
 
+// Pass 2b: the season, on everything seen (remembered tiles stay grey)
+  Season season = time.get_season();
+  for (int cx = 0; cx < cols; cx++) {
+    for (int cy = 0; cy < rows; cy++) {
+      if (!seen[cx * rows + cy]) continue;
+      int tx = x0 + cx, ty = y0 + cy;
+      Tile* t = map->get_tile(tx, ty, z);
+      if (!t || !t->terrain) continue;
+      Tripoint a = to_absolute(Tripoint(tx, ty, z));
+      season_cell(cv.px, cv.w, ox + cx * TW_DRAW, oy + cy * TH_DRAW, TW_DRAW, TH_DRAW,
+                  pw, ph, season, season_ground(t->terrain), a.x, a.y);
+    }
+  }
+
 // Pass 3: boats - yours, then any boat-crewed monsters
   Tripoint deck = to_local(boat.pos);
   if (boat.exists && deck.z == z) {
@@ -1311,6 +1482,7 @@ void Game::draw_tiles_view()
         std::string role = islander_role(name);
         if (!role.empty()) {
           draw_islander(role, mon->uid, faction_at(mon->pos), px, py);
+          if (mon->asleep) sleep_mark(cv.px, cv.w, px + TW_DRAW - 9, py + 1, pw, ph);
           continue;
         }
         const std::vector<std::string> &ids = resolve("monster", name);
@@ -1346,6 +1518,9 @@ void Game::draw_tiles_view()
       }
     }
   }
+
+// Pass 4b: the light of the hour over everything in the view
+  daylight_tint(cv.px, cv.w, pw, ph, time.daylight(), time.get_hour() >= 12);
 
 // Pass 5: overlays (aiming marks, markers), the selector path and cursor
   for (int cx = 0; cx < cols; cx++) {

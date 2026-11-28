@@ -33,6 +33,9 @@ enum Moon_phase
 #define SECONDS_IN_TURN 6
 // The year the game starts in
 #define STARTING_YEAR 2086
+// Snakeskin: turns count from spring of this year (the game's first year;
+// saved with the game)
+extern int TIME_BASE_YEAR;
 // Functions for converting minutes, hours, days into # of turns
 #define MINUTES(x)  ( ((x) * 60)    / SECONDS_IN_TURN )
 #define HOURS(x)    ( ((x) * 3600)  / SECONDS_IN_TURN )
@@ -78,6 +81,13 @@ public:
   Moon_phase get_moon_phase() const;
   int get_sunrise() const;  // Depends on season
   int get_sunset()  const;  // Depends on season
+// Snakeskin: the day's length follows the year - about 16.5 hours of light at
+// midsummer, 7.5 at midwinter, 12 at the equinoxes (mid spring, mid autumn).
+// Minutes after midnight.
+  int sunrise_minute() const;
+  int sunset_minute()  const;
+  float daylight() const;      // 0 night .. 1 full day, smooth through twilight
+  bool people_asleep() const;  // an hour after dark until dawn
   std::string get_text(bool twentyfour = false); // "Spring, Day 4, 2:37 PM"
   int get_light_level();
 

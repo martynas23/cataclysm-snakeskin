@@ -78,6 +78,12 @@ public:
   bool angry;   // Snakeskin: hurt by the player; fights them regardless
   bool has_post;     // Snakeskin: a gate guard keeps to his post
   Tripoint post;     // absolute position
+// Snakeskin: islanders sleep at night (islanders.cpp, night_turn)
+  bool asleep;
+  int  bed_tries;    // steps spent looking for a bed tonight
+  int  awake_until;  // woken by noise: stays up until this turn
+  bool sleeper();    // goes to bed at night (not posted guards or the watch)
+  bool night_turn(); // true if the night took this turn
 
 };
 

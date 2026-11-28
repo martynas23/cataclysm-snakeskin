@@ -483,6 +483,7 @@ public:
   void track_story();
   void story_chapter_done(const Quest &q);
   void story_finale();
+  void wake_sleepers(Tripoint pos, int volume);   // islanders.cpp
   void debug_teleport(Point wt);   // testmode.cpp: test mode only
   Point debug_place(std::string where);
 // Snakeskin: why a faction hates you, so they say the right thing

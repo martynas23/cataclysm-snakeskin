@@ -469,6 +469,20 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Storylines:** five chapters per faction kind, ending in a world change (colony, razed lair, cleansed island, trading post, haven, cure, captured harbor).
   - **Debug keys:** `D l` puts a lugger alongside; `D s` finishes the current chapter.
 
+- **Story playthroughs, playtest fixes, night and seasons (2026-11-28):**
+  - **Bugs found by playing the settlers, bandit and nomad arcs:**
+    - Fresh spawns landed a submap off whenever the map shifted.
+    - Ranged kills never counted as yours.
+    - Boat guns could shoot you.
+    - A chapter asked for 12 planks, but you can only carry 8.
+    - Sea-side gate guards belonged to no settlement.
+    - The harbor tile wasn't anyone's property.
+    - Islanders opening doors printed "You open the door".
+    - Turns jumped by months at the first change of season, because the season was counted twice and the year not at all; turns now count from the game's first year, saved in HOME.
+  - **Night:** settlers, plain bandits and half of the free guards go indoors and sleep. Gate guards and riflemen keep watch. Noise wakes sleepers. At night a guard spots you only within 6 tiles, so quiet theft can go unseen.
+  - **Seasons:** day length follows the year (16.5 hours of light at midsummer, 7.5 at midwinter). The tiles are recoloured by season (spring flowers, summer greens, autumn colours, winter snow) and by light (warm dawn and dusk, blue night).
+  - **Test mode:** `D g` teleport and `D t` time skip.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

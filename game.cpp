@@ -165,6 +165,7 @@ bool Game::setup_new_game(int world_index)
   if (!worldmap->history.events.empty()) {
     start_year = worldmap->history.present_year;
   }
+  TIME_BASE_YEAR = start_year;
   time = Time(0, 0, 8, 1, SEASON_SPRING, start_year);
   map = new Map;
   player = new Player;
@@ -1205,6 +1206,7 @@ void Game::make_sound(Sound snd, Tripoint pos)
   if (snd.description.empty()) {
     return;
   }
+  wake_sleepers(pos, snd.volume);
 // TODO: Alert monsters
   Direction_full dir = get_general_direction(player->pos, pos);
   snd.volume -= rl_dist(pos, player->pos);
@@ -1971,6 +1973,7 @@ void Game::update_hud()
         if (m->max_hp > 0 && m->current_hp * 100 / m->max_hp < 50) {
           ns << " <c=yellow>(hurt)<c=/>";
         }
+        if (m->asleep) ns << " <c=dkgray>asleep<c=/>";
       }
       ns << "\n";
     }
@@ -2174,6 +2177,14 @@ active items!");
       }
       add_msg("The whole sea is charted.");
       break;
+
+    case DEBUG_ACTION_TIME_SKIP: {           // test mode: move the clock on
+      int hours = int_input_popup("Hours to skip (480 = a season):");
+      if (hours > 0) {
+        time += HOURS(hours);
+        add_msg("(debug) It is now %s.", time.get_text().c_str());
+      }
+    } break;
 
     case DEBUG_ACTION_TELEPORT: {            // test mode: skip a long sail
       std::string where = string_input_popup("Go where? (story, home, storm, a harbor, x,y):");
@@ -2650,7 +2661,7 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
     std::string line = "<c=ltgreen>" + ent->get_name() + "<c=/>";
     if (ent->is_monster()) {
       Monster* mon = static_cast<Monster*>(ent);
-      line += " (" + health_word(mon) + ")";
+      line += " (" + health_word(mon) + (mon->asleep ? ", asleep" : "") + ")";
     }
     bool hostile = ent->is_monster() ?
                    static_cast<Monster*>(ent)->is_enemy(player) :
@@ -3219,6 +3230,14 @@ int Game::property_owner(Tripoint local)
   Tripoint a = to_absolute(local);
   int s = worldmap->footprint_settlement(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
   History &h = worldmap->history;
+// Snakeskin: the harbor itself (office, warehouses, crates) is theirs too;
+// it isn't part of the village footprint
+  for (int i = 0; s < 0 && i < h.settlements.size(); i++) {
+    if (h.settlements[i].state == SETTLEMENT_ALIVE &&
+        h.settlements[i].pos == Point(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE)) {
+      s = i;
+    }
+  }
   if (s < 0 || s >= h.settlements.size() ||
       h.settlements[s].state != SETTLEMENT_ALIVE) {
     return -1;
@@ -3239,12 +3258,14 @@ void Game::property_crime(Tripoint where, int kind)
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end() && !witness; it++) {
     Entity* e = *it;
+    int see = (time.daylight() < 0.3f) ? 6 : 15;   // at night: a lantern's reach
     if (!is_islander(e) || !e->is_monster() || static_cast<Monster*>(e)->angry ||
-        e->pos.z != player->pos.z || rl_dist(e->pos, player->pos) > 15 ||
+        static_cast<Monster*>(e)->asleep ||
+        e->pos.z != player->pos.z || rl_dist(e->pos, player->pos) > see ||
         faction_at(e->pos) != fac) {
       continue;
     }
-    if (map->senses(e->pos, player->pos, 15, SENSE_SIGHT)) {
+    if (map->senses(e->pos, player->pos, see, SENSE_SIGHT)) {
       witness = e;
     }
   }
@@ -3286,6 +3307,7 @@ void Game::list_around()
     s.col = hostile ? c_ltred : is_islander(e) ? c_ltgreen : c_ltgray;
     s.text = e->get_name() + "  " + itos(s.d) + " " +
              direction_to(Point(player->pos.x, player->pos.y), Point(e->pos.x, e->pos.y));
+    if (e->is_monster() && static_cast<Monster*>(e)->asleep) s.text += "  asleep";
     mons.push_back(s);
   }
   for (int dx = -range; dx <= range; dx++) {

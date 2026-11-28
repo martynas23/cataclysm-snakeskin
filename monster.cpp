@@ -13,6 +13,9 @@ Monster::Monster()
   killed_by_player = false;
   angry = false;
   has_post = false;
+  asleep = false;
+  bed_tries = 0;
+  awake_until = 0;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -28,6 +31,9 @@ Monster::Monster(std::string name)
   killed_by_player = false;
   angry = false;
   has_post = false;
+  asleep = false;
+  bed_tries = 0;
+  awake_until = 0;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -44,6 +50,9 @@ Monster::Monster(Monster_type* newtype)
   killed_by_player = false;
   angry = false;
   has_post = false;
+  asleep = false;
+  bed_tries = 0;
+  awake_until = 0;
   current_hp = 0;
   max_hp = 0;
   type = NULL;
@@ -70,6 +79,9 @@ void Monster::set_type(Monster_type* newtype)
   killed_by_player = false;
   angry = false;
   has_post = false;
+  asleep = false;
+  bed_tries = 0;
+  awake_until = 0;
   type = newtype;
   if (type) {
     current_hp = type->hp_dice.roll();
@@ -403,6 +415,9 @@ void Monster::take_turn()
   if (action_points <= 0 || dead) {
     return;
   }
+  if (night_turn()) {
+    return;
+  }
 // TODO: Move make_plans() outside of this function?
   make_plans();
 /*
@@ -559,6 +574,9 @@ void Monster::take_damage_no_armor(Damage_type damtype, int damage,
 {
 // Snakeskin: anything you hurt holds it against you, and islanders call
 // their whole island down on you
+  if (damage > 0) {
+    asleep = false;
+  }
   if (GAME.player_acting && damage > 0) {
     angry = true;
     if (is_islander(this)) {

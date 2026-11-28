@@ -520,12 +520,13 @@ bool Tile::apply_signal(std::string signal, Entity* user)
   signal = trim(signal);
   std::string user_name = "";
 
+  bool tell = user && user->is_player();   // Snakeskin: islanders open doors too
   if (user) {
     user_name = user->get_name_to_player();
   }
 
   if (!terrain || !signal_applies(signal)) {
-    if (user) {
+    if (tell) {
       GAME.add_msg("Nothing to %s there.", user_name.c_str(), signal.c_str());
     }
     return false;
@@ -607,7 +608,7 @@ bool Tile::apply_signal(std::string signal, Entity* user)
 // We've finalized our success rate; now roll against it
 
   if (success <= 0) {
-    if (user) {
+    if (tell) {
       GAME.add_msg("<c=red>%s (0 percent success rate)<c=/>",
                    handler.failure_message.c_str());
     }
@@ -616,11 +617,11 @@ bool Tile::apply_signal(std::string signal, Entity* user)
   } else if (rng(1, 100) <= success) {
 // Success!
     if (handler.success_message.empty()) {
-      if (user) {
+      if (tell) {
         GAME.add_msg("<c=ltred>%s %s the %s.<c=/>",
                      user_name.c_str(), signal.c_str(), get_name().c_str());
       }
-    } else if (user) {
+    } else if (tell) {
       std::stringstream mes;
       mes << "<c=ltred>" << handler.success_message << "<c=/>";
       GAME.add_msg(mes.str());
@@ -635,7 +636,7 @@ bool Tile::apply_signal(std::string signal, Entity* user)
     return true;
   }
 // Failure.
-  if (user) {
+  if (tell) {
     GAME.add_msg( handler.failure_message );
   }
   return true;  // True cause we still *tried* to...

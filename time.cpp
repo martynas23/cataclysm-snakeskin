@@ -1,5 +1,6 @@
 #include <sstream>
 #include "time.h"
+#include <cmath>
 #include "stringfunc.h"
 
 Time::Time()
@@ -234,27 +235,51 @@ Moon_phase Time::get_moon_phase() const
   return Moon_phase(ret);
 }
 
-// TODO: Base get_sunrise() and get_sunset() on island's location (latitude)
+// Snakeskin: day length by the day of the year (4 seasons of DAYS_IN_SEASON)
+static int day_length_minutes(int season, int day)
+{
+  float year_len = 4.0f * DAYS_IN_SEASON;
+  float d = season * DAYS_IN_SEASON + day + 0.5f;
+// longest at midsummer (a season and a half in), shortest at midwinter
+  float phase = 2.0f * 3.14159265f * (d - DAYS_IN_SEASON * 0.5f) / year_len;
+  return (int)(60.0f * (12.0f + 4.5f * sinf(phase)));
+}
+
+int Time::sunrise_minute() const
+{
+  return 12 * 60 + 30 - day_length_minutes(season, day) / 2;
+}
+
+int Time::sunset_minute() const
+{
+  return 12 * 60 + 30 + day_length_minutes(season, day) / 2;
+}
+
 int Time::get_sunrise() const
 {
-  switch (season) {
-    case SEASON_WINTER: return 7;
-    case SEASON_SPRING: return 6;
-    case SEASON_SUMMER: return 5;
-    case SEASON_AUTUMN: return 6;
-  }
-  return 6;
+  return sunrise_minute() / 60;
 }
 
 int Time::get_sunset() const
 {
-  switch (season) {
-    case SEASON_WINTER: return 16;
-    case SEASON_SPRING: return 17;
-    case SEASON_SUMMER: return 19;
-    case SEASON_AUTUMN: return 17;
-  }
-  return 6;
+  return sunset_minute() / 60;
+}
+
+// Twilight: 40 minutes either side of sunrise and sunset
+float Time::daylight() const
+{
+  int now = hour * 60 + minute;
+  int rise = sunrise_minute(), set = sunset_minute();
+  float a = (now - (rise - 40)) / 80.0f;
+  float b = ((set + 40) - now) / 80.0f;
+  float f = a < b ? a : b;
+  return f < 0 ? 0 : f > 1 ? 1 : f;
+}
+
+bool Time::people_asleep() const
+{
+  int now = hour * 60 + minute;
+  return now < sunrise_minute() - 20 || now > sunset_minute() + 60;
 }
 
 std::string Time::get_text(bool twentyfour)
@@ -296,17 +321,8 @@ int Time::get_light_level()
     case MOON_FULL:   night_level = 7; break;
     case MOON_WANING: night_level = 4; break;
   }
-  int sunrise = get_sunrise(), sunset = get_sunset();
-  if (hour < sunrise || hour > sunset) {
-    return night_level;
-  }
-  if (hour == sunrise) {
-    return (night_level * (60 - minute)) / 60 + (day_level * minute) / 60;
-  }
-  if (hour == sunset) {
-    return (day_level * (60 - minute)) / 60 + (night_level * minute) / 60;
-  }
-  return day_level;
+  float f = daylight();
+  return night_level + (int)((day_level - night_level) * f);
 }
 
 void Time::increment()
@@ -367,6 +383,8 @@ void Time::standardize()
   set_turn_from_date();
 }
 
+int TIME_BASE_YEAR = STARTING_YEAR;
+
 void Time::set_date_from_turn()
 {
   second = turn * SECONDS_IN_TURN;
@@ -374,7 +392,7 @@ void Time::set_date_from_turn()
   hour   = 0;
   day    = 0;
   season = SEASON_SPRING;
-  year   = STARTING_YEAR;
+  year   = TIME_BASE_YEAR;
 
 // Standardize turns lots of seconds to minutes, lots of minutes to hours, etc.
   standardize();
@@ -387,7 +405,10 @@ void Time::set_turn_from_date()
   turn += (3600 * hour) / SECONDS_IN_TURN;
   turn += (86400 * day) / SECONDS_IN_TURN;
   turn += (86400 * DAYS_IN_SEASON * season) / SECONDS_IN_TURN;
-  turn += (345600 * DAYS_IN_SEASON * season) / SECONDS_IN_TURN;
+// Snakeskin: whole years since STARTING_YEAR (this line counted the season a
+// second time, so the turn jumped by months at the first change of season -
+// every deadline passed at once - and the year then crept forward)
+  turn += (345600 * DAYS_IN_SEASON * (year - TIME_BASE_YEAR)) / SECONDS_IN_TURN;
 }
 
 Season lookup_season(std::string name)

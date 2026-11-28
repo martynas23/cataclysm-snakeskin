@@ -243,7 +243,17 @@ void Game::debug_teleport(Point wt)
   if (aboard && boat.exists) {
     throttle = 0;
     at_helm = true;
-    if (!berth_near(centre, SUBMAP_SIZE * 3)) {
+    bool placed = false;          // open water: right where asked
+    const int hs[8][2] = { {1,0}, {0,1}, {-1,0}, {0,-1}, {1,1}, {-1,1}, {-1,-1}, {1,-1} };
+    for (int k = 0; k < 8 && !placed; k++) {
+      if (footprint_ok(centre, hs[k][0], hs[k][1], true, NULL)) {
+        boat.pos = to_absolute(centre);
+        boat.headx = hs[k][0];
+        boat.heady = hs[k][1];
+        placed = true;
+      }
+    }
+    if (!placed && !berth_near(centre, SUBMAP_SIZE * 3)) {
       add_msg("No room for the boat there.");
     }
     player->pos = to_local(boat.pos);

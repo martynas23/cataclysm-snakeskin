@@ -91,6 +91,12 @@ bool Game::meet_islander(Entity* ent)
   int fac = faction_at(ent->pos);
   History &h = worldmap->history;
   std::string who = ent->get_name_to_player();
+  if (ent->is_monster() && static_cast<Monster*>(ent)->asleep) {
+    Monster* m = static_cast<Monster*>(ent);
+    m->asleep = false;
+    m->awake_until = time.get_turn() + HOURS(1) / 2;
+    add_msg("You shake %s awake.", who.c_str());
+  }
   draw_all();
   long ch = popup_getkey("%s.  (t)alk   (a)ttack   any other key: leave them be",
                          who.c_str());
@@ -310,5 +316,106 @@ void Game::islander_rumour(Entity* ent)
   }
   if (place_i >= 0 && said == place_line) {
     reveal_chart(worldmap->landmarks[place_i].pos, 1, true);
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// Night.  Settlers and plain bandits go indoors after dark and sleep until
+// dawn; gate guards keep their posts, and every other guard (half of them)
+// and bandit riflemen walk the streets.  A sleeper sees nothing; noise and
+// pain wake them.
+
+bool Monster::sleeper()
+{
+  if (!type || angry || has_post) return false;
+  const std::string &n = type->name;
+  if (n == "settler" || n == "bandit") return true;
+  if (n == "guard") return (uid % 2) == 0;       // half the free guards turn in
+  return false;
+}
+
+bool Monster::night_turn()
+{
+  bool night = GAME.time.people_asleep() && GAME.time.get_turn() >= awake_until;
+  if (!night || !sleeper()) {
+    if (asleep) asleep = false;
+    bed_tries = 0;
+    return false;
+  }
+  if (asleep) {
+    pause();
+    return true;
+  }
+// Looking for a bed: anywhere under a roof will do
+  Tile* here = GAME.map->get_tile(pos);
+  bool indoors = here && here->terrain && (here->terrain->has_flag(TF_INDOORS) ||
+                 here->terrain->name.find("floor") != std::string::npos);
+  if (indoors || bed_tries > 40) {
+    asleep = true;
+    pause();
+    return true;
+  }
+  bed_tries++;
+  Tripoint best(-1, -1, -1);
+  int best_d = 9999;
+  for (int dx = -12; dx <= 12; dx++) {
+    for (int dy = -12; dy <= 12; dy++) {
+      Tripoint p(pos.x + dx, pos.y + dy, pos.z);
+      Tile* t = GAME.map->get_tile(p);
+      if (!t || !t->terrain) continue;
+      if (!(t->terrain->has_flag(TF_INDOORS) ||
+            t->terrain->name.find("floor") != std::string::npos)) continue;
+      if (GAME.entities.entity_at(p)) continue;
+      int d = rl_dist(pos, p);
+      if (d < best_d) { best_d = d; best = p; }
+    }
+  }
+  if (best.x < 0) {
+    bed_tries = 99;           // nowhere near: sleep where you stand
+    pause();
+    return true;
+  }
+// One step toward it; open a door on the way if there's one
+  Tripoint step = pos;
+  int step_d = best_d;
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      if (!dx && !dy) continue;
+      Tripoint p(pos.x + dx, pos.y + dy, pos.z);
+      int d = rl_dist(p, best);
+      if (d >= step_d) continue;
+      if (can_move_to(GAME.map, p.x, p.y, p.z)) {
+        step = p;
+        step_d = d;
+      } else if (GAME.map->apply_signal("open", p, this)) {
+        pause();
+        return true;
+      }
+    }
+  }
+  if (step == pos) {
+    bed_tries += 4;
+    pause();
+    return true;
+  }
+  move_to(GAME.map, step);
+  return true;
+}
+
+// A loud noise wakes the sleepers in earshot for an hour
+void Game::wake_sleepers(Tripoint pos, int volume)
+{
+  if (volume < 12) return;
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (!e->is_monster()) continue;
+    Monster* m = static_cast<Monster*>(e);
+    if (rl_dist(m->pos, pos) > volume / 2) continue;
+    if (m->asleep || m->sleeper()) {
+      m->asleep = false;
+      m->awake_until = time.get_turn() + HOURS(1);
+    }
   }
 }

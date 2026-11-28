@@ -853,23 +853,10 @@ void Entity::gain_experience(int amount)
     }
   }
 
-  if (unlocked_skills.size() > 3) {
-    GAME.add_msg("You can improve %d new skills!", unlocked_skills.size());
-  } else if (!unlocked_skills.empty()) {
-    std::stringstream mes;
-    mes << "You can now improve ";
-    for (int i = 0; i < unlocked_skills.size(); i++) {
-      mes << skill_type_user_name( unlocked_skills[i] );
-      if (i == unlocked_skills.size() - 1) {
-        mes << "!";
-      } else if (i == unlocked_skills.size() - 2) {
-        mes << " and ";
-      } else {
-        mes << ", ";
-      }
-    }
-    GAME.add_msg(mes.str());
+  if (!unlocked_skills.empty() && is_player()) {
+    GAME.add_msg("<c=ltgreen>You've enough experience to improve a skill (K).<c=/>");
   }
+
 }
 
 void Entity::take_turn()

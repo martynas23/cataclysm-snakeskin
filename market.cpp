@@ -433,6 +433,11 @@ int Game::item_value(Item &it)
       return std::max(1, WARES[i].price / 2) * each;   // stacks sell by count
     }
   }
+  if (it.get_item_class() == ITEM_CLASS_MISC && it.get_type()) {
+    int dmg = 0;
+    for (int d = 0; d < DAMAGE_MAX; d++) dmg += it.get_type()->damage[d];
+    if (dmg > 0) return std::max(1, dmg / 2 + 2) * each;   // a weapon
+  }
   switch (it.get_item_class()) {
     case ITEM_CLASS_LAUNCHER:  return 90;
     case ITEM_CLASS_AMMO:      return std::max(2, it.count / 2);
@@ -448,7 +453,8 @@ int Game::item_value(Item &it)
 void Game::outfitter_menu(int s)
 {
   History &h = worldmap->history;
-  Window w(0, 0, 80, 25);
+  extern int TERM_COLS, TERM_ROWS;
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
   std::string note;
   nc_color note_col = c_ltgray;
   Hist_settlement &set = h.settlements[s];
@@ -470,21 +476,21 @@ void Game::outfitter_menu(int s)
 // Two columns of wares (a-z)
     for (int k = 0; k < stock.size() && k < 26; k++) {
       int col = k / 16, row = k % 16;
-      w.putstr_n(1 + col * 24, 4 + row, c_ltgray, c_black, 18, "%s",
+      w.putstr_n(1 + col * 34, 4 + row, c_ltgray, c_black, 26, "%s",
                  (std::string(1, 'a' + k) + ") " + WARES[stock[k]].item).c_str());
-      put(w, 19 + col * 24, 4 + row, c_green,
+      put(w, 28 + col * 34, 4 + row, c_green,
           "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
     }
-    put(w, 50, 3, c_white, "YOUR PACK (they'll buy)");
+    put(w, 72, 3, c_white, "YOUR PACK (they'll buy)");
     std::vector<Item> &inv = player->inventory;
     for (int k = 0; k < inv.size() && k < 16; k++) {
       std::string n = inv[k].get_name_full();
-      w.putstr_n(50, 4 + k, c_ltgray, c_black, 22, "%s",
+      w.putstr_n(72, 4 + k, c_ltgray, c_black, 38, "%s",
                  (std::string(1, 'A' + k) + ") " + n).c_str());
-      put(w, 73, 4 + k, c_yellow, "$" + num(item_value(inv[k])));
+      put(w, 111, 4 + k, c_yellow, "$" + num(item_value(inv[k])));
     }
     if (inv.empty()) {
-      put(w, 50, 4, c_dkgray, "Nothing to sell.");
+      put(w, 72, 4, c_dkgray, "Nothing to sell.");
     }
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);

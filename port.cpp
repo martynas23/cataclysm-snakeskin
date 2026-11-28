@@ -284,7 +284,8 @@ void Game::port_menu(int s)
   if (s < 0 || s >= h.settlements.size()) {
     return;
   }
-  Window w(0, 0, 80, 25);
+  extern int TERM_COLS, TERM_ROWS;
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
   std::string note;
   nc_color note_col = c_ltgray;
 
@@ -356,10 +357,10 @@ void Game::port_menu(int s)
           std::string line = std::string(1, OFFER_KEYS[i]) + ") " +
             crates_of(c.crates, c.cargo) + " to " + d.name + " (" +
             h.islands[d.island].name + ")";
-          w.putstr_n(3, y, c_ltgray, c_black, 46, "%s", line.c_str());
-          put(w, 50, y, c_ltgray, num(dist) + " lg " +
+          w.putstr_n(3, y, c_ltgray, c_black, 70, "%s", line.c_str());
+          put(w, 75, y, c_ltgray, num(dist) + " lg " +
               direction_to(set.pos, d.pos));
-          put(w, 61, y++, c_green, "$" + num(c.pay) + ", " +
+          put(w, 87, y++, c_green, "$" + num(c.pay) + ", " +
               turns_text(time_allowed));
         }
         y++;
@@ -663,7 +664,8 @@ void Game::port_menu(int s)
 void Game::contracts_screen()
 {
   History &h = worldmap->history;
-  Window w(0, 0, 80, 25);
+  extern int TERM_COLS, TERM_ROWS;
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
   w.clear();
   Point here = player_world_tile();
   put(w, 1, 0, c_ltblue, "CARGO AND STANDING");
@@ -832,7 +834,7 @@ void Game::check_contracts()
     if (p != -1 && p == nav_target) {
       nav_target = -1;
     }
-    if (p != -1) {
+    if (p != -1 && aboard) {           // arriving by boat, not walking past
       Hist_settlement &s = h.settlements[p];
       if (h.factions[s.faction].type == FACTION_BANDITS) {
         add_msg("You drift in to %s, a lair of %s. Press <c=yellow>P<c=/> if "

@@ -60,6 +60,7 @@ void fit_screen()
 }
 
 void draw_world_pixels(Worldmap* world, bool political, bool final);
+void rename_screen(Worldmap* world);
 
 struct Line
 {
@@ -468,6 +469,99 @@ void political_page(Worldmap* world)
 }
 
 // ---------------------------------------------------------------------------
+// Deadwater: rename anything before you start - the world, factions,
+// settlements, islands, people.  The chronicle is rewritten to match.
+
+void rename_everywhere(History &h, const std::string &from, const std::string &to)
+{
+  if (from.empty() || from == to) return;
+  for (int i = 0; i < h.events.size(); i++) {
+    std::string &t = h.events[i].text;
+    size_t p = 0;
+    while ((p = t.find(from, p)) != std::string::npos) {
+      t.replace(p, from.size(), to);
+      p += to.size();
+    }
+  }
+}
+
+void rename_screen(Worldmap* world)
+{
+  History &h = world->history;
+  int cat_sel = 0;
+  while (true) {
+    std::vector<Line> cats;
+    cats.push_back(Line("The world itself (" + world->get_name() + ")", c_white));
+    cats.push_back(Line("Factions", c_ltblue));
+    cats.push_back(Line("Settlements", c_ltgreen));
+    cats.push_back(Line("Islands", c_yellow));
+    cats.push_back(Line("People", c_ltgray));
+    int c = list_menu("RENAME", "Pick what to rename - anything you leave stays as it is",
+                      cats, cat_sel);
+    if (c < 0) return;
+    if (c == 0) {
+      std::string n = string_input_popup("New name for the world (blank: keep %s):",
+                                         world->get_name().c_str());
+      if (!n.empty()) world->set_name(n);
+      continue;
+    }
+// The list for this kind
+    std::vector<int> ids;
+    std::vector<Line> items;
+    if (c == 1) {
+      for (int i = 0; i < h.factions.size(); i++) {
+        if (h.factions[i].ended != -1) continue;
+        ids.push_back(i);
+        items.push_back(Line(h.factions[i].name + "  (" +
+                             faction_type_name(h.factions[i].type) + ")", h.factions[i].color));
+      }
+    } else if (c == 2) {
+      for (int i = 0; i < h.settlements.size(); i++) {
+        ids.push_back(i);
+        bool alive = h.settlements[i].state == SETTLEMENT_ALIVE;
+        items.push_back(Line(h.settlements[i].name + (alive ? "" : "  (ruins)"),
+                             alive ? h.factions[h.settlements[i].faction].color : c_dkgray));
+      }
+    } else if (c == 3) {
+      for (int i = 0; i < h.islands.size(); i++) {
+        if (h.islands[i].size < 6 || h.islands[i].name.empty()) continue;
+        ids.push_back(i);
+        items.push_back(Line(h.islands[i].name, c_yellow));
+      }
+    } else {
+      for (int i = 0; i < h.figures.size(); i++) {
+        if (h.figures[i].died != -1) continue;
+        ids.push_back(i);
+        items.push_back(Line(h.figures[i].full_name(), c_ltgray));
+      }
+    }
+    int sel = 0;
+    while (true) {
+      int k = list_menu(cats[c].text, "Enter: rename   Esc: back", items, sel);
+      if (k < 0) break;
+      int id = ids[k];
+      std::string old = c == 1 ? h.factions[id].name : c == 2 ? h.settlements[id].name :
+                        c == 3 ? h.islands[id].name : h.figures[id].name;
+      std::string n = string_input_popup("New name (blank: keep %s):", old.c_str());
+      if (n.empty()) continue;
+      if (c == 4) {
+        std::string old_full = h.figures[id].full_name();
+        h.figures[id].name = n;
+        rename_everywhere(h, old_full, h.figures[id].full_name());
+        rename_everywhere(h, old, n);
+        items[k].text = h.figures[id].full_name();
+        continue;
+      }
+      if (c == 1) h.factions[id].name = n;
+      if (c == 2) h.settlements[id].name = n;
+      if (c == 3) h.islands[id].name = n;
+      rename_everywhere(h, old, n);
+      items[k].text = n;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The worldgen screen
 
 Window* gen_win = NULL;
@@ -585,7 +679,7 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
   put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5, "where you start");
 // The latest history, as much as fits
   y++;
-  int last = SCREEN_Y - 9;
+  int last = SCREEN_Y - 10;
   if (y < last - 2) {
     put(w, PANEL_X + 2, y++, c_ltblue, PANEL_W - 3, "Lately");
     std::vector<std::string> recent;
@@ -601,12 +695,13 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
       put(w, PANEL_X + 2, y++, c_ltgray, PANEL_W - 3, recent[k]);
     }
   }
-  y = SCREEN_Y - 7;
+  y = SCREEN_Y - 8;
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Enter  play this world");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "a      advance 10 years");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "r      reroll");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "l      read the legends");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "p      political map");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "n      rename anything");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Esc    back");
 }
 
@@ -954,6 +1049,8 @@ bool worldgen_screen(Worldmap* world)
         legends_browser(world);
       } else if (ch == 'p' || ch == 'P') {
         political_page(world);
+      } else if (ch == 'n' || ch == 'N') {
+        rename_screen(world);
       } else if (ch == 'a' || ch == 'A') {   // let history run on
         gen_skip = false;
         WORLDGEN_PROGRESS = gen_progress;

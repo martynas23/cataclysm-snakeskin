@@ -428,7 +428,8 @@ bool Game::load_game(std::string world_name)
 
   in >> tag >> version;
   if (tag != "GAME") {
-    popup("The save file is damaged (game).");
+    popup("The save file is damaged (game): expected GAME, read '%s'.",
+          tag.substr(0, 40).c_str());
     return false;
   }
   time.load_data(in);
@@ -733,7 +734,7 @@ bool Game::load_game(std::string world_name)
   wake.clear();
   if (nav_target >= 0) {
     int t = nav_target;
-    set_nav_target(t);
+    set_nav_target(t, true);
   }
   last_target = -1;
   new_messages = 0;

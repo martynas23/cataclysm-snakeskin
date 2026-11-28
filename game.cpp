@@ -189,7 +189,7 @@ bool Game::setup_new_game(int world_index)
   }
 // The economy
   boat = Boat();
-  cash = TESTING_MODE ? 5000 : 100;   // --test: money for trying the shipyard
+  cash = TESTING_MODE ? 5000 : 40;   // --test: money for trying the shipyard
   contracts.clear();
   boards.clear();
   markets.clear();
@@ -545,7 +545,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
       break;
 
     case IACTION_OPEN: {
-      Point dir = ask_direction("Open where?");
+      Point dir = pick_adjacent("Open where?", 0);
       if (dir.x != -2) {
         Tripoint open = player->pos + dir;
         if (map->apply_signal("open", open, player)) {
@@ -555,7 +555,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_CLOSE: {
-      Point dir = ask_direction("Close where?");
+      Point dir = pick_adjacent("Close where?", 1);
       if (dir.x != -2) {
         Tripoint close = player->pos + dir;
         Entity* ent = entities.entity_at(close);
@@ -572,7 +572,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_SMASH: {
-      Point dir = ask_direction("Smash where?");
+      Point dir = pick_adjacent("Smash where?", 2);
       if (dir.x != -2) {
         Tripoint sm = player->pos + dir;
         if (!map->is_smashable(sm)) {
@@ -644,7 +644,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_GRAB: {
       if (player->dragged.empty()) {
-        Point dir = ask_direction("Grab what?");
+        Point dir = pick_adjacent("Grab what?", 4);
         if (dir.x != -2) {
           Tripoint target = player->pos + dir;
           player->dragged = map->grab_furniture(player->pos, target);
@@ -2628,17 +2628,31 @@ void Game::look_around(bool examine, bool talk)
   int target_index = -1;
   if (talk) {         // start on the nearest islander you can see
     int best = 999;
+    Entity* nearest = NULL;
     for (std::list<Entity*>::iterator it = entities.instances.begin();
          it != entities.instances.end(); it++) {
       Entity* e = *it;
-      if (is_islander(e) && e->pos.z == player->pos.z && in_view(e->pos) &&
+      if (is_islander(e) && e->pos.z == player->pos.z &&
           player->can_sense(e) && rl_dist(player->pos, e->pos) < best) {
         best = rl_dist(player->pos, e->pos);
         cur = e->pos;
+        nearest = e;
       }
     }
-    if (best == 999) {
+    if (!nearest) {
       add_msg("There's nobody in sight to talk to.");
+      return;
+    }
+// Deadwater: someone you can see but who's past the edge of the view -
+// call out to them rather than leaving the cursor nowhere near
+    if (!in_view(nearest->pos)) {
+      if (static_cast<Monster*>(nearest)->angry || people_hostile_at(nearest->pos)) {
+        add_msg("%s isn't in a talking mood.",
+                capitalize(nearest->get_name_to_player()).c_str());
+      } else {
+        talk_to_islander(nearest);
+        player->use_ap(100);
+      }
       return;
     }
   }
@@ -3099,7 +3113,7 @@ Point Game::ask_direction(const std::string &what)
 // crate or locker and take what you want, or see what it is
 void Game::interact_adjacent()
 {
-  Point dir = ask_direction("Interact with what?");
+  Point dir = pick_adjacent("Interact with what?", 3);
   if (dir.x == -2) {
     return;
   }
@@ -3266,4 +3280,54 @@ void Game::list_around()
     break;
   }
   erase();
+}
+
+bool Game::adjacent_fits(Tripoint t, int kind)
+{
+  Tile* tile = map->get_tile(t);
+  if (!tile) return false;
+  Entity* e = entities.entity_at(t);
+  switch (kind) {
+    case 0: return tile->signal_applies("open");
+    case 1: return tile->signal_applies("close") && !e && map->item_count(t) == 0;
+    case 2: return map->is_smashable(t);
+    case 3: {
+      if (e && e != player && is_islander(e)) return true;
+      if (tile->signal_applies("open")) return true;
+      std::string ter = map->get_name(t);
+      if (ter == "tree" || ter == "small tree" || ter == "fungal tree") return true;
+      if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;
+      return map->furniture_at(t) != NULL;
+    }
+    case 4: return map->furniture_at(t) != NULL;
+  }
+  return false;
+}
+
+Point Game::pick_adjacent(const std::string &what, int kind)
+{
+  std::vector<Point> fits;
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      if (dx == 0 && dy == 0 && kind != 3) continue;
+      if (adjacent_fits(player->pos + Point(dx, dy), kind)) fits.push_back(Point(dx, dy));
+    }
+  }
+// Interacting with your own square only counts if nothing else is about
+  if (kind == 3 && fits.size() > 1) {
+    for (int i = 0; i < fits.size(); i++) {
+      if (fits[i].x == 0 && fits[i].y == 0) { fits.erase(fits.begin() + i); break; }
+    }
+  }
+  if (fits.size() == 1) {
+    return fits[0];
+  }
+  if (fits.empty()) {
+    const char* none[] = { "There's nothing to open here.", "There's nothing to close here.",
+                           "There's nothing to smash here.", "There's nothing here to use.",
+                           "There's nothing here to grab." };
+    add_msg("%s", none[std::max(0, std::min(4, kind))]);
+    return Point(-2, -2);
+  }
+  return ask_direction(what);
 }

@@ -439,32 +439,32 @@ bool Game::make_first_boat_quest(int s, Quest &q)
   int k = kinds[rng(0, kinds.size() - 1)];
   switch (k) {
     case 0:
-      q.type = QUEST_FETCH; q.target = "wood plank"; q.need = 4;
+      q.type = QUEST_FETCH; q.target = "wood plank"; q.need = 6;
       q.pitch = "My old skiff's sound, but her bottom boards are rotten. "
-                "Bring me 4 wood planks - chop a tree and split the log, or "
-                "buy them - and she's yours.";
+                "Bring me 6 wood planks - fell a couple of trees and split the "
+                "logs, or buy them - and she's yours.";
       break;
     case 1:
-      q.type = QUEST_FETCH; q.target = "rope"; q.need = 2;
-      q.pitch = "The skiff needs new lines before she'll sail. Bring me 2 "
+      q.type = QUEST_FETCH; q.target = "rope"; q.need = 3;
+      q.pitch = "The skiff needs new lines before she'll sail. Bring me 3 "
                 "ropes - plait them from rags if you've no money - and she's "
                 "yours.";
       break;
     case 2:
-      q.type = QUEST_FETCH; q.target = "bandages"; q.need = 3;
-      q.pitch = "My boy cut his leg to the bone on the reef. Bring me 3 "
+      q.type = QUEST_FETCH; q.target = "bandages"; q.need = 10;
+      q.pitch = "My boy cut his leg to the bone on the reef. Bring me 10 "
                 "bandages - rags will do, if you tear them right - and you "
                 "can have his skiff. He won't be sailing for a while.";
       break;
     case 3:
-      q.type = QUEST_FETCH; q.target = "beef jerky"; q.need = 2;
-      q.pitch = "We've had no catch in a week. Bring me 2 packs of jerky "
+      q.type = QUEST_FETCH; q.target = "beef jerky"; q.need = 14;
+      q.pitch = "We've had no catch in a week. Bring me 14 strips of jerky "
                 "from the harbor stores and I'll let my old skiff go.";
       break;
     case 4:
-      q.type = QUEST_FETCH; q.target = "tree branch"; q.need = 6;
+      q.type = QUEST_FETCH; q.target = "tree branch"; q.need = 8;
       q.pitch = "I need firewood for the smokehouse before the weather turns. "
-                "Bring me 6 tree branches - there's timber all over the "
+                "Bring me 8 tree branches - there's timber all over the "
                 "island - and the skiff on the beach is yours.";
       break;
     default:

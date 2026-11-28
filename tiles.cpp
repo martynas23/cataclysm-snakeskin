@@ -713,8 +713,9 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
       tiles_blit(SHEET_TILES, base_idx, TS.tw, TS.th, x0, y0, T, T, 0);
     }
     tiles_unstyle();
-// The rail along open edges (not on the shaped bow)
-    if (taper) continue;
+// The rail along open edges (not on the shaped bow; not at a diagonal,
+// where the hull's tiles meet only at their corners - those are filled below)
+    if (taper || !cardinal) continue;
     int rail = std::max(1, T / 12);
     const int nx[4] = { 0, 1, 0, -1 }, ny[4] = { -1, 0, 1, 0 };
     for (int d = 0; d < 4; d++) {
@@ -726,6 +727,27 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
           unsigned int col = (w < rail) ? rgb(hp.er, hp.eg, hp.eb) :
                                           rgb(hp.rr, hp.rg, hp.rb);
           cv.blend(x, y, col, 255);
+        }
+      }
+    }
+  }
+// At a diagonal heading, fill the corners where hull tiles meet, so she reads
+// as one hull and not a row of crates
+  if (!cardinal) {
+    unsigned int plank = rgb(std::min(255, 150 * tr / 100), std::min(255, 108 * tg / 100),
+                             std::min(255, 64 * tb / 100));
+    int dirs[2][2] = { { hx, hy }, { -hy, hx } };
+    for (int i = 0; i < off.size(); i++) {
+      for (int d = 0; d < 2; d++) {
+        long long key = (long long)(off[i].x + dirs[d][0]) * 1000 + off[i].y + dirs[d][1];
+        if (!in.count(key)) continue;
+        float cx = dcx + (off[i].x + dirs[d][0] / 2.0f) * T;
+        float cy = dcy + (off[i].y + dirs[d][1] / 2.0f) * T;
+        int h2 = T / 3;
+        for (int y = (int)cy - h2; y < (int)cy + h2; y++) {
+          for (int x = (int)cx - h2; x < (int)cx + h2; x++) {
+            if (abs(x - (int)cx) + abs(y - (int)cy) <= h2) cv.blend(x, y, plank, 255);
+          }
         }
       }
     }

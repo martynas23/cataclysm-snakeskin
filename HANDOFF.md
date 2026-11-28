@@ -426,6 +426,21 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
     - Settlers: food at 70%, and they sell Ruger 10/22 and .22.
     - Bandits: +20% prices.
   - Each faction's outfitter stock is kept to 26 wares (keys a-z).
+- **Early-game playtest fixes, one-target actions, renaming (2026-11-28):**
+  - **Playtest** (save-driven, `Monopen`): starter job, then boat, then a cargo run to Skerryford. Findings fixed:
+    - `c` now talks to the nearest islander you can see even if they're past the edge of the view.
+    - The starter job was trivial: $100 start, and 3 bandages cost $8 because a pack holds 3. Now you start with $40, and the jobs ask for 6 planks / 3 rope / 10 bandages / 14 jerky (you start with 6) / 8 branches.
+    - One "You've enough experience to improve a skill (K)" message instead of "You can improve 20 new skills!".
+    - "You come alongside ... harbor" only when arriving by boat.
+    - Loading re-marks your harbor quietly (`set_nav_target(s, true)`).
+    - Windows draw as `t_window_enhanced` (clear glass); plain `t_window` looked like a door.
+    - Diagonal hulls skip per-tile rails and fill the corners between tiles, so they don't look like crates.
+    - The outfitter, port menu and contracts screen use the whole window. Job lines get 70 columns; the outfitter's names get 26 and the pack 38.
+    - Weapons sell for (total damage / 2 + 2): a hunting knife was $1.
+    - A load that fails at the GAME tag now says what it read.
+  - **Not yet fixed from the playtest:** coasts are hard to judge from the chart (a beach world tile is mostly sand locally, and the boat ran aground several times near Crow Cay). Cargo pay is generous early ($131 for a 21-league run, with time to spare: the run took ~30 game minutes against a 1h54m deadline).
+  - **One target, no question** (`pick_adjacent(what, kind)`, game.cpp): open, close, smash, grab and `e` count the fitting squares around you (`adjacent_fits`: doors by `Tile::signal_applies`, smashables, furniture, islanders, trees, items). One means act on it, none gives a message, several means ask.
+  - **Rename anything** (worldgen final screen `n`, `rename_screen()`): the world, living factions, settlements, islands (6+ tiles), living people. `rename_everywhere()` rewrites the chronicle text to match.
 - **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;

@@ -774,7 +774,7 @@ void Game::damage_hull(int amount, std::string why)
 // and the HUD gives its distance and bearing; no route - you find the way.
 
 
-bool Game::set_nav_target(int s)
+bool Game::set_nav_target(int s, bool quiet)
 {
   nav_target = -1;
   History &h = worldmap->history;
@@ -784,7 +784,7 @@ bool Game::set_nav_target(int s)
   Point start = player_world_tile(), goal = h.settlements[s].pos;
   nav_target = s;
   know_harbor(s);
-  add_msg("<c=ltblue>You mark %s on your chart (M): %d leagues %s.<c=/>",
+  if (!quiet) add_msg("<c=ltblue>You mark %s on your chart (M): %d leagues %s.<c=/>",
           h.settlements[s].name.c_str(), rl_dist(start, goal),
           direction_to(start, goal).c_str());
   return true;

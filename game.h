@@ -355,6 +355,11 @@ public:
   void list_around();                     // V: everything you can see
   void chop_tree(Tripoint where);         // workshop.cpp
   Point ask_direction(const std::string &what);  // prompt over the map
+// Deadwater: the square next to you to act on.  If only one square around
+// you fits (kind: 0 open, 1 close, 2 smash, 3 interact, 4 grab), that's it -
+// no question; none, and you're told; several, and you're asked.
+  Point pick_adjacent(const std::string &what, int kind);
+  bool adjacent_fits(Tripoint t, int kind);
 // Taking or breaking what belongs to a settlement, seen by its people
   int property_owner(Tripoint local);     // faction, or -1
   void property_crime(Tripoint where, int kind);
@@ -433,7 +438,7 @@ public:
   int  seize_cargo(int crates);    // most valuable first; returns count
   void damage_hull(int amount, std::string why);
   std::string cargo_loss_text(int lost);
-  bool set_nav_target(int settlement);  // mark a harbor on the chart
+  bool set_nav_target(int settlement, bool quiet = false);  // mark a harbor
   std::string nav_heading();       // "Bellstead 21 lg S" (straight line)
 
 /**** Contained data ****/

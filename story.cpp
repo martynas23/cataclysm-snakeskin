@@ -239,8 +239,8 @@ bool Game::make_story_quest(int chapter, Quest &q, std::string &title)
           q.pitch = "Nobody will go out there while the dead walk it. Put down 8 of "
                     "them - there, or anywhere you find them.";
           break;
-        case 4: title = "Timber"; q.type = QUEST_FETCH; q.target = "wood plank"; q.need = 12;
-          q.pitch = "The first families are packing. They'll need roofs. Bring me 12 "
+        case 4: title = "Timber"; q.type = QUEST_FETCH; q.target = "wood plank"; q.need = 6;
+          q.pitch = "The first families are packing. They'll need roofs. Bring me 6 "
                     "planks for the first houses.";
           break;
         default: title = "New Ground"; q.type = QUEST_REACH; q.target_place = T; q.need = 1;
@@ -316,8 +316,8 @@ bool Game::make_story_quest(int chapter, Quest &q, std::string &title)
           q.pitch = "The road needs a stop halfway. " + island_ref(T2) + " looks "
                     "right. Go and look at it.";
           break;
-        default: title = "The Sea-Road"; q.type = QUEST_FETCH; q.target = "wood plank"; q.need = 15;
-          q.pitch = "Bring me 15 planks for the post on " + island_ref(T2) +
+        default: title = "The Sea-Road"; q.type = QUEST_FETCH; q.target = "wood plank"; q.need = 6;
+          q.pitch = "Bring me 6 planks for the post on " + island_ref(T2) +
                     " and the road is open.";
       }
       return true;

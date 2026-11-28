@@ -176,6 +176,15 @@ int Game::settlement_at(Tripoint local)
     Point(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE));
 }
 
+// "6 wood planks", "8 tree branches"; names already plural or uncountable stay
+static std::string fetch_noun(const std::string &t, int n)
+{
+  if (n <= 1) return t;
+  if (t == "tree branch") return "tree branches";
+  if (t == "wood plank" || t == "rope" || t == "rag" || t == "lighter") return t + "s";
+  return t;
+}
+
 std::string Game::quest_text(const Quest &q)
 {
   History &h = worldmap->history;
@@ -203,14 +212,14 @@ std::string Game::quest_text(const Quest &q)
     default: break;
   }
   if (q.target_place == -2 && q.type == QUEST_FETCH) {
-    return "Bring " + num(q.need) + " " + q.target + " (for a boat)";
+    return "Bring " + num(q.need) + " " + fetch_noun(q.target, q.need) + " (for a boat)";
   }
   switch (q.type) {
     case QUEST_FETCH:
       if (q.need > 1 && q.target.compare(0, 9, "crate of ") == 0) {
         return "Bring " + num(q.need) + " crates of " + q.target.substr(9);
       }
-      return "Bring " + num(q.need) + " " + q.target;
+      return "Bring " + num(q.need) + " " + fetch_noun(q.target, q.need);
     case QUEST_SCOUT:   return "Look over the ruins of " + place;
     case QUEST_SALVAGE: return "Haul in " + num(q.need) + " floating crates (" +
                                num(q.have) + "/" + num(q.need) + ")";

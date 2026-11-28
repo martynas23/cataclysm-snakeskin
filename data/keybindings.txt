@@ -69,3 +69,4 @@ x         = gain_xp
 c         = reveal_chart
 l         = spawn_merchant
 s         = story_step
+g         = teleport

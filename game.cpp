@@ -1174,14 +1174,15 @@ void Game::shift_if_needed()
   posx += MAP_SIZE / 2;
   posy += MAP_SIZE / 2;
   SUBMAP_POOL.load_area_centered_on(posx, posy);
-  map->shift(worldmap, shiftx, shifty);
-  //Point p = map->get_center_point();
-  //SUBMAP_POOL.load_area_centered_on( p.x, p.y );
+// Snakeskin: move everyone already here first.  Map::shift spawns the newly
+// loaded submaps' monsters straight into the new coordinates; shifting after
+// it displaced every fresh spawn by the shift (25 tiles a submap).
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end();
        it++) {
     (*it)->shift(shiftx, shifty);
   }
+  map->shift(worldmap, shiftx, shifty);
 }
 
 void Game::make_sound(std::string desc, int volume, Tripoint pos)
@@ -1361,6 +1362,11 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
           }
 // Did we hit an entity?
           Entity* entity_hit = entities.entity_at(path[i].x, path[i].y);
+// Snakeskin: never yourself - boat guns fire from their own deck tile, and a
+// burst at something beside you used to go straight through your head
+          if (entity_hit && entity_hit == shooter) {
+            entity_hit = NULL;
+          }
 // Snakeskin: islanders and bandits shoot around their own people instead of
 // through them (guards were killing settlers who stood in the line of fire)
           if (entity_hit && shooter && shooter != player &&
@@ -2168,6 +2174,16 @@ active items!");
       }
       add_msg("The whole sea is charted.");
       break;
+
+    case DEBUG_ACTION_TELEPORT: {            // test mode: skip a long sail
+      std::string where = string_input_popup("Go where? (story, home, storm, a harbor, x,y):");
+      Point wt = debug_place(where);
+      if (wt.x < 0) {
+        add_msg("Nowhere called '%s'.", where.c_str());
+      } else {
+        debug_teleport(wt);
+      }
+    } break;
 
     case DEBUG_ACTION_STORY_STEP: {          // test mode: finish this chapter
       bool found = false;

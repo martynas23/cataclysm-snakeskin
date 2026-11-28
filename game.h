@@ -483,6 +483,8 @@ public:
   void track_story();
   void story_chapter_done(const Quest &q);
   void story_finale();
+  void debug_teleport(Point wt);   // testmode.cpp: test mode only
+  Point debug_place(std::string where);
 // Snakeskin: why a faction hates you, so they say the right thing
   std::vector<int> grudge;           // per faction: GRUDGE_THEFT | GRUDGE_BLOOD
   void add_grudge(int faction, int kind);

@@ -4,6 +4,9 @@
 #include "catacurse.h"
 #include <fstream>
 #include <sstream>
+#include <cstdio>
+#include <cctype>
+#include "map.h"
 
 /* Scripted test runs (main.cpp: --keys, --script, --load, --new, --seed).
  * When the key queue runs dry the run ends and this writes <out>/log.txt: the
@@ -62,6 +65,44 @@ void Game::script_report()
   if (nav_target >= 0) {
     out << "nav " << nav_heading() << "\n";
   }
+  {
+    int hostile = 0, other = 0, near_d = 9999;
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      Entity* e = *it;
+      if (e == player) continue;
+      bool on_map = e->pos.x >= 0 && e->pos.y >= 0 &&
+                    e->pos.x < MAP_SIZE * SUBMAP_SIZE && e->pos.y < MAP_SIZE * SUBMAP_SIZE;
+      if (!on_map) continue;
+      if (e->is_enemy(player)) {
+        hostile++;
+        near_d = std::min(near_d, rl_dist(e->pos, player->pos));
+      } else {
+        other++;
+      }
+    }
+    Point wt2 = player_world_tile();
+    std::vector<Monster_spawn>* sp = worldmap->get_spawns(wt2.x, wt2.y);
+    int pending = 0;
+    for (int i = 0; sp && i < sp->size(); i++) pending += (*sp)[i].population;
+    int zt = 0, zpop = 0, znear = 0;
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        std::vector<Monster_spawn>* s2 = worldmap->get_spawns(x, y);
+        for (int i = 0; s2 && i < s2->size(); i++) {
+          if (!(*s2)[i].genus || (*s2)[i].genus->name != "zombies") continue;
+          zt++;
+          zpop += (*s2)[i].population;
+          if (rl_dist(Point(x, y), wt2) <= 6) znear += (*s2)[i].population;
+        }
+      }
+    }
+    out << "world zombie spawns: " << zpop << " on " << zt << " tiles, " << znear <<
+           " within 6 lg\n";
+    out << "creatures on map: " << hostile << " hostile (nearest " <<
+           (hostile ? near_d : -1) << "), " << other << " others; unspawned here " <<
+           pending << "\n";
+  }
   for (int i = 0; i < contracts.size(); i++) {
     out << "contract " << contracts[i].crates << " crates to settlement " <<
            contracts[i].to << "\n";
@@ -91,7 +132,9 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       for (int x = 0; x < n; x++) {
         Tripoint p(x, y, player->pos.z);
         char ch;
+        Entity* e = entities.entity_at(p);
         if (player->pos.x == x && player->pos.y == y) ch = '@';
+        else if (e && e != player) ch = e->is_enemy(player) ? 'Z' : 'p';
         else if (boat.exists && boat_occupies(p)) ch = 'B';
         else {
           Tile* t = map->get_tile(x, y, player->pos.z);
@@ -113,4 +156,94 @@ void game_script_command(const std::string &cmd, const std::string &arg)
 void game_script_report()
 {
   GAME.script_report();
+}
+
+
+// ---------------------------------------------------------------------------
+// Test mode only (debug key D g): skip a long sail.  Not a player feature.
+
+int quest_landmark(const Quest &q);   // quests.cpp
+
+Point Game::debug_place(std::string where)
+{
+  History &h = worldmap->history;
+  for (int i = 0; i < where.size(); i++) where[i] = tolower(where[i]);
+  if (where == "home" && home_settlement >= 0) return h.settlements[home_settlement].pos;
+  if (where == "story") {
+    for (int i = 0; i < quests.size(); i++) {
+      Quest &q = quests[i];
+      if (!q.story) continue;
+      if (quest_landmark(q) >= 0) return worldmap->landmarks[quest_landmark(q)].pos;
+      if (q.type == QUEST_REACH && q.target_place >= 0) {
+        Hist_island* isl = h.get_island(q.target_place);
+        if (isl) return isl->center;
+      }
+      if (q.type == QUEST_REACH && q.target_place == -3) where = "storm";
+      else if (q.target_place >= 0 && q.target_place < h.settlements.size())
+        return h.settlements[q.target_place].pos;
+      else if (q.type == QUEST_HIT && story_target >= 0) return h.settlements[story_target].pos;
+    }
+    if (where == "story") return Point(-1, -1);
+  }
+  if (where == "storm") {
+    Point here = player_world_tile();
+    Point best(-1, -1);
+    int bd = 9999;
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        if (worldmap->get_altitude(x, y) > 0 || worldmap->roughness(x, y) < 2) continue;
+        int d = rl_dist(here, Point(x, y));
+        if (d < bd) { bd = d; best = Point(x, y); }
+      }
+    }
+    return best;
+  }
+  int x, y;
+  if (sscanf(where.c_str(), "%d,%d", &x, &y) == 2) return Point(x, y);
+  for (int s = 0; s < h.settlements.size(); s++) {
+    std::string n = h.settlements[s].name;
+    for (int i = 0; i < n.size(); i++) n[i] = tolower(n[i]);
+    if (!where.empty() && n.compare(0, where.size(), where) == 0) return h.settlements[s].pos;
+  }
+  return Point(-1, -1);
+}
+
+void Game::debug_teleport(Point wt)
+{
+// Move the map the way sailing does (shift_if_needed), so everyone keeps
+// their place in the world and is there when you come back
+  int sx = (wt.x - MAP_SIZE / 2) - map->posx, sy = (wt.y - MAP_SIZE / 2) - map->posy;
+  SUBMAP_POOL.load_area_centered_on(wt.x, wt.y);
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    (*it)->shift(sx, sy);
+  }
+  map->shift(worldmap, sx, sy);
+  Tripoint centre = to_local(Tripoint(wt.x * SUBMAP_SIZE + SUBMAP_SIZE / 2,
+                                      wt.y * SUBMAP_SIZE + SUBMAP_SIZE / 2, 0));
+  if (aboard && boat.exists) {
+    throttle = 0;
+    at_helm = true;
+    if (!berth_near(centre, SUBMAP_SIZE * 3)) {
+      add_msg("No room for the boat there.");
+    }
+    player->pos = to_local(boat.pos);
+    deck_uv = Point(0, 0);
+  } else {
+    Tripoint best = centre;
+    int bd = 9999;
+    for (int x = 1; x < MAP_SIZE * SUBMAP_SIZE - 1; x++) {
+      for (int y = 1; y < MAP_SIZE * SUBMAP_SIZE - 1; y++) {
+        Tripoint p(x, y, 0);
+        if (map->has_flag(TF_WATER, p) || map->move_cost(x, y, 0) <= 0 ||
+            entities.entity_at(p)) continue;
+        int d = rl_dist(p, centre);
+        if (d < bd) { bd = d; best = p; }
+      }
+    }
+    player->pos = best;
+  }
+  last_sea_tile = player_world_tile();
+  reveal_chart(player_world_tile(), 2, true);
+  add_msg("(debug) You're at %d,%d.", player_world_tile().x, player_world_tile().y);
 }

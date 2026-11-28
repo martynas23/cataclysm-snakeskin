@@ -572,7 +572,10 @@ void Monster::take_damage_no_armor(Damage_type damtype, int damage,
  *        which has a flag "is_the_player"?
  *        (Then again, this inefficiency doesn't actually matter).
  */
-    if (reason.find("you") != std::string::npos) {
+// Snakeskin: ranged hits capitalise the shooter ("You") for their message,
+// and boat guns and shells kill during your own action - count those too
+    if (reason.find("you") != std::string::npos ||
+        reason.find("You") != std::string::npos || GAME.player_acting) {
       killed_by_player = true;
     }
   }

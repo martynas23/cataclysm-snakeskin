@@ -11,7 +11,7 @@ enum Mission_type
   MISSION_NULL = 0,
   MISSION_EAT,        // "eat" - eat a specific food item.
   MISSION_READ_GENRE, // "read" - read a particular genre of book
-// Deadwater goals (see init_missions() and the hooks noted in mission.cpp)
+// Snakeskin goals (see init_missions() and the hooks noted in mission.cpp)
   MISSION_DELIVER,    // deliver cargo contracts
   MISSION_TRADE,      // sell crates of your own at a market
   MISSION_KILL,       // kill things: drowned, zombie, bandit, crab

@@ -7,7 +7,7 @@
 #include <math.h>
 
 /* See history.h for the overview.  Tuning knobs are the numbers inline; the
- * dev tool `deadwater.exe --dump-world` writes the result to worldhistory.txt.
+ * dev tool `snakeskin.exe --dump-world` writes the result to worldhistory.txt.
  */
 
 namespace {
@@ -527,7 +527,7 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
     if (isl.size < 6 || i == world->get_mainland_id()) {
       continue;
     }
-// Deadwater: an island of 110+ tiles (not home) has room for a second
+// Snakeskin: an island of 110+ tiles (not home) has room for a second
 // settlement of another faction - settlers or a bandit gang - on its far side
     bool share = false;
     if (isl.settlement != -1) {
@@ -571,7 +571,7 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
       w = isl.capacity * 10 / (d / 3 + 12);
       w = w * (220 - isl.danger) / 220;
     }
-// Deadwater: everyone spreads out - an island far from any living settlement
+// Snakeskin: everyone spreads out - an island far from any living settlement
 // is worth more, so the sea fills up all over, not just round home
     if (!bandit) {
       int nearest = 50;

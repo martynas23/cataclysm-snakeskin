@@ -1,4 +1,4 @@
-# Deadwater name -> tileset tile id (see tiles.cpp).
+# Snakeskin name -> tileset tile id (see tiles.cpp).
 # kind: name = tile_id     kinds: terrain, furniture, monster, field, item, special
 # An id can stack layers with + (drawn left first), boat_raider/boat_patrol are
 # hand-drawn hulls, and "none" draws nothing.

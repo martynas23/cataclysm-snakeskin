@@ -25,7 +25,7 @@ struct Game_message
   Game_message(std::string T, int TN) : text (T), turn (TN) { count = 1; }
 };
 
-// Deadwater: boat classes (see shipyard.cpp)
+// Snakeskin: boat classes (see shipyard.cpp)
 struct Boat_class
 {
   const char* name;
@@ -35,7 +35,7 @@ struct Boat_class
 extern const Boat_class BOAT_CLASSES[];
 extern const int NUM_BOAT_CLASSES;
 
-// Deadwater: the player's boat.  pos is in world-absolute tile coordinates
+// Snakeskin: the player's boat.  pos is in world-absolute tile coordinates
 // (worldmap tile * SUBMAP_SIZE + offset) so it survives map shifts.  Its
 // stats come from its class plus upgrade levels; call recompute() after
 // changing either.
@@ -48,7 +48,7 @@ struct Boat
   int plating, engine, hold_level;   // upgrade levels
   int invested;                 // spent on upgrades (counts toward trade-in)
   int guns_mg, guns_cannon;     // guns on the mounts
-  int paint;                    // Deadwater: hull colour, 0 = by plating
+  int paint;                    // Snakeskin: hull colour, 0 = by plating
   int mg_ammo, shells;
   int cannon_ready;             // turn the cannon can fire again
 // Derived by recompute()
@@ -56,7 +56,7 @@ struct Boat
   int move_cost;   // Action points spent per tile while sailing
   int hold_max;    // Cargo crates the hold can take
   int length;      // tiles, for drawing
-  std::vector<std::string> deck;   // Deadwater: part per deck square
+  std::vector<std::string> deck;   // Snakeskin: part per deck square
                                    // (workshop.cpp); 2 squares per tile
   int mounts;      // gun mounts
   int headx, heady; // Direction of travel, for drawing the bow
@@ -76,7 +76,7 @@ struct Boat
   int speed_rating();   // 100 = the starting skiff
 };
 
-// Deadwater: a cargo contract from a harbor's job board (see port.cpp).
+// Snakeskin: a cargo contract from a harbor's job board (see port.cpp).
 struct Contract
 {
   std::string cargo;   // "medical supplies"
@@ -93,7 +93,7 @@ struct Contract
                pay(0), deadline(0), overdue(false), serial(0) { }
 };
 
-// Deadwater: a harbor market's day (see market.cpp)
+// Snakeskin: a harbor market's day (see market.cpp)
 struct Market_state
 {
   int day;
@@ -103,7 +103,7 @@ struct Market_state
 int commodity_index(const std::string &name);   // -1 if not a market good
 int commodity_value(int c);                      // base price of a good
 
-// Deadwater: crafting and construction jobs (workshop.cpp)
+// Snakeskin: crafting and construction jobs (workshop.cpp)
 struct Job
 {
   std::string name, category;
@@ -139,7 +139,7 @@ struct Work
   Work() : kind(WORK_NONE), index(-1), cell(-1) { }
 };
 
-// Deadwater: a job from an islander (quests.cpp)
+// Snakeskin: a job from an islander (quests.cpp)
 enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
                   QUEST_SCOUT, QUEST_SALVAGE, QUEST_RETRIEVE };
 struct Quest
@@ -164,7 +164,7 @@ struct Port_board
   std::vector<Contract> offers;
 };
 
-bool is_islander(Entity* ent);   // Deadwater: settlers and guards
+bool is_islander(Entity* ent);   // Snakeskin: settlers and guards
 int boat_beam(int cls);          // boat_shape.cpp: tiles across
 std::vector<Point> boat_offsets(int length, int beam, int hx, int hy);
 std::vector<Point> deck_slots(int cls);     // helm.cpp: hull tiles, stern first
@@ -173,7 +173,7 @@ int helm_slot(int cls);
 Point slot_offset(int cls, Point uv, int hx, int hy);
 Point slot_of_offset(int cls, Point off, int hx, int hy);
 const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2, GRUDGE_DAMAGE = 4;
-// Deadwater: tiles (tiles.cpp)
+// Snakeskin: tiles (tiles.cpp)
 extern bool TILES_MODE;
 extern int TILE_ZOOM;      // drawn tile size in pixels
 bool tiles_init();
@@ -297,6 +297,8 @@ public:
   void port_menu(int settlement);
   void contracts_screen();
   void check_contracts();        // deadlines and arrival messages, every turn
+  void script_report();          // testmode.cpp: state + messages for test runs
+  void script_command(const std::string &cmd, const std::string &arg);
   int  get_standing(int faction);
   void change_standing(int faction, int amount, bool spread);
   std::string standing_text(int value);
@@ -350,12 +352,12 @@ public:
   void change_zoom(int dir);               // -1 out, +1 in, 0 cycle
   void look_around(bool examine, bool talk = false);  // x / X / c
   void examine_tile(Tripoint pos);         // what x did next to you
-// Deadwater: e - interact with the tile next to you (CDDA's examine)
+// Snakeskin: e - interact with the tile next to you (CDDA's examine)
   void interact_adjacent();
   void list_around();                     // V: everything you can see
   void chop_tree(Tripoint where);         // workshop.cpp
   Point ask_direction(const std::string &what);  // prompt over the map
-// Deadwater: the square next to you to act on.  If only one square around
+// Snakeskin: the square next to you to act on.  If only one square around
 // you fits (kind: 0 open, 1 close, 2 smash, 3 interact, 4 grab), that's it -
 // no question; none, and you're told; several, and you're asked.
   Point pick_adjacent(const std::string &what, int kind);
@@ -430,7 +432,7 @@ public:
   void check_flotsam(Tripoint local);  // haul a floating crate if one's here
   void draw_sea_overlay();             // water ripples and the boat's wake
   void update_minimap(cuss::element* minimap);
-// Deadwater: navigation in pixels (navgame.cpp)
+// Snakeskin: navigation in pixels (navgame.cpp)
   bool mm_on;                        // the minimap is drawn in pixels
   int mm_x, mm_y, mm_w, mm_h;        // its place in the HUD, in characters
   void draw_pixel_minimap();
@@ -452,17 +454,17 @@ public:
 
   Time time;
 
-// Deadwater economy
+// Snakeskin economy
   int cash;
   std::vector<Contract> contracts;   // cargo in the hold
   std::vector<int> standing;         // per faction, -100 .. 100
-// Deadwater: why a faction hates you, so they say the right thing
+// Snakeskin: why a faction hates you, so they say the right thing
   std::vector<int> grudge;           // per faction: GRUDGE_THEFT | GRUDGE_BLOOD
   void add_grudge(int faction, int kind);
   std::string grudge_text(int faction, int form);  // see islanders.cpp
   std::map<int, Port_board> boards;  // job boards by settlement
   std::map<int, Market_state> markets; // harbor markets by settlement
-  std::set<int> ports_visited;         // Deadwater goals (track_goals)
+  std::set<int> ports_visited;         // Snakeskin goals (track_goals)
 // The chart (world tiles you know) and the harbors you've heard of
   std::vector<char> chart;
   std::set<int> known_harbors;
@@ -520,7 +522,7 @@ public:
   Point last_sea_tile;               // for encounter rolls
   int sea_calm;                      // world tiles since the last encounter
   int storm_left, wind_dx, wind_dy;  // storm turns remaining; wind push
-  int fog_left;                      // Deadwater: fog bank turns remaining
+  int fog_left;                      // Snakeskin: fog bank turns remaining
   void rescue_castaway();
   void read_bottle();
   std::vector<Tripoint> wake;        // recent boat positions (absolute)

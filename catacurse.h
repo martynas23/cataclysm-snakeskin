@@ -5,6 +5,7 @@
 //#define VC_EXTRALEAN
 #include <windows.h>
 #include <stdio.h>
+#include <string>
 typedef int	chtype;
 typedef unsigned short	attr_t;
 typedef unsigned int u_int32_t;
@@ -153,7 +154,7 @@ bool WinCreate(bool initgl);
 void CheckMessages();
 int FindWin(WINDOW *wnd);
 LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,u_int32_t Msg,WPARAM wParam, LPARAM lParam);
-// Deadwater: tile sprites drawn into the back buffer (see catacurse.cpp)
+// Snakeskin: tile sprites drawn into the back buffer (see catacurse.cpp)
 bool tiles_load_sheet(int which, const char* path);
 void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
                 int dw, int dh, int rot = 0);
@@ -169,5 +170,18 @@ void tiles_sync();        // finish pending GDI drawing before touching pixels
 
 void present_screen();
 void pause_ms(int ms);
+
+// Scripted runs (--keys / --script): input comes from a queue, the window is
+// hidden, nothing sleeps, and the run ends when the queue is empty.
+extern int SCRIPT_MODE;
+extern int SCRIPT_SHOW;
+extern std::string SCRIPT_OUT;
+extern void (*SCRIPT_END_HOOK)();
+extern void (*SCRIPT_CMD_HOOK)(const std::string &cmd, const std::string &arg);
+void script_add_keys(const std::string &keys);
+void script_note(const std::string &line);   // goes to <out>/log.txt
+void script_shot(const std::string &name);   // <out>/<name>.png
+void script_text(const std::string &name);   // <out>/<name>.txt
+void script_finish();
 
 #endif

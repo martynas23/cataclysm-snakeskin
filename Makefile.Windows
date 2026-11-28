@@ -10,7 +10,7 @@ DEBUG = -g
 ODIR = objwin
 DDIR = .deps
 
-TARGET = deadwater.exe
+TARGET = snakeskin.exe
 CUSSED_TARGET = cussed.exe
 CUSSTEST_TARGET = cusstest.exe
 

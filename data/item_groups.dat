@@ -426,7 +426,7 @@ name: items_farmer_books
   items: w:5 Cooking Basics / w:6 How to Fix Anything / w:10 Simple Structures / w:10 Home Improvement / w:3 Wild Edibles / w:5 Plant Identification / w:6 Plant Biology 101 / w:16 Scientific Farming / w:14 Modern GMO / w:1 Back on the Back Fourty
 done
 
-### Deadwater: settlements, camps and ruins ###
+### Snakeskin: settlements, camps and ruins ###
 name: items_camp_crate
   items: w:30 5.56 NATO / w:40 7.62 NATO / w:20 9mm / w:15 00 shot / w:12 vodka / w:10 whisky / w:10 rum / w:8 beef jerky
 done

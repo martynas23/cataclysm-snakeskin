@@ -5,7 +5,7 @@
 #include <sstream>
 #include <algorithm>
 
-/* Deadwater: settlement trading.
+/* Snakeskin: settlement trading.
  *
  * Market (m at a harbor): crates of goods bought and sold for the hold.  Each
  * settlement prices each good differently - what its faction makes is cheap,
@@ -280,12 +280,6 @@ void Game::market_menu(int s)
       if (f < 85) put(w, 56, y, c_ltgreen, "cheap here");
       else if (f > 125) put(w, 56, y, c_yellow, "in demand");
     }
-    put(w, 1, 15, c_dkgray, "Green goods are cheap here; yellow ones fetch a "
-        "good price.");
-    put(w, 1, 16, c_dkgray, "Prices differ at every harbor and drift day to "
-        "day. Buying pushes them up,");
-    put(w, 1, 17, c_dkgray, "selling pushes them down. Contract cargo isn't "
-        "sold here - deliver it.");
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);
     }
@@ -392,7 +386,7 @@ const Ware WARES[] = {
   { ".22 LR",        20, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) }
 };
 
-// Deadwater: each kind of faction is good at something, and it shows in the
+// Snakeskin: each kind of faction is good at something, and it shows in the
 // outfitter's prices
 int ware_price(const Ware &w, Faction_type ft)
 {

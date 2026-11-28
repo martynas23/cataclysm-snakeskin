@@ -110,7 +110,7 @@ name: desk
   Flags: flammable
 done
 
-# Deadwater: a sealed crate bobbing in the sea - sail over it to haul it in
+# Snakeskin: a sealed crate bobbing in the sea - sail over it to haul it in
 name: floating crate
   glyph: = yellow black
   move_cost:  0
@@ -125,7 +125,7 @@ name: floating crate
   Flags: flammable
 done
 
-# Deadwater: harbor job board - examine it to deal with the harbor
+# Snakeskin: harbor job board - examine it to deal with the harbor
 name: job board
   glyph: # yellow black
   move_cost:  0
@@ -280,7 +280,7 @@ name: pup tent
   components: c:6 metal pole / c:1 tarp
 done
 
-# Deadwater: things that drift up at sea (sea.cpp)
+# Snakeskin: things that drift up at sea (sea.cpp)
 name: castaway raft
   glyph: & white black
   move_cost:  0

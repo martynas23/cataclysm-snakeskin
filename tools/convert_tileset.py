@@ -1,4 +1,4 @@
-"""Turn a CDDA-format tileset's tile_config.json into Deadwater's simple index.
+"""Turn a CDDA-format tileset's tile_config.json into Snakeskin's simple index.
 
 Usage: python tools/convert_tileset.py gfx/ChestHole
 

@@ -9,10 +9,10 @@
 #include <cstdio>
 #include <unistd.h>
 
-/* Deadwater: saving and loading.
+/* Snakeskin: saving and loading.
  *
  * A save is one text file, SAVE_DIR/saves/<world name>.sav:
- *   DEADWATER_SAVE <version>
+ *   SNAKESKIN_SAVE <version>
  *   the world        (Worldmap::save_data - terrain, spawns, biomes, layers)
  *   HISTORY ...      (History::save_data)
  *   OVERRIDES / FOOTPRINT (what the history did to the map)
@@ -98,7 +98,7 @@ std::string save_path(const std::string &world)
   return SAVE_DIR + "/saves/" + world + ".sav";
 }
 
-// Deadwater: the local map's sector files (SAVE_DIR/<world>/map.X.Y) are
+// Snakeskin: the local map's sector files (SAVE_DIR/<world>/map.X.Y) are
 // written whenever you sail out of a sector, not when you save.  So that a
 // reload can't bring back things you've since dropped, used or looted, a save
 // copies them aside (SAVE_DIR/saves/<world>.sectors) and a load puts that
@@ -213,7 +213,7 @@ bool Game::save_game()
     popup("Couldn't write the save file.");
     return false;
   }
-  out << "DEADWATER_SAVE " << SAVE_VERSION << "\n";
+  out << "SNAKESKIN_SAVE " << SAVE_VERSION << "\n";
   out << worldmap->save_data() << "\n";
   worldmap->history.save_data(out);
   worldmap->save_overrides(out);
@@ -414,7 +414,7 @@ bool Game::load_game(std::string world_name)
   in >> tag >> version;
   std::getline(in, tag);   // rest of the header line
   if (version != SAVE_VERSION) {
-    popup("That save is from a different version of Deadwater.");
+    popup("That save is from a different version of Snakeskin.");
     return false;
   }
 
@@ -776,7 +776,7 @@ bool Game::load_menu()
   return load_game(names[choice]);
 }
 
-// Deadwater: death.  A head or torso at zero (or thirst, or hunger) ends the
+// Snakeskin: death.  A head or torso at zero (or thirst, or hunger) ends the
 // run: say how, and the save goes with you - it's a roguelike.
 bool Game::check_player_death()
 {
@@ -822,7 +822,7 @@ bool Game::check_player_death()
   if (owed > 0) {
     ss << " " << owed << " crates of other people's cargo will never arrive.";
   }
-  if (worldmap) {
+  if (worldmap && !SCRIPT_MODE) {   // test runs keep their fixture saves
     std::string path = save_path(worldmap->get_name());
     std::string snap = snapshot_dir(worldmap->get_name());
     std::vector<std::string> files = sector_files(snap);

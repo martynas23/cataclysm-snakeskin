@@ -10,10 +10,12 @@
 #include <unistd.h> // Required for getopt??
 #include <string>
 #include <algorithm>
+#include <fstream>
+#include <cstdlib>
 
 //#include "stringfunc.h"
 
-const char* VERSION = "Cataclysm v2.0.0 alpha";
+const char* VERSION = "Snakeskin 0.1";
 
 bool parse_options(int argc, char* argv[]);
 void print_cli_help(std::string program_name);
@@ -22,6 +24,11 @@ void print_version();
 bool prep_folders();
 static int DUMP_WORLD = 0;
 static void dump_world();
+static int RNG_SEED = -1;
+static std::string LOAD_SAVE;
+static int QUICK_NEW = 0;
+void game_script_report();   // testmode.cpp
+void game_script_command(const std::string &cmd, const std::string &arg);
 
 int main(int argc, char* argv[])
 {
@@ -30,7 +37,11 @@ int main(int argc, char* argv[])
     return 1;
   }
 
-  srand(time(NULL));  // Seed the RNG - TODO: Wrap this up
+  srand(RNG_SEED >= 0 ? RNG_SEED : time(NULL));
+  if (SCRIPT_MODE) {
+    SCRIPT_END_HOOK = game_script_report;
+    SCRIPT_CMD_HOOK = game_script_command;
+  }
   init_display();     // See window.cpp
 
   //split_string("Strength affects the amount of weight you can carry or drag",
@@ -52,13 +63,26 @@ int main(int argc, char* argv[])
   }
 
 // See game.cpp for setup() and starting_menu()
-  if (!GAME.setup_ui() || !GAME.starting_menu()) {
+  if (!GAME.setup_ui()) {
+    endwin();
+    return 1;
+  }
+  if (!LOAD_SAVE.empty()) {
+    if (!GAME.load_game(LOAD_SAVE)) {
+      script_note("could not load save " + LOAD_SAVE);
+      script_finish();
+      return 1;
+    }
+  } else if (!GAME.starting_menu()) {
     endwin();
     return 1;
   }
 
   do {} while (GAME.main_loop()); // See game.cpp
 
+  if (SCRIPT_MODE) {
+    script_finish();
+  }
   endwin();           // See window.cpp
   return 0;
 }
@@ -76,6 +100,13 @@ bool parse_options(int argc, char* argv[])
     { "test",     no_argument,        &TESTING_MODE, 1},
     { "debug",    no_argument,        &TESTING_MODE, 1},
     { "dump-world", no_argument,      &DUMP_WORLD, 1},
+    { "show",     no_argument,        &SCRIPT_SHOW, 1},
+    { "new",      no_argument,        &QUICK_NEW, 1},
+    { "keys",     required_argument,  0, 'k' },
+    { "script",   required_argument,  0, 'f' },
+    { "out",      required_argument,  0, 'o' },
+    { "seed",     required_argument,  0, 'r' },
+    { "load",     required_argument,  0, 'l' },
 // These options do not set a flag.
     { "data-dir", required_argument,  0, 'd' },
     { "cuss-dir", required_argument,  0, 'c' },
@@ -85,6 +116,7 @@ bool parse_options(int argc, char* argv[])
     { 0, 0, 0, 0 }
   };
   int opt_index;
+  std::string script_keys;
 
   while ( (c = getopt_long(argc, argv, "", long_options, &opt_index)) != -1) {
 
@@ -115,6 +147,38 @@ bool parse_options(int argc, char* argv[])
         }
         break;
 
+      case 'k': // --keys "<keys>"  (syntax: catacurse.cpp, script_add_keys)
+        script_keys += optarg;
+        SCRIPT_MODE = 1;
+        break;
+
+      case 'f': { // --script <file>: the same key syntax, read from a file
+        std::ifstream fin(optarg);
+        if (!fin.is_open()) {
+          printf("Can't read script '%s'.\n", optarg);
+          return false;
+        }
+        std::string line;
+        while (std::getline(fin, line)) {
+          if (!line.empty() && line[0] == '#') continue;
+          script_keys += line;
+        }
+        SCRIPT_MODE = 1;
+      } break;
+
+      case 'o': // --out <dir>: where screenshots, screen text and log.txt go
+        SCRIPT_OUT = optarg;
+        break;
+
+      case 'r': // --seed <n>: the same world (and dice) every run
+        RNG_SEED = atoi(optarg);
+        break;
+
+      case 'l': // --load <world>: straight into a saved game
+        LOAD_SAVE = optarg;
+        SCRIPT_MODE = 1;
+        break;
+
       case 'h':
         print_cli_help(argv[0]);
         return false; // Because we don't want to run the game.
@@ -131,6 +195,14 @@ bool parse_options(int argc, char* argv[])
 
   }
 
+  if (QUICK_NEW) {
+// New game from the title screen: accept the world, default character "Test"
+    script_keys = "n~llll>> >Test>y" + script_keys;
+    SCRIPT_MODE = 1;
+  }
+  if (SCRIPT_MODE) {
+    script_add_keys(script_keys);
+  }
   return true;
 }
 
@@ -149,6 +221,13 @@ Options:\n\
   --debug                   Enable debug mode (for now, identical to --test)\n\
   --data-dir <directory>    Use <directory> as a source for game data\n\
   --cuss-dir <directory>    Use <directory> as a source for interface data\n\
+  --seed <n>                Fixed random seed (same world every run)\n\
+  --keys <keys>             Scripted run: feed these keys, hidden window\n\
+  --script <file>           Scripted run: keys from a file (# comments)\n\
+  --load <world>            Scripted run: start in that saved game\n\
+  --new                     Scripted run: new game, default character\n\
+  --out <directory>         Where scripted runs write shots and log.txt\n\
+  --show                    Show the window during a scripted run\n\
   --help                    Print this help message and exit.\n\
   --version                 Print the version and exit.\n",
   program_name.c_str() );

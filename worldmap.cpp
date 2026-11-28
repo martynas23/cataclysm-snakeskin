@@ -299,7 +299,7 @@ World_terrain* Worldmap::random_shop()
 
 Point Worldmap::get_point(int posx, int posy)
 {
-/* Deadwater: the sea chart.  The left side is the world map around the
+/* Snakeskin: the sea chart.  The left side is the world map around the
  * cursor with overlays (your boat, the harbor you've marked, harbors your
  * cargo is bound for); the right side is a panel with
  * what's under the cursor, your heading, a legend and the keys.  The game sets
@@ -318,9 +318,9 @@ Point Worldmap::get_point(int posx, int posy)
   std::string search_term;
 
   int zoom = 1;
-  bool labels = true;      // Deadwater: island and harbor names, CDDA style
+  bool labels = true;      // Snakeskin: island and harbor names, CDDA style
   bool done = false;
-// Deadwater: drawn in pixels when we can (navdraw.cpp); ppt is pixels per
+// Snakeskin: drawn in pixels when we can (navdraw.cpp); ppt is pixels per
 // world tile (z cycles 6, 3, 12), and `zoom` is then how far a key moves
   bool pix = pixel_screen_ok();
   int ppt = 6;
@@ -401,7 +401,7 @@ Point Worldmap::get_point(int posx, int posy)
         w_worldmap.putglyph(x, y, sym);
       }
     }
-// Deadwater: names on the chart - islands in yellow, harbors in their
+// Snakeskin: names on the chart - islands in yellow, harbors in their
 // faction's colour - for places you've charted.  Labels never overlap.
     if (labels) {
       std::vector<std::string> taken(winy, std::string(winx, ' '));
@@ -465,7 +465,7 @@ Point Worldmap::get_point(int posx, int posy)
     nc_color status_col = c_ltgray;
     int id = get_island_id(posx, posy);
     Hist_island* isl = history.get_island(id);
-    if (!charted(posx, posy)) {       // Deadwater: chart fog
+    if (!charted(posx, posy)) {       // Snakeskin: chart fog
       id = -2;
       isl = NULL;
       place = "uncharted";
@@ -833,7 +833,7 @@ glyph Worldmap::get_glyph(int x, int y)
     return ret;
   }
   ret = tile->top_glyph();
-// Deadwater: rough water shows on the chart
+// Snakeskin: rough water shows on the chart
   if (get_altitude(x, y) <= 0 && ret.symbol == '~') {
     int r = roughness(x, y);
     if (r == 1) ret = glyph('~', c_cyan, c_black);
@@ -996,9 +996,9 @@ bool Worldmap::save_to_name()
     return false;
   }
   fout << save_data();
-// Deadwater: the history and settlement footprints too, so a world made with
+// Snakeskin: the history and settlement footprints too, so a world made with
 // Create World has its factions, harbors and markets when you start in it
-  fout << std::endl << "DEADWATER_HISTORY" << std::endl;
+  fout << std::endl << "SNAKESKIN_HISTORY" << std::endl;
   history.save_data(fout);
   save_overrides(fout);
   fout.close();
@@ -1045,7 +1045,7 @@ std::string Worldmap::save_data()
     }
   }
 
-// Deadwater: the physical layers (older saves simply stop before this).
+// Snakeskin: the physical layers (older saves simply stop before this).
   ret << std::endl << "layers " << mainland_id << " " << mainland_side;
   std::vector<int>* layers[5] = { &altitude, &temperature, &rainfall, &danger,
                                   &island_id };
@@ -1072,7 +1072,7 @@ bool Worldmap::load_from_file(std::string filename)
     return false;
   }
   std::string tag;
-  if (fin >> tag && tag == "DEADWATER_HISTORY") {
+  if (fin >> tag && (tag == "SNAKESKIN_HISTORY" || tag == "DEADWATER_HISTORY")) {
     if (!history.load_data(fin, this) || !load_overrides(fin)) {
       debugmsg("'%s' has a damaged history; it'll play without one.",
                filename.c_str());
@@ -1124,7 +1124,7 @@ bool Worldmap::load_data(std::istream& data)
     }
   }
 
-// Deadwater layers, if present.
+// Snakeskin layers, if present.
   std::string tag;
   if (data >> tag && tag == "layers") {
     data >> mainland_id >> mainland_side;
@@ -1140,7 +1140,7 @@ bool Worldmap::load_data(std::istream& data)
   return true;
 }
 
-// Deadwater: the terrain under harbors/villages/ruins, and which settlement
+// Snakeskin: the terrain under harbors/villages/ruins, and which settlement
 // each footprint tile belongs to, so a loaded world can be re-built later.
 void Worldmap::save_overrides(std::ostream& out)
 {
@@ -1215,7 +1215,7 @@ bool Worldmap::load_overrides(std::istream& in)
   return !in.fail();
 }
 
-// Deadwater: the chart only shows what you've seen, been told or bought
+// Snakeskin: the chart only shows what you've seen, been told or bought
 bool Worldmap::charted(int x, int y)
 {
   if (!chart_known) {

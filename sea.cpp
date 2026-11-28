@@ -9,7 +9,7 @@
 #include <sstream>
 #include <algorithm>
 
-/* Deadwater: dangers at sea - all of them happen on the map.
+/* Snakeskin: dangers at sea - all of them happen on the map.
  *
  * Each time the boat sails into a new world tile there's a chance something
  * finds you (more in dangerous water near the mainland):
@@ -149,7 +149,7 @@ void Game::sea_encounter()
   int w_raid = (bandit_fac == -1) ? 0 : std::max(3, 45 - bandit_dist);
   int w_patrol = (patrol_faction == -1) ? 0 : 35;
   int w_flot = 16;
-// Deadwater: the quieter things that happen at sea
+// Snakeskin: the quieter things that happen at sea
   int w_castaway = 8, w_bottle = 7, w_derelict = 8, w_shoal = 8,
       w_fog = (fog_left > 0 ? 0 : 8), w_beast = 5, w_trader = 7;
   w_storm = (storm_left > 0 ? 0 : 14);
@@ -335,7 +335,7 @@ void Game::sea_encounter()
     f.set_uid(get_furniture_uid());
     map->add_furniture(f, p);
     add_msg("Wreckage drifts past - and something square bobs among it. A "
-            "sealed crate! (<c=yellow>=<c=/> - sail onto it to haul it in)");
+            "sealed crate!");
   }
 }
 
@@ -563,7 +563,7 @@ void Game::read_bottle()
   add_msg("<c=ltcyan>The note is water-stained but legible: \"We held %s "
           "as long as we could. The stores are under the floor of the big "
           "house. Whoever finds this - take them.\"<c=/>", r.name.c_str());
-  add_msg("(%s is %d leagues %s. It's on your chart now.)", r.name.c_str(),
+  add_msg("%s is %d leagues %s.", r.name.c_str(),
           rl_dist(here, r.pos), direction_to(here, r.pos).c_str());
 }
 
@@ -636,7 +636,7 @@ void Game::draw_sea_overlay()
 void Game::update_minimap(cuss::element* minimap)
 {
   ensure_chart();
-// Deadwater: in pixels when we can (draw_pixel_minimap, after the HUD is
+// Snakeskin: in pixels when we can (draw_pixel_minimap, after the HUD is
 // drawn); the element is blanked so the text map doesn't show through
   if (pixel_screen_ok()) {
     mm_on = true;

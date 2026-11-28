@@ -1,7 +1,7 @@
 #ifndef _WORLDGEN_UI_H_
 #define _WORLDGEN_UI_H_
 
-/* Deadwater worldgen screen and legends browser (DF-style, layer 3).
+/* Snakeskin worldgen screen and legends browser (DF-style, layer 3).
  *
  * worldgen_screen() generates `world` while drawing it: the land rising, then
  * the history simulation playing out year by year with a live event log.

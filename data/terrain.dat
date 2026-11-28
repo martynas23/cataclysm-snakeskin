@@ -161,7 +161,7 @@ name: deep salt water
   flags: water plural
 done
 
-# Deadwater: rock just under the surface.  Boats can cross it, but it tears
+# Snakeskin: rock just under the surface.  Boats can cross it, but it tears
 # the hull (see Game::player_move).
 name: reef
   glyph: % brown black

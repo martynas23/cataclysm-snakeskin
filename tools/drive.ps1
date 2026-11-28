@@ -9,14 +9,14 @@ public class DW { [DllImport("user32.dll")] public static extern bool GetWindowR
 public struct RECT { public int L,T,R,B; } }
 '@
 }
-$exe = "C:\Users\disco\Desktop\Deadwater\deadwater.exe"
+$exe = "C:\Users\disco\Desktop\Deadwater\snakeskin.exe"
 if ($Launch) {
-  Get-Process deadwater -ErrorAction SilentlyContinue | Stop-Process -Force
+  Get-Process snakeskin -ErrorAction SilentlyContinue | Stop-Process -Force
   if ($GameArgs) { Start-Process $exe -ArgumentList $GameArgs -WorkingDirectory "C:\Users\disco\Desktop\Deadwater" | Out-Null }
   else { Start-Process $exe -WorkingDirectory "C:\Users\disco\Desktop\Deadwater" | Out-Null }
   Start-Sleep 4
 }
-$p = Get-Process deadwater -ErrorAction SilentlyContinue | Select-Object -First 1
+$p = Get-Process snakeskin -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { "NOT RUNNING"; exit 1 }
 $h = $p.MainWindowHandle
 # {N} in Keys = wait N seconds; ~ = Enter

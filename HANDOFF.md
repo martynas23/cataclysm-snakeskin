@@ -1,10 +1,10 @@
-# Deadwater: handoff prompt
+# Snakeskin: handoff prompt
 
 Paste everything below the line into a new Claude Code session opened in `C:\Users\disco\Desktop\Deadwater`.
 
 ---
 
-I'm building **Deadwater** (working title), an ASCII roguelike about sailing and boat-building with zombies. It's forked from Whales/Cataclysm2 (C++, GPLv3, last upstream commit 2016) and lives in `C:\Users\disco\Desktop\Deadwater`, a git repo on branch master with 2 commits so far. I love Cataclysm2's ASCII look, colours and screen layout, so keep them.
+I'm building **Snakeskin** (working title), an ASCII roguelike about sailing and boat-building with zombies. It's forked from Whales/Cataclysm2 (C++, GPLv3, last upstream commit 2016) and lives in `C:\Users\disco\Desktop\Deadwater`, a git repo on branch master with 2 commits so far. I love Cataclysm2's ASCII look, colours and screen layout, so keep them.
 
 ## The game I want
 An open-ended sandbox. The world is a random map that's mostly ocean, islands and archipelagos. You take quests to deliver cargo from one place to another, earn money, and upgrade your boat. There are dangers both on the islands (zombies and the like) and in the water.
@@ -17,7 +17,7 @@ An open-ended sandbox. The world is a random map that's mostly ocean, islands an
   - **HUD:** shows "Aboard the Gull (hull x/y)".
 - **Start:** `setup_new_game()` centres the map on a beach of island 0, and `place_boat_near_player()` puts you aboard on the nearest deep water.
 - **Prompts:** `msg_query_yn` accepts y or Y; any other key means no.
-- **Other:** the window title says "Deadwater", the exe is `deadwater.exe`, and there's a dev flag `--dump-world` that writes the generated world as ASCII to `worlddump.txt` (useful for tuning world generation).
+- **Other:** the window title says "Snakeskin", the exe is `snakeskin.exe`, and there's a dev flag `--dump-world` that writes the generated world as ASCII to `worlddump.txt` (useful for tuning world generation).
 
 ## Done: milestone 2a, physical world (DF-style worldgen, layer 1)
 `Worldmap::generate()` in `worldmap_generate.cpp` is now staged, and `draw_islet()` has been removed:
@@ -31,7 +31,7 @@ An open-ended sandbox. The world is a random map that's mostly ocean, islands an
 - The layers are `get_altitude/temperature/rainfall/danger/island_id`. They're stored as heap vectors (Worldmap sometimes lives on the stack) and saved after the biomes in `.map` files; older files simply don't have them.
 - **Monster tiles:** the world map view (`M`) highlights them in red only in `--test`/`--debug` mode.
 - **`--dump-world`:** writes `worlddump.txt` (terrain plus altitude, temperature, rainfall and danger layers, and stats) and `worlddump_color.txt`. `python tools/render_world.py worlddump_color.txt out.png 6` renders the colour file as a PNG.
-- **Running exe tools:** the exe is a GUI-subsystem program, so bash doesn't wait for it. Use PowerShell `Start-Process .\deadwater.exe -ArgumentList "--dump-world" -Wait`.
+- **Running exe tools:** the exe is a GUI-subsystem program, so bash doesn't wait for it. Use PowerShell `Start-Process .\snakeskin.exe -ArgumentList "--dump-world" -Wait`.
 
 ## Done: milestone 2b, history simulation (DF-style, layer 2)
 The code is in `history.h` and `history.cpp`. `Worldmap::history` (a `History`) runs at the end of `generate()`, after `compute_danger()` and before `place_monsters()`.
@@ -57,7 +57,7 @@ The code is in `history.h` and `history.cpp`. `Worldmap::history` (a `History`) 
 - **Advance history:** **`a`** on the worldgen screen runs the same history on for 10 more years (`Worldmap::advance_history` â†’ `History::advance`, then danger and monsters are rebuilt). It can be pressed repeatedly. The game starts in `history.present_year` (STARTING_YEAR if there's no history).
 - **`legends_browser(world)`:** reachable from the worldgen screen and in game with **`L`** (`IACTION_LEGENDS`, bound in `data/keybindings.txt`). It has the chronicle, factions (holdings, wars, allies, people of note, history), settlements, islands, people and a political map. A detail page's history is every event that mentions that name.
 - **World map (`M`):** the info panel names the island and settlement under the cursor (drawn straight onto rows 7â€“8 of the legend window), and Esc now closes the map.
-- **Known issue:** the local map draws a few columns into the HUD area. This is upstream and predates Deadwater.
+- **Known issue:** the local map draws a few columns into the HUD area. This is upstream and predates Snakeskin.
 
 ## Done: milestone 3, ports, cargo contracts, reputation, autopilot
 - **Harbors:** every living settlement sits on its island's coast (`History::found_settlement` picks the dry tile next to open sea that is nearest the island's middle). `Worldmap::apply_history` stamps a `port` world terrain there and puts the old terrain back when a settlement falls (`port_original`). `port` is relational with `Connector: ocean`, and `data/mapgen/port.map` has specs for 0/1/11/2/3/4 sea sides, rotated by the engine. Each has piers, a harbor office with a `job board` furniture, and crates; the one-side variant also has a stockade. Don't use `=` as a mapgen tile character; the parser uses it as the separator. You now start moored at your home harbor.
@@ -159,7 +159,7 @@ The code is in `shipyard.cpp`; `Boat` and `Boat_class` are in `game.h`.
 - **Loading:** **Load Character** on the start menu lists `save/saves/*.sav` (`Game::load_menu` â†’ `load_game`).
 - **Death:** a save is *not* deleted when you die.
 - **The save file, `save/saves/<world>.sav`, in order:**
-  - a `DEADWATER_SAVE <version>` header;
+  - a `SNAKESKIN_SAVE <version>` header;
   - `Worldmap::save_data`: terrain, spawn lists, biomes, layers;
   - `History::save_data`: islands, figures, factions with relations, wars and alliances, settlements, events;
   - `Worldmap::save_overrides`: `port_original` and `footprint`, so that advancing history or rebuilding works after a load;
@@ -229,7 +229,7 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - the patrol cutter asked every turn and forgot whose cutter it was (`cutter_faction` / `cutter_asked`);
   - a `%` in the boat name broke the look panel;
   - container contents (water in bottles, beans in cans) weren't saved (`Item::save_data` now writes `Contents:`);
-  - worlds made with Create World had no history (the .map file now carries `DEADWATER_HISTORY` plus the overrides).
+  - worlds made with Create World had no history (the .map file now carries `SNAKESKIN_HISTORY` plus the overrides).
 - **Save-scumming closed:**
   - Job boards and markets are saved (`BOARDS` / `MARKETS` after the monsters, read by tag so older saves still load), so reloading doesn't reroll offers or reset prices and stock.
   - Sector files (`SAVE_DIR/<world>/map.X.Y`) are written whenever you leave a sector, not at save time. A save now mirrors them to `SAVE_DIR/saves/<world>.sectors`, and a load mirrors that copy back (`mirror_sectors()` in savegame.cpp), so the map always matches the .sav and dropped or looted things can't be duplicated or restored. Death deletes the copy along with the save.
@@ -242,7 +242,7 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - salvage: haul in floating crates.
 
   `quest_event()` counts kills (from the kill hook in `clean_up_dead_entities`), flotsam (`haul_flotsam`), ruins and harbor arrivals (`track_goals`). Report to anyone of the giving settlement. Rewards are cash (+5% per Speech level), standing and experience. Deadlines drop the quest and cost 5 standing. At most 5 quests at once. They're saved (`QUESTS`) and shown on the HUD and the J screen; `a`–`e` there charts a quest's destination.
-- **Experience and skills:** random goals are off (`personal_mission_cap()` returns 0). Experience comes from quests, plus cargo deliveries (15 per load + pay/8). Spend it with `K`. Skills that now do something in Deadwater: Barter (2% better buy and sell prices per level), Speech (quest pay), Mechanics (level 3+ makes repairs cheaper), and Driving, renamed Seamanship (3% less time per tile at sea per level). The combat and first aid skills work as upstream.
+- **Experience and skills:** random goals are off (`personal_mission_cap()` returns 0). Experience comes from quests, plus cargo deliveries (15 per load + pay/8). Spend it with `K`. Skills that now do something in Snakeskin: Barter (2% better buy and sell prices per level), Speech (quest pay), Mechanics (level 3+ makes repairs cheaper), and Driving, renamed Seamanship (3% less time per tile at sea per level). The combat and first aid skills work as upstream.
 - **UI for the 120×40 window:**
   - `tools/make_hud.py` writes `cuss/i_hud.cuss` (a 19×9 minimap, status lines, health block, "In sight" list, quests, message log). The old HUD had a direction grid, monster list, weather and power that nothing ever filled.
   - The worldgen and legends screens size themselves to the terminal (`fit_screen()` in worldgen_ui.cpp: an 80×40 overview and a 40-column panel).
@@ -441,7 +441,7 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Not yet fixed from the playtest:** coasts are hard to judge from the chart (a beach world tile is mostly sand locally, and the boat ran aground several times near Crow Cay). Cargo pay is generous early ($131 for a 21-league run, with time to spare: the run took ~30 game minutes against a 1h54m deadline).
   - **One target, no question** (`pick_adjacent(what, kind)`, game.cpp): open, close, smash, grab and `e` count the fitting squares around you (`adjacent_fits`: doors by `Tile::signal_applies`, smashables, furniture, islanders, trees, items). One means act on it, none gives a message, several means ask.
   - **Rename anything** (worldgen final screen `n`, `rename_screen()`): the world, living factions, settlements, islands (6+ tiles), living people. `rename_everywhere()` rewrites the chronicle text to match.
-- **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Deadwater goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
+- **Goals (now switched off) replaced the Cataclysm II missions:** the personal-mission system (your experience source; spend it with `K`) now only hands out Snakeskin goals, three at a time and one of each kind. `init_missions()` in globals.cpp has the list (type, target, count range, XP):
   - deliver cargo contracts;
   - sell crates of your own;
   - kill drowned, zombies, bandits or crabs;
@@ -453,6 +453,12 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - hear the news from islanders.
 
   Where each kind is counted is listed at the top of `Mission::get_description()` (mission.cpp); `Game::track_goals()` (port.cpp) handles visits, leagues and ruins every turn. Goals, visited harbors and searched ruins are saved (`GOALS`, `VISITED`, `SEARCHED`). The "talk" key and Tab in the look cursor only pick people inside the view.
+
+- **Renamed to Snakeskin, quieter text, scripted test runs, longer piers (2026-11-28):**
+  - **Name:** Snakeskin everywhere (window title, `snakeskin.exe`, version string, title banner, MOTD, comments, save tags). The repo folder is still `Deadwater`. World files tagged `DEADWATER_HISTORY` still load.
+  - **Text:** tutorial asides removed or cut down, as the user chose line by line (start messages, boarding, the market notes, flotsam, bottle and chart lines, the gallery's paint hint, part descriptions, the chop prompt). The crate descriptions show the stolen-cargo warning in red.
+  - **Scripted runs** (`tools/run.ps1`; `--keys/--script/--load/--new/--seed/--out/--show`): hidden window, keys from a queue, PNG screenshots and text dumps written by the game itself, `log.txt` with state and messages. A new game takes about 5 s.
+  - **Piers:** each sea side of a harbor gets 1-2 planned piers from the shore to the edge of the harbor submap and 2-4 tiles on into the sea submap next door (`pier_plan`, `extend_piers`), some wide, some with a T-head. Harbors with no sea side still get the old short random piers.
 
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
@@ -467,15 +473,15 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 
 ## Build and test
 - **Toolchain:** WinLibs GCC 16 (installed via winget), in `%LOCALAPPDATA%\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin`. Add it to PATH first.
-- **Build:** `mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 deadwater.exe`
+- **Build:** `mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 snakeskin.exe`
   - **Always use -O2.** GCC 16 turns on libstdc++ assertions in unoptimized builds, and they abort on the engine's old latent bugs.
   - Header dependencies are tracked (`-MMD`). If a build behaves strangely, do a clean rebuild with `rm -rf objwin`.
-  - Close a running `deadwater.exe` before relinking, or the link fails with "Permission denied".
+  - Close a running `snakeskin.exe` before relinking, or the link fails with "Permission denied".
 - **Playtesting:** `tools/drive.ps1` launches the game, sends keystrokes via PostMessage, and saves a screenshot of the window:
   - Example: `& tools\drive.ps1 -Launch -Keys "n{1}llll>> >Test>y{18}llll" -Out shot.png`
   - `{N}` waits N seconds and `~` is Enter. That key string creates a character and starts a game; world generation takes about 15 seconds.
   - Read the PNG to check the result.
-- **Crash debugging:** `_NO_DEBUG_HEAP=1 gdb -batch -ex run -ex bt ./deadwater.exe` (the debug heap hides heap corruption).
+- **Crash debugging:** `_NO_DEBUG_HEAP=1 gdb -batch -ex run -ex bt ./snakeskin.exe` (the debug heap hides heap corruption).
 - **Engine notes:** the Makefile has no Linux build changes. The data is in `data/*.dat`, the map layout templates in `data/mapgen/*.map`, and the UI layouts in `cuss/*.cuss` (edit them with `cussed.exe`).
 
 ## Vision additions (from the user)

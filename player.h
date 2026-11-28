@@ -84,7 +84,7 @@ public:
   int current_hp[HP_PART_MAX];
   int max_hp    [HP_PART_MAX];
 
-// Deadwater: death and broken limbs.  A head or torso at 0 kills you; a limb
+// Snakeskin: death and broken limbs.  A head or torso at 0 kills you; a limb
 // at 0 is broken (legs slow you, arms spoil your aim), and damage past that
 // bleeds into the torso.
   bool killed;
@@ -95,7 +95,7 @@ public:
   void natural_healing();     // call once a game minute
 
 private:
-  friend class Game;   // Deadwater: save/load (savegame.cpp)
+  friend class Game;   // Snakeskin: save/load (savegame.cpp)
   std::string name;
   bool male;
   Profession* profession;

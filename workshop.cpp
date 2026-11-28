@@ -7,7 +7,7 @@
 #include <fstream>
 #include <sstream>
 
-/* Deadwater: crafting (&), construction (*) and the boat editor (B).
+/* Snakeskin: crafting (&), construction (*) and the boat editor (B).
  *
  * Recipes and constructions are data (data/recipes.dat, constructions.dat):
  * tools, components, a skill, and time.  Tools and components can be in your
@@ -592,9 +592,9 @@ const Part_def PART_DEFS[] = {
   { "plate",   "armor plate",        "armor plate",      45, 1, false,
     "+12 hull",                              '#', c_ltgray, 120 },
   { "mg",      "machine gun mount",  "deck machine gun", 60, 2, false,
-    "a machine gun (v fires it)",            'M', c_ltred,  400 },
+    "machine gun",                           'M', c_ltred,  400 },
   { "cannon",  "cannon mount",       "deck cannon",      90, 2, false,
-    "a cannon that breaks walls (v)",        'C', c_red,    650 },
+    "cannon",                                'C', c_red,    650 },
   { "motor",   "outboard motor",     "outboard motor",   90, 2, true,
     "faster under way (stern only)",         '&', c_ltcyan, 350 },
   { "net",     "fishing net",        "fishing net",      20, 0, false,
@@ -1121,7 +1121,7 @@ bool Game::use_paint(Item it)
   return true;
 }
 
-// Deadwater: e on a tree - offer to chop it down (the "chop down a tree"
+// Snakeskin: e on a tree - offer to chop it down (the "chop down a tree"
 // construction: a log and some branches, with a hatchet or an axe)
 void Game::chop_tree(Tripoint where)
 {
@@ -1144,8 +1144,7 @@ void Game::chop_tree(Tripoint where)
     add_msg("%s", why.c_str());
     return;
   }
-  if (!query_yn("Chop down the %s? (about %d minutes: a log and branches)",
-                map->get_name(where).c_str(), j.minutes)) {
+  if (!query_yn("Chop down the %s?", map->get_name(where).c_str())) {
     return;
   }
   start_work(WORK_BUILD, idx, where, -1, "", j.minutes, j.name);

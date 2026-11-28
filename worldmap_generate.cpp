@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <functional>
 
-/* Deadwater world generation.
+/* Snakeskin world generation.
  *
  * The world is built the way a physical world would be, in stages:
  *   1. Landforms: one fractal height field.  One edge of the map rises into the
@@ -89,7 +89,7 @@ bool inbounds(int x, int y)
   return (x >= 0 && x < W && y >= 0 && y < W);
 }
 
-// Deadwater: the mainland's coastline, as a depth from its edge, for each
+// Snakeskin: the mainland's coastline, as a depth from its edge, for each
 // position along it (generate_landforms fills it; separate_mainland uses it)
 std::vector<float> COASTLINE;
 
@@ -148,7 +148,7 @@ std::vector<int> bfs_distance(const std::vector<bool> &src,
 
 void Worldmap::generate()
 {
-// Deadwater: forget the last world's stamped settlements (a reroll)
+// Snakeskin: forget the last world's stamped settlements (a reroll)
   port_original.clear();
   footprint.clear();
   for (int x = 0; x < W; x++) {
@@ -222,7 +222,7 @@ void Worldmap::advance_history(int years)
 
 // Islanders in villages and at harbors, bandits in camps, the dead (or not)
 // in ruins - depending on how each place met its end.
-// Deadwater: on a settled island, the dead outside the walls depend on how
+// Snakeskin: on a settled island, the dead outside the walls depend on how
 // the island's doing - quiet islands are swept clean, half-overrun ones crawl
 void Worldmap::island_threats()
 {
@@ -486,7 +486,7 @@ void Worldmap::generate_landforms(Point &home)
   home = Point(hx, hy);
 }
 
-// Deadwater: no peninsulas.
+// Snakeskin: no peninsulas.
 //
 // The mainland ends at its coastline (COASTLINE): land past it is never
 // mainland, however it joins on.  Any other land within CHANNEL tiles of the
@@ -1173,7 +1173,7 @@ void Worldmap::compute_danger()
   if (home_dist < 1 || home_dist == 9999) {
     home_dist = W / 3;
   }
-// Deadwater: home waters are quiet, and danger climbs the farther out you go
+// Snakeskin: home waters are quiet, and danger climbs the farther out you go
 // in any direction - rings round home, their edges roughened by noise, so
 // every side of the world has its middle and its far, deadly waters.  Close
 // to the mainland it is deadlier still.
@@ -1226,7 +1226,7 @@ void Worldmap::place_monsters()
           }
         }
       }
-// Deadwater: the dead get thicker toward the mainland
+// Snakeskin: the dead get thicker toward the mainland
       int i = idx(x, y);
       if (zombies && altitude[i] > 0 && danger[i] > 0 &&
           !tiles[x][y].terrain->has_flag(WTF_WATER) &&
@@ -1293,7 +1293,7 @@ void Worldmap::add_bonus(int x, int y, bool debug)
   } else if (by >= WORLDMAP_SIZE) {
     by = WORLDMAP_SIZE - 1;
   }
-// Deadwater: never drop a bonus into the sea, a lake or a river
+// Snakeskin: never drop a bonus into the sea, a lake or a river
   if (tiles[bx][by].terrain && tiles[bx][by].terrain->has_flag(WTF_WATER)) {
     return;
   }

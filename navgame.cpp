@@ -6,7 +6,7 @@
 #include <sstream>
 #include <algorithm>
 
-/* Deadwater: the game's side of navigation drawing (see navdraw.cpp).
+/* Snakeskin: the game's side of navigation drawing (see navdraw.cpp).
  *
  * The HUD minimap: about 40 x 36 world tiles round you at 4 pixels a tile,
  * drawn from your chart (uncharted water black), scrolling smoothly as you

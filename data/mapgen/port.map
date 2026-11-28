@@ -1,11 +1,11 @@
 ### port.map
-# Deadwater: harbors.  A "port" world tile is relational with "ocean" as its
+# Snakeskin: harbors.  A "port" world tile is relational with "ocean" as its
 # connector, so the spec is picked by how many sides face the sea and rotated
 # so that those sides line up.  Base orientations: 1 = sea to the north,
 # 11 = north and south, 2 = north and east, 3 = north, east and south, 4 = all.
 # The job board (J) is where you take and hand in cargo contracts.
 
-name: 0_port_deadwater
+name: 0_port_snakeskin
 type: port
 neighbors: 0
 base_terrain: w:6 dirt / w:3 grass
@@ -53,7 +53,7 @@ map:
 endmap
 done
 
-name: 1_port_deadwater
+name: 1_port_snakeskin
 type: port
 neighbors: 1
 base_terrain: w:6 dirt / w:3 grass
@@ -101,7 +101,7 @@ SSSSSSSSSSS...SSSSSSSSSSS
 endmap
 done
 
-name: 11_port_deadwater
+name: 11_port_snakeskin
 type: port
 neighbors: 11
 base_terrain: w:6 dirt / w:3 grass
@@ -149,7 +149,7 @@ _________________________
 endmap
 done
 
-name: 2_port_deadwater
+name: 2_port_snakeskin
 type: port
 neighbors: 2
 base_terrain: w:6 dirt / w:3 grass
@@ -197,7 +197,7 @@ ___c_pp_cc_____c_pp,,~~~~
 endmap
 done
 
-name: 3_port_deadwater
+name: 3_port_snakeskin
 type: port
 neighbors: 3
 base_terrain: w:6 dirt / w:3 grass
@@ -245,7 +245,7 @@ ___________________,,~~~~
 endmap
 done
 
-name: 4_port_deadwater
+name: 4_port_snakeskin
 type: port
 neighbors: 4
 base_terrain: w:6 dirt / w:3 grass

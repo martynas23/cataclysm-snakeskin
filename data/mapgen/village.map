@@ -1,7 +1,7 @@
 ### village.map
-# Deadwater: built by the history simulation (see Worldmap::apply_history).
+# Snakeskin: built by the history simulation (see Worldmap::apply_history).
 
-name: lane_village_deadwater
+name: lane_village_snakeskin
 type: village
 weight: 100
 base_terrain: w:6 dirt / w:4 grass / w:1 tall grass
@@ -53,7 +53,7 @@ TTTT.......,,.......TTTTT
 endmap
 done
 
-name: square_village_deadwater
+name: square_village_snakeskin
 type: village
 weight: 100
 base_terrain: w:6 dirt / w:4 grass / w:1 tall grass

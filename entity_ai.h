@@ -10,8 +10,8 @@ enum Pathing_feature
 {
   PATHFEAT_NULL = 0,
   PATHFEAT_FIELDS,    // Awareness & avoidance of fields
-  PATHFEAT_SWIMS,     // Deadwater: can move through water (deep or not)
-  PATHFEAT_WATER_ONLY,// Deadwater: boats - water only, never land
+  PATHFEAT_SWIMS,     // Snakeskin: can move through water (deep or not)
+  PATHFEAT_WATER_ONLY,// Snakeskin: boats - water only, never land
   PATHFEAT_MAX
 };
 

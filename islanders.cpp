@@ -5,7 +5,7 @@
 #include "rng.h"
 #include <sstream>
 
-/* Deadwater: the people on the islands.
+/* Snakeskin: the people on the islands.
  *
  * Settlers and guards (genus "people") live in villages around harbors;
  * bandits (genus "bandits") in camps.  Islanders are friendly unless you're

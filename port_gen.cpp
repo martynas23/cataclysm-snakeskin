@@ -4,12 +4,14 @@
 #include "terrain.h"
 #include "globals.h"
 #include "world_terrain.h"
+#include "worldmap.h"
 
-/* Deadwater: every harbor laid out differently.
+/* Snakeskin: every harbor laid out differently.
  *
  * The port mapgen specs (data/mapgen/port.map) give the coastline, turned to
  * face the sea.  randomize_port() keeps that shore and lays out the rest:
- * 1-3 piers of random length (some with a T-head), a harbor office with the
+ * 1-2 piers per sea side that run out past the harbor's own submap into the
+ * sea beyond (extend_piers; some wide, some with a T-head), a harbor office with the
  * job board, 1-3 more buildings (warehouse, house, shed), crate stacks on the
  * shore and a stone path from the office down to the water.
  */
@@ -126,9 +128,117 @@ void lay_path(Port_ctx &c, Point a, Point b)
   }
 }
 
+// Piers are planned per harbor side from the harbor's world position, so the
+// harbor submap and the open-sea submap beyond it build the same pier: the
+// harbor from the shore to its edge, the sea submap on out from there.
+struct Pier_lane
+{
+  int along;       // column (north/south sides) or row (east/west sides)
+  int ext;         // tiles it runs on into the next submap
+  bool wide, tee;
+  int arm;
+};
+
+unsigned pier_hash(int wx, int wy, int dir, int k)
+{
+  unsigned h = 2166136261u;
+  int v[4] = { wx, wy, dir, k };
+  for (int i = 0; i < 4; i++) {
+    h ^= (unsigned)v[i] * 2654435761u;
+    h = (h << 13) | (h >> 19);
+    h *= 16777619u;
+  }
+  return h ^ (h >> 15);
+}
+
+std::vector<Pier_lane> pier_plan(int wx, int wy, int dir, int sea_sides)
+{
+  std::vector<Pier_lane> ret;
+  int count = (sea_sides == 1) ? 1 + pier_hash(wx, wy, dir, 0) % 2 : 1;
+  for (int k = 0; k < count; k++) {
+    unsigned h = pier_hash(wx, wy, dir, k + 1);
+    Pier_lane l;
+    if (count == 1) l.along = 7 + h % 11;           // 7..17
+    else l.along = (k == 0) ? 4 + h % 5 : 15 + h % 6;   // 4..8, 15..20
+    l.ext = 2 + (h >> 4) % 3;                        // 2..4
+    l.wide = (h >> 8) % 3 == 0;
+    l.tee = (h >> 10) % 2 == 0;
+    l.arm = 2 + (h >> 12) % 2;
+    ret.push_back(l);
+  }
+  return ret;
+}
+
+int opposite_dir(int d)
+{
+  return d == 1 ? 3 : d == 2 ? 4 : d == 3 ? 1 : 2;
+}
+
+// Tile 'depth' in from this submap's edge on side d (1 N, 2 E, 3 S, 4 W),
+// at 'along' across that edge.
+Point edge_tile(int d, int along, int depth)
+{
+  switch (d) {
+    case 1:  return Point(along, depth);
+    case 2:  return Point(S - 1 - depth, along);
+    case 3:  return Point(along, S - 1 - depth);
+    default: return Point(depth, along);
+  }
+}
+
+bool is_water(Submap* sm, Point p)
+{
+  if (!inb(p.x, p.y)) return false;
+  Terrain* t = sm->tiles[p.x][p.y].terrain;
+  return t && t->has_flag(TF_WATER) && t->name != "wooden pier";
+}
+
 } // namespace
 
-void Submap::randomize_port()
+extern Worldmap* SUBMAP_GEN_MAP;
+extern Point SUBMAP_GEN_POS;
+
+// An open-sea submap next to a harbor: carry the harbor's piers on out.
+void Submap::extend_piers(World_terrain* terrain[5])
+{
+  Worldmap* map = SUBMAP_GEN_MAP;
+  Terrain* pier = TERRAIN.lookup_name("wooden pier");
+  if (!map || !pier) return;
+  const int dx[5] = { 0, 0, 1, 0, -1 }, dy[5] = { 0, -1, 0, 1, 0 };
+  for (int d = 1; d <= 4; d++) {
+    if (!terrain[d] || terrain[d]->get_data_name() != "port") continue;
+    int px = SUBMAP_GEN_POS.x + dx[d], py = SUBMAP_GEN_POS.y + dy[d];
+    int sides = 0;
+    for (int k = 1; k <= 4; k++) {
+      Worldmap_tile* t = map->get_tile(px + dx[k], py + dy[k]);
+      if (t && t->terrain && t->terrain->get_data_name() == "ocean") sides++;
+    }
+    int side = opposite_dir(d);          // the harbor's side that faces us
+    std::vector<Pier_lane> plan = pier_plan(px, py, side, sides);
+    for (int i = 0; i < plan.size(); i++) {
+      Pier_lane &l = plan[i];
+      int last = -1;
+      for (int e = 0; e < l.ext; e++) {
+        Point p = edge_tile(d, l.along, e);
+        if (!is_water(this, p)) break;
+        tiles[p.x][p.y].set_terrain(pier);
+        if (l.wide) {
+          Point q = edge_tile(d, l.along + 1, e);
+          if (is_water(this, q)) tiles[q.x][q.y].set_terrain(pier);
+        }
+        last = e;
+      }
+      if (l.tee && last >= 1) {
+        for (int k = -l.arm; k <= l.arm + (l.wide ? 1 : 0); k++) {
+          Point q = edge_tile(d, l.along + k, last);
+          if (is_water(this, q)) tiles[q.x][q.y].set_terrain(pier);
+        }
+      }
+    }
+  }
+}
+
+void Submap::randomize_port(World_terrain* terrain[5])
 {
   Port_ctx c;
   c.sm = this;
@@ -171,9 +281,45 @@ void Submap::randomize_port()
       c.used[x][y] = false;
     }
   }
-// 2. Piers: from the shore straight out to sea
+// 2. Piers: planned ones on each sea side, from the shore out past the edge
+// of the submap (extend_piers builds the rest in the sea next door)
   std::vector<Point> roots;
-  int want = rng(1, 3);
+  int sea_sides = 0;
+  for (int d = 1; d <= 4; d++) {
+    if (terrain[d] && terrain[d]->get_data_name() == "ocean") sea_sides++;
+  }
+  for (int d = 1; d <= 4 && SUBMAP_GEN_MAP; d++) {
+    if (!terrain[d] || terrain[d]->get_data_name() != "ocean") continue;
+    std::vector<Pier_lane> plan = pier_plan(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y,
+                                            d, sea_sides);
+    for (int i = 0; i < plan.size(); i++) {
+      Pier_lane &l = plan[i];
+      if (!c.water[edge_tile(d, l.along, 0).x][edge_tile(d, l.along, 0).y]) continue;
+      int shore = 0;
+      while (shore < S && c.water[edge_tile(d, l.along, shore).x]
+                                 [edge_tile(d, l.along, shore).y]) {
+        shore++;
+      }
+      if (shore >= S) continue;              // no land along this lane
+      for (int t = 0; t < shore; t++) {
+        Point p = edge_tile(d, l.along, t);
+        set_ter(c, p.x, p.y, c.pier);
+        c.used[p.x][p.y] = true;
+        if (l.wide) {
+          Point q = edge_tile(d, l.along + 1, t);
+          if (inb(q.x, q.y) && c.water[q.x][q.y]) {
+            set_ter(c, q.x, q.y, c.pier);
+            c.used[q.x][q.y] = true;
+          }
+        }
+      }
+      Point root = edge_tile(d, l.along, shore);
+      c.used[root.x][root.y] = true;
+      roots.push_back(root);
+    }
+  }
+// No sea side (or no plan fitted): short piers wherever there's water
+  int want = roots.empty() ? rng(1, 3) : 0;
   for (int tries = 0; tries < 400 && roots.size() < want; tries++) {
     int x = rng(1, S - 2), y = rng(1, S - 2);
     if (c.water[x][y]) continue;

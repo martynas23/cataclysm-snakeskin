@@ -32,7 +32,7 @@ struct Worldmap_tile
 };
 
 class Worldmap;
-/* Deadwater: if set, generate() and the history simulation call this as they
+/* Snakeskin: if set, generate() and the history simulation call this as they
  * go, so a UI can draw progress.  stage is a short description; year is the
  * calendar year during the history simulation, or 0 before it starts.
  */
@@ -72,7 +72,7 @@ public:
 
   Generic_map get_generic_map();  // For road drawing and long-travel
 
-// Deadwater: physical-world layers filled in by generate().
+// Snakeskin: physical-world layers filled in by generate().
   int  get_altitude   (int x, int y); // relative to sea level; <= 0 is sea
   int  get_temperature(int x, int y); // mean temperature, degrees C
   int  get_rainfall   (int x, int y); // 0 (desert) .. 100 (rainforest)
@@ -83,19 +83,19 @@ public:
   std::vector<int> get_island_ids();
   std::vector<Point> get_island_points(int id);
 
-  History history;   // Deadwater: the simulated decades since the Fall
-// Deadwater: sea chart overlays, set by the game before get_point()
+  History history;   // Snakeskin: the simulated decades since the Fall
+// Snakeskin: sea chart overlays, set by the game before get_point()
   Point chart_boat;               // world tile of the player's boat
   Point chart_heading;            // her heading (0,0 ashore)
   int chart_target;               // settlement marked as the destination
   std::vector<int> chart_cargo;   // settlements cargo is bound for
-// Deadwater: what the player has charted (NULL = everything).  Uncharted
+// Snakeskin: what the player has charted (NULL = everything).  Uncharted
 // tiles draw blank; known harbors show even in uncharted water.
   std::vector<char>* chart_known;
   std::set<int>* chart_harbors;
   bool charted(int x, int y);
   int footprint_settlement(int x, int y);  // settlement whose village it is, or -1
-// Deadwater: abandoned places worth exploring (landmarks.cpp)
+// Snakeskin: abandoned places worth exploring (landmarks.cpp)
   struct Landmark {
     int kind, difficulty, island;      // difficulty 1 quiet .. 3 deadly
     Point pos;                         // the main building's world tile
@@ -120,7 +120,7 @@ public:
 private:
   void draw_island(std::vector<std::vector<int> > &altitude,
                    Point center, int height, int edge_dist, int id);
-// Deadwater generation stages, see worldmap_generate.cpp
+// Snakeskin generation stages, see worldmap_generate.cpp
   void generate_landforms(Point &home);
   bool find_islands(Point home, bool strict);
   void generate_climate();
@@ -136,14 +136,14 @@ private:
   void island_threats();         // settled islands: quiet to half overrun
   void separate_mainland();      // a channel between islands and the mainland
 public:
-// Deadwater: how rough the sea is here - 0 calm, 1 heavy seas, 2 the storm
+// Snakeskin: how rough the sea is here - 0 calm, 1 heavy seas, 2 the storm
 // belt.  Bigger and better-armoured boats can take more (seaworthiness).
   int roughness(int x, int y);
   std::vector<char> rough;
   void compute_roughness();
 private:
 public:
-// Deadwater save/load of what apply_history() did to the map
+// Snakeskin save/load of what apply_history() did to the map
   void save_overrides(std::ostream& out);
   bool load_overrides(std::istream& in);
 private:
@@ -157,7 +157,7 @@ private:
 
   std::map< int, std::vector<Point> > islands;
 
-// Deadwater layers; vectors (heap) because Worldmap sometimes lives on the
+// Snakeskin layers; vectors (heap) because Worldmap sometimes lives on the
 // stack.  Indexed with idx(x, y).
   std::vector<int> altitude, temperature, rainfall, danger, island_id;
   int mainland_id, mainland_side;

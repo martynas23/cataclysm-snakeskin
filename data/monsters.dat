@@ -367,7 +367,7 @@ name: blinker
 done
 
 
-# Deadwater: sea encounters (genus "the sea", see sea.cpp)
+# Snakeskin: sea encounters (genus "the sea", see sea.cpp)
 name: drowned
   name_plural: drowned
   genus: the sea
@@ -464,7 +464,7 @@ name: patrol cutter
   done
 done
 
-# Deadwater: island people
+# Snakeskin: island people
 name: settler
   name_plural: settlers
   genus: people

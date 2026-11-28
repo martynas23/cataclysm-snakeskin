@@ -1,4 +1,4 @@
-"""Contact sheet of what tile every Deadwater thing gets.
+"""Contact sheet of what tile every Snakeskin thing gets.
 
 Usage: python tools/tile_audit.py [out.png]
 

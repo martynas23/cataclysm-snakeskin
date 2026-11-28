@@ -1,4 +1,4 @@
-# CLAUDE.md - Deadwater technical handoff
+# CLAUDE.md - Snakeskin technical handoff
 
 Audience: Claude (Claude Code agent). No human developer works on this code.
 This file describes the CURRENT state; `HANDOFF.md` is the older chronological changelog (cp1252,
@@ -9,7 +9,9 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 
 ## 0. Project identity and standing directives
 
-- Deadwater: single-player roguelike (sailing, boat-building, zombies, island factions) forked from
+- Snakeskin (renamed from "Deadwater" on 2026-11-28; the repo folder is still `Deadwater`, the exe is
+  `snakeskin.exe`, save tags are `SNAKESKIN_SAVE` / `SNAKESKIN_HISTORY`, old `DEADWATER_HISTORY` world
+  files still load): single-player roguelike (sailing, boat-building, zombies, island factions) forked from
   Whales/Cataclysm2 (C++, GPLv3, upstream dead since 2016). Repo: `C:\Users\disco\Desktop\Deadwater`,
   branch `master`. Windows-only build (GDI renderer in `catacurse.cpp`).
 - Design target: "OSRS sailing + Feudalism" archipelago sandbox with Dwarf-Fortress-style worldgen/history,
@@ -20,6 +22,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   - Controls should follow modern CDDA conventions (e = examine/interact, E = eat, V = list, etc.).
   - Message log is for in-game events only. UI chatter (zoom level, "press direction") must NOT go to
     the log; prompts are drawn over the map (`Game::ask_direction`).
+  - No tutorial asides in game text: no "(sail onto it to haul it in)", "it's on your chart now",
+    explanations of mechanics in messages, screens or item descriptions. A bare key hint is OK where the
+    user kept one ("Talk to the islanders (c).", "Press H to take the helm.", "board (P)", "K to spend
+    it"). Key-help footers on menu screens are fine. When adding text, state the event, nothing more.
   - If an action has exactly one valid adjacent target, act without asking (`Game::pick_adjacent`).
   - Uncharted chart areas are plain black (no hatching). Rumour reveals on the chart are wanted.
   - Factions spread across the whole map; distinct faction types with specialties.
@@ -37,8 +43,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `%LOCALAPPDATA%\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin`
 - Build (PowerShell, from repo root):
   ```
-  Get-Process deadwater -ErrorAction SilentlyContinue | Stop-Process -Force   # exe is locked while running
-  mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 deadwater.exe
+  Get-Process snakeskin -ErrorAction SilentlyContinue | Stop-Process -Force   # exe is locked while running
+  mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 snakeskin.exe
   ```
   `Makefile.Windows` compiles every `*.cpp` except `cuss_editor.cpp`/`cusstest.cpp` (wildcard; new .cpp
   files are picked up automatically). Filter output with `Select-String "error"`.
@@ -53,6 +59,28 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 
 ## 2. Test harness (how to verify things)
 
+- PRIMARY: `tools/run.ps1` - scripted runs with NO visible window (the user dislikes windows popping
+  up). Keys go straight into the game's input queue, nothing sleeps, worldgen runs flat out; a whole new
+  game takes ~5 s. Examples:
+  ```
+  tools\run.ps1 -New -Seed 1 -Keys 'ZZ{shot:harbor}{map:map}'      # new game, default character
+  tools\run.ps1 -Test -New -Seed 3 -Keys 'Pm{shot:market}'           # test mode (aboard, $5000)
+  tools\run.ps1 -Load Monopen -Keys 'P{text:port}' -Out testout\port  # start inside a save
+  tools\run.ps1 -Build ...                                            # rebuild first
+  ```
+  Key syntax (`script_add_keys`, catacurse.cpp): chars; `~` Enter; `{esc} {tab} {bs} {enter} {up}
+  {down} {left} {right} {lb} {tilde}`; `{shot:x}` -> `<out>/x.png` (back buffer, exact pixels);
+  `{text:x}` -> text grid of the screen; `{map:x}` -> the whole loaded 325x325 local map as glyphs
+  (`@` you, `B` hull, sight ignored; testmode.cpp); `{note:..}`; `{N}` ignored. The run ends when keys run
+  out: `<out>/final.png`, `final.txt`, `log.txt` (world, turn, position, HP, cash, boat, quests,
+  contracts, every message, every popup/query text, debugmsgs). Default out dir `testout/run`
+  (gitignored). Exe flags behind it: `--keys --script <file> --load <world> --new --seed <n> --out
+  <dir> --show`.
+- Script mode rules: reads with a timeout (animations, worldgen "hurry") return ERR without using keys;
+  only blocking reads take keys. `debugmsg` logs instead of waiting. A death in a scripted run does NOT
+  delete the save, and nothing is saved unless the keys do `S y` - fixture saves stay reusable.
+  `--seed` makes worldgen deterministic, but the world name avoids existing save/sector folders.
+  Pass keys with spaces only through run.ps1 (raw `Start-Process -ArgumentList` splits them).
 - `tools/drive.ps1 -Launch [-GameArgs "--test"] -Keys "<keys>" -Gap <ms> -Wait <s> -Out <png>`
   launches the game, types keys, screenshots the window. Without `-Launch` it types into the running
   instance. Key syntax: literal chars; `{N}` = wait N seconds; `~` = Enter; ESC via `[char]27` in PS.
@@ -127,7 +155,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `workshop.cpp` | Crafting `&`, construction `*`, boat editor `B`, `PART_DEFS`, timed work, sleep `$`, wait, paint, `chop_tree` |
 | `sea.cpp` | Sea encounters (`sea_tick`), drowned/raiders/patrols, castaways, bottles, flotsam, minimap ASCII fallback, nav target/heading, rough water + seaworthiness |
 | `port.cpp` | Harbor menu `P` (job board, deliver, sell, market/outfitter/shipyard/charts/clinic), contracts `J`, standing, chart reveal (`reveal_chart`, `reveal_island`), chart shop (`buy_charts`, `buy_island_chart`), `clinic`, `check_contracts` |
-| `port_gen.cpp` | Local harbor layouts (`randomize_port`), walled settlements (`wall_settlement`), guard posts |
+| `port_gen.cpp` | Local harbor layouts (`randomize_port`), piers that run into the neighbouring sea submap (`pier_plan` hashed from the harbor's world tile + side; `extend_piers` builds the sea part; `SUBMAP_GEN_MAP/POS` globals set in `Submap::generate`), walled settlements (`wall_settlement`), guard posts |
+| `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
 | `cargo.cpp` | Cargo crates mirrored as inventory items |
 | `quests.cpp` | Islander quests (`make_quest`, `make_first_boat_quest`), talk menu (`talk_to_islander`), `quest_event`, `check_quests` (retrieval item placement), `count_items`/`take_items` (charges + container contents) |
@@ -150,7 +179,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `data/*.dat` | items, monsters, monster_genera, terrain, furniture, recipes, constructions, item_groups, biomes, world_terrain, professions; `keybindings.txt`; `tiles_map.txt`; `mapgen/*.map` |
 | `gfx/ChestHole/` | Tileset (CDDA 0.C ChestHole): `tiles.png` (16 sprites/row, 24px), `tile_config.json`, generated `tiles.idx` |
 | `cuss/*.cuss` | Legacy UI layouts (HUD generated by `tools/make_hud.py`) |
-| `tools/` | `drive.ps1`, `render_world.py`, `tile_audit.py`, `convert_tileset.py`, `make_hud.py` |
+| `tools/` | `run.ps1` (scripted hidden runs), `drive.ps1`, `render_world.py`, `tile_audit.py`, `convert_tileset.py`, `make_hud.py` |
 
 ---
 
@@ -270,7 +299,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   RETRIEVE stores landmark index as `target_place = -10 - i` (`quest_landmark()`), `have` = item placed;
   item spawns on an indoor floor of the landmark's main building when the player is ashore within 1 world
   tile. FETCH/RETRIEVE hand-in counts charges and container contents.
-- XP spent with `K` (cost (3*(lvl+1))^2+50, rounded to 5). Skills with Deadwater effects: Barter, Speech,
+- XP spent with `K` (cost (3*(lvl+1))^2+50, rounded to 5). Skills with Snakeskin effects: Barter, Speech,
   Mechanics, Seamanship (Driving).
 
 ### 6.9 UI notes
@@ -302,7 +331,7 @@ case in game.cpp. Rebinding a key already bound logs a debugmsg at startup.
 
 ## 8. Save format (`save/saves/<world>.sav`, `SAVE_VERSION` 1, text, tokens)
 
-Order: `DEADWATER_SAVE 1` / world data (`Worldmap::save_data`) / history (`History::save_data`) /
+Order: `SNAKESKIN_SAVE 1` / world data (`Worldmap::save_data`) / history (`History::save_data`) /
 overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`) / `GAME 1` / time / uids / player (name, pos,
 stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / contracts / standing /
 `GRUDGE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
@@ -313,7 +342,7 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
 - Rebuilt on load (not saved): job boards' derived data, wake, `Hist_island::second`, history markers,
   roughness. Load puts the player at the helm with throttle 0 if aboard.
 - World files (`SAVE_DIR/worlds/<name>.map`, written by Create World / world menu) end with
-  `DEADWATER_HISTORY` + history + overrides.
+  `SNAKESKIN_HISTORY` + history + overrides.
 
 ---
 
@@ -337,5 +366,5 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
 
 ## 10. User/assistant memory
 
-The user's auto-memory (outside the repo) records: Deadwater vision + milestones
-(`deadwater-boat-roguelike`), show art drafts early, examine text is flavour. Do not store secrets.
+The user's auto-memory (outside the repo) records: Snakeskin vision + milestones
+(`snakeskin-boat-roguelike`), show art drafts early, examine text is flavour. Do not store secrets.

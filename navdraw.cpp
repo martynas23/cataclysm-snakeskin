@@ -8,7 +8,7 @@
 #include <vector>
 #include <sstream>
 
-/* Deadwater: navigation in pixels.
+/* Snakeskin: navigation in pixels.
  *
  * world_pixel() is the one place a world tile gets its colour; the worldgen
  * screen, the sea chart and the minimap all use it, so they match.

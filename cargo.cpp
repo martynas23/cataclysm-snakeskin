@@ -3,7 +3,7 @@
 #include "rng.h"
 #include <sstream>
 
-/* Deadwater: cargo as real items.
+/* Snakeskin: cargo as real items.
  *
  * Contracts (game.h) stay the record of what's in the hold and who it
  * belongs to; the player's inventory mirrors them with one "crate of X" item

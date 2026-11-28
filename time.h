@@ -82,7 +82,7 @@ public:
   int get_light_level();
 
   void increment(); // turn++, second += SECONDS_IN_TURN
-// Deadwater: save/load
+// Snakeskin: save/load
   std::string save_data();
   void load_data(std::istream& data);
   void standardize(); // Ensure seconds < 60, hours < 24, etc

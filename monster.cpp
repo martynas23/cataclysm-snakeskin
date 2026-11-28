@@ -156,7 +156,7 @@ void Monster::die()
   }
 }
 
-// Deadwater: people carry things.  What islanders and bandits had on them
+// Snakeskin: people carry things.  What islanders and bandits had on them
 // lands where they fell: clothes, tools, food, weapons and ammo, money.
 namespace {
 struct Loot { const char* name; int pct; };
@@ -355,7 +355,7 @@ bool Monster::pick_attack_victim()
   return true;
 }
 
-// Deadwater: run only when badly hurt and something hostile is in sight,
+// Snakeskin: run only when badly hurt and something hostile is in sight,
 // and run away from it (upstream ran to a random map corner, always).
 bool Monster::pick_flee_target()
 {
@@ -443,7 +443,7 @@ void Monster::take_turn()
 
   } else if (can_move_to(GAME.map, plan.next_step())) {
 
-// Deadwater: a path can go stale when the map shifts under a fast boat; if
+// Snakeskin: a path can go stale when the map shifts under a fast boat; if
 // the next step isn't next to us, forget the plan and make a new one next turn
 // (upstream popped a debug message and teleported the monster).
     if (rl_dist(pos, plan.next_step()) > 1) {
@@ -557,7 +557,7 @@ void Monster::take_damage(Damage_type damtype, int damage, std::string reason,
 void Monster::take_damage_no_armor(Damage_type damtype, int damage,
                                    std::string reason, Body_part part)
 {
-// Deadwater: anything you hurt holds it against you, and islanders call
+// Snakeskin: anything you hurt holds it against you, and islanders call
 // their whole island down on you
   if (GAME.player_acting && damage > 0) {
     angry = true;
@@ -605,7 +605,7 @@ int Monster::get_armor(Damage_type damtype, Body_part part)
 // TODO: Rewrite this function.
 void Monster::wander()
 {
-// Deadwater: a gate guard stands his post, and walks back to it
+// Snakeskin: a gate guard stands his post, and walks back to it
   if (has_post) {
     Tripoint home = GAME.to_local(post);
     if (rl_dist(pos, home) <= 1) {

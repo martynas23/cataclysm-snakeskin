@@ -2,7 +2,7 @@
 #include "rng.h"
 #include <cmath>
 
-/* Deadwater: the boat's footprint.
+/* Snakeskin: the boat's footprint.
  *
  * A boat covers a rectangle of tiles: its length along the heading and its
  * beam across it (skiff and cutter 1, trawler 2, coaster 3), at any of the 8

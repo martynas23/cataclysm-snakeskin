@@ -140,7 +140,7 @@ Name: Chiratia
   done
 done
 
-# Deadwater: things at sea.  Not placed by biomes; spawned by sea encounters
+# Snakeskin: things at sea.  Not placed by biomes; spawned by sea encounters
 # (see sea.cpp).
 Name: the sea
   display_name: things at sea
@@ -170,7 +170,7 @@ Name: the sea
   done
 done
 
-# Deadwater: settlers and their guards.  Placed by place_people(); they're
+# Snakeskin: settlers and their guards.  Placed by place_people(); they're
 # friendly unless you're hostile with the island's faction (Monster::is_enemy).
 Name: people
   display_name: islanders
@@ -200,7 +200,7 @@ Name: people
   done
 done
 
-# Deadwater: bandits - armed, and everyone's enemy.
+# Snakeskin: bandits - armed, and everyone's enemy.
 Name: bandits
   display_name: bandits
   Default:

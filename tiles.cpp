@@ -8,13 +8,13 @@
 #include <set>
 #include <cmath>
 
-/* Deadwater: tiles.
+/* Snakeskin: tiles.
  *
  * Draws the local map view with a CDDA-format tileset (ChestHole, from CDDA
  * 0.C, CC-BY-SA 3.0 - see gfx/ChestHole/CREDITS.txt).  The HUD and menus stay
  * text.  gfx/<set>/tiles.idx comes from tools/convert_tileset.py.
  *
- * What gets which tile: data/tiles_map.txt maps Deadwater names to tile ids
+ * What gets which tile: data/tiles_map.txt maps Snakeskin names to tile ids
  * ("terrain: deep salt water = t_swater_dp").  An alias can stack layers with
  * '+' ("t_swater_sh+f_rubble_rock") or be "none" (draw nothing).  Anything not
  * listed tries the obvious CDDA id (t_<name>, f_<name>, mon_<name>,
@@ -107,7 +107,7 @@ int connect_group(const std::string &name)
   return 0;
 }
 
-// Resolve a Deadwater thing to the tile ids drawn for it (bottom first).
+// Resolve a Snakeskin thing to the tile ids drawn for it (bottom first).
 // An empty list means "no tile, draw the letter"; a list holding "" means
 // "draw nothing".
 const std::vector<std::string>& resolve(const std::string &kind,
@@ -197,7 +197,7 @@ void piece_for(int mask, std::string &piece, int &rot)
 }
 
 // Draw one tile id, joined to its neighbours (mask) where it can be
-// Deadwater: a pier, drawn by hand so it fills the tile (the tileset's
+// Snakeskin: a pier, drawn by hand so it fills the tile (the tileset's
 // pier pieces are a narrow walkway).  Planks run across the walkway; the
 // sides open to the water get a dark edge and a post at each end.
 void draw_pier_tile(int px, int py, int mask)
@@ -247,7 +247,7 @@ void draw_pier_tile(int px, int py, int mask)
   }
 }
 
-// Deadwater: a dry-stone wall, drawn by hand (the tileset's "rock wall" is a
+// Snakeskin: a dry-stone wall, drawn by hand (the tileset's "rock wall" is a
 // white lattice).  Staggered grey blocks with dark mortar, a light top edge on
 // each, joined to neighbouring walls; open sides get a dark outline and the
 // south face a shadow band, so it stands up off the ground.  half: a low wall
@@ -498,7 +498,7 @@ float hull_width(float u, float L)
 
 // A boat seen from above.  (cx, cy) is the centre in pixels, (hx, hy) the
 // unit heading, L the half length and W the half beam in pixels.
-// Deadwater: the sprite drawn for each deck part (workshop.cpp)
+// Snakeskin: the sprite drawn for each deck part (workshop.cpp)
 const char* part_sprite(const std::string &id)
 {
   if (id == "locker")  return "vp_cargo_space";
@@ -636,7 +636,7 @@ void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
   }
 }
 
-// Deadwater: a boat built from the tileset's vehicle sprites, tile by tile,
+// Snakeskin: a boat built from the tileset's vehicle sprites, tile by tile,
 // the way CDDA draws vehicles: deck planking (wood, tarred, plate, armour, or
 // painted), a pointed bow on the front row, a rail round the edge, and each
 // fitted part on its own tile.  At a diagonal heading the tiles stay square
@@ -1404,7 +1404,7 @@ void Game::draw_tiles_view()
       draw_cursor(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, 0xFFE040);
     }
   }
-// Deadwater: at the helm, the steering cursor - where the wheel points her,
+// Snakeskin: at the helm, the steering cursor - where the wheel points her,
 // a couple of tiles off the bow (CDDA's vehicle facing indicator)
   if (aboard && at_helm && boat.exists) {
     int sx = steer_hx, sy = steer_hy;
@@ -1467,8 +1467,7 @@ void Game::boat_gallery()
                pcolw - 2, "%s paint", paint_names[k]);
   }
   w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
-             "any key: back      (paint: find tins in ruins and houses, buy "
-             "them, or get them from quests; apply at your boat)");
+             "any key: back");
   w.refresh();
 // Water behind the boats, then the hulls
   int pw = TERM_COLS * fw, ph = TERM_ROWS * fh;

@@ -28,7 +28,7 @@ extern int TERM_COLS, TERM_ROWS;   // catacurse.cpp
 
 Window::Window(int posx, int posy, int sizex, int sizey, Window_type ntype)
 {
-// Deadwater: the terminal can be bigger than 80x25 (FONTDATA).  A full-screen
+// Snakeskin: the terminal can be bigger than 80x25 (FONTDATA).  A full-screen
 // menu written for 80x25 gets a window over the whole terminal, so the map
 // and HUD don't show through around it; it still reports 80x25 to its code.
  if (posx == 0 && posy == 0 && sizex == 80 && (sizey == 24 || sizey == 25) &&
@@ -374,6 +374,10 @@ void debugmsg(const char *mes, ...)
  char buff[2048];
  vsprintf(buff, mes, ap);
  va_end(ap);
+ if (SCRIPT_MODE) {
+  script_note(std::string("DEBUGMSG: ") + buff);
+  return;
+ }
  attron(COLOR_PAIR(3));
  mvprintw(0, 0, "DEBUG: %s      \n  Press spacebar...", buff);
  while(getch() != ' ');
@@ -561,6 +565,7 @@ long popup_getkey(const char *mes, ...)
  vsprintf(buff, mes, ap);
  va_end(ap);
  std::string tmp = buff;
+ if (SCRIPT_MODE) script_note("[popup_getkey] " + tmp);
  int width = 0;
  int height = 2;
  size_t pos = tmp.find('\n');
@@ -604,6 +609,7 @@ bool query_yn(const char *mes, ...)
  vsprintf(buff, mes, ap);
  va_end(ap);
  std::string tmp = buff;
+ if (SCRIPT_MODE) script_note("[query_yn] " + tmp);
  int width = 0;
  int height = 2;
  size_t pos = tmp.find('\n');
@@ -691,6 +697,7 @@ void popup(const char *mes, ...)
  vsprintf(buff, mes, ap);
  va_end(ap);
  std::string tmp = buff;
+ if (SCRIPT_MODE) script_note("[popup] " + tmp);
  int width = 0;
  int height = 2;
  size_t pos = tmp.find('\n');
@@ -736,6 +743,7 @@ void popup_nowait(const char *mes, ...)
  vsprintf(buff, mes, ap);
  va_end(ap);
  std::string tmp = buff;
+ if (SCRIPT_MODE) script_note("[popup_nowait] " + tmp);
  int width = 0;
  int height = 2;
  size_t pos = tmp.find('\n');

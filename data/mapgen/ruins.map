@@ -1,7 +1,7 @@
 ### ruins.map
-# Deadwater: built by the history simulation (see Worldmap::apply_history).
+# Snakeskin: built by the history simulation (see Worldmap::apply_history).
 
-name: houses_ruins_deadwater
+name: houses_ruins_snakeskin
 type: ruins
 weight: 100
 base_terrain: w:5 dirt / w:3 grass / w:2 tall grass / w:1 rubble
@@ -49,7 +49,7 @@ TTTTTT.............TTTTTT
 endmap
 done
 
-name: hall_ruins_deadwater
+name: hall_ruins_snakeskin
 type: ruins
 weight: 100
 base_terrain: w:5 dirt / w:3 grass / w:2 tall grass / w:1 rubble

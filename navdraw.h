@@ -3,7 +3,7 @@
 
 #include <string>
 
-/* Deadwater: navigation drawn in pixels - the sea chart (M) and the HUD
+/* Snakeskin: navigation drawn in pixels - the sea chart (M) and the HUD
  * minimap use these.  See navdraw.cpp.
  */
 

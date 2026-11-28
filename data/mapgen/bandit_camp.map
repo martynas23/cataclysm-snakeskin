@@ -1,7 +1,7 @@
 ### bandit_camp.map
-# Deadwater: built by the history simulation (see Worldmap::apply_history).
+# Snakeskin: built by the history simulation (see Worldmap::apply_history).
 
-name: stockade_bandit_camp_deadwater
+name: stockade_bandit_camp_snakeskin
 type: bandit camp
 weight: 100
 base_terrain: w:6 dirt / w:2 grass / w:1 tall grass
@@ -50,7 +50,7 @@ TTTTTT.............TTTTTT
 endmap
 done
 
-name: open_bandit_camp_deadwater
+name: open_bandit_camp_snakeskin
 type: bandit camp
 weight: 100
 base_terrain: w:6 dirt / w:2 grass / w:1 tall grass

@@ -1,7 +1,7 @@
 #ifndef _HISTORY_H_
 #define _HISTORY_H_
 
-/* Deadwater world history (Dwarf Fortress-style, layer 2).
+/* Snakeskin world history (Dwarf Fortress-style, layer 2).
  *
  * After the physical world is generated, History::simulate() runs the decades
  * since the Fall year by year: survivor flotillas flee the mainland and found
@@ -137,12 +137,12 @@ public:
   std::vector<Hist_event>      events;
 
   Island_state island_state(int island_id);
-// Deadwater: big islands can hold two settlements
+// Snakeskin: big islands can hold two settlements
   int  settlement_near(int island_id, Point p);   // nearest living one, or -1
   bool resettled(int s);       // a living settlement now stands on this ruin
   void link_islands();         // rebuild `second` from the settlement list
   Hist_island* get_island(int island_id);
-// Deadwater: how bad the dead are outside a settlement's walls - 0 quiet,
+// Snakeskin: how bad the dead are outside a settlement's walls - 0 quiet,
 // 1 troubled, 2 half overrun.  Fixed per island (from its danger and name).
   int island_threat(int island_id);
 // Overlay for the world map: true (and sets sym) if a settlement marker is here

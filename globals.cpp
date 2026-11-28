@@ -43,7 +43,7 @@ void load_global_data()
   load_mapgen_specs();
 }
 
-// Deadwater: personal goals that fit sailing and trading (they're how you
+// Snakeskin: personal goals that fit sailing and trading (they're how you
 // earn experience).  The old Cataclysm II ones - eat this, read that - are gone.
 void add_goal(Mission_type type, std::string target, int c_min, int c_max,
               int xp_min, int xp_max, int xp_bonus)

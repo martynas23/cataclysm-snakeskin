@@ -1100,7 +1100,7 @@ std::string Item::save_data()
   if (corpse) {
     ret << "Corpse: " << corpse->name << std::endl;
   }
-// Deadwater: what's inside (water in its bottle, beans in their can)
+// Snakeskin: what's inside (water in its bottle, beans in their can)
   if (!contents.empty()) {
     ret << "Contents: " << contents.size() << std::endl;
     for (int i = 0; i < contents.size(); i++) {

@@ -107,8 +107,9 @@ struct Tile
 struct Submap
 {
   Tile tiles[SUBMAP_SIZE][SUBMAP_SIZE];
-  void add_reefs(World_terrain* terrain[5]);  // Deadwater
-  void randomize_port();                     // Deadwater: port_gen.cpp
+  void add_reefs(World_terrain* terrain[5]);  // Snakeskin
+  void randomize_port(World_terrain* terrain[5]);   // Snakeskin: port_gen.cpp
+  void extend_piers(World_terrain* terrain[5]);     // port_gen.cpp
   void wall_settlement(World_terrain* terrain[5]);   // port_gen.cpp
   std::vector<Point> guard_posts;   // gate posts (not saved; spawned once)
 
@@ -181,8 +182,8 @@ public:
  * which will place [center_x][center_y] in the center sector.
  */
   void load_area_centered_on(int center_x, int center_y);
-  void save_all();   // Deadwater: write every loaded sector to disk (keep them)
-  void reset();      // Deadwater: drop everything (new game / load)
+  void save_all();   // Snakeskin: write every loaded sector to disk (keep them)
+  void reset();      // Snakeskin: drop everything (new game / load)
 
   int size();
   std::string all_size();

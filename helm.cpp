@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <sstream>
 
-/* Deadwater: the helm, and driving the boat the way CDDA drives cars.
+/* Snakeskin: the helm, and driving the boat the way CDDA drives cars.
  *
  * Every tile of the hull is a deck slot (deck_slots(): the footprint at a
  * heading of east, sorted stern to bow).  The middle slot, (0, 0) - the tile
@@ -230,8 +230,8 @@ void Game::board_boat(Tripoint target)
                            boat.headx, boat.heady);
   carry_player();
   player->use_ap(100);
-  add_msg("You climb aboard the %s. The wheel is amidships - stand on it and "
-          "press <c=yellow>H<c=/> to take the helm.", boat.name.c_str());
+  add_msg("You climb aboard the %s. Press <c=yellow>H<c=/> to take the helm.",
+          boat.name.c_str());
 }
 
 void Game::toggle_helm()
@@ -247,7 +247,6 @@ void Game::toggle_helm()
     return;
   }
   if (!(deck_uv == Point(0, 0))) {
-    add_msg("The wheel is amidships - stand on it first.");
     return;
   }
   at_helm = true;

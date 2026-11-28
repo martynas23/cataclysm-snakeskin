@@ -35,7 +35,14 @@ HFONT font;             //Handle to the font created by CreateFont
 RGBQUAD *windowsPalette;  //The coor palette, 16 colors emulates a terminal
 pairs *colorpairs;   //storage for pair'ed colored, should be dynamic, meh
 unsigned int *dcbits;   //the bits of the screen image (32-bit), for direct access
-int TERM_COLS = 80, TERM_ROWS = 25;  // Deadwater: terminal size (FONTDATA)
+int TERM_COLS = 80, TERM_ROWS = 25;  // Snakeskin: terminal size (FONTDATA)
+
+int SCRIPT_MODE = 0, SCRIPT_SHOW = 0;
+std::string SCRIPT_OUT = "testout";
+void (*SCRIPT_END_HOOK)() = NULL;
+void (*SCRIPT_CMD_HOOK)(const std::string &cmd, const std::string &arg) = NULL;
+static int script_getch();
+static char screen_text[100][250];   // the text grid as last drawn
 char szDirectory[MAX_PATH] = "";
 
 //***********************************
@@ -51,7 +58,7 @@ bool WinCreate()
     int WinBorderWidth;
     int WinTitleSize;
     unsigned int WindowStyle;
-    const WCHAR *szTitle=  (L"Deadwater");
+    const WCHAR *szTitle=  (L"Snakeskin");
     WinTitleSize = GetSystemMetrics(SM_CYCAPTION);      //These lines ensure
     WinBorderWidth = GetSystemMetrics(SM_CXDLGFRAME) * 2;  //that our window will
     WinBorderHeight = GetSystemMetrics(SM_CYDLGFRAME) * 2; // be a perfect size
@@ -80,7 +87,7 @@ bool WinCreate()
     if (WindowHandle == 0){
         return false;
     }
-    ShowWindow(WindowHandle,5);
+    if (!SCRIPT_MODE || SCRIPT_SHOW) ShowWindow(WindowHandle,5);
     return true;
 };
 
@@ -145,7 +152,7 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
     return 0;
 };
 
-// Deadwater: the back buffer is 32-bit (0x00RRGGBB) so tiles can be drawn
+// Snakeskin: the back buffer is 32-bit (0x00RRGGBB) so tiles can be drawn
 // into it; these take a palette index and write its colour.
 inline unsigned int PaletteRGB(unsigned char color)
 {
@@ -188,6 +195,8 @@ void DrawWindow(WINDOW *win)
                 drawy=((win->y+j)*fontheight);//-j;
                 if (((drawx+fontwidth)<=WindowWidth) && ((drawy+fontheight)<=WindowHeight)){
                 tmp = win->line[j].chars[i];
+                if (win->y + j < 100 && win->x + i < 250)
+                    screen_text[win->y + j][win->x + i] = tmp;
                 int FG = win->line[j].FG[i];
                 int BG = win->line[j].BG[i];
                 FillRectDIB(drawx,drawy,fontwidth,fontheight,BG);
@@ -292,7 +301,7 @@ fin.open("data\\FONTDATA");
      strcpy (typeface_c, typeface.c_str());
      fin >> fontwidth;
      fin >> fontheight;
-     // Deadwater: optional terminal size (columns, rows) after the font size
+     // Snakeskin: optional terminal size (columns, rows) after the font size
      int cols, rows;
      if (fin >> cols >> rows) {
          TERM_COLS = cols < 80 ? 80 : (cols > 250 ? 250 : cols);
@@ -320,7 +329,7 @@ fin.open("data\\FONTDATA");
     bmi.bmiHeader.biWidth = WindowWidth;
     bmi.bmiHeader.biHeight = -WindowHeight;
     bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount=32;        // Deadwater: true colour, for tiles
+    bmi.bmiHeader.biBitCount=32;        // Snakeskin: true colour, for tiles
     bmi.bmiHeader.biCompression = BI_RGB;   //store it in uncompressed bytes
     bmi.bmiHeader.biSizeImage = WindowWidth * WindowHeight * 4;
     bmi.bmiHeader.biClrUsed=0;
@@ -475,6 +484,7 @@ int refresh(void)
 int getch(void)
 {
  refresh();
+ if (SCRIPT_MODE) return script_getch();
  InvalidateRect(WindowHandle,NULL,true);
  lastchar=ERR;//ERR=-1
     if (inputdelay < 0)
@@ -893,7 +903,7 @@ int flushinp(void)
 }
 
 // ---------------------------------------------------------------------------
-// Deadwater: tile sprites.  PNG sheets are loaded with GDI+ into ARGB arrays
+// Snakeskin: tile sprites.  PNG sheets are loaded with GDI+ into ARGB arrays
 // and drawn straight into the 32-bit back buffer with alpha blending.
 
 namespace {
@@ -941,7 +951,7 @@ bool tiles_load_sheet(int which, const char* path)
     return true;
 }
 
-// Deadwater: sheets resampled to another tile size (zoom), built on first
+// Snakeskin: sheets resampled to another tile size (zoom), built on first
 // use.  Each output pixel averages a 4x4 grid of source samples with
 // premultiplied alpha, so shrinking stays smooth instead of dropping pixels.
 std::map<long long, Sprite_sheet> scaled_sheets;
@@ -991,7 +1001,7 @@ Sprite_sheet* scaled_sheet(int which, int tile_w, int tile_h, int dw, int dh)
 // Draw tile `index` (tile_w x tile_h cells in the sheet) from sheet `which`
 // at pixel (px, py), drawn at dw x dh and turned `rot` quarter turns
 // clockwise.  Tiles are square, so rotation keeps the size.
-// Deadwater: a colour multiplier (percent per channel) and a bow taper for
+// Snakeskin: a colour multiplier (percent per channel) and a bow taper for
 // boat tiles, applied by tiles_blit while set (tiles_style / tiles_unstyle).
 int TILE_TINT_R = 100, TILE_TINT_G = 100, TILE_TINT_B = 100;
 int TILE_TAPER = 0, TILE_TAPER_DIR = 0, TILE_TAPER_K2 = 0, TILE_TAPER_BEAM = 1;
@@ -1114,7 +1124,7 @@ void get_font_size(int &w, int &h)
     h = fontheight;
 }
 
-// Deadwater: text straight onto the back buffer at a pixel position (map
+// Snakeskin: text straight onto the back buffer at a pixel position (map
 // labels), with a one-pixel black outline so it reads over anything
 void tiles_text(int px, int py, const char* s, unsigned int rgb, bool outline)
 {
@@ -1138,7 +1148,7 @@ void tiles_sync()
     GdiFlush();
 }
 
-// Deadwater: show the back buffer immediately (projectile animation)
+// Snakeskin: show the back buffer immediately (projectile animation)
 void present_screen()
 {
     BitBlt(WindowDC, 0, 0, WindowWidth, WindowHeight, backbuffer, 0, 0, SRCCOPY);
@@ -1147,5 +1157,147 @@ void present_screen()
 
 void pause_ms(int ms)
 {
-    Sleep(ms);
+    if (!SCRIPT_MODE) Sleep(ms);
+}
+
+// ---------------------------------------------------------------------------
+// Scripted runs.  Key syntax: plain characters are keys; ~ is Enter; {esc}
+// {tab} {bs} {up} {down} {left} {right} {enter} {lb} ({) {tilde} (~) are
+// named keys; {shot:name} saves the screen as <out>/name.png, {text:name}
+// writes the text grid to <out>/name.txt, {note:words} adds a line to the
+// log; other {cmd:arg} go to the game (testmode.cpp: {map:name} writes the
+// loaded local map as text, sight ignored); {N} (a number) is ignored, so drive.ps1 strings work unchanged.
+// A blocking read with nothing queued ends the run (script_finish).  Reads
+// with a timeout (animations) return ERR at once and don't use up keys.
+
+namespace {
+std::vector<std::string> script_queue;   // "k<code>" or "cmd:arg"
+size_t script_pos = 0;
+std::vector<std::string> script_log;
+}
+
+void script_add_keys(const std::string &keys)
+{
+    for (size_t i = 0; i < keys.size(); i++) {
+        char c = keys[i];
+        if (c == '~') { script_queue.push_back("k10"); continue; }
+        if (c == '\r' || c == '\n') continue;
+        if (c != '{') { script_queue.push_back("k" + std::to_string((int)(unsigned char)c)); continue; }
+        size_t e = keys.find('}', i);
+        if (e == std::string::npos) break;
+        std::string tok = keys.substr(i + 1, e - i - 1);
+        i = e;
+        int code = -1;
+        if (tok == "esc") code = 27;
+        else if (tok == "tab") code = 9;
+        else if (tok == "bs") code = 127;
+        else if (tok == "enter") code = 10;
+        else if (tok == "up") code = KEY_UP;
+        else if (tok == "down") code = KEY_DOWN;
+        else if (tok == "left") code = KEY_LEFT;
+        else if (tok == "right") code = KEY_RIGHT;
+        else if (tok == "lb") code = '{';
+        else if (tok == "tilde") code = '~';
+        if (code != -1) script_queue.push_back("k" + std::to_string(code));
+        else if (tok.find(':') != std::string::npos) script_queue.push_back(tok);
+        // anything else ({3} waits from drive.ps1) is ignored
+    }
+}
+
+static void script_mkdir()
+{
+    for (size_t i = 1; i <= SCRIPT_OUT.size(); i++) {
+        if (i == SCRIPT_OUT.size() || SCRIPT_OUT[i] == '/' || SCRIPT_OUT[i] == '\\') {
+            CreateDirectoryA(SCRIPT_OUT.substr(0, i).c_str(), NULL);
+        }
+    }
+}
+
+void script_note(const std::string &line)
+{
+    script_log.push_back(line);
+}
+
+void script_text(const std::string &name)
+{
+    script_mkdir();
+    std::ofstream out((SCRIPT_OUT + "/" + name + ".txt").c_str());
+    for (int y = 0; y < TERM_ROWS && y < 100; y++) {
+        std::string row;
+        for (int x = 0; x < TERM_COLS && x < 250; x++) {
+            char ch = screen_text[y][x];
+            row += (ch >= 32 && ch < 127) ? ch : (ch < 0 ? '+' : ' ');
+        }
+        while (!row.empty() && row[row.size() - 1] == ' ') row.erase(row.size() - 1);
+        out << row << "\n";
+    }
+}
+
+static bool png_encoder(CLSID *clsid)
+{
+    UINT num = 0, size = 0;
+    Gdiplus::GetImageEncodersSize(&num, &size);
+    if (size == 0) return false;
+    std::vector<char> buf(size);
+    Gdiplus::ImageCodecInfo *info = (Gdiplus::ImageCodecInfo*)&buf[0];
+    Gdiplus::GetImageEncoders(num, size, info);
+    for (UINT i = 0; i < num; i++) {
+        if (wcscmp(info[i].MimeType, L"image/png") == 0) {
+            *clsid = info[i].Clsid;
+            return true;
+        }
+    }
+    return false;
+}
+
+void script_shot(const std::string &name)
+{
+    GdiFlush();
+    if (!gdiplus_token) {
+        Gdiplus::GdiplusStartupInput input;
+        if (Gdiplus::GdiplusStartup(&gdiplus_token, &input, NULL) != Gdiplus::Ok) return;
+    }
+    CLSID clsid;
+    if (!png_encoder(&clsid)) return;
+    script_mkdir();
+    std::string path = SCRIPT_OUT + "/" + name + ".png";
+    wchar_t wpath[MAX_PATH];
+    MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, wpath, MAX_PATH);
+    Gdiplus::Bitmap bmp(WindowWidth, WindowHeight, WindowWidth * 4,
+                        PixelFormat32bppRGB, (BYTE*)dcbits);
+    bmp.Save(wpath, &clsid, NULL);
+}
+
+void script_finish()
+{
+    script_shot("final");
+    script_text("final");
+    if (SCRIPT_END_HOOK) SCRIPT_END_HOOK();
+    script_mkdir();
+    std::ofstream out((SCRIPT_OUT + "/log.txt").c_str(), std::ios::app);
+    for (size_t i = 0; i < script_log.size(); i++) out << script_log[i] << "\n";
+    out.close();
+    exit(0);
+}
+
+static int script_getch()
+{
+    CheckMessages();
+    if (inputdelay >= 0) return ERR;      // polls never take scripted keys
+    while (script_pos < script_queue.size()) {
+        std::string t = script_queue[script_pos++];
+        if (t[0] == 'k' && t.size() > 1 && isdigit((unsigned char)t[1])) {
+            lastchar = atoi(t.c_str() + 1);
+            return lastchar;
+        }
+        size_t c = t.find(':');
+        std::string cmd = t.substr(0, c), arg = t.substr(c + 1);
+        script_mkdir();
+        if (cmd == "shot") script_shot(arg);
+        else if (cmd == "text") script_text(arg);
+        else if (cmd == "note") script_note(arg);
+        else if (SCRIPT_CMD_HOOK) SCRIPT_CMD_HOOK(cmd, arg);
+    }
+    script_finish();
+    return ERR;
 }

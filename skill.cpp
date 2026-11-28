@@ -248,7 +248,7 @@ bool is_skill_mental(Skill_type type)
   return false;
 }
 
-// Deadwater: save/load
+// Snakeskin: save/load
 std::string Skill_set::save_data()
 {
   std::stringstream ret;

@@ -291,7 +291,7 @@ int Time::get_light_level()
   int night_level;
   int day_level = DAY_LIGHT;
   switch (get_moon_phase()) {
-    case MOON_NEW:    night_level = 3; break;   // Deadwater: starlight on
+    case MOON_NEW:    night_level = 3; break;   // Snakeskin: starlight on
     case MOON_WAXING: night_level = 4; break;   // the water; still dark
     case MOON_FULL:   night_level = 7; break;
     case MOON_WANING: night_level = 4; break;
@@ -415,7 +415,7 @@ std::string season_name(Season season)
   return "BUG - Escaped season_name switch";
 }
 
-// Deadwater: save/load
+// Snakeskin: save/load
 std::string Time::save_data()
 {
   std::stringstream ret;

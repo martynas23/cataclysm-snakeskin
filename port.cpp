@@ -7,7 +7,7 @@ int quest_item_count(Player* p, const std::string &name);  // quests.cpp
 #include <algorithm>
 #include <math.h>
 
-/* Deadwater: harbors, cargo contracts and faction standing.
+/* Snakeskin: harbors, cargo contracts and faction standing.
  *
  * Every living settlement has a harbor (a "port" world tile on its coast).
  * At a harbor (press P, or examine the job board) you can:
@@ -681,7 +681,7 @@ void Game::contracts_screen()
     if (c.faction < 0) {
       put(w, 1, y++, c_white, num(i + 1) + ") " +
           crates_of(c.crates, c.cargo) + ", your own goods");
-      put(w, 4, y++, c_ltgray, "Sell it at any harbor (better at a fence).");
+      put(w, 4, y++, c_ltgray, "Sell it at any harbor.");
       continue;
     }
     Hist_settlement &d = h.settlements[c.to];
@@ -853,7 +853,7 @@ void Game::check_contracts()
   }
 }
 
-// Deadwater goals that count as you go: a new harbor, a league sailed, a
+// Snakeskin goals that count as you go: a new harbor, a league sailed, a
 // ruin searched.  Called every turn from check_contracts().
 void Game::track_goals()
 {
@@ -902,7 +902,7 @@ void Game::track_goals()
   }
 }
 
-// Deadwater: the chart.  A new game starts with the waters around home.
+// Snakeskin: the chart.  A new game starts with the waters around home.
 void Game::ensure_chart()
 {
   if (!worldmap || !player) {
@@ -1060,7 +1060,7 @@ void Game::buy_charts(int s)
           what.c_str(), cost, found, found == 1 ? "" : "s");
 }
 
-// Deadwater: a chart of one island and three leagues round it.  The harbor
+// Snakeskin: a chart of one island and three leagues round it.  The harbor
 // master lists the nearer islands you haven't fully charted; the price goes
 // with the distance and the size.
 void Game::buy_island_chart(int s, int pct)
@@ -1097,7 +1097,7 @@ void Game::buy_island_chart(int s, int pct)
   }
   std::stringstream menu;
   menu << "A CHART OF ONE ISLAND - " << set.name << "    You have $" << cash <<
-          "\n(the island whole, and three leagues of water round it)\n\n";
+          "\nReveals the island.\n\n";
   for (int i = 0; i < offers.size(); i++) {
     Offer &o = offers[i];
     char line[160];
@@ -1133,7 +1133,7 @@ void Game::buy_island_chart(int s, int pct)
           o.name.c_str(), o.price, found ? ", harbor and all" : "");
 }
 
-// Deadwater: a medics' harbor - the doctor patches you up, for a price
+// Snakeskin: a medics' harbor - the doctor patches you up, for a price
 void Game::clinic(int s)
 {
   History &h = worldmap->history;

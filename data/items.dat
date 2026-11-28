@@ -4524,15 +4524,15 @@ corpse
   glyph: & dkgray black
 done
 
-# Deadwater: cargo crates.  These mirror the crates in your hold (see
+# Snakeskin: cargo crates.  These mirror the crates in your hold (see
 # cargo.cpp); they weigh nothing on your back.  Apply one to break it open.
 
 tool
   name: crate of food
   description:
     A sealed crate of food, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4543,8 +4543,8 @@ tool
   name: crate of fresh water
   description:
     A sealed crate of fresh water, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4555,8 +4555,8 @@ tool
   name: crate of seed stock
   description:
     A sealed crate of seed stock, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4567,8 +4567,8 @@ tool
   name: crate of tools
   description:
     A sealed crate of tools, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4579,8 +4579,8 @@ tool
   name: crate of salvage
   description:
     A sealed crate of salvage, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4591,8 +4591,8 @@ tool
   name: crate of fuel
   description:
     A sealed crate of fuel, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4603,8 +4603,8 @@ tool
   name: crate of liquor
   description:
     A sealed crate of liquor, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4615,8 +4615,8 @@ tool
   name: crate of medical supplies
   description:
     A sealed crate of medical supplies, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4627,8 +4627,8 @@ tool
   name: crate of ammunition
   description:
     A sealed crate of ammunition, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4639,8 +4639,8 @@ tool
   name: crate of rifles
   description:
     A sealed crate of rifles, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4651,8 +4651,8 @@ tool
   name: crate of lamp oil
   description:
     A sealed crate of lamp oil, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
@@ -4663,15 +4663,15 @@ tool
   name: crate of blankets
   description:
     A sealed crate of blankets, stowed in your boat's hold.  Apply it to break it
-    open and use what's inside.  If it's hired cargo, its owners will count
-    it as stolen.
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
   done
   glyph: # brown black
   weight: 0
   volume: 0
 done
 
-# Deadwater: food from the sea, and boat parts (workshop.cpp; fit them with B)
+# Snakeskin: food from the sea, and boat parts (workshop.cpp; fit them with B)
 food
   name: raw fish
   description:
@@ -4808,7 +4808,7 @@ weapon
   bash: 2
 done
 
-# Deadwater: hull paint (apply at your boat)
+# Snakeskin: hull paint (apply at your boat)
 tool
   name: tin of red paint
   description:

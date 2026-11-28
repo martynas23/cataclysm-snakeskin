@@ -6,7 +6,7 @@
 #include "item_type.h"
 #include <sstream>
 
-/* Deadwater: quests from islanders.
+/* Snakeskin: quests from islanders.
  *
  * Talk to someone (bump them and press t, or c / t at range) and ask for
  * work: each living settlement has one job going at a time, made from the
@@ -70,7 +70,7 @@ int item_qty(Item &it)
   return std::max(1, it.count);
 }
 
-// Deadwater: what you're carrying of a thing, counting what's in bags and
+// Snakeskin: what you're carrying of a thing, counting what's in bags and
 // bottles ("plastic bag of beef jerky (6)" is 6 beef jerky)
 int count_items(Player* p, const std::string &name)
 {
@@ -138,7 +138,7 @@ int quest_item_count(Player* p, const std::string &name)
   return count_items(p, name);
 }
 
-// Deadwater: retrieval quests keep their landmark in target_place as -10 - i
+// Snakeskin: retrieval quests keep their landmark in target_place as -10 - i
 int quest_landmark(const Quest &q)
 {
   return (q.type == QUEST_RETRIEVE && q.target_place <= -10) ? -10 - q.target_place : -1;
@@ -416,7 +416,7 @@ void Game::talk_to_islander(Entity* ent)
   }
 }
 
-// Deadwater: your first boat.  Whoever you ask has an old skiff going
+// Snakeskin: your first boat.  Whoever you ask has an old skiff going
 // spare, and a job on this island they'll trade it for.
 bool Game::make_first_boat_quest(int s, Quest &q)
 {
@@ -592,8 +592,7 @@ void Game::pay_quest(const Quest &q, const std::string &line)
     add_msg("<c=ltgreen>%s %s hands you the tiller of an old skiff: the "
             "Gull. She's yours - moored just offshore.<c=/>", line.c_str(),
             q.giver_name.c_str());
-    add_msg("Walk into the water beside her to climb aboard. The harbor job "
-            "board (P) has cargo work now.");
+    add_msg("The harbor job board (P) has work now.");
     player->gain_experience(q.xp);
     return;
   }

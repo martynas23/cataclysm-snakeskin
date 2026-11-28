@@ -5,7 +5,7 @@
 #include "rng.h"
 #include <algorithm>
 
-/* Deadwater: abandoned places worth exploring.
+/* Snakeskin: abandoned places worth exploring.
  *
  * A landmark is a little cluster of old-world buildings (the game's own
  * building layouts: cabins, a ranger station, a gun store, a museum...) on a

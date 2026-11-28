@@ -74,7 +74,7 @@ bool Game::setup_ui()
   }
   int xdim, ydim;
   get_screen_dims(xdim, ydim);
-// Deadwater: the HUD keeps its 55 columns on the right and the map takes
+// Snakeskin: the HUD keeps its 55 columns on the right and the map takes
 // everything else (FONTDATA can make the terminal bigger than 80x25).
   int hud_w = 55;
   int win_size = xdim - hud_w;
@@ -103,7 +103,7 @@ bool Game::setup_ui()
 
 bool Game::setup_new_game(int world_index)
 {
-// Deadwater: nothing carries over from an earlier game in this session
+// Snakeskin: nothing carries over from an earlier game in this session
   chart.clear();
   known_harbors.clear();
   tile_memory.clear();
@@ -124,7 +124,7 @@ bool Game::setup_new_game(int world_index)
     worldmap = NULL;
     return false;
   } else {
-/* Deadwater: map sectors are cached on disk in SAVE_DIR/<world name>/.  A
+/* Snakeskin: map sectors are cached on disk in SAVE_DIR/<world name>/.  A
  * world made here has no name, so every such world used to share SAVE_DIR
  * itself - and you'd sail through an earlier world's terrain while the
  * minimap showed this one.  Give it a scratch folder and wipe it (and any
@@ -154,7 +154,7 @@ bool Game::setup_new_game(int world_index)
 
 // Need to set time BEFORE creating a new character - because creating a new
 // character uses time to set mission deadlines!
-// Deadwater: the game starts in the world's present day, which moves on if
+// Snakeskin: the game starts in the world's present day, which moves on if
 // the player let history run longer at worldgen.
   int start_year = STARTING_YEAR;
   if (!worldmap->history.events.empty()) {
@@ -170,7 +170,7 @@ bool Game::setup_new_game(int world_index)
   }
 // entities[0] should always be the player!
   entities.add_entity(player);
-// Deadwater: start moored at the home island's harbor, if it has one.
+// Snakeskin: start moored at the home island's harbor, if it has one.
   History &hist = worldmap->history;
   Point start(-1, -1);
   bool at_port = false;
@@ -213,7 +213,7 @@ bool Game::setup_new_game(int world_index)
   map->generate(worldmap, start.x - MAP_SIZE / 2, start.y - MAP_SIZE / 2, 0);
   player->pos = Tripoint(SUBMAP_SIZE * (MAP_SIZE / 2) + 12,
                          SUBMAP_SIZE * (MAP_SIZE / 2) + 12, 0);
-// Deadwater: you start ashore with no boat - earn one from the islanders.
+// Snakeskin: you start ashore with no boat - earn one from the islanders.
   aboard = false;
   boat = Boat();
   boat.exists = false;
@@ -239,11 +239,9 @@ bool Game::setup_new_game(int world_index)
     deck_uv = Point(0, 0);
   }
   if (!boat.exists)
-  add_msg("<c=yellow>You wash up with nothing but the clothes on your back. "
-          "No boat - and on these islands, no boat means no life.<c=/>");
+  add_msg("<c=yellow>You wash up with nothing but the clothes on your back.<c=/>");
   if (!boat.exists)
-  add_msg("<c=yellow>Talk to the islanders (<c=white>c<c=yellow>) - someone "
-          "here might trade an old skiff for a job done.<c=/>");
+  add_msg("<c=yellow>Talk to the islanders (<c=white>c<c=yellow>).<c=/>");
 /*
   if (TESTING_MODE) {
     debugmsg("Pool covers %s, map covers %s.",
@@ -287,7 +285,7 @@ bool Game::starting_menu()
       }
 
     } else if (ch == 'l' || ch == 'L') {
-// Deadwater: load a saved game
+// Snakeskin: load a saved game
       if (load_menu()) {
         return true;
       }
@@ -415,7 +413,7 @@ bool Game::main_loop()
   }
 // Reset all temp values.
   reset_temp_values();
-  boat_part_light();      // Deadwater: a deck lantern at night
+  boat_part_light();      // Snakeskin: a deck lantern at night
 // Process active items; these may set temp values!
   process_active_items();
 /* TODO:  It's be nice to move all of this to Player::take_turn().  Then we
@@ -455,7 +453,7 @@ bool Game::main_loop()
       return false;
     }
   }
-// Deadwater: the boat moves under her own way
+// Snakeskin: the boat moves under her own way
   boat_tick();
   if (check_player_death()) {
     return false;
@@ -470,10 +468,10 @@ bool Game::main_loop()
   if (game_over || check_player_death()) {
     return false; // This terminates the game
   }
-// Deadwater: deadlines, harbor arrivals, weather and things at sea
+// Snakeskin: deadlines, harbor arrivals, weather and things at sea
   check_contracts();
   sea_update();
-  boat_part_effects();    // Deadwater: nets, stills
+  boat_part_effects();    // Snakeskin: nets, stills
   sync_cargo();
   if (check_player_death()) {
     return false;
@@ -695,15 +693,15 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
         case IACT_APPLY:
           if (it.get_name().compare(0, 9, "crate of ") == 0) {
-            unpack_crate(it);     // Deadwater: cargo crates (cargo.cpp)
+            unpack_crate(it);     // Snakeskin: cargo crates (cargo.cpp)
             break;
           }
           if (it.get_name() == "hull patch") {
-            use_hull_patch(it);   // Deadwater: workshop.cpp
+            use_hull_patch(it);   // Snakeskin: workshop.cpp
             break;
           }
           if (it.get_name().compare(0, 7, "tin of ") == 0) {
-            use_paint(it);        // Deadwater: workshop.cpp
+            use_paint(it);        // Snakeskin: workshop.cpp
             break;
           }
           add_msg( player->apply_item_message(it) );
@@ -786,15 +784,15 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
         case IACT_APPLY:
           if (it.get_name().compare(0, 9, "crate of ") == 0) {
-            unpack_crate(it);     // Deadwater: cargo crates (cargo.cpp)
+            unpack_crate(it);     // Snakeskin: cargo crates (cargo.cpp)
             break;
           }
           if (it.get_name() == "hull patch") {
-            use_hull_patch(it);   // Deadwater: workshop.cpp
+            use_hull_patch(it);   // Snakeskin: workshop.cpp
             break;
           }
           if (it.get_name().compare(0, 7, "tin of ") == 0) {
-            use_paint(it);        // Deadwater: workshop.cpp
+            use_paint(it);        // Snakeskin: workshop.cpp
             break;
           }
 // Need to redraw the map
@@ -892,7 +890,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
     case IACTION_PORT: {
       int p = port_here();
       if (p == -1) {
-        add_msg("There's no harbor here. Sail up to one (they show as * on the world map) and try again.");
+        add_msg("There's no harbor here.");
       } else {
         port_menu(p);
         erase();
@@ -914,8 +912,6 @@ there.<c=/>", map->get_name(player->pos).c_str());
       } else {
         TILES_MODE = !TILES_MODE;
         erase();
-        add_msg(TILES_MODE ? "Tiles on (ChestHole). ` switches back to ASCII." :
-                             "ASCII on. ` switches back to tiles.");
       }
       break;
 
@@ -926,7 +922,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_VIEW_WORLDMAP: {
       Point p = map->get_center_point();
-// Deadwater: chart overlays
+// Snakeskin: chart overlays
       ensure_chart();
       worldmap->chart_boat = player_world_tile();
       worldmap->chart_heading = (aboard && boat.exists) ?
@@ -1022,7 +1018,7 @@ void Game::clean_up_dead_entities()
   while (it != entities.instances.end()) {
     Entity *ent = (*it);
     if ( ent->dead ) {
-// Deadwater goals: count the kill
+// Snakeskin goals: count the kill
       if (ent->killed_by_player && ent->is_monster()) {
         Monster* mon = static_cast<Monster*>(ent);
         std::string n = mon->type ? mon->type->name : "";
@@ -1059,7 +1055,7 @@ void Game::handle_player_activity()
     return;
   }
   Player_activity *act = &(player->activity);
-// Deadwater: work stops when something hostile turns up; sleep ends when
+// Snakeskin: work stops when something hostile turns up; sleep ends when
 // you're rested or something comes for you
   if (act->type == PLAYER_ACTIVITY_WORK && work_interrupted()) {
     player->activity = Player_activity();
@@ -1194,7 +1190,7 @@ void Game::make_sound(Sound snd, Tripoint pos)
   if (snd.volume <= 0) {
     return; // To quiet to hear!
   }
-// Deadwater: busy or asleep, you don't notice muttering and whistling
+// Snakeskin: busy or asleep, you don't notice muttering and whistling
   if (player->has_activity() && snd.volume < 10) {
     return;
   }
@@ -1327,7 +1323,7 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       int i = 0;
       bool stopped = false;
       while (!stopped && i < path.size()) {
-// Deadwater: deep water can't be walked on (move cost 0) but bullets fly
+// Snakeskin: deep water can't be walked on (move cost 0) but bullets fly
 // over it fine - before this, every shot across open water stopped dead
         if (map->move_cost(path[i].x, path[i].y) == 0 &&
             !map->has_flag(TF_WATER, path[i])) {
@@ -1345,7 +1341,7 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
           }
 // Did we hit an entity?
           Entity* entity_hit = entities.entity_at(path[i].x, path[i].y);
-// Deadwater: islanders and bandits shoot around their own people instead of
+// Snakeskin: islanders and bandits shoot around their own people instead of
 // through them (guards were killing settlers who stood in the line of fire)
           if (entity_hit && shooter && shooter != player &&
               entity_hit != player && i != path.size() - 1 &&
@@ -1434,7 +1430,7 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       } else {
         end_point = Tripoint(path[i].x, path[i].y, 0);
       }
-// Deadwater: show the shot flying (one pellet per round is enough)
+// Snakeskin: show the shot flying (one pellet per round is enough)
       if (pellet == 0) {
         bool big = (attack.damage[DAMAGE_BASH] >= 20);
         animate_projectile(path, std::min((int)path.size() - 1, i), origin, big);
@@ -1555,16 +1551,16 @@ void Game::player_move(int xdif, int ydif)
   Entity* ent = entities.entity_at(newx, newy, player->pos.z);
   std::string tername = map->get_name(newx, newy, player->pos.z);
   Tripoint target(newx, newy, player->pos.z);
-// Deadwater: walking into a friendly islander - talk, or decide to attack
+// Snakeskin: walking into a friendly islander - talk, or decide to attack
   if (ent && is_islander(ent) && !people_hostile_at(ent->pos) &&
       meet_islander(ent)) {
     return;
   }
 
-// Deadwater: sailing.  Aboard, you can move over any water; stepping onto
+// Snakeskin: sailing.  Aboard, you can move over any water; stepping onto
 // land means going ashore and leaving the boat moored.
   if (aboard && !ent) {
-// Deadwater: at the helm the keys drive; otherwise you walk the deck
+// Snakeskin: at the helm the keys drive; otherwise you walk the deck
     if (at_helm) drive_input(xdif, ydif);
     else walk_deck(xdif, ydif);
     return;
@@ -1586,9 +1582,9 @@ void Game::player_move(int xdif, int ydif)
       if (tername == "reef") {
         damage_hull(rng(2, 5), "The hull grinds over a reef!");
       }
-      rough_water_tick(player_world_tile());   // Deadwater: heavy seas
+      rough_water_tick(player_world_tile());   // Snakeskin: heavy seas
       check_flotsam(target);
-      sea_tick();   // Deadwater: storms, the drowned, raiders...
+      sea_tick();   // Snakeskin: storms, the drowned, raiders...
     } else if (player->can_move_to(map, newx, newy)) {
       if (msg_query_yn("Go ashore?")) {
         aboard = false;
@@ -1734,7 +1730,7 @@ bool Game::msg_query_yn(std::string msg, ...)
     new_messages++;
   }
   draw_all();
-// Deadwater: y/Y means yes; any other key means no (a safe default, and
+// Snakeskin: y/Y means yes; any other key means no (a safe default, and
 // holding a direction key into a prompt won't get stuck).
   long ch = input();
   return (ch == 'Y' || ch == 'y');
@@ -1806,7 +1802,7 @@ void Game::draw_all()
 {
   update_hud();
   if (TILES_MODE && tiles_ready()) {
-// Deadwater: tiles - blank the text map, gather overlays, draw sprites
+// Snakeskin: tiles - blank the text map, gather overlays, draw sprites
     tile_overlays.clear();
     tile_path.clear();
     tile_cursor_on = false;
@@ -1818,7 +1814,7 @@ void Game::draw_all()
   }
   int range = player->sight_range( get_light_level() );
   map->draw(w_map, &entities, player->pos, range);
-// Deadwater: what you saw before, in dark grey
+// Snakeskin: what you saw before, in dark grey
   for (int x = 0; x < w_map->sizex(); x++) {
     for (int y = 0; y < w_map->sizey(); y++) {
       Tripoint loc(player->pos.x + x - w_map->sizex() / 2,
@@ -1862,7 +1858,7 @@ void Game::update_hud()
   i_hud.set_data("num_speed", player->get_speed());
 // Colorize speed
   i_hud.set_data("num_speed", player->get_speed_color());
-// Deadwater: the status panel, one thing per line
+// Snakeskin: the status panel, one thing per line
   std::stringstream st;
   if (storm_left > 0) {
     st << "<c=ltblue>STORM<c=/>  ";
@@ -1972,7 +1968,7 @@ void Game::update_hud()
 // Draw minimap
   cuss::element* minimap = i_hud.find_by_name("draw_minimap");
   if (minimap) {
-    update_minimap(minimap);   // Deadwater: centered on you
+    update_minimap(minimap);   // Snakeskin: centered on you
   }
   if (player->weapon.is_real()) {
     std::stringstream weapon_ss;
@@ -1991,7 +1987,7 @@ void Game::update_hud()
 //debugmsg("Offset %d\n%s", i_hud.get_int("text_messages"), i_hud.get_str("text_messages").c_str());
   i_hud.draw(w_hud);
   w_hud->refresh();
-  draw_pixel_minimap();     // Deadwater: over the blanked minimap element
+  draw_pixel_minimap();     // Snakeskin: over the blanked minimap element
 }
 
 void Game::print_messages()
@@ -2480,7 +2476,7 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
   }
 }
 
-// Deadwater: what x does to a tile next to you - pick up, use the job board,
+// Snakeskin: what x does to a tile next to you - pick up, use the job board,
 // or say what's there.
 void Game::examine_tile(Tripoint examine)
 {
@@ -2643,7 +2639,7 @@ void Game::look_around(bool examine, bool talk)
       add_msg("There's nobody in sight to talk to.");
       return;
     }
-// Deadwater: someone you can see but who's past the edge of the view -
+// Snakeskin: someone you can see but who's past the edge of the view -
 // call out to them rather than leaving the cursor nowhere near
     if (!in_view(nearest->pos)) {
       if (static_cast<Monster*>(nearest)->angry || people_hostile_at(nearest->pos)) {
@@ -2844,7 +2840,7 @@ int Game::get_light_level()
     ret = temp_light_level;
   }
   if (fog_left > 0 && aboard && ret > 4) {
-    ret = 4;                    // Deadwater: fog at sea
+    ret = 4;                    // Snakeskin: fog at sea
   }
   return ret;
 }
@@ -2910,7 +2906,7 @@ std::string pickup_string(Item *item, char letter, bool picking_up)
   return ss.str();
 }
 
-/**** Deadwater: boat helpers ****/
+/**** Snakeskin: boat helpers ****/
 
 Tripoint Game::to_absolute(Tripoint local)
 {
@@ -2933,7 +2929,7 @@ bool Game::boat_is_at(Tripoint local)
 // water).  Returns false if there's no water within range.
 bool Game::place_boat_near_player()
 {
-// Deadwater: somewhere the whole hull fits (boat_shape.cpp)
+// Snakeskin: somewhere the whole hull fits (boat_shape.cpp)
   boat.exists = true;
   if (boat.headx == 0 && boat.heady == 0) boat.headx = 1;
   if (berth_near(player->pos, SUBMAP_SIZE * 4)) {
@@ -2984,7 +2980,7 @@ void Game::draw_boat()
       return;
     }
   }
-  draw_boat_hull(b);   // Deadwater: bow, stern and hull, by boat length
+  draw_boat_hull(b);   // Snakeskin: bow, stern and hull, by boat length
   glyph deck;
   Entity* ent = entities.entity_at(b.x, b.y, b.z);
   if (aboard) {
@@ -3013,7 +3009,7 @@ void Game::put_map_glyph(Tripoint local, glyph g)
   }
 }
 
-// Deadwater: draw a shot travelling along its path, a frame per tile, if you
+// Snakeskin: draw a shot travelling along its path, a frame per tile, if you
 // can see any of it.  Tiles get a tracer (or a cannon ball); text gets a '*'.
 void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
                               Tripoint origin, bool big)
@@ -3063,7 +3059,7 @@ void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
   present_screen();
 }
 
-// Deadwater: the local map you've seen, per submap
+// Snakeskin: the local map you've seen, per submap
 bool Game::remembers(Tripoint a)
 {
   if (a.z != 0 || a.x < 0 || a.y < 0) {
@@ -3090,7 +3086,7 @@ void Game::remember(Tripoint a)
   v[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE] = 1;
 }
 
-// Deadwater: a prompt over the top of the map view - not in the message log,
+// Snakeskin: a prompt over the top of the map view - not in the message log,
 // which is for what happens in the game
 Point Game::ask_direction(const std::string &what)
 {

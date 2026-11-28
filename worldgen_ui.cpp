@@ -17,13 +17,13 @@ extern int TERM_COLS, TERM_ROWS;   // catacurse.cpp
 
 namespace {
 
-// Deadwater: sized to the terminal (FONTDATA can make it bigger than 80x25);
+// Snakeskin: sized to the terminal (FONTDATA can make it bigger than 80x25);
 // fit_screen() sets these before each screen is drawn.  The overview keeps a
 // 2:1 shape so it looks square with 8x16 fonts.
 int SCREEN_X = 80, SCREEN_Y = 25;
 int MAP_COLS = 50, MAP_ROWS = 25;
 int PANEL_X = 50, PANEL_W = 30;
-// Deadwater: the world is drawn in pixels when there's room - a square of
+// Snakeskin: the world is drawn in pixels when there's room - a square of
 // PIX_SIZE pixels, its top-left corner at (PIX_OX, PIX_OY).  Otherwise the old
 // character overview.
 bool PIX_ON = false;
@@ -469,7 +469,7 @@ void political_page(Worldmap* world)
 }
 
 // ---------------------------------------------------------------------------
-// Deadwater: rename anything before you start - the world, factions,
+// Snakeskin: rename anything before you start - the world, factions,
 // settlements, islands, people.  The chronicle is rewritten to match.
 
 void rename_everywhere(History &h, const std::string &from, const std::string &to)

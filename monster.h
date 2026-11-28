@@ -31,7 +31,7 @@ public:
   virtual bool is_monster() { return true; }
 
   virtual void die();
-  void drop_loot();          // Deadwater: what people carried
+  void drop_loot();          // Snakeskin: what people carried
 
   virtual bool has_sense(Sense_type sense);
   virtual Entity_AI   get_AI();
@@ -39,7 +39,7 @@ public:
 
   virtual int get_speed();
 
-  virtual bool is_enemy(Entity* ent);   // Deadwater: see islanders.cpp
+  virtual bool is_enemy(Entity* ent);   // Snakeskin: see islanders.cpp
   void make_plans();
   virtual bool try_goal(AI_goal goal);
   virtual bool pick_attack_victim();
@@ -75,8 +75,8 @@ public:
 
   Monster_type *type;
   int current_hp, max_hp;
-  bool angry;   // Deadwater: hurt by the player; fights them regardless
-  bool has_post;     // Deadwater: a gate guard keeps to his post
+  bool angry;   // Snakeskin: hurt by the player; fights them regardless
+  bool has_post;     // Snakeskin: a gate guard keeps to his post
   Tripoint post;     // absolute position
 
 };

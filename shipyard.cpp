@@ -7,7 +7,7 @@
 #include <sstream>
 #include <algorithm>
 
-/* Deadwater: boats, shipyards and boat guns.
+/* Snakeskin: boats, shipyards and boat guns.
  *
  * Every boat is of a class (skiff, cutter, trawler, coaster) that sets its
  * size, hull, hold, gun mounts and speed.  On top of that a shipyard sells
@@ -61,7 +61,7 @@ const char* HOLD_NAMES[]    = { "hold expansion", "cargo deck" };
 void Boat::recompute()
 {
   const Boat_class &c = BOAT_CLASSES[cls];
-// Deadwater: the deck (workshop.cpp, helm.cpp): one slot per hull tile, the
+// Snakeskin: the deck (workshop.cpp, helm.cpp): one slot per hull tile, the
 // wheel amidships.  A deck laid out for another hull (an older save, a
 // class change) is re-laid: parts keep their order, the wheel goes in, and
 // what doesn't fit is dropped (the shipyard refunds it - see fit_deck).
@@ -260,7 +260,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
         if (boat.deck[i].empty()) free_sq = i;      // from the bow back
       }
       if (free_sq == -1) {
-        note = "There's no bare deck left for a gun. Clear a square (p).";
+        note = "No free space for a gun. Clear a square (p).";
         continue;
       }
       if (cash >= cost) {
@@ -531,7 +531,7 @@ void Game::draw_boat_hull(Tripoint b)
   long side = (boat.headx != 0 && boat.heady == 0) ? '=' :
               (boat.headx == 0 ? 'H' : '#');
   nc_color col = (boat.guns_mg || boat.guns_cannon) ? c_ltgray : c_brown;
-// Deadwater: every tile of the footprint; the bow row gets the bow glyph
+// Snakeskin: every tile of the footprint; the bow row gets the bow glyph
   std::vector<Tripoint> t = boat_footprint(b, boat.headx, boat.heady);
   int best_u = -9999;
   for (int i = 0; i < t.size(); i++) {

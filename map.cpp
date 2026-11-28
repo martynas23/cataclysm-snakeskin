@@ -752,6 +752,11 @@ void Submap::generate_open()
   }
 }
 
+// Snakeskin: the world tile being generated, for layouts that must agree
+// across neighbouring submaps (harbor piers, port_gen.cpp)
+Worldmap* SUBMAP_GEN_MAP = NULL;
+Point SUBMAP_GEN_POS(-1, -1);
+
 void Submap::generate(Worldmap* map, int posx, int posy, int posz)
 {
   if (!map) {
@@ -779,7 +784,10 @@ void Submap::generate(Worldmap* map, int posx, int posy, int posz)
   tile = map->get_tile(posx - 1, posy);
   ter[4] = (tile ? tile->terrain : NULL);
 
+  SUBMAP_GEN_MAP = map;
+  SUBMAP_GEN_POS = Point(posx, posy);
   generate(ter, posz);
+  SUBMAP_GEN_MAP = NULL;
 }
 
 void Submap::generate(World_terrain* terrain[5], int posz)
@@ -822,15 +830,15 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     }
     spec->prepare(terrain);
     generate( spec );
-// Deadwater: reefs in the sea, mostly along coasts
+// Snakeskin: reefs in the sea, mostly along coasts
     if (posz == 0 && terrain[0]->get_data_name() == "ocean") {
       add_reefs(terrain);
     }
-// Deadwater: every harbor laid out differently (port_gen.cpp)
+// Snakeskin: every harbor laid out differently (port_gen.cpp)
     if (posz == 0 && terrain[0]->get_data_name() == "port") {
-      randomize_port();
+      randomize_port(terrain);
     }
-// Deadwater: harbors and villages are walled where they face the wild
+// Snakeskin: harbors and villages are walled where they face the wild
     if (posz == 0 && (terrain[0]->get_data_name() == "port" ||
                       terrain[0]->get_data_name() == "village")) {
       wall_settlement(terrain);
@@ -853,9 +861,13 @@ void Submap::generate(World_terrain* terrain[5], int posz)
       }
     }
   }
+// Snakeskin: harbor piers run on out into the sea next door
+  if (terrain[0] && terrain[0]->get_data_name() == "ocean") {
+    extend_piers(terrain);
+  }
 }
 
-// Deadwater: scatter reef clusters near edges that touch land, and rarely
+// Snakeskin: scatter reef clusters near edges that touch land, and rarely
 // one out in open water.  terrain[1..4] are the N, E, S, W neighbours.
 void Submap::add_reefs(World_terrain* terrain[5])
 {
@@ -1405,7 +1417,7 @@ void Submap_pool::remove_submap(Submap* sm)
   instances.remove(sm);
 }
 
-// Deadwater: on save, write every sector we hold (without unloading it)
+// Snakeskin: on save, write every sector we hold (without unloading it)
 void Submap_pool::save_all()
 {
   if (sector.x == -1) {
@@ -1440,7 +1452,7 @@ void Submap_pool::save_all()
   }
 }
 
-// Deadwater: forget every loaded submap (they're re-read from disk as needed)
+// Snakeskin: forget every loaded submap (they're re-read from disk as needed)
 void Submap_pool::reset()
 {
   while (!instances.empty()) {
@@ -1740,7 +1752,7 @@ void Map::spawn_monsters(Worldmap *world, int worldx, int worldy,
 // Fetch the monsters from the world
   std::vector<Monster_spawn>* monsters = world->get_spawns(worldx, worldy);
 
-// Deadwater: armed guards at the settlement's gates
+// Snakeskin: armed guards at the settlement's gates
   {
     int zd = zlevel + VERTICAL_MAP_SIZE - posz;
     Submap* sm = (zd >= 0 && zd < VERTICAL_MAP_SIZE * 2 + 1) ?
@@ -1853,7 +1865,7 @@ Generic_map Map::get_movement_map(Entity_AI AI,
         int map_y = y - min_y;
         int map_z = z - min_z;
         int cost = move_cost(x, y, z);
-// Deadwater: swimmers and boats
+// Snakeskin: swimmers and boats
         bool water = has_flag(TF_WATER, x, y, z);
         if (AI.uses_feature(PATHFEAT_WATER_ONLY)) {
           cost = (water ? 100 : 0);

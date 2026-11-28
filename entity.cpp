@@ -103,7 +103,7 @@ void Entity_plan::generate_path_to_target(Entity_AI AI, Tripoint origin)
 
   path = pf.get_path(PATH_A_STAR, origin, target_point);
 
-// Deadwater: no way to walk there (you're on your boat, say) doesn't mean
+// Snakeskin: no way to walk there (you're on your boat, say) doesn't mean
 // forgetting you - a rifleman can still shoot, and anyone can hit you if
 // you come alongside.  Only plain places are dropped.
   if (path.empty() && !target_entity) {
@@ -706,7 +706,7 @@ int Entity::get_morale()
 }
 
 // TODO: This function.  Once we have morale.
-// Deadwater: no random personal goals - experience comes from islanders'
+// Snakeskin: no random personal goals - experience comes from islanders'
 // quests (quests.cpp) and cargo deliveries
 int Entity::personal_mission_cap()
 {
@@ -735,7 +735,7 @@ void Entity::assign_personal_missions(bool message)
       debugmsg("%d templates exist.", MISSIONS.size());
       return;
     }
-// Deadwater: one goal of each kind at a time
+// Snakeskin: one goal of each kind at a time
     bool dup = false;
     for (int k = 0; k < missions.size() && !dup; k++) {
       dup = (missions[k].type == m_temp->type &&
@@ -1001,7 +1001,7 @@ bool Entity::can_sense(Entity* entity)
   if (has_sense(SENSE_INFRARED)) {
     return true;
   }
-// Deadwater: the player sees as far as the light (and fog) allows
+// Snakeskin: the player sees as far as the light (and fog) allows
   int sight = is_player() ? sight_range(GAME.get_light_level()) : 15;
   if (has_sense(SENSE_SIGHT) &&
       GAME.map->senses(pos, entity->pos, sight, SENSE_SIGHT)) {
@@ -1046,11 +1046,11 @@ bool Entity::can_move_to(Map* map, int x, int y, int z)
   if (!map) {
     return false;
   }
-// Deadwater: nothing walks or swims through the player's hull
+// Snakeskin: nothing walks or swims through the player's hull
   if (!is_player() && GAME.boat_occupies(Tripoint(x, y, z))) {
     return false;
   }
-// Deadwater: swimmers cross water, boats keep to it
+// Snakeskin: swimmers cross water, boats keep to it
   Entity_AI ai = get_AI();
   bool water = map->has_flag(TF_WATER, x, y, z);
   if (ai.uses_feature(PATHFEAT_WATER_ONLY) && !water) {
@@ -1150,7 +1150,7 @@ void Entity::move_to(Map* map, int x, int y, int z)
  * if it's 200, movement takes twice as long, etc.
  */
     int base_move_cost = map->move_cost(x, y, z);
-    if (base_move_cost == 0) {   // Deadwater: swimming through deep water
+    if (base_move_cost == 0) {   // Snakeskin: swimming through deep water
       base_move_cost = 100;
     }
     if (has_trait(TRAIT_FLEET) && base_move_cost == 100) {

@@ -68,7 +68,7 @@ void Player::prep_new_character()
     Item tmp( clothes[i] );
     items_worn.push_back(tmp);
   }
-// Deadwater: a day's food and water to start with
+// Snakeskin: a day's food and water to start with
   const char* kit[] = { "water", "water", "beef jerky" };
   for (int i = 0; i < 3; i++) {
     Item_type* t = ITEM_TYPES.lookup_name(kit[i]);
@@ -258,7 +258,7 @@ std::vector<Item> Player::drop_items()
   return ret;
 }
 
-// Deadwater: the inventory, laid out for the whole window - what you carry on
+// Snakeskin: the inventory, laid out for the whole window - what you carry on
 // the left, grouped by kind; what you wield and wear on the right; weight and
 // volume in their own columns; long names cut to fit.  Letters run down the
 // screen in order.  single: pick one item.  remove: take the picked items

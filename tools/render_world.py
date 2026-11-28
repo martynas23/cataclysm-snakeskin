@@ -1,4 +1,4 @@
-"""Render a `deadwater.exe --dump-world` dump to a PNG.
+"""Render a `snakeskin.exe --dump-world` dump to a PNG.
 
 Usage: python tools/render_world.py [worlddump_color.txt] [out.png] [cell_px]
                                     [worlddump_political.txt]

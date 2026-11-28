@@ -209,7 +209,7 @@ std::string num_text(int n)
 }
 }
 
-/* Deadwater goals are counted where they happen:
+/* Snakeskin goals are counted where they happen:
  *   deliver  port.cpp (deliveries)        trade    market.cpp, port.cpp
  *   kill     Game::clean_up_dead_entities  visit    Game::check_contracts
  *   sail     Game::check_contracts         salvage  Game::haul_flotsam
@@ -248,7 +248,7 @@ std::string Mission::get_description()
       ret << "of a " << target_name << " book";
       break;
 
-// Deadwater goals
+// Snakeskin goals
     case MISSION_DELIVER:
       ret << "Deliver " << (target_count == 1 ? "a cargo contract" :
                             num_text(target_count) + " cargo contracts");

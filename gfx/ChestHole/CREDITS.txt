@@ -7,6 +7,6 @@ Original artwork by ChestHole and the CDDA tileset contributors.
 Licensed under Creative Commons Attribution-ShareAlike 3.0 (CC-BY-SA 3.0),
 https://creativecommons.org/licenses/by-sa/3.0/
 
-Changes for Deadwater: none to the images.  tiles.idx is generated from
+Changes for Snakeskin: none to the images.  tiles.idx is generated from
 tile_config.json by tools/convert_tileset.py, and data/tiles_map.txt maps
-Deadwater's terrain, furniture and monster names onto these tile ids.
+Snakeskin's terrain, furniture and monster names onto these tile ids.

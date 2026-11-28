@@ -1604,7 +1604,7 @@ void Game::draw_tiles_view()
     Tripoint lp = ship_local(si);
     if (lp.z != z) continue;
     float cxp = ox + (lp.x - x0 + 0.5f) * TW_DRAW, cyp = oy + (lp.y - y0 + 0.5f) * TH_DRAW;
-    int paint = (si.kind == SHIP_BANDIT) ? 7 : ship_paint(si.faction);
+    int paint = si.owned ? si.stored.paint : (si.kind == SHIP_BANDIT) ? 7 : ship_paint(si.faction);
     draw_vessel(cv, cxp, cyp, si.hx, si.hy, si.cls, 0, paint, NULL, 3);
     float ux = si.hx, uy = si.hy;
     normalize(ux, uy);

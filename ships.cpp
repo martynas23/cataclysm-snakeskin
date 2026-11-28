@@ -294,6 +294,7 @@ bool Game::spawn_ship(int kind, int s, bool close)
   si.faction = h.settlements[s].faction;
   si.kind = kind;
   si.sated = si.angry = si.derelict = false;
+  si.owned = false;
   si.recall = false;
   si.shore_quiet = 0;
   si.stuck = 0;
@@ -474,7 +475,7 @@ void Game::ships_tick()
       d = std::min(d, aboard ? hull_distance(cur[i]) : rl_dist(cur[i], player->pos));
     }
     if ((lp.x < 8 || lp.y < 8 || lp.x >= N - 8 || lp.y >= N - 8 ||
-         d > sight + (si.ashore.empty() ? 30 : 70)) && on_ship != id) {
+         d > sight + (si.ashore.empty() ? 30 : 70)) && on_ship != id && !si.owned) {
       remove_ship(id);                        // over the horizon
       continue;
     }
@@ -709,6 +710,12 @@ void Game::ships_tick()
   }
 }
 
+std::string Game::ship_label(const Ship_info &si)
+{
+  if (si.owned) return "the " + si.stored.name;
+  return std::string("the abandoned ") + SHIP_NAME[si.kind];
+}
+
 // ---- Landing parties
 
 bool Game::shore_tile(Tripoint p)
@@ -901,7 +908,7 @@ bool Game::step_onto_ship(Tripoint target)
   on_ship = id;
   player->pos = target;
   player->use_ap(150);
-  add_msg("You climb across onto the abandoned %s.", SHIP_NAME[ships[id].kind]);
+  add_msg("You climb across onto %s.", ship_label(ships[id]).c_str());
   return true;
 }
 
@@ -917,7 +924,7 @@ void Game::ship_hold_menu(int id, int mode)
     std::vector<Item> &hold = ships[id].hold;
     Window w(0, 0, TERM_COLS, TERM_ROWS);
     w.clear();
-    std::string title = std::string("ABOARD THE ABANDONED ") + SHIP_NAME[ships[id].kind];
+    std::string title = std::string("ABOARD ") + ship_label(ships[id]);
     for (int c = 0; c < title.size(); c++) title[c] = toupper(title[c]);
     w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s%s", title.c_str(),
                mode == 1 ? "  (what you leave goes down with her)" :
@@ -979,10 +986,12 @@ bool Game::ship_interact()
   }
   Ship_info si = ships[id];
   draw_all();
-  long ch = popup_getkey("The abandoned %s.\n\n  a) Search her (%d %s aboard)\n"
+  std::string label = ship_label(si);
+  label[0] = toupper(label[0]);
+  long ch = popup_getkey("%s.\n\n  a) Search her (%d %s aboard)\n"
                          "  b) Strip her - an hour's work, and she sinks after\n\n"
                          "  Any other key: leave her",
-                         SHIP_NAME[si.kind], (int)si.hold.size(),
+                         label.c_str(), (int)si.hold.size(),
                          si.hold.size() == 1 ? "thing" : "things");
   if (ch == 'a') {
     ship_hold_menu(id, 0);

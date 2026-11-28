@@ -535,6 +535,11 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Arson:** fires you set count as arson and turn the owners against you.
   - Details in CLAUDE.md 6.18.
 
+- **Your boats stay, armour balance, fire heat (2026-11-28):**
+  - **Boats:** boats you leave are saved whole and can be reboarded; they show on the chart.
+  - **Bullets:** penetration applies to your armour, at least a quarter of any hit gets through, and hit messages show the damage after armour.
+  - **Fire:** blazes burn people standing next to them, and creatures back away.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

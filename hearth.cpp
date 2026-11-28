@@ -135,3 +135,67 @@ bool Game::near_fire()
   }
   return false;
 }
+
+// ---- A blaze's heat: a house fire scorches anyone standing near it, not only
+// whoever steps into the flames.  Fire = level 1 ("fire"), 2 ("raging fire");
+// a small fire only warms.  Creatures that feel it back away.
+void Game::fire_heat_tick()
+{
+  if (!map || !player) return;
+  bool told = false;
+  std::list<Entity*>::iterator it;
+  for (it = entities.instances.begin(); it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (!e || e->dead) continue;
+    if (!e->is_player() && crew_ship.count(e->uid) && !crew_ashore(e->uid)) continue;
+    int heat = 0;
+    Tripoint hottest = e->pos;
+    for (int dx = -2; dx <= 2; dx++) {
+      for (int dy = -2; dy <= 2; dy++) {
+        if (dx == 0 && dy == 0) continue;
+        Tripoint p = e->pos + Point(dx, dy);
+        Tile* t = map->get_tile(p);
+        if (!t || !t->field.is_valid() || !t->field.type ||
+            t->field.type->name != "fire") continue;
+        int d = std::max(std::abs(dx), std::abs(dy));
+        int h = (t->field.level >= 2) ? (d == 1 ? 3 : 1) : (t->field.level == 1 && d == 1 ? 1 : 0);
+        if (h > heat) {
+          heat = h;
+          hottest = p;
+        }
+      }
+    }
+    if (heat <= 0) continue;
+    int dam = (heat == 3) ? rng(3, 6) : (heat == 1 && one_in(2)) ? rng(1, 2) : 0;
+    if (dam > 0) {
+      const Body_part parts[] = { BODY_PART_TORSO, BODY_PART_LEFT_ARM, BODY_PART_RIGHT_ARM,
+                                  BODY_PART_HEAD, BODY_PART_LEFT_HAND, BODY_PART_RIGHT_HAND };
+      e->take_damage_no_armor(DAMAGE_FIRE, dam, "the blaze", parts[rng(0, 5)]);
+      if (e->is_player() && !told) {
+        add_msg(heat == 3 ? "<c=red>The heat of the blaze scorches you!<c=/>" :
+                            "<c=ltred>The heat of the fire stings your skin.<c=/>");
+        told = true;
+      }
+    }
+// Anyone but you steps back from it
+    if (!e->is_player() && e->action_points > 0) {
+      Tripoint best = e->pos;
+      int best_d = rl_dist(e->pos, hottest);
+      for (int dx = -1; dx <= 1; dx++) {
+        for (int dy = -1; dy <= 1; dy++) {
+          Tripoint p = e->pos + Point(dx, dy);
+          int d = rl_dist(p, hottest);
+          if (d > best_d && e->can_move_to(map, p)) {
+            Tile* t = map->get_tile(p);
+            if (t && t->field.is_valid() && t->field.type && t->field.type->name == "fire") continue;
+            best_d = d;
+            best = p;
+          }
+        }
+      }
+      if (!(best == e->pos)) {
+        e->move_to(map, best);
+      }
+    }
+  }
+}

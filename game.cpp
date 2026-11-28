@@ -38,6 +38,7 @@ Game::Game()
   next_ship_id = 1;
   loot_into_ship = -1;
   crime_by_fire = false;
+  hit_armor_divisor = 10;
   on_ship = -1;
   swim_breath = 80;
   weather_until = 0;
@@ -499,6 +500,7 @@ bool Game::main_loop()
   {
     Perf_timer pt(PERF_FIELDS);
     map->process_fields();
+    fire_heat_tick();          // hearth.cpp: a blaze's heat reaches the people near it
   }
 // Shift the map - it's likely that the player moved or something
   shift_if_needed();
@@ -1014,6 +1016,13 @@ there.<c=/>", map->get_name(player->pos).c_str());
 // Snakeskin: chart overlays
       ensure_chart();
       worldmap->chart_boat = player_world_tile();
+      worldmap->chart_fleet.clear();
+      for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+        if (it->second.owned) {
+          worldmap->chart_fleet.push_back(Point(it->second.pos.x / SUBMAP_SIZE,
+                                                it->second.pos.y / SUBMAP_SIZE));
+        }
+      }
       worldmap->chart_heading = (aboard && boat.exists) ?
                                 Point(boat.headx, boat.heady) : Point(0, 0);
       worldmap->chart_target = nav_target;
@@ -1559,6 +1568,24 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
           Entity* entity_hit = entities_hit[i];
           Ranged_hit_type hit_type = best_hit[i];
           int dam = total_damage[i];
+// Figure out the part hit, in case it's the player or NPC
+          Body_part part_hit;
+          if (hit_type == RANGED_HIT_HEADSHOT) {
+            part_hit = random_head_part();
+          } else if (hit_type == RANGED_HIT_CRITICAL) {
+            part_hit = BODY_PART_TORSO;
+          } else if (hit_type == RANGED_HIT_GRAZE || one_in(3)) {
+            part_hit = random_extremity();
+          } else {
+            part_hit = BODY_PART_TORSO;
+          }
+// Snakeskin: armour (and the round's penetration) first, so the message says
+// what got through
+          if (entity_hit->is_player()) {
+            hit_armor_divisor = std::max(1, attack.armor_divisor[DAMAGE_PIERCE]);
+            entity_hit->absorb_damage(DAMAGE_PIERCE, dam, part_hit);
+            hit_armor_divisor = 10;
+          }
           if (hit_type == RANGED_HIT_HEADSHOT) {
             shooter_name = capitalize(shooter_name);
             add_msg("<c=ltred>Headshot!  %s %s %s for %d damage!<c=/>",
@@ -1582,19 +1609,11 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
                     entity_hit->get_name_to_player().c_str(),
                     dam);
           }
-// Figure out the part hit, in case it's the player or NPC
-          Body_part part_hit;
-          if (hit_type == RANGED_HIT_HEADSHOT) {
-            part_hit = random_head_part();
-          } else if (hit_type == RANGED_HIT_CRITICAL) {
-            part_hit = BODY_PART_TORSO;
-          } else if (hit_type == RANGED_HIT_GRAZE || one_in(3)) {
-            part_hit = random_extremity();
+          if (entity_hit->is_player()) {
+            entity_hit->take_damage_no_armor(DAMAGE_PIERCE, dam, shooter_name, part_hit);
           } else {
-            part_hit = BODY_PART_TORSO;
+            entity_hit->take_damage(DAMAGE_PIERCE, dam, shooter_name, part_hit);
           }
-            
-          entity_hit->take_damage(DAMAGE_PIERCE, dam, shooter_name, part_hit);
         } //for (int i = 0; i < entities_hit.size(); i++)
       } // Sanity check passed
     } // for (int pellet = 0; pellet < attack.pellets; pellet++)

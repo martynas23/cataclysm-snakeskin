@@ -441,6 +441,18 @@ bool Game::save_game()
     out << " " << body_heat[i] << " " << body_wet[i] << " " << body_clock[i];
   }
   out << "\n";
+  int nfleet = 0;                                  // optional: boats of yours left moored
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    if (it->second.owned) nfleet++;
+  }
+  out << "FLEET " << nfleet << "\n";
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    if (!it->second.owned) continue;
+    Ship_info &si = it->second;
+    out << si.kind << " " << si.pos.x << " " << si.pos.y << " " << si.pos.z << " " <<
+           si.hx << " " << si.hy << " " << si.hull << " " << si.hull_max << " " <<
+           boat_save_line(si.stored) << "\n";
+  }
   out << "BUILT " << built_by_you.size();          // optional: what you built
   for (std::set<Point, Pointcomp>::iterator it = built_by_you.begin();
        it != built_by_you.end(); it++) {
@@ -850,6 +862,28 @@ bool Game::load_game(std::string world_name)
   } else {
     weather = WEATHER_CLEAR;
     weather_until = 0;
+  }
+  in >> std::ws;
+  if (in.peek() == 'F') {                    // optional: FLEET
+    std::string ft;
+    int n = 0;
+    in >> ft >> n;
+    for (int i = 0; i < n; i++) {
+      Ship_info si;
+      in >> si.kind >> si.pos.x >> si.pos.y >> si.pos.z >> si.hx >> si.hy >> si.hull >>
+            si.hull_max;
+      si.stored = boat_load_line(in);
+      si.cls = si.stored.cls;
+      si.faction = si.home = -1;
+      si.dest = Point(si.pos.x, si.pos.y);
+      si.goal = Point(-1, -1);
+      si.next_move = 0;
+      si.sated = si.angry = si.recall = false;
+      si.derelict = si.owned = true;
+      si.stuck = si.shore_quiet = 0;
+      si.best_d = 999999;
+      ships[next_ship_id++] = si;
+    }
   }
   built_by_you.clear();
   in >> std::ws;

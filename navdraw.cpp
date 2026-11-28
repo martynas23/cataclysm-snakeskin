@@ -371,6 +371,13 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
     P.ring(x, y, q + 4.0f, 4.5f, 0x000000);
     P.ring(x, y, q + 4.0f, 2.5f, 0xFF4FD8);
   }
+// Boats of yours you left somewhere: small blue diamonds
+  for (int i = 0; i < wm->chart_fleet.size(); i++) {
+    float x = SX(wm->chart_fleet[i].x) + ppt / 2.0f, y = SY(wm->chart_fleet[i].y) + ppt / 2.0f;
+    float s = std::max(4.0f, ppt * 0.45f + 2);
+    P.disc(x, y, s + 1.5f, 0x000000);
+    P.disc(x, y, s, 0x5AB4FF);
+  }
 // You: an arrow the way you're heading
   if (wm->chart_boat.x >= 0) {
     float x = SX(wm->chart_boat.x) + ppt / 2.0f, y = SY(wm->chart_boat.y) + ppt / 2.0f;

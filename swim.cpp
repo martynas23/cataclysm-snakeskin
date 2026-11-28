@@ -12,6 +12,8 @@
 #include <sstream>
 
 const char* ship_kind_name(int k);
+std::string save_str(const std::string &s);
+std::string load_str(std::istream &in);
 
 namespace {
 const int BREATH_MAX = 80;      // turns of hard swimming in calm water, unladen
@@ -160,20 +162,23 @@ bool Game::claim_ship(int id)
   Ship_info si = ships[id];
   std::string kind = ship_kind_name(si.kind);
   bool had = boat.exists;
+  std::string what = si.owned ? "the " + si.stored.name : "the abandoned " + kind;
   if (had) {
-    if (!query_yn("Take the abandoned %s for your own and leave the %s adrift?",
-                  kind.c_str(), boat.name.c_str())) {
+    if (!query_yn("Take %s and leave the %s moored here?", what.c_str(), boat.name.c_str())) {
       return true;
     }
-  } else if (!query_yn("Take the abandoned %s for your own?", kind.c_str())) {
+  } else if (!si.owned && !query_yn("Take the abandoned %s for your own?", kind.c_str())) {
     return true;
   }
   if (!ships[id].hold.empty()) {
     ship_hold_menu(id, 2);
     if (!ships.count(id)) return true;
   }
-  std::string name = string_input_popup("Name her:");
-  if (name.empty()) name = NEW_NAMES[rng(0, sizeof(NEW_NAMES) / sizeof(NEW_NAMES[0]) - 1)];
+  std::string name;
+  if (!si.owned) {
+    name = string_input_popup("Name her:");
+    if (name.empty()) name = NEW_NAMES[rng(0, sizeof(NEW_NAMES) / sizeof(NEW_NAMES[0]) - 1)];
+  }
   Tripoint deck = ship_local(si);
 // The old boat drifts where you left her, an empty ship like any other
   if (had) {
@@ -196,6 +201,8 @@ bool Game::claim_ship(int id)
     old.hull_max = std::max(old.hull, boat.hull_max);
     old.recall = false;
     old.shore_quiet = 0;
+    old.owned = true;
+    old.stored = boat;
     boat.exists = false;
     ships[next_ship_id++] = old;
   }
@@ -203,12 +210,18 @@ bool Game::claim_ship(int id)
   on_ship = -1;
   ships.erase(id);
   Boat nb;
-  nb.exists = true;
-  nb.name = name;
-  nb.cls = si.cls;
-  nb.paint = (si.kind == SHIP_BANDIT) ? 7 : ship_paint(si.faction);
-  nb.recompute();
-  nb.hull = std::max(1, si.hull * nb.hull_max / std::max(1, si.hull_max));
+  if (si.owned) {
+    nb = si.stored;                          // one of yours: just as you left her
+    nb.exists = true;
+    nb.hull = std::max(1, std::min(si.hull, nb.hull_max));
+  } else {
+    nb.exists = true;
+    nb.name = name;
+    nb.cls = si.cls;
+    nb.paint = (si.kind == SHIP_BANDIT) ? 7 : ship_paint(si.faction);
+    nb.recompute();
+    nb.hull = std::max(1, si.hull * nb.hull_max / std::max(1, si.hull_max));
+  }
   nb.pos = to_absolute(deck);
   nb.headx = si.hx;
   nb.heady = si.hy;
@@ -224,3 +237,29 @@ bool Game::claim_ship(int id)
           boat.class_name().c_str(), boat.hull, boat.hull_max);
   return true;
 }
+
+// A whole boat on one line (the fleet block of the save)
+std::string Game::boat_save_line(const Boat &b)
+{
+  std::stringstream ss;
+  ss << save_str(b.name) << " " << b.cls << " " << b.plating << " " << b.engine << " " <<
+        b.hold_level << " " << b.invested << " " << b.guns_mg << " " << b.guns_cannon << " " <<
+        b.mg_ammo << " " << b.shells << " " << b.paint << " " << b.deck.size();
+  for (int i = 0; i < b.deck.size(); i++) ss << " " << save_str(b.deck[i]);
+  return ss.str();
+}
+
+Boat Game::boat_load_line(std::istream &in)
+{
+  Boat b;
+  b.name = load_str(in);
+  int n = 0;
+  in >> b.cls >> b.plating >> b.engine >> b.hold_level >> b.invested >> b.guns_mg >>
+        b.guns_cannon >> b.mg_ammo >> b.shells >> b.paint >> n;
+  b.deck.clear();
+  for (int i = 0; i < n; i++) b.deck.push_back(load_str(in));
+  b.exists = false;
+  b.recompute();
+  return b;
+}
+

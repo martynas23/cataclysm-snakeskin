@@ -200,6 +200,8 @@ struct Ship_info
   std::vector<int> crew;          // crew monster uids, standing on her deck
   std::vector<Item> hold;         // her stores, and what her dead had on them
   std::set<int> ashore;           // crew who've jumped ashore after you
+  bool owned;                     // a boat of yours you left (saved; take her helm to sail her)
+  Boat stored;                    // ...and everything about her
   bool recall;                    // the landing party is heading back aboard
   int shore_quiet;                // turns the landing party hasn't seen you
 };
@@ -471,12 +473,16 @@ public:
   void boat_sunk();                      // into the water you go
   bool rescue_aboard(Tripoint target);   // a friendly crew haul you out
   bool claim_ship(int id);               // an abandoned ship becomes yours
+  std::string ship_label(const Ship_info &si);   // "the Gull" / "the abandoned trawler"
+  std::string boat_save_line(const Boat &b);
+  Boat boat_load_line(std::istream &in);
   void debug_teleport_quiet(Point wt);
 // arson (game.cpp)
   std::map<int, int> arson_day;          // settlement -> day its buildings last burned by you
   std::map<int, int> arson_tiles;        // faction -> tiles of theirs you've burned (this session)
   void arson_burned(Tripoint local);     // a fire you set took one of their tiles
   bool crime_by_fire;                    // property_crime: you set it alight
+  int hit_armor_divisor;                 // x10: a bullet's penetration (15 = armour counts 2/3)
   int rain_on_fire(Tripoint local);      // extra burn-down for an open fire in the rain
 // mending clothes (workshop.cpp): a sewing kit and rags
   void mend_clothing();
@@ -486,6 +492,7 @@ public:
   int hearth_burning(Tripoint t);        // turns of fire left there
   bool tend_hearth(Tripoint t);          // light it or feed it
   bool near_fire();                      // warmed by a fire (climate)
+  void fire_heat_tick();                 // a blaze scorches whoever's near it
   bool crew_ashore(int uid);             // one of a landing party
   bool ships_at_war(const Ship_info &a, const Ship_info &b);  // bandits and everyone else
   bool crew_return(Monster* m);          // a recalled crewman's turn: back aboard

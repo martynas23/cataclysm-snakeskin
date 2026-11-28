@@ -86,6 +86,7 @@ public:
   History history;   // Snakeskin: the simulated decades since the Fall
 // Snakeskin: sea chart overlays, set by the game before get_point()
   Point chart_boat;               // world tile of the player's boat
+  std::vector<Point> chart_fleet; // Snakeskin: boats of yours left moored somewhere
   Point chart_heading;            // her heading (0,0 ashore)
   int chart_target;               // settlement marked as the destination
   std::vector<int> chart_cargo;   // settlements cargo is bound for

@@ -760,12 +760,14 @@ void Player::absorb_damage(Damage_type damtype, int &damage, Body_part part)
   if (damage <= 0 || part == BODY_PART_NULL) {
     return;
   }
-  int armor = get_armor(damtype, part);
+  int armor = get_armor(damtype, part) * 10 / std::max(1, GAME.hit_armor_divisor);
   if (armor <= 0) {
     return;
   }
   int before = damage;
   damage -= rng(armor / 2, armor);
+// However good the armour, a quarter of a real blow gets through
+  if (damage < before / 4) damage = before / 4;
   if (damage < 0) damage = 0;
 // The outermost piece over that spot takes the wear
   int pick = -1, best_layer = -1;

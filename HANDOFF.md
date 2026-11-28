@@ -506,6 +506,13 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Fighting:** fire on a ship and patrols fight back while others flee; sinking a ship costs standing and leaves crates. Bandit boats shoot and board.
   - **Clothes:** 14 new pieces plus a sewing kit and wool blanket; 9 clothing recipes; sea gear on the drowned.
 
+- **Ships rebuilt as vessels with crews; combat retune; playtest fixes (2026-11-28):**
+  - **Ships:** each is a hull record carrying real crew on deck. You shoot the crew; with nobody left aboard she drifts and can be stripped with `e`. Gunfire into the planking sinks her. Talking goes to the crew with `c`.
+  - **Bandit crews:** they are real bandits, so a bandit player's own gang no longer fights its boats. They shoot (35% of turns from a pitching deck) and board.
+  - **Settlement anger:** the islander check ran after the anger flag was set, so bandit camps never heard about attacks. Everyone within 40 tiles now turns on you.
+  - **Boathook:** `e` hooks a crate within 2 tiles of the hull. The "Finders keepers" text is gone.
+  - **Guns:** criticals and headshots toned down; rifle rounds weaker; the Gunman starts with a Ruger 10/22; FAL and Mini-14 drop less often.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

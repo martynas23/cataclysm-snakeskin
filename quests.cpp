@@ -494,6 +494,10 @@ bool Game::make_gang_quest(int s, Quest &q)
 // Talking to an islander: news, work, or reporting back
 void Game::talk_to_islander(Entity* ent)
 {
+  if (crew_ship.count(ent->uid)) {      // Snakeskin: a ship's crew
+    ship_talk(ent);
+    return;
+  }
   History &h = worldmap->history;
   int s = settlement_at(ent->pos);
   std::string who = ent->get_name_to_player();

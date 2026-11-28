@@ -320,12 +320,12 @@ bool Game::save_game()
   int count = 0;
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end(); it++) {
-    if ((*it)->is_monster() && !(*it)->dead && !ships.count((*it)->uid)) count++;
+    if ((*it)->is_monster() && !(*it)->dead && !crew_ship.count((*it)->uid)) count++;
   }
   out << count << "\n";
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end(); it++) {
-    if (!(*it)->is_monster() || (*it)->dead || ships.count((*it)->uid)) continue;
+    if (!(*it)->is_monster() || (*it)->dead || crew_ship.count((*it)->uid)) continue;
     Monster* mon = static_cast<Monster*>(*it);   // ships sail off; new ones come
     Tripoint a = to_absolute(mon->pos);
     out << save_str(mon->type ? mon->type->name : "") << " " << a.x << " " <<

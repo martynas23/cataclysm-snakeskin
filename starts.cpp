@@ -83,7 +83,7 @@ const Start_role ROLES_MEDICS[] = {
 const Start_role ROLES_BANDITS[] = {
   { "Gunman", "Shoots first.",
     11, 11, 11, 8, { SKILL_RIFLES, SKILL_DODGE, NOSK, NOSK }, { 3, 1, 0, 0 },
-    { "FN FAL", "7.62 NATO", NULL }, 0 },
+    { "Ruger 10/22", ".22 LR", NULL }, 0 },
   { "Cutthroat", "Up close and quiet.",
     11, 12, 10, 8, { SKILL_CUT, SKILL_DODGE, SKILL_MELEE, NOSK }, { 3, 2, 1, 0 },
     { "machete", NULL }, 0 },

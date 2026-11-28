@@ -499,8 +499,7 @@ void Game::haul_flotsam()
   contracts.push_back(c);
   player->check_mission(MISSION_SALVAGE, "flotsam");
   quest_event(QUEST_SALVAGE, "");
-  add_msg("<c=ltgreen>You haul in a crate of %s. Finders keepers - it's "
-          "yours to sell.<c=/>", goods[k]);
+  add_msg("<c=ltgreen>You haul in a crate of %s.<c=/>", goods[k]);
 }
 
 void Game::check_flotsam(Tripoint local)

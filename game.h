@@ -187,12 +187,18 @@ enum Ship_kind { SHIP_FISHER = 0, SHIP_TRADER, SHIP_PATROL, SHIP_NOMAD, SHIP_BAN
 struct Ship_info
 {
   int faction, home, kind, cls;   // whose, from which settlement, what, hull class
-  int hx, hy;                     // heading
+  Tripoint pos;                   // absolute tile at the middle of her hull
+  int hx, hy;                     // heading (always cardinal)
   Point dest;                     // absolute tile she's steering for now
   Point goal;                     // where she's really bound, once past you (-1: none)
   int next_move;                  // turn of her next tile
   bool sated;                     // a raider who's had what she came for
+  bool angry;                     // you've fired on her
+  bool derelict;                  // nobody left aboard
   int stuck, best_d;              // moves without getting closer; closest yet
+  int hull, hull_max;
+  std::vector<int> crew;          // crew monster uids, standing on her deck
+  std::vector<Item> hold;         // her stores, and what her dead had on them
 };
 
 // climate.cpp: the weather (values are saved)
@@ -411,17 +417,29 @@ public:
   void body_tick();
   std::string climate_hud();
 // ships.cpp
-  std::map<int, Ship_info> ships;        // monster uid -> the vessel she is
+  std::map<int, Ship_info> ships;        // ship id -> the vessel
+  std::map<int, int> crew_ship;          // crew monster uid -> her ship's id
+  int next_ship_id;
   int ship_spawn_wait;                   // turn before which nobody new sails in
+  int loot_into_ship;                    // a dying crewman's things go in her hold
   void ships_tick();                     // spawn out of sight, sail, fight, despawn
+  Tripoint ship_local(const Ship_info &si);
   std::vector<Tripoint> ship_tiles(Tripoint centre, const Ship_info &si, int hx, int hy);
-  bool ship_at(Tripoint local, int ignore_uid = -1);
-  bool ship_hostile(Entity* ent);
-  bool ship_talk();                      // c aboard, alongside a ship
-  void ship_sunk(Entity* ent);
+  bool ship_at(Tripoint local, int ignore_id = -1);
+  int  ship_covering(Tripoint local);    // the ship over this tile, or -1
+  bool ship_hostile(const Ship_info &si);
+  bool crew_enemy(Entity* crewman, Entity* other);
+  int  faction_of(Entity* ent);          // crew: their ship's; others: the island's
+  void ship_provoked(int id);
+  void ship_talk(Entity* crewman);       // c on one of her crew
+  bool ship_interact();                  // e alongside: strip a derelict
+  void ship_hull_hit(Tripoint local, int damage);
+  void ship_sink(int id, bool by_you);
+  void remove_ship(int id);
   int  ship_paint(int faction);
-  Entity* ship_alongside(int max_d);
+  int  ship_alongside(int max_d);        // ship id, or -1
   bool debug_spawn_ship(int kind);
+  bool spawn_ship(int kind, int settlement, bool close);
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,
                      bool show_path, int minx, int miny, int maxx, int maxy);

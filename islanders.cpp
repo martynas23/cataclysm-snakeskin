@@ -37,6 +37,9 @@ std::string num(int n)
 // Islanders you can talk to: people, and bandits of a gang that'll have you
 bool is_islander(Entity* ent)
 {
+  if (GAME.crew_ship.count(ent->uid) && GAME.ships.count(GAME.crew_ship[ent->uid])) {
+    return !GAME.ship_hostile(GAME.ships[GAME.crew_ship[ent->uid]]);   // a ship's crew
+  }
   std::string g = genus_of(ent);
   if (g == "people") return true;
   return g == "bandits" && !static_cast<Monster*>(ent)->angry &&
@@ -50,6 +53,9 @@ bool Monster::is_enemy(Entity* ent)
   if (!ent || ent->uid == uid) {
     return false;
   }
+  if (GAME.crew_ship.count(uid)) {      // a ship's crew (ships.cpp)
+    return GAME.crew_enemy(this, ent);
+  }
   if (genus_of(this) == "people") {
     if (ent->is_player()) {
       return angry || GAME.people_hostile_at(pos);
@@ -58,9 +64,6 @@ bool Monster::is_enemy(Entity* ent)
   }
   if (type && type->name == "merchant lugger") {
     return false;             // a merchant runs; she never fights
-  }
-  if (GAME.ships.count(uid)) {  // ships.cpp decides
-    return ent->is_player() && GAME.ship_hostile(this);
   }
   if (genus_of(this) == "bandits" && ent->is_player()) {
     return angry || !GAME.gang_friendly_at(pos);
@@ -180,8 +183,9 @@ void Game::provoke_islanders(Tripoint where)
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end(); it++) {
     Entity* e = *it;
-    if (is_islander(e) && rl_dist(e->pos, where) <= 30) {
+    if (is_islander(e) && !GAME.crew_ship.count(e->uid) && rl_dist(e->pos, where) <= 40) {
       static_cast<Monster*>(e)->angry = true;
+      static_cast<Monster*>(e)->asleep = false;
     }
   }
 }

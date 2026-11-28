@@ -159,8 +159,13 @@ void Monster::die()
       parent->summons_used--;
     }
   }
-// Drop a corpse.
-  if (type) {
+// Drop a corpse.  Snakeskin: a crewman goes over the side; what he had on
+// him stays in his ship's hold, for whoever strips her
+  if (type && GAME.crew_ship.count(uid)) {
+    GAME.loot_into_ship = GAME.crew_ship[uid];
+    drop_loot();
+    GAME.loot_into_ship = -1;
+  } else if (type) {
     Item corpse( ITEM_TYPES.lookup_name("corpse") );
     corpse.set_corpse(type);
     GAME.map->add_item( corpse, pos.x, pos.y, pos.z );
@@ -180,7 +185,11 @@ void drop_from(const Loot* table, int n, Tripoint pos)
     if (!t) continue;
     Item it(t);
     it.prep_for_generation();
-    GAME.map->add_item(it, pos.x, pos.y, pos.z);
+    if (GAME.loot_into_ship >= 0 && GAME.ships.count(GAME.loot_into_ship)) {
+      GAME.ships[GAME.loot_into_ship].hold.push_back(it);
+    } else {
+      GAME.map->add_item(it, pos.x, pos.y, pos.z);
+    }
   }
 }
 // One of a list, pct of the time
@@ -244,7 +253,7 @@ void Monster::drop_loot()
     drop_one(tools, 9, 50, pos);
     drop_one(food, 6, 40, pos);
   } else if (n == "guard") {
-    const Loot l[] = { { "Ruger Mini-14", 70 }, { "5.56 NATO", 60 },
+    const Loot l[] = { { "Ruger Mini-14", 35 }, { "5.56 NATO", 50 },
                        { "baton", 50 }, { "boots", 70 }, { "cargo pants", 50 },
                        { "jean jacket", 40 }, { "bandages", 40 }, { "water", 40 },
                        { "cap", 30 } };
@@ -257,7 +266,7 @@ void Monster::drop_loot()
                        { "bundle of money", 30 }, { "bandages", 20 } };
     drop_from(l, 6, pos);
     if (n == "bandit rifleman") {
-      const Loot r[] = { { "FN FAL", 60 }, { "7.62 NATO", 70 } };
+      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO", 50 } };
       drop_from(r, 2, pos);
     }
   }
@@ -423,6 +432,26 @@ void Monster::take_turn()
   if (action_points <= 0 || dead) {
     return;
   }
+// Snakeskin: a ship's crew keep to her deck (she carries them); they fight
+// from where they stand
+  if (GAME.crew_ship.count(uid)) {
+    make_plans();
+    if (special_timer > 0) special_timer--;
+    if (plan.target_entity && can_attack(plan.target_entity)) {
+      attack(plan.target_entity);
+    } else if (special_timer <= 0 && plan.target_entity &&
+               can_attack_ranged(plan.target_entity) && rng(1, 100) <= 35 &&
+               !(plan.target_entity->is_player() && GAME.aboard &&
+                 type && type->genus && type->genus->name == "bandits" &&
+                 rl_dist(pos, plan.target_entity->pos) <= 5)) {
+// (a pitching deck spoils most shots; bandits close in to board, not to sink
+// what they mean to rob)
+      attack_ranged(plan.target_entity, pick_ranged_attack(plan.target_entity));
+    } else {
+      pause();
+    }
+    return;
+  }
   if (night_turn()) {
     return;
   }
@@ -586,8 +615,13 @@ void Monster::take_damage_no_armor(Damage_type damtype, int damage,
     asleep = false;
   }
   if (GAME.player_acting && damage > 0) {
+// (ask before getting angry: an angry bandit no longer counts as one of the
+// islanders, so his whole camp never heard about it)
+    bool islander = is_islander(this);
     angry = true;
-    if (is_islander(this)) {
+    if (GAME.crew_ship.count(uid)) {
+      GAME.ship_provoked(GAME.crew_ship[uid]);
+    } else if (islander) {
       GAME.provoke_islanders(pos);
     }
   }

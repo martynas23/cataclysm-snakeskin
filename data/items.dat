@@ -1453,7 +1453,7 @@ ammo
   glyph: = cyan black
   weight:  9
   volume: 36
-  damage: 40
+  damage: 26
   pierce: 15
   range: 32
   accuracy: 1d5 - 1
@@ -1489,7 +1489,7 @@ ammo
   glyph: = ltcyan black
   weight: 21
   volume: 40
-  damage: 44
+  damage: 30
   pierce: 18
   range:  32
   accuracy: 1d8 - 1

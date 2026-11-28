@@ -183,7 +183,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
-| `ships.cpp` | Ships about their business: `ships_tick` (spawn out of sight, sail, fight, despawn), `ship_tiles`/`ship_at` (hull footprints), `ship_hostile`, `ship_talk` (c alongside), `ship_sunk`, `debug_spawn_ship` |
+| `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
 | `climate.cpp` | Weather (`weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
 | `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
@@ -470,37 +470,41 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Player only: NPCs and monsters don't feel the weather.
 
 ### 6.16 Ships about their business (ships.cpp)
-- Monsters `fishing boat`, `trading ship`, `patrol boat`, `nomad boat`, `bandit boat` (monsters.dat,
-  speed 0: the AI never moves them) + `Game::ships[uid]` Ship_info (faction, home settlement, kind,
-  hull class, cardinal heading, dest/goal as absolute tiles, stuck/best_d progress, sated). Not saved:
-  ambient ships are left out of the save and new ones sail in after a load.
-- Spawning (`ships_tick`, every 20 turns; 100-turn wait after a failed try): want = 1 + living
-  settlements within 22 lg (max 7; 1 in the storm belt). Owner picked weighted by nearness; kind by
-  faction type (bandits -> bandit boat, traders -> trader, military -> patrol, nomads -> nomad,
-  others mostly fishing). Classes: fishing skiff/trawler, trader cutter/coaster, patrol cutter, nomad
-  trawler, bandit skiff. Placed sight+4..sight+16 tiles out where you can't see, footprint all water.
-  Fishing boats need a coast in the 3x3 world tiles and steer to a spot 4-12 tiles from you, then
-  lie with nets out (1/600 per move to shift). Others steer for a pass point 6-12 tiles to one side
-  of you (on water, else the other side, else straight on), then for their goal (another harbor
-  within 50 lg, round home for patrols, anywhere for nomads/bandits).
-- Sailing: one tile per turn (patrol, bandit) or two turns (others); headings stay cardinal (hulls
-  draw clean) and they edge sideways for diagonal courses; candidates ahead/edge/other axis/turns/
-  astern, footprint must be water, no reef, not your hull, not another ship, no creature. No progress
-  in 12 moves: give up that point. Removed beyond sight+30 or near the map edge (out of sight).
-- Your boat can't sail through a ship's hull (`footprint_ok` -> `ship_at`).
-- Hostility (`ship_hostile`, used by `Monster::is_enemy`): bandit boats unless you're a bandit with
-  standing > -20 with that gang; patrols at standing <= -40; any patrol/bandit that's been hit. A
-  damaged ship turns angry (owners -10 + GRUDGE_BLOOD, "Shouts carry across the water"); angry
-  fishers/traders/nomads flee, patrols chase and fire (5%/turn within 14, 2-5 hull). Bandit boats
-  chase, shoot (6%/turn within 12) and board alongside (take cargo or half your cash), then sail off
-  sated. Sunk by you (`ship_sunk` from the kill hook): owners -20 + BLOOD, traders leave 2-4
-  floating crates (nomads 1-2), counts for QUEST_RAID; bandit boats count as "bandit" kills.
-- `c` with a ship's hull within 2 (aboard: hull to hull) hails her before islanders: news
-  (`islander_rumour(ent, home)` - the skipper talks about home), traders/nomads trade
-  (`outfitter_menu(home)`), fishermen sell 3 raw fish for $9.
-- Drawing (tiles pass 4): `draw_vessel` style 3 = full hull, weathered wood deck, gunwale in the
-  owner's paint (`ship_paint` maps faction colour to the 7 paints; bandits black), a flag in that
-  colour at the stern, crew (helm + one forward on bigger hulls), and a net beside fishing boats.
+- A ship is a vessel record, not a creature: `Game::ships[id]` Ship_info (faction, home settlement,
+  kind, hull class, ABSOLUTE centre `pos`, cardinal heading, dest/goal absolute tiles, stuck/best_d,
+  sated, angry, derelict, hull/hull_max by class 40/80/90/160, `crew` uids, `hold` items) and her
+  crew: ordinary `settler`/`guard`/`bandit`/`bandit rifleman` monsters standing on her deck tiles
+  (`crew_ship[uid]` = ship id, has_post). Crew: fisher 1-2 settlers, trader settler+guard(+settler),
+  patrol 2-3 guards, nomad 2 settlers, bandit rifleman+bandit. Not saved (ships and crew are left out
+  of the save; new ones sail in).
+- Crew turns (`Monster::take_turn`, before night_turn): never move (the ship carries them; reseated
+  middle-first every time she moves), melee if adjacent, ranged 35% of turns (pitching deck);
+  bandits hold fire within 5 tiles of you aboard (they close in to board). `Monster::is_enemy` ->
+  `crew_enemy`: you iff `ship_hostile`, plus zombies/drowned. `is_islander(crew)` = ship not
+  hostile (so `c` talks to them -> `talk_to_islander` -> `ship_talk`). `faction_of(ent)` gives the
+  crew's ship faction (kill keys, clothes colours).
+- Hitting a crewman or the hull (`ship_provoked`): ship angry, all crew angry, owners -10 + BLOOD
+  (not bandits), "Shouts carry across the water". Angry fishers/traders/nomads flee; patrols and
+  bandits chase. Crew killed: loot goes into her `hold` (`loot_into_ship` routes `drop_from`), no
+  corpse. Last crewman dead -> derelict ("drifts, nobody left at her helm"), stops.
+- Gunfire into the hull: a round that hits nobody and ends on a hull tile (`launch_projectile`,
+  per round `!stopped`) -> `ship_hull_hit` (damage/3); half hull "holed and settling"; 0 ->
+  `ship_sink` (crew go down, traders 2-4 / nomads 1-2 floating crates, owners -20 if by you).
+- `e` aboard (`interact_adjacent`): first a floating crate within 2 of any hull tile (boathook ->
+  `check_flotsam`), else `ship_interact`: a derelict within 2 -> "Strip the abandoned X?" (an hour):
+  planks 2+2*class, nails, rope, rags, gear by kind (fishing net, mg mount, solar still, deck
+  lantern), her hold (stores + dead crew's things), traders' cargo crates into your hold; she sinks.
+- Hostility (`ship_hostile`): angry; bandit boats unless you're a bandit with standing > -20 with
+  that gang; patrols at standing <= -40. Bandit boats board from hull distance 2 (cargo or half your
+  cash) then sail off sated.
+- Spawning/sailing as before: want = 1 + living settlements within 22 lg (max 7, 1 in the storm
+  belt), placed out of sight (`spawn_ship(kind, s, close)`), fishing boats sail in 4-12 tiles off
+  and set nets, others pass 6-12 tiles to one side then go on; cardinal headings with sideways
+  edging; give up a point after 12 moves without progress; removed beyond sight+30. Your boat can't
+  enter a hull (`footprint_ok` -> `ship_at`).
+- Drawing: pass 3 after your boat, `draw_vessel` style 3 (wood deck, gunwale in owner paint,
+  bandits black), flag at the stern (not derelicts), net beside fishing boats; crew drawn in pass 4.
+- Test mode `D l`: 0-4 a ship 2-5 tiles off, 8 a floating crate alongside, 9 a merchant lugger.
 
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
@@ -570,9 +574,15 @@ optional `CLIMATE weather until band (heat wet clock) x7` / `END`.
 - Biomes: harbors/villages keep their own layouts whatever the biome; deep forest and dense pine cut
   sight to a few tiles (intended, untested for fun); no biome-specific creatures or weather yet.
 - Luggers' owner (`merchant_faction`) isn't saved: after a reload a lugger has no owner (no standing hit).
-- Ambient ships: the patrol fighting back and angry ships fleeing are untested live (bandit boarding,
-  hailing, trading, fish, and sinking a trader were played by script). Ships don't fight each other
-  or the drowned; there's no sea traffic on the chart/minimap.
+- Ships: played by script - hailing crews, killing a fishing boat's crew and stripping her, bandit
+  crews shooting and boarding, angry ships fleeing, crates hooked with e. Not seen live: a patrol
+  crew's guards fighting it out, sinking a big trader by gunfire alone. Ships don't fight each other;
+  no sea traffic on the chart/minimap.
+- Combat balance (2026-11-28): ranged criticals 1.2-1.8x (was 1-2.5), headshots 2-3x (was 3-5);
+  7.62 damage 30 (was 44), 5.56 26 (was 40); Gunman starts with a Ruger 10/22; FAL drops 25%,
+  Mini-14 35%. Starting roles hold their gun (else best melee weapon) in hand.
+- Hitting an islander or bandit turns everyone of theirs within 40 tiles (sleepers too); the
+  is_islander check is made before the hit makes him angry (it wasn't, so bandit camps never heard).
 - No mainland expedition / endgame beyond the faction arcs.
 - Legacy Cataclysm II screens remain (title banner, crafting menu, some 80x25 layouts).
 - "smoke zombie shoots the guard for 0 damage" oddity; trees cast shadow stripes on water.

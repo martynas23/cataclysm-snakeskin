@@ -1,17 +1,16 @@
 // Snakeskin: ships about their business.  Fishing boats lie off the coasts
 // with their nets out, traders run between harbors, patrols sweep the waters
 // round their home, nomad boats wander, and bandit boats hunt.  They're
-// spawned out of sight round the player (more nearby busy harbors), sail
-// themselves here rather than through the monster AI, and are quietly
-// removed once well out of sight - so they come and go over the horizon.
+// spawned out of sight round the player (more near busy harbors), sail
+// themselves, and are quietly removed once well over the horizon.
 //
-// Each is a monster (so guns hit her and she can be sunk) plus a Ship_info
-// record: owner, home, kind, hull class, heading, destination.  Her hull is a
-// real footprint (boat_offsets, centred on the monster); your boat can't sail
-// through it and she steers round land, your hull and other ships.
-// Alongside, c hails her: news, and trade with traders and fishermen.
-// Fire on her and she turns on you (patrols) or runs; sinking her costs you
-// with her owners.  Bandit boats come for you unless you're one of theirs.
+// A ship is a vessel, not a creature: a hull (Ship_info: owner, kind, class,
+// heading, absolute position, hull points, hold) with her crew - ordinary
+// settlers, guards or bandits - standing on her deck and carried along with
+// her.  Shoot the crew and they shoot back (or run); with nobody left aboard
+// she drifts, and alongside you can strip her (e).  Enough shot into her
+// planking and she sinks.  c on one of her crew hails her: news, trade,
+// fish.  Bandit crews come for you unless you're one of theirs.
 
 #include "game.h"
 #include "globals.h"
@@ -20,24 +19,15 @@
 #include <cmath>
 #include <sstream>
 #include <set>
+#include <algorithm>
 
 namespace {
 
-const char* SHIP_TYPE[SHIP_KIND_MAX] = { "fishing boat", "trading ship", "patrol boat",
+const char* SHIP_NAME[SHIP_KIND_MAX] = { "fishing boat", "trading ship", "patrol boat",
                                          "nomad boat", "bandit boat" };
 
-const int HEADS[8][2] = { {1,0}, {1,1}, {0,1}, {-1,1}, {-1,0}, {-1,-1}, {0,-1}, {1,-1} };
-
-int head_index(int hx, int hy)
-{
-  for (int i = 0; i < 8; i++) {
-    if (HEADS[i][0] == hx && HEADS[i][1] == hy) return i;
-  }
-  return 0;
-}
-
-// The cardinal heading nearest a direction (ships keep to the four
-// headings, where their hulls draw clean, and edge sideways for the rest)
+// The cardinal heading nearest a direction (hulls draw clean on the four
+// headings; ships edge sideways for the rest)
 void heading_to(float dx, float dy, int &hx, int &hy)
 {
   if (std::fabs(dx) < 0.001f && std::fabs(dy) < 0.001f) return;
@@ -45,12 +35,10 @@ void heading_to(float dx, float dy, int &hx, int &hy)
   else                                { hx = 0; hy = dy > 0 ? 1 : -1; }
 }
 
-int ship_kind_of(const std::string &name)
+int hull_for(int cls)
 {
-  for (int k = 0; k < SHIP_KIND_MAX; k++) {
-    if (name == SHIP_TYPE[k]) return k;
-  }
-  return -1;
+  const int h[4] = { 40, 80, 90, 160 };
+  return h[std::max(0, std::min(3, cls))];
 }
 
 std::string num(int n)
@@ -61,6 +49,11 @@ std::string num(int n)
 }
 
 } // namespace
+
+Tripoint Game::ship_local(const Ship_info &si)
+{
+  return to_local(si.pos);
+}
 
 std::vector<Tripoint> Game::ship_tiles(Tripoint centre, const Ship_info &si, int hx, int hy)
 {
@@ -73,38 +66,35 @@ std::vector<Tripoint> Game::ship_tiles(Tripoint centre, const Ship_info &si, int
   return ret;
 }
 
-// Is any ship's hull over this tile?
-bool Game::ship_at(Tripoint local, int ignore_uid)
+int Game::ship_covering(Tripoint local)
+{
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    Tripoint c = ship_local(it->second);
+    if (rl_dist(c, local) > 5 || c.z != local.z) continue;
+    std::vector<Tripoint> t = ship_tiles(c, it->second, it->second.hx, it->second.hy);
+    for (int i = 0; i < t.size(); i++) {
+      if (t[i] == local) return it->first;
+    }
+  }
+  return -1;
+}
+
+bool Game::ship_at(Tripoint local, int ignore_id)
 {
   if (ships.empty()) {
     return false;
   }
-  for (std::list<Entity*>::iterator it = entities.instances.begin();
-       it != entities.instances.end(); it++) {
-    Entity* e = *it;
-    if (e->uid == ignore_uid || !ships.count(e->uid)) continue;
-    if (rl_dist(e->pos, local) > 5 || e->pos.z != local.z) continue;
-    const Ship_info &si = ships[e->uid];
-    std::vector<Tripoint> t = ship_tiles(e->pos, si, si.hx, si.hy);
-    for (int i = 0; i < t.size(); i++) {
-      if (t[i] == local) return true;
-    }
-  }
-  return false;
+  int id = ship_covering(local);
+  return id != -1 && id != ignore_id;
 }
 
-bool Game::ship_hostile(Entity* ent)
+bool Game::ship_hostile(const Ship_info &si)
 {
-  if (!ent || !ships.count(ent->uid) || !ent->is_monster()) {
+  if (si.derelict || si.sated) {
     return false;
   }
-  const Ship_info &si = ships[ent->uid];
-  Monster* m = static_cast<Monster*>(ent);
-  if (si.sated) {
-    return false;
-  }
-  if (m->angry) {
-    return si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT;
+  if (si.angry) {
+    return true;
   }
   if (si.kind == SHIP_BANDIT) {
     return !(home_kind() == FACTION_BANDITS && get_standing(si.faction) > -20);
@@ -115,7 +105,52 @@ bool Game::ship_hostile(Entity* ent)
   return false;
 }
 
-// The paint (1 red .. 7 black) nearest a faction's colour
+// Who a crewman fights: you if his ship is against you, and the dead
+bool Game::crew_enemy(Entity* crewman, Entity* other)
+{
+  if (!crew_ship.count(crewman->uid) || !ships.count(crew_ship[crewman->uid])) {
+    return false;
+  }
+  if (other->is_player()) {
+    return ship_hostile(ships[crew_ship[crewman->uid]]);
+  }
+  Monster* m = other->is_monster() ? static_cast<Monster*>(other) : NULL;
+  std::string g = (m && m->type && m->type->genus) ? m->type->genus->name : "";
+  return g == "zombies" || (m && m->type && m->type->name == "drowned");
+}
+
+int Game::faction_of(Entity* ent)
+{
+  if (ent && crew_ship.count(ent->uid) && ships.count(crew_ship[ent->uid])) {
+    return ships[crew_ship[ent->uid]].faction;
+  }
+  return ent ? faction_at(ent->pos) : -1;
+}
+
+// You fired on her or her crew
+void Game::ship_provoked(int id)
+{
+  if (!ships.count(id)) {
+    return;
+  }
+  Ship_info &si = ships[id];
+  if (!si.angry) {
+    si.angry = true;
+    si.sated = false;
+    if (si.faction >= 0 && si.kind != SHIP_BANDIT) {
+      change_standing(si.faction, -10, false);
+      add_grudge(si.faction, GRUDGE_BLOOD);
+    }
+    add_msg("<c=yellow>Shouts carry across the water from the %s.<c=/>", SHIP_NAME[si.kind]);
+  }
+  for (int i = 0; i < si.crew.size(); i++) {
+    Entity* e = entities.lookup_uid(si.crew[i]);
+    if (e && e->is_monster()) {
+      static_cast<Monster*>(e)->angry = true;
+    }
+  }
+}
+
 int Game::ship_paint(int faction)
 {
   if (faction < 0 || !worldmap) return 0;
@@ -129,276 +164,136 @@ int Game::ship_paint(int faction)
   return 7;
 }
 
-// The nearest ship whose hull is within max_d of yours
-Entity* Game::ship_alongside(int max_d)
+// The nearest ship whose hull is within max_d of yours (or of you, ashore)
+int Game::ship_alongside(int max_d)
 {
-  Entity* best = NULL;
-  int best_d = 9999;
-  for (std::list<Entity*>::iterator it = entities.instances.begin();
-       it != entities.instances.end(); it++) {
-    Entity* e = *it;
-    if (!ships.count(e->uid) || e->dead) continue;
-    const Ship_info &si = ships[e->uid];
-    std::vector<Tripoint> t = ship_tiles(e->pos, si, si.hx, si.hy);
+  int best = -1, best_d = 9999;
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    Ship_info &si = it->second;
+    std::vector<Tripoint> t = ship_tiles(ship_local(si), si, si.hx, si.hy);
     int d = 9999;
     for (int i = 0; i < t.size(); i++) {
       d = std::min(d, aboard ? hull_distance(t[i]) : rl_dist(t[i], player->pos));
     }
     if (d <= max_d && d < best_d) {
       best_d = d;
-      best = e;
+      best = it->first;
     }
   }
   return best;
 }
 
-void Game::ships_tick()
+void Game::remove_ship(int id)
 {
-  if (!worldmap || !map || !player) {
+  if (!ships.count(id)) {
     return;
   }
-  History &h = worldmap->history;
-  const int N = MAP_SIZE * SUBMAP_SIZE;
-  int turn = time.get_turn();
-  int sight = std::min(30, player->sight_range(get_light_level()));
-  Point here = player_world_tile();
-
-// ---- Forget ships that are gone (sunk elsewhere, dropped off the map)
-  if (turn % 20 == 0 && !ships.empty()) {
-    std::set<int> alive;
-    for (std::list<Entity*>::iterator e = entities.instances.begin();
-         e != entities.instances.end(); e++) {
-      if (!(*e)->dead) alive.insert((*e)->uid);
-    }
-    for (std::map<int, Ship_info>::iterator s2 = ships.begin(); s2 != ships.end();) {
-      if (alive.count(s2->first)) s2++;
-      else ships.erase(s2++);
-    }
-  }
-
-// ---- Sail, fight, or leave
+  std::set<int> crew(ships[id].crew.begin(), ships[id].crew.end());
   std::list<Entity*>::iterator it = entities.instances.begin();
   while (it != entities.instances.end()) {
-    Entity* ent = *it;
-    if (!ships.count(ent->uid) || ent->dead || !ent->is_monster()) {
-      it++;
-      continue;
-    }
-    Ship_info &si = ships[ent->uid];
-    Monster* mon = static_cast<Monster*>(ent);
-    int d = aboard ? hull_distance(ent->pos) : rl_dist(ent->pos, player->pos);
-    bool gone = (ent->pos.x < 8 || ent->pos.y < 8 || ent->pos.x >= N - 8 ||
-                 ent->pos.y >= N - 8) || d > sight + 30;   // over the horizon
-// Hit: she knows who did it
-    if (!mon->angry && mon->current_hp < mon->max_hp) {
-      mon->angry = true;
-      if (si.faction >= 0 && si.kind != SHIP_BANDIT) {
-        change_standing(si.faction, -10, false);
-        add_grudge(si.faction, GRUDGE_BLOOD);
-      }
-      add_msg("<c=yellow>Shouts carry across the water from the %s.<c=/>",
-              SHIP_TYPE[si.kind]);
-    }
-    bool hostile = ship_hostile(ent);
-// Fighting: bandits shoot and board, patrols use the deck gun
-    if (hostile && aboard && !gone) {
-      if (si.kind == SHIP_BANDIT) {
-        if (d <= 12 && d > 1 && rng(1, 100) <= 6) {
-          damage_hull(rng(1, 3), "Rifle rounds from the bandit boat splinter the gunwale.");
-        }
-        if (d <= 1 && one_in(2)) {
-          std::string gang = si.faction >= 0 ? h.factions[si.faction].name :
-                                               std::string("The bandits");
-          if (hold_used() > 0) {
-            int taken = seize_cargo(std::max(1, (int)(hold_used() * rng(50, 100) / 100)));
-            add_msg("<c=ltred>%s swarm over the side and take %d %s, then cast off "
-                    "laughing.%s<c=/>", capitalize(gang).c_str(), taken,
-                    taken == 1 ? "crate" : "crates", cargo_loss_text(taken).c_str());
-          } else {
-            int taken = cash / 2;
-            cash -= taken;
-            add_msg("<c=ltred>%s board you, find an empty hold, and take $%d "
-                    "instead.<c=/>", capitalize(gang).c_str(), taken);
-          }
-          si.sated = true;
-          mon->angry = false;
-          hostile = false;
-        }
-      } else if (si.kind == SHIP_PATROL && d <= 14 && d > 1 && rng(1, 100) <= 5) {
-        damage_hull(rng(2, 5), "The patrol boat's deck gun hammers your hull.");
-      }
-    }
-// Sailing
-    if (!gone && turn >= si.next_move) {
-      int speed = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT) ? 1 : 2;
-      si.next_move = turn + speed;
-      bool fishing = (si.kind == SHIP_FISHER && !mon->angry);
-      Tripoint a = to_absolute(ent->pos);
-      bool there = rl_dist(Point(a.x, a.y), si.dest) <= 3;
-      if (fishing && there && !one_in(600)) {
-        // nets out: she lies where she is
-      } else {
-        if (fishing && there) {               // shifting to a new spot
-          si.dest = Point(a.x + rng(-15, 15), a.y + rng(-15, 15)); si.best_d = 999999;
-        }
-        float dx, dy;
-        if (hostile && d <= 30) {             // after you
-          dx = player->pos.x - ent->pos.x;
-          dy = player->pos.y - ent->pos.y;
-        } else if (mon->angry && d <= 25) {   // away from you
-          dx = ent->pos.x - player->pos.x;
-          dy = ent->pos.y - player->pos.y;
-        } else {
-          if (there && si.kind != SHIP_FISHER) {   // past you: on to where she's bound
-            if (si.goal.x >= 0) {
-              si.dest = si.goal; si.best_d = 999999;
-              si.goal = Point(-1, -1);
-            } else {
-              si.dest = Point(a.x + rng(-300, 300), a.y + rng(-300, 300)); si.best_d = 999999;
-            }
-          }
-          dx = si.dest.x - a.x;
-          dy = si.dest.y - a.y;
-        }
-        int want_x = si.hx, want_y = si.hy;
-        heading_to(dx, dy, want_x, want_y);
-// Moves to try: ahead on her heading with a sideways edge toward the minor
-// axis now and then, plain ahead, the other axis, the turns, then astern.
-// Each is (step x, step y, heading x, heading y).
-        float ax = std::fabs(dx), ay = std::fabs(dy);
-        int sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
-        bool edge = (want_x != 0) ? (ay > 0.5f && rng(0, (int)ax) < (int)ay)
-                                  : (ax > 0.5f && rng(0, (int)ay) < (int)ax);
-        int tries_[6][4] = {
-          { want_x + (want_x == 0 && edge ? sx : 0), want_y + (want_y == 0 && edge ? sy : 0),
-            want_x, want_y },
-          { want_x, want_y, want_x, want_y },
-          { want_x == 0 ? sx : 0, want_y == 0 ? sy : 0,
-            want_x == 0 ? sx : 0, want_y == 0 ? sy : 0 },
-          { want_y, want_x, want_y, want_x },
-          { -want_y, -want_x, -want_y, -want_x },
-          { -want_x, -want_y, -want_x, -want_y } };
-        for (int o = 0; o < 6; o++) {
-          int mx = tries_[o][0], my = tries_[o][1];
-          int hx = tries_[o][2], hy = tries_[o][3];
-          if (hx == 0 && hy == 0) continue;
-          Tripoint np(ent->pos.x + mx, ent->pos.y + my, ent->pos.z);
-          std::vector<Tripoint> t = ship_tiles(np, si, hx, hy);
-          bool ok = true;
-          for (int k = 0; k < t.size() && ok; k++) {
-            Tripoint p = t[k];
-            Entity* e = entities.entity_at(p);
-            ok = p.x >= 1 && p.y >= 1 && p.x < N - 1 && p.y < N - 1 &&
-                 map->has_flag(TF_WATER, p) && map->get_name(p) != "reef" &&
-                 !boat_occupies(p) && (!e || e == ent) && !ship_at(p, ent->uid) &&
-                 !(p == player->pos);
-          }
-          if (ok) {
-            ent->pos = np;
-            si.hx = hx;
-            si.hy = hy;
-            break;
-          }
-        }
-        int dnow = rl_dist(Point(a.x, a.y), si.dest);
-        if (dnow < si.best_d) {
-          si.best_d = dnow;
-          si.stuck = 0;
-        } else {
-          si.stuck++;
-        }
-// Hemmed in (a point she can't reach, a pier in the way): give it up
-        if (si.stuck >= 12) {
-          si.stuck = 0;
-          si.best_d = 999999;
-          if (si.goal.x >= 0) {
-            si.dest = si.goal; si.best_d = 999999;
-            si.goal = Point(-1, -1);
-          } else {
-            si.dest = Point(a.x + rng(-300, 300), a.y + rng(-300, 300)); si.best_d = 999999;
-          }
-        }
-      }
-    }
-    if (gone) {
-      ships.erase(ent->uid);
+    Entity* e = *it;
+    if (crew.count(e->uid)) {
+      crew_ship.erase(e->uid);
       it = entities.erase(it);
-      delete ent;
+      delete e;
     } else {
       it++;
     }
   }
+  ships.erase(id);
+}
 
-// ---- New arrivals, now and then, from over the horizon
-  if (turn % 20 != 0 || turn < ship_spawn_wait) {
+// Shot into her planking (or a shell through it)
+void Game::ship_hull_hit(Tripoint local, int damage)
+{
+  int id = ship_covering(local);
+  if (id == -1 || damage <= 0) {
     return;
   }
-  if (worldmap->get_altitude(here.x, here.y) > 0 && !aboard && port_here() == -1) {
-// Ashore inland: only look for ships if there's sea in the loaded map nearby
-    bool sea = false;
-    for (int dx = -2; dx <= 2 && !sea; dx++) {
-      for (int dy = -2; dy <= 2 && !sea; dy++) {
-        sea = worldmap->get_altitude(here.x + dx, here.y + dy) <= 0;
-      }
-    }
-    if (!sea) return;
+  Ship_info &si = ships[id];
+  int before = si.hull;
+  si.hull -= std::max(1, damage / 3);
+  if (player_acting) {
+    ship_provoked(id);
   }
-  std::vector<int> nearby;
-  std::vector<int> weight;
-  for (int s = 0; s < h.settlements.size(); s++) {
-    Hist_settlement &set = h.settlements[s];
-    if (set.state != SETTLEMENT_ALIVE) continue;
-    int dist = rl_dist(here, set.pos);
-    if (dist > 22) continue;
-    nearby.push_back(s);
-    weight.push_back(60 / (dist + 3) + 1);
+  if (si.hull <= 0) {
+    ship_sink(id, player_acting);
+  } else if (before * 2 > si.hull_max && si.hull * 2 <= si.hull_max) {
+    add_msg("<c=yellow>The %s is holed and settling.<c=/>", SHIP_NAME[si.kind]);
   }
-  int want = std::min(7, 1 + (int)nearby.size());
-  if (worldmap->roughness(here.x, here.y) >= 2) want = std::min(want, 1);
-  if (ships.size() >= want) {
+}
+
+void Game::ship_sink(int id, bool by_you)
+{
+  if (!ships.count(id)) {
     return;
   }
-// Whose, and what
-  int s = -1;
-  if (!nearby.empty()) {
-    int total = 0;
-    for (int i = 0; i < weight.size(); i++) total += weight[i];
-    int r = rng(1, total);
-    for (int i = 0; i < nearby.size() && s == -1; i++) {
-      if ((r -= weight[i]) <= 0) s = nearby[i];
-    }
-  } else if (one_in(3)) {
-    s = rng(0, h.settlements.size() - 1);     // a stranger passing far out
-    if (h.settlements[s].state != SETTLEMENT_ALIVE) return;
-  } else {
-    return;
+  Ship_info si = ships[id];
+  Tripoint c = ship_local(si);
+  int crates = (si.kind == SHIP_TRADER) ? rng(2, 4) : (si.kind == SHIP_NOMAD) ? rng(1, 2) : 0;
+  Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
+  int made = 0;
+  remove_ship(id);                            // her crew go down with her
+  for (int i = 0; crate && i < 30 && made < crates; i++) {
+    Tripoint p(c.x + rng(-3, 3), c.y + rng(-3, 3), c.z);
+    if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) || boat_occupies(p)) continue;
+    Furniture f;
+    f.set_type(crate);
+    f.set_uid(get_furniture_uid());
+    map->add_furniture(f, p);
+    made++;
   }
+  add_msg("<c=yellow>The %s goes down%s.%s<c=/>", SHIP_NAME[si.kind],
+          si.crew.empty() ? "" : " with all hands",
+          made > 0 ? " Crates bob up where she sank." : "");
+  if (by_you && si.faction >= 0 && si.kind != SHIP_BANDIT) {
+    change_standing(si.faction, -20, false);
+    add_grudge(si.faction, GRUDGE_BLOOD);
+  }
+  if (by_you && si.kind != SHIP_BANDIT) {
+    quest_event(QUEST_RAID, "");
+  }
+}
+
+// A new ship of this kind out of settlement s: out of sight (or, for the
+// debug key, a few tiles off), crewed, bound somewhere
+bool Game::spawn_ship(int kind, int s, bool close)
+{
+  History &h = worldmap->history;
+  const int N = MAP_SIZE * SUBMAP_SIZE;
+  int sight = std::min(30, player->sight_range(get_light_level()));
+  Point here = player_world_tile();
   Ship_info si;
   si.home = s;
   si.faction = h.settlements[s].faction;
-  si.sated = false;
+  si.kind = kind;
+  si.sated = si.angry = si.derelict = false;
   si.stuck = 0;
   si.best_d = 999999;
   si.hx = 1;
   si.hy = 0;
-  Faction_type ft = h.factions[si.faction].type;
-  switch (ft) {
-    case FACTION_BANDITS:  si.kind = SHIP_BANDIT; break;
-    case FACTION_TRADERS:  si.kind = one_in(5) ? SHIP_FISHER : SHIP_TRADER; break;
-    case FACTION_MILITARY: si.kind = one_in(3) ? SHIP_FISHER : SHIP_PATROL; break;
-    case FACTION_NOMADS:   si.kind = one_in(3) ? SHIP_FISHER : SHIP_NOMAD; break;
-    default:               si.kind = one_in(4) ? SHIP_TRADER : SHIP_FISHER; break;
-  }
-  switch (si.kind) {
+  switch (kind) {
     case SHIP_FISHER: si.cls = one_in(3) ? 2 : 0; break;   // trawler or skiff
     case SHIP_TRADER: si.cls = one_in(2) ? 3 : 1; break;   // coaster or cutter
     case SHIP_PATROL: si.cls = 1; break;
     case SHIP_NOMAD:  si.cls = 2; break;
     default:          si.cls = 0; break;
   }
-// Bound for: another harbor (traders), round home (patrols), anywhere (nomads)
+  si.hull = si.hull_max = hull_for(si.cls);
+// Her crew
+  std::vector<std::string> crew;
+  switch (kind) {
+    case SHIP_FISHER: crew.push_back("settler"); if (si.cls == 2) crew.push_back("settler"); break;
+    case SHIP_TRADER: crew.push_back("settler"); crew.push_back("guard");
+                      if (si.cls == 3) crew.push_back("settler"); break;
+    case SHIP_PATROL: crew.push_back("guard"); crew.push_back("guard");
+                      if (one_in(2)) crew.push_back("guard"); break;
+    case SHIP_NOMAD:  crew.push_back("settler"); crew.push_back("settler"); break;
+    default:          crew.push_back("bandit rifleman"); crew.push_back("bandit"); break;
+  }
+// Bound for: another harbor (traders), round home (patrols), anywhere (the rest)
   Point bound = here;
-  if (si.kind == SHIP_TRADER) {
+  if (kind == SHIP_TRADER) {
     for (int tries = 0; tries < 20; tries++) {
       int o = rng(0, h.settlements.size() - 1);
       if (o != s && h.settlements[o].state == SETTLEMENT_ALIVE &&
@@ -407,28 +302,32 @@ void Game::ships_tick()
         break;
       }
     }
-  } else if (si.kind == SHIP_PATROL) {
+  } else if (kind == SHIP_PATROL) {
     bound = Point(h.settlements[s].pos.x + rng(-10, 10), h.settlements[s].pos.y + rng(-10, 10));
   } else {
     bound = Point(here.x + rng(-25, 25), here.y + rng(-25, 25));
   }
   si.goal = Point(bound.x * SUBMAP_SIZE + SUBMAP_SIZE / 2, bound.y * SUBMAP_SIZE + SUBMAP_SIZE / 2);
   Tripoint me = to_absolute(player->pos);
-  Monster_type* type = MONSTER_TYPES.lookup_name(SHIP_TYPE[si.kind]);
-  if (!type) {
-    return;
-  }
-// Where: open water just out of sight (fishing boats nearby a coast)
   for (int tries = 0; tries < 60; tries++) {
-    float ang = rng(0, 359) * 3.14159265f / 180.0f;
-    int r = rng(sight + 4, sight + 16);
-    Tripoint p(player->pos.x + (int)(cosf(ang) * r), player->pos.y + (int)(sinf(ang) * r),
-               player->pos.z);
-    if (p.x < 12 || p.y < 12 || p.x >= N - 12 || p.y >= N - 12) continue;
-    if (map->senses(player->pos, p, sight + 4, SENSE_SIGHT)) continue;
+    Tripoint p;
+    if (close) {
+      p = find_sea_spot(2, 5);
+      if (p.x == -1) continue;
+    } else {
+      float ang = rng(0, 359) * 3.14159265f / 180.0f;
+      int r = rng(sight + 4, sight + 16);
+      p = Tripoint(player->pos.x + (int)(cosf(ang) * r), player->pos.y + (int)(sinf(ang) * r),
+                   player->pos.z);
+      if (p.x < 12 || p.y < 12 || p.x >= N - 12 || p.y >= N - 12) continue;
+      if (map->senses(player->pos, p, sight + 4, SENSE_SIGHT)) continue;
+    }
     Tripoint a = to_absolute(p);
     Point wt(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
-    if (si.kind == SHIP_FISHER) {
+    if (close) {
+      si.dest = Point(a.x, a.y);
+      si.goal = Point(-1, -1);
+    } else if (kind == SHIP_FISHER) {
       bool coast = false;
       for (int dx = -1; dx <= 1 && !coast; dx++) {
         for (int dy = -1; dy <= 1 && !coast; dy++) {
@@ -443,8 +342,7 @@ void Game::ships_tick()
       si.dest = Point(sa.x, sa.y);
       si.goal = Point(-1, -1);
     } else {
-// Her course takes her past you, well off to one side, then on to where
-// she's bound
+// Her course takes her past you, well off to one side, then on
       float px = -(float)(me.y - a.y), py = (float)(me.x - a.x);
       float pl = std::sqrt(px * px + py * py);
       if (pl < 1) pl = 1;
@@ -452,53 +350,301 @@ void Game::ships_tick()
       si.dest = Point(me.x + (me.x - a.x) / 3 + (int)(px / pl * side),
                       me.y + (me.y - a.y) / 3 + (int)(py / pl * side));
       Tripoint dl = to_local(Tripoint(si.dest.x, si.dest.y, 0));
-      if (!map->has_flag(TF_WATER, dl)) {     // that side's land: the other side
+      if (!map->has_flag(TF_WATER, dl)) {
         si.dest = Point(me.x + (me.x - a.x) / 3 - (int)(px / pl * side),
                         me.y + (me.y - a.y) / 3 - (int)(py / pl * side));
         dl = to_local(Tripoint(si.dest.x, si.dest.y, 0));
         if (!map->has_flag(TF_WATER, dl)) {
-          si.dest = si.goal; si.best_d = 999999;                    // no passing by: straight on
+          si.dest = si.goal;                    // no passing by: straight on
           si.goal = Point(-1, -1);
         }
       }
     }
     heading_to(si.dest.x - a.x, si.dest.y - a.y, si.hx, si.hy);
     std::vector<Tripoint> t = ship_tiles(p, si, si.hx, si.hy);
-    bool ok = true;
+    bool ok = t.size() >= crew.size();
     for (int k = 0; k < t.size() && ok; k++) {
       ok = map->has_flag(TF_WATER, t[k]) && map->get_name(t[k]) != "reef" &&
-           !entities.entity_at(t[k]) && !boat_occupies(t[k]) && !ship_at(t[k]);
+           !entities.entity_at(t[k]) && !boat_occupies(t[k]) && !ship_at(t[k]) &&
+           !(t[k] == player->pos);
     }
     if (!ok) continue;
-    Monster* mon = new Monster(type);
-    mon->pos = p;
-    entities.add_entity(mon);
-    si.next_move = turn + rng(1, 4);
-    ships[mon->uid] = si;
-    return;
+    si.pos = a;
+    si.next_move = time.get_turn() + rng(1, 4);
+    int id = next_ship_id++;
+// Crew on deck, middle first
+    std::sort(t.begin(), t.end(), [p](const Tripoint &p1, const Tripoint &p2) {
+      int d1 = rl_dist(p1, p), d2 = rl_dist(p2, p);
+      return d1 < d2 || (d1 == d2 && p1.x * 1000 + p1.y < p2.x * 1000 + p2.y);
+    });
+    for (int c = 0; c < crew.size(); c++) {
+      Monster_type* mt = MONSTER_TYPES.lookup_name(crew[c]);
+      if (!mt) continue;
+      Monster* mon = new Monster(mt);
+      mon->pos = t[c];
+      mon->has_post = true;
+      entities.add_entity(mon);
+      si.crew.push_back(mon->uid);
+      crew_ship[mon->uid] = id;
+    }
+// Her stores
+    const char* stores[SHIP_KIND_MAX][3] = {
+      { "raw fish", "raw fish", "rope" }, { "water", "rope", "beef jerky" },
+      { "5.56 NATO", "bandages", "water" }, { "water", "raw fish", "rag" },
+      { "whisky", "bundle of money", "rum" } };
+    for (int k = 0; k < 3; k++) {
+      Item_type* it = ITEM_TYPES.lookup_name(stores[kind][k]);
+      if (it && !one_in(3)) {
+        Item item(it);
+        item.prep_for_generation();
+        si.hold.push_back(item);
+      }
+    }
+    ships[id] = si;
+    return true;
   }
-  ship_spawn_wait = turn + 100;               // no room just now: try later
+  return false;
 }
 
-// c, alongside: hail her
-bool Game::ship_talk()
+void Game::ships_tick()
 {
-  Entity* ent = ship_alongside(2);
-  if (!ent) {
-    return false;
+  if (!worldmap || !map || !player) {
+    return;
   }
-  Ship_info &si = ships[ent->uid];
   History &h = worldmap->history;
-  if (ship_hostile(ent) || static_cast<Monster*>(ent)->angry) {
-    add_msg("The %s's crew answer with curses.", SHIP_TYPE[si.kind]);
-    return true;
+  const int N = MAP_SIZE * SUBMAP_SIZE;
+  int turn = time.get_turn();
+  int sight = std::min(30, player->sight_range(get_light_level()));
+  Point here = player_world_tile();
+
+  std::vector<int> ids;
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    ids.push_back(it->first);
+  }
+  for (int n = 0; n < ids.size(); n++) {
+    int id = ids[n];
+    if (!ships.count(id)) continue;
+    Ship_info &si = ships[id];
+    Tripoint lp = ship_local(si);
+// Her crew: forget the dead; with nobody left she drifts
+    for (int i = 0; i < si.crew.size(); i++) {
+      Entity* e = entities.lookup_uid(si.crew[i]);
+      if (!e || e->dead) {
+        crew_ship.erase(si.crew[i]);
+        si.crew.erase(si.crew.begin() + i);
+        i--;
+      }
+    }
+    if (si.crew.empty() && !si.derelict) {
+      si.derelict = true;
+      add_msg("The %s drifts, nobody left at her helm.", SHIP_NAME[si.kind]);
+    }
+    std::vector<Tripoint> cur = ship_tiles(lp, si, si.hx, si.hy);
+    int d = 9999;
+    for (int i = 0; i < cur.size(); i++) {
+      d = std::min(d, aboard ? hull_distance(cur[i]) : rl_dist(cur[i], player->pos));
+    }
+    if (lp.x < 8 || lp.y < 8 || lp.x >= N - 8 || lp.y >= N - 8 || d > sight + 30) {
+      remove_ship(id);                        // over the horizon
+      continue;
+    }
+    bool hostile = ship_hostile(si);
+// Bandits alongside board you
+    if (hostile && aboard && si.kind == SHIP_BANDIT && d <= 2 && one_in(2)) {
+      std::string gang = si.faction >= 0 ? h.factions[si.faction].name :
+                                           std::string("The bandits");
+      if (hold_used() > 0) {
+        int taken = seize_cargo(std::max(1, (int)(hold_used() * rng(50, 100) / 100)));
+        add_msg("<c=ltred>%s swarm over the side and take %d %s, then cast off "
+                "laughing.%s<c=/>", capitalize(gang).c_str(), taken,
+                taken == 1 ? "crate" : "crates", cargo_loss_text(taken).c_str());
+      } else {
+        int taken = cash / 2;
+        cash -= taken;
+        add_msg("<c=ltred>%s board you, find an empty hold, and take $%d "
+                "instead.<c=/>", capitalize(gang).c_str(), taken);
+      }
+      si.sated = true;
+      si.angry = false;
+      for (int i = 0; i < si.crew.size(); i++) {
+        Entity* e = entities.lookup_uid(si.crew[i]);
+        if (e && e->is_monster()) static_cast<Monster*>(e)->angry = false;
+      }
+      hostile = false;
+    }
+// Sailing
+    if (si.derelict || turn < si.next_move) {
+      continue;
+    }
+    int speed = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT) ? 1 : 2;
+    si.next_move = turn + speed;
+    Tripoint a = si.pos;
+    bool there = rl_dist(Point(a.x, a.y), si.dest) <= 3;
+    bool fishing = (si.kind == SHIP_FISHER && !si.angry);
+    if (fishing && there && !one_in(600)) {
+      continue;                               // nets out: she lies where she is
+    }
+    if (fishing && there) {                   // shifting to a new spot
+      si.dest = Point(a.x + rng(-15, 15), a.y + rng(-15, 15));
+      si.best_d = 999999;
+    }
+    bool fights = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT);
+    float dx, dy;
+    if (hostile && fights && d <= 30) {       // after you
+      dx = player->pos.x - lp.x;
+      dy = player->pos.y - lp.y;
+    } else if (si.angry && !fights && d <= 25) {   // away from you
+      dx = lp.x - player->pos.x;
+      dy = lp.y - player->pos.y;
+    } else {
+      if (there && si.kind != SHIP_FISHER) {  // past you: on to where she's bound
+        if (si.goal.x >= 0) {
+          si.dest = si.goal;
+          si.goal = Point(-1, -1);
+        } else {
+          si.dest = Point(a.x + rng(-300, 300), a.y + rng(-300, 300));
+        }
+        si.best_d = 999999;
+      }
+      dx = si.dest.x - a.x;
+      dy = si.dest.y - a.y;
+    }
+    int want_x = si.hx, want_y = si.hy;
+    heading_to(dx, dy, want_x, want_y);
+// Moves to try: ahead with a sideways edge toward the minor axis now and
+// then, plain ahead, the other axis, the turns, then astern
+    float ax = std::fabs(dx), ay = std::fabs(dy);
+    int sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+    bool edge = (want_x != 0) ? (ay > 0.5f && rng(0, (int)ax) < (int)ay)
+                              : (ax > 0.5f && rng(0, (int)ay) < (int)ax);
+    int tries_[6][4] = {
+      { want_x + (want_x == 0 && edge ? sx : 0), want_y + (want_y == 0 && edge ? sy : 0),
+        want_x, want_y },
+      { want_x, want_y, want_x, want_y },
+      { want_x == 0 ? sx : 0, want_y == 0 ? sy : 0, want_x == 0 ? sx : 0, want_y == 0 ? sy : 0 },
+      { want_y, want_x, want_y, want_x },
+      { -want_y, -want_x, -want_y, -want_x },
+      { -want_x, -want_y, -want_x, -want_y } };
+    std::set<int> mine(si.crew.begin(), si.crew.end());
+    for (int o = 0; o < 6; o++) {
+      int mx = tries_[o][0], my = tries_[o][1];
+      int hx = tries_[o][2], hy = tries_[o][3];
+      if (hx == 0 && hy == 0) continue;
+      Tripoint np(lp.x + mx, lp.y + my, lp.z);
+      std::vector<Tripoint> t = ship_tiles(np, si, hx, hy);
+      bool ok = true;
+      for (int k = 0; k < t.size() && ok; k++) {
+        Tripoint p = t[k];
+        Entity* e = entities.entity_at(p);
+        ok = p.x >= 1 && p.y >= 1 && p.x < N - 1 && p.y < N - 1 &&
+             map->has_flag(TF_WATER, p) && map->get_name(p) != "reef" &&
+             !boat_occupies(p) && (!e || mine.count(e->uid)) && !ship_at(p, id) &&
+             !(p == player->pos);
+      }
+      if (!ok) continue;
+// Move her, and her crew to their places on deck, middle first
+      si.pos = Tripoint(si.pos.x + mx, si.pos.y + my, si.pos.z);
+      si.hx = hx;
+      si.hy = hy;
+      std::sort(t.begin(), t.end(), [np](const Tripoint &p1, const Tripoint &p2) {
+        int d1 = rl_dist(p1, np), d2 = rl_dist(p2, np);
+        return d1 < d2 || (d1 == d2 && p1.x * 1000 + p1.y < p2.x * 1000 + p2.y);
+      });
+      for (int c = 0; c < si.crew.size() && c < t.size(); c++) {
+        Entity* e = entities.lookup_uid(si.crew[c]);
+        if (e) e->pos = t[c];
+      }
+      break;
+    }
+    int dnow = rl_dist(Point(si.pos.x, si.pos.y), si.dest);
+    if (dnow < si.best_d) {
+      si.best_d = dnow;
+      si.stuck = 0;
+    } else if (++si.stuck >= 12) {            // hemmed in: give that point up
+      si.stuck = 0;
+      si.best_d = 999999;
+      if (si.goal.x >= 0) {
+        si.dest = si.goal;
+        si.goal = Point(-1, -1);
+      } else {
+        si.dest = Point(a.x + rng(-300, 300), a.y + rng(-300, 300));
+      }
+    }
+  }
+
+// ---- New arrivals, now and then, from over the horizon
+  if (turn % 20 != 0 || turn < ship_spawn_wait) {
+    return;
+  }
+  if (worldmap->get_altitude(here.x, here.y) > 0 && !aboard && port_here() == -1) {
+    bool sea = false;
+    for (int dx = -2; dx <= 2 && !sea; dx++) {
+      for (int dy = -2; dy <= 2 && !sea; dy++) {
+        sea = worldmap->get_altitude(here.x + dx, here.y + dy) <= 0;
+      }
+    }
+    if (!sea) return;
+  }
+  std::vector<int> nearby, weight;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &set = h.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE) continue;
+    int dist = rl_dist(here, set.pos);
+    if (dist > 22) continue;
+    nearby.push_back(s);
+    weight.push_back(60 / (dist + 3) + 1);
+  }
+  int want = std::min(7, 1 + (int)nearby.size());
+  if (worldmap->roughness(here.x, here.y) >= 2) want = std::min(want, 1);
+  if (ships.size() >= want) {
+    return;
+  }
+  int s = -1;
+  if (!nearby.empty()) {
+    int total = 0;
+    for (int i = 0; i < weight.size(); i++) total += weight[i];
+    int r = rng(1, total);
+    for (int i = 0; i < nearby.size() && s == -1; i++) {
+      if ((r -= weight[i]) <= 0) s = nearby[i];
+    }
+  } else if (one_in(3)) {
+    s = rng(0, h.settlements.size() - 1);     // a stranger passing far out
+    if (h.settlements[s].state != SETTLEMENT_ALIVE) return;
+  } else {
+    return;
+  }
+  Faction_type ft = h.factions[h.settlements[s].faction].type;
+  int kind;
+  switch (ft) {
+    case FACTION_BANDITS:  kind = SHIP_BANDIT; break;
+    case FACTION_TRADERS:  kind = one_in(5) ? SHIP_FISHER : SHIP_TRADER; break;
+    case FACTION_MILITARY: kind = one_in(3) ? SHIP_FISHER : SHIP_PATROL; break;
+    case FACTION_NOMADS:   kind = one_in(3) ? SHIP_FISHER : SHIP_NOMAD; break;
+    default:               kind = one_in(4) ? SHIP_TRADER : SHIP_FISHER; break;
+  }
+  if (!spawn_ship(kind, s, false)) {
+    ship_spawn_wait = turn + 100;             // no room just now: try later
+  }
+}
+
+// c on one of her crew: hail her
+void Game::ship_talk(Entity* crewman)
+{
+  if (!crew_ship.count(crewman->uid) || !ships.count(crew_ship[crewman->uid])) {
+    return;
+  }
+  Ship_info &si = ships[crew_ship[crewman->uid]];
+  History &h = worldmap->history;
+  if (ship_hostile(si)) {
+    add_msg("The %s's crew answer with curses.", SHIP_NAME[si.kind]);
+    return;
   }
   std::string from = h.settlements[si.home].name;
   std::string fac = h.factions[si.faction].name;
   bool trades = (si.kind == SHIP_TRADER || si.kind == SHIP_NOMAD);
   bool fish = (si.kind == SHIP_FISHER);
   std::stringstream menu;
-  menu << "The " << SHIP_TYPE[si.kind] << " out of " << from << " (" << fac <<
+  menu << "The " << SHIP_NAME[si.kind] << " out of " << from << " (" << fac <<
           ") hails you back.\n\n  a) Ask for news\n";
   if (trades) menu << "  b) Trade\n";
   if (fish) menu << "  b) Buy fish (3 for $9)\n";
@@ -506,7 +652,7 @@ bool Game::ship_talk()
   draw_all();
   long ch = popup_getkey("%s", menu.str().c_str());
   if (ch == 'a') {
-    islander_rumour(ent, si.home);
+    islander_rumour(crewman, si.home);
   } else if (ch == 'b' && trades) {
     outfitter_menu(si.home);
     erase();
@@ -525,38 +671,74 @@ bool Game::ship_talk()
     }
   }
   player->use_ap(100);
-  return true;
 }
 
-// Sunk by you: her owners won't forget; her cargo floats
-void Game::ship_sunk(Entity* ent)
+// e alongside a ship nobody's sailing: strip her of everything worth having
+bool Game::ship_interact()
 {
-  if (!ships.count(ent->uid)) {
-    return;
+  int id = ship_alongside(2);
+  if (id == -1 || !ships[id].derelict) {
+    return false;
   }
-  Ship_info si = ships[ent->uid];
-  ships.erase(ent->uid);
-  int crates = (si.kind == SHIP_TRADER) ? rng(2, 4) : (si.kind == SHIP_NOMAD) ? rng(1, 2) : 0;
-  Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
-  int made = 0;
-  for (int i = 0; crate && i < 30 && made < crates; i++) {
-    Tripoint p(ent->pos.x + rng(-3, 3), ent->pos.y + rng(-3, 3), ent->pos.z);
-    if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) || boat_occupies(p)) continue;
-    Furniture f;
-    f.set_type(crate);
-    f.set_uid(get_furniture_uid());
-    map->add_furniture(f, p);
-    made++;
+  Ship_info si = ships[id];
+  if (!query_yn("Strip the abandoned %s? (an hour's work)", SHIP_NAME[si.kind])) {
+    return true;
   }
-  add_msg("<c=yellow>The %s goes down.%s<c=/>", SHIP_TYPE[si.kind],
-          made > 0 ? " Crates bob up where she sank." : "");
-  if (si.faction >= 0 && si.kind != SHIP_BANDIT) {
-    change_standing(si.faction, -20, false);
-    add_grudge(si.faction, GRUDGE_BLOOD);
+// What comes off her: timber and fittings by size, her gear, her stores
+  std::vector<std::pair<std::string, int> > haul;
+  haul.push_back(std::make_pair(std::string("wood plank"), 2 + si.cls * 2));
+  haul.push_back(std::make_pair(std::string("nails"), 1));
+  haul.push_back(std::make_pair(std::string("rope"), rng(1, 2)));
+  haul.push_back(std::make_pair(std::string("rag"), rng(1, 3)));
+  if (si.kind == SHIP_FISHER && !one_in(3)) haul.push_back(std::make_pair(std::string("fishing net"), 1));
+  if (si.kind == SHIP_PATROL && one_in(3)) haul.push_back(std::make_pair(std::string("machine gun mount"), 1));
+  if (si.kind == SHIP_NOMAD && one_in(3)) haul.push_back(std::make_pair(std::string("solar still"), 1));
+  if (si.kind == SHIP_TRADER && one_in(3)) haul.push_back(std::make_pair(std::string("deck lantern"), 1));
+  std::vector<Item> got = si.hold;
+  for (int i = 0; i < haul.size(); i++) {
+    Item_type* t = ITEM_TYPES.lookup_name(haul[i].first);
+    for (int k = 0; t && k < haul[i].second; k++) {
+      Item it(t);
+      it.prep_for_generation();
+      got.push_back(it);
+    }
   }
-  if (si.kind == SHIP_TRADER || si.kind == SHIP_FISHER || si.kind == SHIP_NOMAD) {
-    quest_event(QUEST_RAID, "");
+  int kept = 0, left = 0;
+  for (int i = 0; i < got.size(); i++) {
+    if (player->add_item(got[i])) kept++;
+    else left++;
   }
+// A trader's cargo goes in your hold
+  int crates = 0;
+  if (si.kind == SHIP_TRADER || si.kind == SHIP_NOMAD) {
+    const char* goods[] = { "salvage", "food", "fuel", "medical supplies", "liquor" };
+    int values[] = { 60, 40, 80, 120, 90 };
+    int n = (si.kind == SHIP_TRADER) ? rng(2, 4) : 1;
+    for (int c = 0; c < n && hold_used() < boat.hold_max; c++) {
+      int k = rng(0, 4);
+      Contract ct;
+      ct.cargo = goods[k];
+      ct.crates = 1;
+      ct.lost = 0;
+      ct.value = values[k];
+      ct.from = ct.to = -1;
+      ct.faction = -1;
+      ct.pay = 0;
+      ct.deadline = 2000000000;
+      ct.overdue = false;
+      contracts.push_back(ct);
+      crates++;
+    }
+  }
+  remove_ship(id);
+  player->set_activity(PLAYER_ACTIVITY_WAIT, MINUTES(60) * 100);
+  std::stringstream ss;
+  ss << "You strip the " << SHIP_NAME[si.kind] << ": " << kept << " things";
+  if (crates > 0) ss << " and " << crates << (crates == 1 ? " crate" : " crates") << " of cargo";
+  ss << ". The bare hull settles and goes under.";
+  if (left > 0) ss << " The rest was too much to carry.";
+  add_msg("%s", ss.str().c_str());
+  return true;
 }
 
 // Test mode (D l): a ship of the given kind a few tiles off
@@ -573,38 +755,5 @@ bool Game::debug_spawn_ship(int kind)
     int d = rl_dist(here, h.settlements[s].pos);
     if (d < best_d) { best_d = d; best = s; }
   }
-  if (best == -1) {
-    return false;
-  }
-  Ship_info si;
-  si.home = best;
-  si.faction = h.settlements[best].faction;
-  si.kind = kind;
-  si.cls = (kind == SHIP_TRADER) ? 3 : (kind == SHIP_PATROL) ? 1 : (kind == SHIP_NOMAD) ? 2 : 0;
-  si.hx = 1; si.hy = 0;
-  si.sated = false;
-  si.stuck = 0;
-  si.best_d = 999999;
-  si.next_move = time.get_turn() + 5;
-  Monster_type* type = MONSTER_TYPES.lookup_name(SHIP_TYPE[kind]);
-  for (int tries = 0; type && tries < 40; tries++) {
-    Tripoint p = find_sea_spot(2, 4);
-    if (p.x == -1) continue;
-    std::vector<Tripoint> t = ship_tiles(p, si, si.hx, si.hy);
-    bool ok = true;
-    for (int k = 0; k < t.size() && ok; k++) {
-      ok = map->has_flag(TF_WATER, t[k]) && !entities.entity_at(t[k]) &&
-           !boat_occupies(t[k]) && !ship_at(t[k]);
-    }
-    if (!ok) continue;
-    Tripoint a = to_absolute(p);
-    si.dest = Point(a.x, a.y);
-    si.goal = Point(-1, -1);
-    Monster* mon = new Monster(type);
-    mon->pos = p;
-    entities.add_entity(mon);
-    ships[mon->uid] = si;
-    return true;
-  }
-  return false;
+  return best != -1 && spawn_ship(kind, best, true);
 }

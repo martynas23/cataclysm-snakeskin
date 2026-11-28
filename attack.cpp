@@ -420,13 +420,13 @@ Damage_set Ranged_attack::roll_damage(Ranged_hit_type hit)
       min = 0.8;
       max = 1.0;
       break;
-    case RANGED_HIT_CRITICAL:
-      min = 1.0;
-      max = 2.5;
+    case RANGED_HIT_CRITICAL:   // Snakeskin: was 1.0-2.5 - everything died
+      min = 1.2;                 // to one round
+      max = 1.8;
       break;
-    case RANGED_HIT_HEADSHOT:
-      min = 3.0;
-      max = 5.0;
+    case RANGED_HIT_HEADSHOT:   // was 3.0-5.0
+      min = 2.0;
+      max = 3.0;
       break;
   }
       

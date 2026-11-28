@@ -116,16 +116,17 @@ void Game::script_report()
     }
 // Ships about their business
     out << "ships: " << ships.size() << "\n";
-    for (std::list<Entity*>::iterator it = entities.instances.begin();
-         it != entities.instances.end(); it++) {
-      Entity* e = *it;
-      if (!ships.count(e->uid)) continue;
-      const Ship_info &si = ships[e->uid];
-      out << "  ship: " << e->get_name() << " of " <<
-             worldmap->history.factions[si.faction].name << " at " << e->pos.x << "," <<
-             e->pos.y << " d" << rl_dist(e->pos, player->pos) << " heading " << si.hx <<
-             "," << si.hy << " bound " << si.dest.x << "," << si.dest.y <<
-             (ship_hostile(e) ? " hostile" : "") << "\n";
+    const char* kinds[SHIP_KIND_MAX] = { "fishing boat", "trading ship", "patrol boat",
+                                         "nomad boat", "bandit boat" };
+    for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+      const Ship_info &si = it->second;
+      Tripoint lp = ship_local(si);
+      out << "  ship " << it->first << ": " << kinds[si.kind] << " of " <<
+             worldmap->history.factions[si.faction].name << " at " << lp.x << "," << lp.y <<
+             " d" << rl_dist(lp, player->pos) << " heading " << si.hx << "," << si.hy <<
+             " hull " << si.hull << "/" << si.hull_max << " crew " << si.crew.size() <<
+             " hold " << si.hold.size() << (ship_hostile(si) ? " hostile" : "") <<
+             (si.derelict ? " derelict" : "") << "\n";
     }
 // Who is close by: name, where (local), asleep/posted
     for (std::list<Entity*>::iterator it = entities.instances.begin();

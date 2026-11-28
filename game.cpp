@@ -34,6 +34,8 @@ Game::Game()
   fog_left  = 0;
   weather = WEATHER_CLEAR;
   ship_spawn_wait = 0;
+  next_ship_id = 1;
+  loot_into_ship = -1;
   weather_until = 0;
   body_band = 0;
   for (int i = 0; i < HP_PART_MAX; i++) {
@@ -632,9 +634,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
       break;
 
     case IACTION_TALK:
-      if (!ship_talk()) {     // Snakeskin: hail a ship alongside first
-        look_around(false, true);
-      }
+      look_around(false, true);
       break;
 
     case IACTION_CRAFT:
@@ -1058,12 +1058,11 @@ void Game::clean_up_dead_entities()
         std::string g = (mon->type && mon->type->genus) ?
                         mon->type->genus->name : "";
         if (n == "merchant lugger") merchant_sunk(ent);
-        bool bandit_boat = (n == "bandit boat");
-        if (ships.count(ent->uid)) ship_sunk(ent);
+        bool bandit_boat = false;
         std::string key = (n == "drowned") ? "drowned" :
                           (g == "zombies") ? "zombie" :
                           (g == "bandits" || n == "raider skiff" || bandit_boat) ? "bandit" :
-                          (g == "people") ? "islander:" + std::to_string(faction_at(ent->pos)) :
+                          (g == "people") ? "islander:" + std::to_string(faction_of(ent)) :
                           (g == "crabs") ? "crab" : "";
         if (!key.empty()) {
           player->check_mission(MISSION_KILL, key);
@@ -1478,6 +1477,12 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       if (pellet == 0) {
         bool big = (attack.damage[DAMAGE_BASH] >= 20);
         animate_projectile(path, std::min((int)path.size() - 1, i), origin, big);
+      }
+// Snakeskin: a shot that hits nobody but ends in a ship's hull goes into her
+// planking
+      if (!stopped && shooter == player && i >= path.size()) {   // this round hit nobody
+        ship_hull_hit(Tripoint(path.back().x, path.back().y, player->pos.z),
+                      attack.damage[DAMAGE_PIERCE] + attack.damage[DAMAGE_BASH]);
       }
 // Drop the projectile we threw, if it's "real" and we're throwing it
       if (it.is_real() && attack.type == RANGED_ATT_THROW) {
@@ -2252,7 +2257,19 @@ active items!");
     } break;
 
     case DEBUG_ACTION_SPAWN_MERCHANT: {      // test mode: a lugger close by
-      int kind = int_input_popup("Ship 0-4 (fishing trader patrol nomad bandit), 9 lugger:");
+      int kind = int_input_popup("Ship 0-4 (fishing trader patrol nomad bandit), 8 crate, 9 lugger:");
+      if (kind == 8) {                       // a floating crate off the side
+        Tripoint p = find_sea_spot(2, 3);
+        Furniture_type* ft = FURNITURE_TYPES.lookup_name("floating crate");
+        if (p.x != -1 && ft) {
+          Furniture f;
+          f.set_type(ft);
+          f.set_uid(get_furniture_uid());
+          map->add_furniture(f, p);
+          add_msg("(debug) A crate bobs alongside.");
+        }
+        break;
+      }
       if (kind >= 0 && kind < SHIP_KIND_MAX) {
         add_msg(debug_spawn_ship(kind) ? "(debug) A ship appears." : "(debug) No room.");
         break;
@@ -3228,6 +3245,28 @@ Point Game::ask_direction(const std::string &what)
 // crate or locker and take what you want, or see what it is
 void Game::interact_adjacent()
 {
+// Snakeskin, aboard: hook a floating crate within reach of the hull, or
+// strip an abandoned ship alongside
+  if (aboard) {
+    std::vector<Tripoint> hull = boat_tiles();
+    for (int i = 0; i < hull.size(); i++) {
+      for (int dx = -2; dx <= 2; dx++) {
+        for (int dy = -2; dy <= 2; dy++) {
+          Tripoint p = hull[i] + Point(dx, dy);
+          Furniture* f = map->furniture_at(p);
+          if (f && f->get_name() == "floating crate") {
+            add_msg("You hook the crate with the boathook and pull it alongside.");
+            check_flotsam(p);
+            player->use_ap(100);
+            return;
+          }
+        }
+      }
+    }
+    if (ship_interact()) {
+      return;
+    }
+  }
   Point dir = pick_adjacent("Interact with what?", 3);
   if (dir.x == -2) {
     return;

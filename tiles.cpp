@@ -1659,6 +1659,9 @@ void Game::draw_tiles_view()
           }
           TW_DRAW = TH_DRAW = full;
         } else {
+          if (name == "zombie") {          // a horde isn't all one face
+            name += " " + std::to_string(1 + (mon->uid * 7 + 3) % 3);
+          }
           draw_thing("monster", name, ent->get_glyph(), px, py);
         }
       } else {

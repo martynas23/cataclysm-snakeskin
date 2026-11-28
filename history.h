@@ -171,6 +171,8 @@ private:
   std::map<int, int> marker; // world tile index -> settlement id
 
   void run_year();
+  void age_figures();             // everyone grows old and dies sooner or later
+  void settle_ages();             // loaded worlds: nobody older than a century
   void setup_islands();
   void the_fall();
   void arrivals();

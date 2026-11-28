@@ -83,9 +83,9 @@ done
 Name: zombies
   Default:
     size: medium
-    hp: 5d4 + 40
-    speed: 70
-    accuracy: 6
+    hp: 6d6 + 60
+    speed: 85
+    accuracy: 12
     dodge: 1
     senses: sight smell hearing
     AI:
@@ -105,14 +105,14 @@ Name: zombies
     attack:
       verb: hit / hits
       speed: 100
-      bash: 5
+      bash: 12
     done
     attack:
       verb: bite / bites
-      weight: 2
+      weight: 3
       speed: 150
-      to_hit: -2
-      pierce: 7
+      to_hit: 0
+      pierce: 14
     done
   done
 done

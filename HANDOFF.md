@@ -524,6 +524,8 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Input lag:** removed the 25 ms sleep after every key.
   - **Test tools:** perf timers and `{wxstats}`, plus `run.ps1 -Exe` for the dev build.
 
+- **Mortal figures, tougher zombies, landing parties (2026-11-28):** everyone in the legends now ages and dies (old worlds retire anyone over 100 on load). Zombies: genus hp 6d6+60, speed 85, accuracy 12, hit 12 bash, bite 14 pierce; fast/brute/drowned scaled up too. Plain zombies draw as one of mon_zombie_rot/tough/survivor by uid (the old mon_zombie looked like a gnome). Hostile bandit/patrol boats put their crews ashore after you, then call them back and sail off.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

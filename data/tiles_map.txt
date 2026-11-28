@@ -114,6 +114,11 @@ furniture: antique sculpture = f_statue
 furniture: medieval cannon = f_statue
 
 # --- monsters
+# plain zombies: one of three full-height shamblers by creature (tiles.cpp)
+monster: zombie = mon_zombie_rot
+monster: zombie 1 = mon_zombie_rot
+monster: zombie 2 = mon_zombie_tough
+monster: zombie 3 = mon_zombie_survivor
 monster: fast zombie = mon_zombie_hunter
 monster: zombie brute = mon_zombie_brute
 monster: spitter zombie = mon_zombie_spitter

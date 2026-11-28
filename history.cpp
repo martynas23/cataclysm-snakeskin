@@ -665,6 +665,7 @@ void History::run_year()
   faction_affairs();
   diplomacy();
   bury_dead_factions();
+  age_figures();
   if (WORLDGEN_PROGRESS) {
     WORLDGEN_PROGRESS(world, "", fall_year + year);
   }
@@ -785,6 +786,7 @@ void History::arrivals()
       if (island == -1) {
         continue;
       }
+      ensure_leader(f);
       int pop = (fac.type == FACTION_BANDITS ? rng(70, 130) : rng(60, 220));
       int s = found_settlement(f, island, pop, fac.leader);
       Hist_settlement &set = settlements[s];
@@ -1395,6 +1397,50 @@ void History::raid(int a, int b)
   }
 }
 
+// Snakeskin: everyone ages, not only sitting leaders (faction_affairs gives
+// those their own announced death). Captains, deposed leaders and leaders of
+// landless factions used to live for centuries.
+void History::age_figures()
+{
+  int now = fall_year + year;
+  for (int i = 0; i < figures.size(); i++) {
+    Hist_figure &f = figures[i];
+    if (f.died != -1) continue;
+    int fac = f.faction;
+    bool sitting = fac >= 0 && fac < factions.size() && factions[fac].leader == i &&
+                   factions[fac].ended == -1 && !faction_settlements(fac).empty();
+    if (sitting) continue;
+    int age = now - f.born;
+    int permille = 10;
+    if (age > 45) permille += (age - 45) * (age - 45) * 10 / 4;
+    if (age >= 95 || rng(1, 1000) <= permille) {
+      kill_figure(i, age >= 60 ? "died of old age" : std::string("died of ") + PICK(ILLNESS));
+      if (fac >= 0 && fac < factions.size() && factions[fac].leader == -1) {
+        ensure_leader(fac);       // a flotilla still at sea needs someone at its head
+      }
+    }
+  }
+}
+
+void History::settle_ages()
+{
+  int now = fall_year + year;
+  for (int i = 0; i < figures.size(); i++) {
+    Hist_figure &f = figures[i];
+    if (f.died != -1 || now - f.born <= 100) continue;
+    f.died = f.born + 62 + (i * 7919) % 30;
+    f.fate = "died of old age";
+    int fac = f.faction;
+    if (fac >= 0 && fac < factions.size() && factions[fac].leader == i) {
+      factions[fac].leader = -1;
+      if (factions[fac].ended == -1) {
+        int nf = new_figure(fac, rng(28, 55));
+        factions[fac].leader = nf;
+      }
+    }
+  }
+}
+
 void History::bury_dead_factions()
 {
   for (int f = 0; f < factions.size(); f++) {
@@ -1759,6 +1805,7 @@ bool History::load_data(std::istream& in, Worldmap* w)
     in >> events[i].year;
     events[i].text = load_str(in);
   }
+  if (!in.fail()) settle_ages();
   link_islands();
   rebuild_markers();
   return !in.fail();

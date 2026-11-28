@@ -254,6 +254,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   all non-bandits multiplied by `(nearest living settlement + 4)/16` (spread). Islands >= 110 tiles
   (not home) can take a second settlement of another faction (weight x0.4).
 - `finish()`: tops bandit lairs up to clamp(settleable islands/12, 4, 8).
+- Figures age: sitting leaders of landed factions die in `faction_affairs` (announced); everyone
+  else in `age_figures` (yearly, 1% + (age-45)^2/4 per mille, certain at 95; a dead leader of a
+  landless/unlanded faction is replaced at once - arrivals read `figures[fac.leader]`).
+  `settle_ages` on load retires anyone over 100 (old worlds had 700-year-old warlords).
 - Big islands: `Hist_island::settlement` + `second`. `settlement_near(island, p)` picks the nearer;
   `resettled(s)` = a living settlement within 3 tiles of ruin s. `second` is not saved; `link_islands()`
   rebuilds it on load.
@@ -518,6 +522,13 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Hostility (`ship_hostile`): angry; bandit boats unless you're a bandit with standing > -20 with
   that gang; patrols at standing <= -40. Bandit boats board from hull distance 2 (cargo or half your
   cash) then sail off sated.
+- Landing parties: a hostile patrol/bandit ship within 10 tiles of you while you're on dry land
+  puts her crew ashore (`land_crew`; a rifleman stays aboard if crew >= 3) - "X leap ashore from
+  the bandit boat." They stay in `crew_ship` and in `Ship_info::ashore`; `Monster::take_turn` gives
+  them normal pathing/fighting (no sleeping). Recall (`si.recall`) when you're aboard/at sea, the
+  ship is no longer hostile, one strays > 45 tiles, or none has seen you for 30 turns:
+  `crew_return` walks them back (unseen ones just get there) and seats them; once all are back she
+  is sated and sails off. Ashore dead leave corpses; all dead and none aboard = derelict.
 - Spawning/sailing as before: want = 1 + living settlements within 22 lg (max 7, 1 in the storm
   belt), placed out of sight (`spawn_ship(kind, s, close)`), fishing boats sail in 4-12 tiles off
   and set nets, others pass 6-12 tiles to one side then go on; cardinal headings with sideways

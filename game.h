@@ -199,6 +199,9 @@ struct Ship_info
   int hull, hull_max;
   std::vector<int> crew;          // crew monster uids, standing on her deck
   std::vector<Item> hold;         // her stores, and what her dead had on them
+  std::set<int> ashore;           // crew who've jumped ashore after you
+  bool recall;                    // the landing party is heading back aboard
+  int shore_quiet;                // turns the landing party hasn't seen you
 };
 
 // Snakeskin: where the time goes in a turn (test reports read it)
@@ -459,6 +462,10 @@ public:
   bool stow_item(Item it);               // into your pack if it fits; no questions
   void ship_hold_menu(int id, bool sinking);
   bool step_onto_ship(Tripoint target);  // from your boat, a pier or the shore
+  bool crew_ashore(int uid);             // one of a landing party
+  bool crew_return(Monster* m);          // a recalled crewman's turn: back aboard
+  void land_crew(int id);                // put her fighters ashore near you
+  bool shore_tile(Tripoint p);           // dry, open ground a man can stand on
   bool spawn_ship(int kind, int settlement, bool close);
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,

@@ -161,7 +161,7 @@ void Monster::die()
   }
 // Drop a corpse.  Snakeskin: a crewman goes over the side; what he had on
 // him stays in his ship's hold, for whoever strips her
-  if (type && GAME.crew_ship.count(uid)) {
+  if (type && GAME.crew_ship.count(uid) && !GAME.crew_ashore(uid)) {
     GAME.loot_into_ship = GAME.crew_ship[uid];
     drop_loot();
     GAME.loot_into_ship = -1;
@@ -434,6 +434,34 @@ void Monster::take_turn()
   }
 // Snakeskin: a ship's crew keep to her deck (she carries them); they fight
 // from where they stand
+  if (GAME.crew_ship.count(uid) && GAME.crew_ashore(uid)) {
+// ...unless they've jumped ashore after you: then they hunt you on foot, and
+// head back aboard when they're called
+    if (GAME.crew_return(this)) {
+      return;
+    }
+    make_plans();
+    if (special_timer > 0) special_timer--;
+    if (!plan.is_active()) {
+      pause();
+      return;
+    }
+    plan.update();
+    if (plan.target_entity && can_attack(plan.target_entity)) {
+      attack(plan.target_entity);
+    } else if (special_timer <= 0 && plan.target_entity &&
+               can_attack_ranged(plan.target_entity) && rng(1, 100) <= 60) {
+      attack_ranged(plan.target_entity, pick_ranged_attack(plan.target_entity));
+    } else if (can_move_to(GAME.map, plan.next_step()) &&
+               rl_dist(pos, plan.next_step()) <= 1) {
+      move_to(GAME.map, plan.next_step());
+      plan.erase_step();
+    } else {
+      plan.clear();
+      pause();
+    }
+    return;
+  }
   if (GAME.crew_ship.count(uid)) {
     make_plans();
     if (special_timer > 0) special_timer--;

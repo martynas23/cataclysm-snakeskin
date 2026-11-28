@@ -279,6 +279,8 @@ bool Game::spawn_ship(int kind, int s, bool close)
   si.faction = h.settlements[s].faction;
   si.kind = kind;
   si.sated = si.angry = si.derelict = false;
+  si.recall = false;
+  si.shore_quiet = 0;
   si.stuck = 0;
   si.best_d = 999999;
   si.hx = 1;
@@ -442,6 +444,7 @@ void Game::ships_tick()
       Entity* e = entities.lookup_uid(si.crew[i]);
       if (!e || e->dead) {
         crew_ship.erase(si.crew[i]);
+        si.ashore.erase(si.crew[i]);
         si.crew.erase(si.crew.begin() + i);
         i--;
       }
@@ -455,8 +458,8 @@ void Game::ships_tick()
     for (int i = 0; i < cur.size(); i++) {
       d = std::min(d, aboard ? hull_distance(cur[i]) : rl_dist(cur[i], player->pos));
     }
-    if ((lp.x < 8 || lp.y < 8 || lp.x >= N - 8 || lp.y >= N - 8 || d > sight + 30) &&
-        on_ship != id) {
+    if ((lp.x < 8 || lp.y < 8 || lp.x >= N - 8 || lp.y >= N - 8 ||
+         d > sight + (si.ashore.empty() ? 30 : 70)) && on_ship != id) {
       remove_ship(id);                        // over the horizon
       continue;
     }
@@ -484,8 +487,42 @@ void Game::ships_tick()
       }
       hostile = false;
     }
+// A landing party: after you on foot while you're ashore; back aboard once
+// you're gone, out of their sight for a while, or they've no quarrel left
+    bool on_land = !aboard && on_ship < 0 && !map->has_flag(TF_WATER, player->pos);
+    bool fights_ = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT);
+    if (hostile && fights_ && on_land && si.ashore.empty() && !si.recall &&
+        !si.derelict && d <= 10) {
+      land_crew(id);
+    }
+    if (!si.ashore.empty() && !si.recall) {
+      bool sees = false, strayed = false;
+      for (std::set<int>::iterator it = si.ashore.begin(); it != si.ashore.end(); it++) {
+        Entity* e = entities.lookup_uid(*it);
+        if (!e) continue;
+        if (rl_dist(e->pos, player->pos) <= 15 &&
+            e->can_sense(map, player->pos.x, player->pos.y)) {
+          sees = true;
+        }
+        if (rl_dist(e->pos, lp) > 45) strayed = true;
+      }
+      si.shore_quiet = sees ? 0 : si.shore_quiet + 1;
+      if (!on_land || !hostile || strayed || si.shore_quiet >= 30) {
+        si.recall = true;
+      }
+    }
+    if (si.recall && si.ashore.empty()) {     // all back aboard (or dead): off she goes
+      si.recall = false;
+      if (!si.crew.empty()) {
+        si.sated = true;
+        si.angry = false;
+        si.dest = Point(si.pos.x + rng(-300, 300), si.pos.y + rng(-300, 300));
+        si.goal = Point(-1, -1);
+        si.best_d = 999999;
+      }
+    }
 // Sailing
-    if (si.derelict || turn < si.next_move) {
+    if (si.derelict || turn < si.next_move || !si.ashore.empty()) {
       continue;
     }
     int speed = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT) ? 1 : 2;
@@ -562,9 +599,10 @@ void Game::ships_tick()
         int d1 = rl_dist(p1, np), d2 = rl_dist(p2, np);
         return d1 < d2 || (d1 == d2 && p1.x * 1000 + p1.y < p2.x * 1000 + p2.y);
       });
-      for (int c = 0; c < si.crew.size() && c < t.size(); c++) {
+      for (int c = 0, k = 0; c < si.crew.size() && k < t.size(); c++) {
+        if (si.ashore.count(si.crew[c])) continue;
         Entity* e = entities.lookup_uid(si.crew[c]);
-        if (e) e->pos = t[c];
+        if (e) e->pos = t[k++];
       }
       break;
     }
@@ -637,6 +675,128 @@ void Game::ships_tick()
   if (!spawn_ship(kind, s, false)) {
     ship_spawn_wait = turn + 100;             // no room just now: try later
   }
+}
+
+// ---- Landing parties
+
+bool Game::shore_tile(Tripoint p)
+{
+  const int N = MAP_SIZE * SUBMAP_SIZE;
+  return p.x >= 1 && p.y >= 1 && p.x < N - 1 && p.y < N - 1 &&
+         !map->has_flag(TF_WATER, p) && map->move_cost(p.x, p.y, p.z) > 0 &&
+         !entities.entity_at(p) && !boat_occupies(p) && ship_covering(p) == -1 &&
+         !(p == player->pos);
+}
+
+bool Game::crew_ashore(int uid)
+{
+  return crew_ship.count(uid) && ships.count(crew_ship[uid]) &&
+         ships[crew_ship[uid]].ashore.count(uid);
+}
+
+void Game::land_crew(int id)
+{
+  Ship_info &si = ships[id];
+  std::vector<Tripoint> hull = ship_tiles(ship_local(si), si, si.hx, si.hy);
+  std::vector<Tripoint> spots;
+  for (int i = 0; i < hull.size(); i++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        Tripoint p(hull[i].x + dx, hull[i].y + dy, hull[i].z);
+        if (shore_tile(p) &&
+            std::find(spots.begin(), spots.end(), p) == spots.end()) {
+          spots.push_back(p);
+        }
+      }
+    }
+  }
+  if (spots.empty()) {
+    return;                                   // no beach alongside yet
+  }
+  Tripoint you = player->pos;
+  std::sort(spots.begin(), spots.end(), [you](const Tripoint &a, const Tripoint &b) {
+    return rl_dist(a, you) < rl_dist(b, you);
+  });
+// A rifleman stays aboard to cover them when there are three or more
+  int keep = -1;
+  if (si.crew.size() >= 3) {
+    keep = si.crew[0];
+    for (int c = 0; c < si.crew.size(); c++) {
+      Entity* e = entities.lookup_uid(si.crew[c]);
+      if (e && e->is_monster() && static_cast<Monster*>(e)->type &&
+          static_cast<Monster*>(e)->type->name == "bandit rifleman") {
+        keep = si.crew[c];
+        break;
+      }
+    }
+  }
+  bool seen = false;
+  int k = 0;
+  for (int c = 0; c < si.crew.size(); c++) {
+    if (si.crew[c] == keep) continue;
+    Entity* e = entities.lookup_uid(si.crew[c]);
+    if (!e || e->dead) continue;
+    while (k < spots.size() && !shore_tile(spots[k])) k++;
+    if (k >= spots.size()) break;
+    e->pos = spots[k++];
+    si.ashore.insert(si.crew[c]);
+    if (player->can_sense(map, e->pos.x, e->pos.y)) seen = true;
+  }
+  si.shore_quiet = 0;
+  if (seen && !si.ashore.empty()) {
+    std::string who = si.faction >= 0 ? worldmap->history.factions[si.faction].name :
+                                        std::string("the crew");
+    add_msg("<c=ltred>%s leap ashore from the %s.<c=/>", capitalize(who).c_str(),
+            SHIP_NAME[si.kind]);
+  }
+}
+
+// A recalled crewman walks back to her and climbs aboard (out of your sight he
+// just gets there). Returns false if he's not on his way back.
+bool Game::crew_return(Monster* m)
+{
+  if (!crew_ship.count(m->uid) || !ships.count(crew_ship[m->uid])) return false;
+  Ship_info &si = ships[crew_ship[m->uid]];
+  if (!si.recall || !si.ashore.count(m->uid)) return false;
+  std::vector<Tripoint> hull = ship_tiles(ship_local(si), si, si.hx, si.hy);
+  int best = 9999;
+  for (int i = 0; i < hull.size(); i++) best = std::min(best, rl_dist(hull[i], m->pos));
+  bool unseen = !player->can_sense(map, m->pos.x, m->pos.y);
+  if (best <= 1 || unseen) {
+    for (int i = 0; i < hull.size(); i++) {
+      if (!entities.entity_at(hull[i])) {
+        m->pos = hull[i];
+        si.ashore.erase(m->uid);
+        m->use_ap(100);
+        return true;
+      }
+    }
+  }
+// Still a fight if you stand in his way
+  m->make_plans();
+  if (m->plan.target_entity && m->can_attack(m->plan.target_entity) &&
+      (!m->plan.target_entity->is_player() || ship_hostile(si))) {
+    m->attack(m->plan.target_entity);
+    return true;
+  }
+  Tripoint step = m->pos;
+  int step_d = best;
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      Tripoint p(m->pos.x + dx, m->pos.y + dy, m->pos.z);
+      if ((dx || dy) && m->can_move_to(map, p)) {
+        int dd = 9999;
+        for (int i = 0; i < hull.size(); i++) dd = std::min(dd, rl_dist(hull[i], p));
+        if (dd < step_d) {
+          step_d = dd;
+          step = p;
+        }
+      }
+    }
+  }
+  if (step == m->pos) m->pause();
+  else m->move_to(map, step);
+  return true;
 }
 
 // c on one of her crew: hail her

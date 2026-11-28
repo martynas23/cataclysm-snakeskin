@@ -610,9 +610,16 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Mainland hordes: new worlds give mainland tiles 5-12 zombies (1 in 7 a mass of +20-35, cities
   +10-20). `Map::spawn_monsters` swaps zombie / fast zombie / zombie brute on the mainland for
   horde zombie / horde runner / horde brute (zombie genus, chance 0 so they never spawn
-  otherwise). Zombies more than 40 tiles from you with no plan idle (no victim search): a
-  coastal map holds ~1500 creatures and monster turns cost ~7 ms (181 ms before the idle rule).
-  `entity_at` is a linear scan - keep that in mind before raising populations further.
+  otherwise). A mainland map holds ~1500 zombies (~9 per world tile; ~80 within 30 tiles of you,
+  15+ within 5 after 20 turns standing still). Performance measures that keep it ~3 ms a turn:
+  zombies > 40 tiles off with no plan idle; victim search skips anyone > 60 tiles away first;
+  zombies > 10 tiles from their target step straight at it (no A*, `make_plans` clears the
+  path; take_turn's straight-step branch sidles and smashes); close-up paths are reused while
+  the target stays put; `Entity_pool` has a positions grid (uids, `index_begin/index_end`
+  around `move_entities` and `draw_all`, kept by `move_to`/add/erase/`index_moved`) so
+  `entity_at` is O(1) there - direct `pos =` writes inside a monster turn must call
+  `entities.index_moved(e, old)`. Ranged attacks (~90 ms) are the projectile animation.
+  perf line also reports `victims`/`paths`/`acts` ms per turn; `{perfreset:x}` clears timers.
 - Arson: a lighter's fire on settlement property -> `property_crime` with `crime_by_fire` (-25,
   the witness's people turn on you). Fire fields keep their creator when they spread (Map::add_field
   dropped it); a fire of yours that burns away a tile of theirs -> `arson_burned` ("Smoke and

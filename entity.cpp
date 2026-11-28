@@ -1135,6 +1135,7 @@ void Entity::move_to(Map* map, int x, int y, int z)
     debugmsg("Entity::move_to() called with NULL map!");
     return;
   }
+  Tripoint was = pos;
 // First, removing the furniture we're dragged from its old position
   for (int i = 0; i < dragged.size(); i++) {
     map->clear_furniture(pos + dragged[i].pos);
@@ -1144,6 +1145,7 @@ void Entity::move_to(Map* map, int x, int y, int z)
   if (z != 999) { // z defaults to 999
     pos.z = z;
   }
+  GAME.entities.index_moved(this, was);
 
   if (map) {
 /* If get_movement_cost() is 100, we just use the "normal" movement cost;
@@ -2691,6 +2693,7 @@ bool Entity::can_sense(Map* map, Tripoint target)
 Entity_pool::Entity_pool()
 {
   next_uid = 0;
+  index_depth = grid_w = grid_h = 0;
 }
 
 Entity_pool::~Entity_pool()
@@ -2712,6 +2715,7 @@ void Entity_pool::add_entity(Entity* ent)
   next_uid++;
   instances.push_back(ent);
   uid_map[ent->uid] = ent;
+  index_moved(ent, Tripoint(-1, -1, -1));
 }
 
 void Entity_pool::push_back(Entity* ent)
@@ -2722,18 +2726,59 @@ void Entity_pool::push_back(Entity* ent)
   }
   instances.push_back(ent);
   uid_map[ent->uid] = ent;
+  index_moved(ent, Tripoint(-1, -1, -1));
 }
 
 void Entity_pool::clear()
 {
   instances.clear();
   uid_map.clear();
+  grid.assign(grid.size(), 0);
 }
 
 std::list<Entity*>::iterator Entity_pool::erase(std::list<Entity*>::iterator it)
 {
+  Entity* e = *it;
+  if (index_depth > 0 && e->pos.x >= 0 && e->pos.y >= 0 && e->pos.x < grid_w &&
+      e->pos.y < grid_h && grid[e->pos.x * grid_h + e->pos.y] == e->uid + 1) {
+    grid[e->pos.x * grid_h + e->pos.y] = 0;
+  }
   uid_map.erase( (*it)->uid );
   return instances.erase(it);
+}
+
+void Entity_pool::index_begin(int w, int h)
+{
+  if (index_depth++ > 0) {
+    return;                     // already live (a draw inside the monster turn)
+  }
+  grid_w = w;
+  grid_h = h;
+  grid.assign(w * h, 0);
+  for (std::list<Entity*>::iterator it = instances.begin(); it != instances.end(); it++) {
+    Entity* e = *it;
+    if (e->pos.x >= 0 && e->pos.y >= 0 && e->pos.x < w && e->pos.y < h &&
+        grid[e->pos.x * h + e->pos.y] == 0) {
+      grid[e->pos.x * h + e->pos.y] = e->uid + 1;
+    }
+  }
+}
+
+void Entity_pool::index_end()
+{
+  if (index_depth > 0) index_depth--;
+}
+
+void Entity_pool::index_moved(Entity* e, Tripoint from)
+{
+  if (index_depth <= 0 || !e) return;
+  if (from.x >= 0 && from.y >= 0 && from.x < grid_w && from.y < grid_h &&
+      grid[from.x * grid_h + from.y] == e->uid + 1) {
+    grid[from.x * grid_h + from.y] = 0;
+  }
+  if (e->pos.x >= 0 && e->pos.y >= 0 && e->pos.x < grid_w && e->pos.y < grid_h) {
+    grid[e->pos.x * grid_h + e->pos.y] = e->uid + 1;
+  }
 }
 
 bool Entity_pool::empty()
@@ -2767,6 +2812,22 @@ Entity* Entity_pool::entity_at(Tripoint pos)
 }
 
 Entity* Entity_pool::entity_at(int posx, int posy, int posz)
+{
+  if (index_depth > 0 && posx >= 0 && posy >= 0 && posx < grid_w && posy < grid_h) {
+    int u = grid[posx * grid_h + posy];
+    if (u == 0) {
+      return NULL;
+    }
+    std::map<int, Entity*>::iterator f = uid_map.find(u - 1);
+    if (f != uid_map.end() && f->second->pos.x == posx && f->second->pos.y == posy &&
+        f->second->pos.z == posz) {
+      return f->second;
+    }
+  }
+  return scan_at(posx, posy, posz);
+}
+
+Entity* Entity_pool::scan_at(int posx, int posy, int posz)
 {
   for (std::list<Entity*>::iterator it = instances.begin();
        it != instances.end();

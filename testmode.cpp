@@ -120,9 +120,14 @@ void Game::script_report()
       pf << "perf:";
       for (int p = 0; p < PERF_MAX; p++) {
         if (!PERF_COUNT[p]) continue;
-        char buf[64];
-        snprintf(buf, sizeof(buf), " %s %.2f avg %.1f worst", perf_phase_name(p).c_str(),
-                 PERF_TOTAL[p] / PERF_COUNT[p], PERF_WORST[p]);
+        char buf[96];
+        if (p >= PERF_VICTIM) {      // many calls a turn: the total per monster phase
+          snprintf(buf, sizeof(buf), " %s %.2f/turn (%ld calls)", perf_phase_name(p).c_str(),
+                   PERF_TOTAL[p] / std::max(1L, PERF_COUNT[PERF_MONSTERS]), PERF_COUNT[p]);
+        } else {
+          snprintf(buf, sizeof(buf), " %s %.2f avg %.1f worst", perf_phase_name(p).c_str(),
+                   PERF_TOTAL[p] / PERF_COUNT[p], PERF_WORST[p]);
+        }
         pf << buf << " |";
       }
       out << pf.str() << "\n";
@@ -212,6 +217,13 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
           return;
         }
       }
+    }
+  }
+// {perfreset:x}: start the timing over (skip a teleport's first turns)
+  if (cmd == "perfreset") {
+    for (int p = 0; p < PERF_MAX; p++) {
+      PERF_TOTAL[p] = PERF_WORST[p] = 0;
+      PERF_COUNT[p] = 0;
     }
   }
 // {hull:n}: knock the boat's hull down to n (0 sinks her)

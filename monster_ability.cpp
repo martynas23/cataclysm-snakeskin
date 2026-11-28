@@ -208,6 +208,7 @@ bool Monster_ability_summon::effect(Monster* user)
 
     int index = rng(0, valid_targets.size() - 1);
     mon->pos = valid_targets[index];
+    GAME.entities.index_moved(mon, Tripoint(-1, -1, -1));
     valid_targets.erase( valid_targets.begin() + index );
     GAME.entities.add_entity(mon);
 
@@ -591,7 +592,9 @@ bool Monster_ability_teleport::effect(Monster* user)
 
   int index = rng(0, valid_targets.size() - 1);
   Tripoint new_pos = valid_targets[index];
+  Tripoint old_pos = user->pos;
   user->pos = new_pos;
+  GAME.entities.index_moved(user, old_pos);
 
   bool see_new = GAME.player->can_sense(user);
 

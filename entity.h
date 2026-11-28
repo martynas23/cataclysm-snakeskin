@@ -389,10 +389,21 @@ public:
 
   Entity* closest_seen_by(Entity* observer, int range = -1);
 
+// Snakeskin: a positions grid so entity_at() isn't a walk through every
+// creature (a mainland horde is ~1500).  Live between index_begin/index_end
+// (the monster turn, drawing); move_to, add and erase keep it current.  It
+// holds uids, and a stale cell just falls back to the old scan.
+  void index_begin(int w, int h);
+  void index_end();
+  void index_moved(Entity* e, Tripoint from);
+
   std::list<Entity*> instances;
 private:
+  Entity* scan_at(int posx, int posy, int posz);
   std::map<int,Entity*> uid_map;
   int next_uid;
+  int index_depth, grid_w, grid_h;
+  std::vector<int> grid;     // uid + 1 of who stands there, 0 = nobody
 };
   
 #endif

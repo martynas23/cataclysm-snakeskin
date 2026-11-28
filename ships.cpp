@@ -829,7 +829,9 @@ bool Game::crew_return(Monster* m)
   if (best <= 1 || unseen) {
     for (int i = 0; i < hull.size(); i++) {
       if (!entities.entity_at(hull[i])) {
+        Tripoint was = m->pos;
         m->pos = hull[i];
+        entities.index_moved(m, was);
         si.ashore.erase(m->uid);
         m->use_ap(100);
         return true;

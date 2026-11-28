@@ -312,15 +312,34 @@ void Monster::make_plans()
     return;
   }
   Entity_AI AI = get_AI();
+  Entity* old_target = plan.target_entity;
+  std::vector<Tripoint> old_path = plan.path.get_points();
   bool found_goal = false;
-  for (int i = 0; !found_goal && i < AI.goals.size(); i++) {
-    found_goal = try_goal(AI.goals[i]);
+  {
+    Perf_timer pt(PERF_VICTIM);
+    for (int i = 0; !found_goal && i < AI.goals.size(); i++) {
+      found_goal = try_goal(AI.goals[i]);
+    }
   }
   if (!found_goal) {
 // TODO: Straight line / pinball wandering
-  } else {
-    plan.generate_path_to_target(AI, pos);
+    return;
   }
+// Snakeskin: the dead don't plan a route from afar - they shamble straight at
+// what they want (take_turn steps them); a path only once they're close
+  bool dead = type && type->genus && type->genus->name == "zombies";
+  if (dead && rl_dist(pos, plan.target_point) > 10) {
+    plan.path.clear();
+    return;
+  }
+// A path to the same target that still ends next to it is good for now
+  if (old_target && plan.target_entity == old_target && !old_path.empty() &&
+      rl_dist(old_path.back(), plan.target_point) <= 1 &&
+      rl_dist(old_path.front(), pos) <= 1) {
+    return;
+  }
+  Perf_timer pt(PERF_PATH);
+  plan.generate_path_to_target(AI, pos);
 }
 
 bool Monster::try_goal(AI_goal goal)
@@ -363,6 +382,8 @@ bool Monster::pick_attack_victim()
        it != pool->instances.end();
        it++) {
     Entity* tmp = (*it);
+// Snakeskin: nobody past 60 tiles can be sensed anyway; a horde is thousands
+    if (std::abs(tmp->pos.x - pos.x) > 60 || std::abs(tmp->pos.y - pos.y) > 60) continue;
 // Not us, not in our genus, and we can sense them
     if (is_enemy(tmp) && can_sense(tmp)) {
       int dist = rl_dist(pos, tmp->pos);
@@ -532,7 +553,42 @@ void Monster::take_turn()
   } else if (special_timer <= 0 && plan.target_entity &&
              can_attack_ranged(plan.target_entity)) {
 
+    Perf_timer pt(PERF_ACT);
     attack_ranged(plan.target_entity, pick_ranged_attack(plan.target_entity));
+
+  } else if (plan.path.empty() && plan.target_point.x >= 0) {
+// Snakeskin: no path (far off): a step straight toward it, sidling round
+// whoever's in the way; smash what blocks the way
+    Tripoint goal = plan.target_point;
+    Tripoint best = pos;
+    int best_d = rl_dist(pos, goal), best_e = 999999;
+    Tripoint smash_at(-1, -1, -1);
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        Tripoint p(pos.x + dx, pos.y + dy, pos.z);
+        int d = rl_dist(p, goal);
+        int e = (p.x - goal.x) * (p.x - goal.x) + (p.y - goal.y) * (p.y - goal.y);
+        if (d > rl_dist(pos, goal)) continue;
+        if (can_move_to(GAME.map, p)) {
+          if (d < best_d || (d == best_d && e < best_e)) {
+            best_d = d;
+            best_e = e;
+            best = p;
+          }
+        } else if (d < rl_dist(pos, goal) && smash_at.x < 0 && can_smash(GAME.map, p) &&
+                   !GAME.entities.entity_at(p)) {
+          smash_at = p;
+        }
+      }
+    }
+    if (!(best == pos)) {
+      move_to(GAME.map, best);
+    } else if (smash_at.x >= 0) {
+      smash(GAME.map, smash_at);
+    } else {
+      pause();
+    }
 
   } else if (can_move_to(GAME.map, plan.next_step())) {
 

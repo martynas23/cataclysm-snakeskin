@@ -211,7 +211,8 @@ struct Ship_info
 // Snakeskin: where the time goes in a turn (test reports read it)
 enum Perf_phase { PERF_DRAW = 0, PERF_FIELDS, PERF_MONSTERS, PERF_SEA, PERF_SHIPS,
                   PERF_CLIMATE, PERF_CONTRACTS, PERF_BOAT, PERF_HUD, PERF_TILES,
-                  PERF_SHIFT, PERF_MINIMAP, PERF_NEARBY, PERF_MSGS, PERF_MAX };
+                  PERF_SHIFT, PERF_MINIMAP, PERF_NEARBY, PERF_MSGS, PERF_VICTIM,
+                  PERF_PATH, PERF_ACT, PERF_MAX };
 extern double PERF_TOTAL[PERF_MAX], PERF_WORST[PERF_MAX];
 extern long PERF_COUNT[PERF_MAX];
 struct Perf_timer

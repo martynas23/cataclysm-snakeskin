@@ -557,7 +557,8 @@ std::string perf_phase_name(int p)
 {
   const char* n[PERF_MAX] = { "draw", "fields", "monsters", "sea", "ships", "climate",
                               "contracts", "boat", "  hud", "  tiles", "map shift",
-                              "    minimap", "    in sight", "    messages" };
+                              "    minimap", "    in sight", "    messages",
+                              "  victims", "  paths", "  acts" };
   return (p >= 0 && p < PERF_MAX) ? n[p] : "?";
 }
 
@@ -1083,6 +1084,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
 void Game::move_entities()
 {
   clean_up_dead_entities();
+  entities.index_begin(MAP_SIZE * SUBMAP_SIZE, MAP_SIZE * SUBMAP_SIZE);
   //scent_map = map->get_dijkstra_map(player->pos, 15);
 // First, give all entities action points
   for (std::list<Entity*>::iterator it = entities.instances.begin();
@@ -1109,6 +1111,7 @@ void Game::move_entities()
       }
     }
   } while (!all_done);
+  entities.index_end();
 
   clean_up_dead_entities(); // Just in case an entity killed itself
 
@@ -1961,8 +1964,16 @@ void Game::set_temp_light_level(int level)
   }
 }
 
+// Snakeskin: entity_at() through the positions grid while a frame is drawn
+struct Entity_index_scope
+{
+  Entity_index_scope() { GAME.entities.index_begin(MAP_SIZE * SUBMAP_SIZE, MAP_SIZE * SUBMAP_SIZE); }
+  ~Entity_index_scope() { GAME.entities.index_end(); }
+};
+
 void Game::draw_all()
 {
+  Entity_index_scope index_scope;
   {
     Perf_timer pt(PERF_HUD);
     update_hud();

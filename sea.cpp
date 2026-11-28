@@ -448,7 +448,8 @@ void Game::sea_update()
         draw_all();
         if (cash >= fine &&
             query_yn("The cutter comes alongside. %s demand $%d for %s. "
-                     "Pay?", fac.c_str(), fine, grudge_text(pf, 2).c_str())) {
+                     "Pay?", capitalize(fac).c_str(), fine,
+                     grudge_text(pf, 2).c_str())) {
           cash -= fine;
           change_standing(pf, 25, false);
           add_msg("You pay %s $%d. They let you go - for now.", fac.c_str(),

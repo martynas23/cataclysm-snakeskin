@@ -71,12 +71,8 @@ int Game::faction_at(Tripoint local)
   if (!worldmap) {
     return -1;
   }
-  Tripoint a = to_absolute(local);
-  int id = worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
-  Hist_island* isl = worldmap->history.get_island(id);
-  int s = worldmap->history.settlement_near(id, Point(a.x / SUBMAP_SIZE,
-                                                      a.y / SUBMAP_SIZE));
-  if (!isl || s == -1) {
+  int s = settlement_at(local);     // falls back to the harbor next door
+  if (s == -1) {
     return -1;
   }
   return worldmap->history.settlements[s].faction;

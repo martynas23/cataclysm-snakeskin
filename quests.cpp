@@ -171,9 +171,19 @@ int Game::settlement_at(Tripoint local)
     return -1;
   }
   Tripoint a = to_absolute(local);
-  return worldmap->history.settlement_near(
-    worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE),
-    Point(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE));
+  Point wt(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
+  int s = worldmap->history.settlement_near(worldmap->get_island_id(wt.x, wt.y), wt);
+  if (s >= 0) return s;
+// Snakeskin: a gate post or a pier can stand on a world tile that isn't the
+// island's land (the harbor's sea side): take the living settlement next door
+  History &h = worldmap->history;
+  int best_d = 2;
+  for (int i = 0; i < h.settlements.size(); i++) {
+    if (h.settlements[i].state != SETTLEMENT_ALIVE) continue;
+    int d = rl_dist(h.settlements[i].pos, wt);
+    if (d < best_d) { best_d = d; s = i; }
+  }
+  return s;
 }
 
 // "6 wood planks", "8 tree branches"; names already plural or uncountable stay

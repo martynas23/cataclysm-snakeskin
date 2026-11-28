@@ -36,6 +36,8 @@ Item_type_clothing::Item_type_clothing()
   armor_pierce = 0;
   protection = 0;
   encumbrance = 0;
+  warmth = 0;
+  waterproof = false;
   for (int i = 0; i < BODY_PART_MAX; i++) {
     covers[i] = false;
   }
@@ -56,6 +58,9 @@ std::string Item_type_clothing::get_property_description()
       ret << body_part_name( Body_part(i) );
     }
   }
+  ret << std::endl;
+  ret << "<c=white>Warmth:<c=/> " << warmth;
+  if (waterproof) ret << "  <c=ltblue>waterproof<c=/>";
   ret << std::endl;
 
   ret << "<c=ltblue>Storage space: ";
@@ -444,6 +449,16 @@ bool Item_type_clothing::handle_data(std::string ident, std::istream &data)
 
   } else if (ident == "encumbrance:") {
     data >> encumbrance;
+    std::getline(data, junk);
+
+  } else if (ident == "warmth:") {
+    data >> warmth;
+    std::getline(data, junk);
+
+  } else if (ident == "waterproof:") {
+    int v = 0;
+    data >> v;
+    waterproof = (v != 0);
     std::getline(data, junk);
 
   } else if (ident == "covers:") {

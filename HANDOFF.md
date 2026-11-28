@@ -490,6 +490,14 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Season visuals:** the tileset's seasonal and picked sprites are used. Plants stand on the neighbouring ground instead of a dirt square. Night and dusk tints scale the colours instead of adding to them.
   - **Night theft:** a guard catching a night thief is now verified by script.
 
+- **Weather, body temperature, confiscation (2026-11-28):**
+  - **Weather:** a weather system (clear, cloudy, fog, drizzle, rain, thunderstorm, snow, blizzard) weighted by season and local climate, drawn over the map.
+  - **Air temperature:** set by latitude, height, season, hour and weather.
+  - **Body temperature:** each body part warms or cools with clothing warmth, wetness (rain, spray, wading, swimming), shelter and fires. Very cold and freezing hurt the limbs (freezing reaches the head and torso too). Heat hurts the torso and head.
+  - **Clothing:** clothing has warmth; new oilskin coat, wool hat and wool mittens; a clothes page in the outfitter (Tab); a jean jacket in the starting clothes.
+  - **Confiscation:** a witness to a theft takes the goods back.
+  - **Test mode:** `D w` sets the weather.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

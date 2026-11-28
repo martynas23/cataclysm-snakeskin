@@ -414,6 +414,22 @@ int ware_price(const Ware &w, Faction_type ft)
 }
 const int NUM_WARES = sizeof(WARES) / sizeof(WARES[0]);
 
+// Snakeskin: the outfitter's second page (Tab): clothes for the weather
+const Ware CLOTHES[] = {
+  { "t shirt",         5, 0 }, { "tank top",        4, 0 },
+  { "dress shirt",    10, 0 }, { "wool sweater",   30, 0 },
+  { "jean jacket",    30, 0 }, { "leather jacket", 60, 0 },
+  { "puffy coat",     70, 0 }, { "oilskin coat",   55, 0 },
+  { "cap",             5, 0 }, { "cotton hat",      6, 0 },
+  { "wool hat",       12, 0 }, { "scarf",           8, 0 },
+  { "cotton gloves",   5, 0 }, { "work gloves",     8, 0 },
+  { "leather gloves", 15, 0 }, { "wool mittens",   12, 0 },
+  { "jeans",          15, 0 }, { "cargo pants",    18, 0 },
+  { "leather pants",  45, 0 }, { "sneakers",       15, 0 },
+  { "boots",          30, 0 },
+};
+const int NUM_CLOTHES = sizeof(CLOTHES) / sizeof(CLOTHES[0]);
+
 // What a buyer gives for one of your items
 int Game::item_value(Item &it)
 {
@@ -425,6 +441,11 @@ int Game::item_value(Item &it)
   for (int i = 0; i < NUM_WARES; i++) {
     if (n == WARES[i].item) {
       return std::max(1, WARES[i].price / 2) * each;   // stacks sell by count
+    }
+  }
+  for (int i = 0; i < NUM_CLOTHES; i++) {
+    if (n == CLOTHES[i].item) {
+      return std::max(1, CLOTHES[i].price / 2) * each;
     }
   }
   if (it.get_item_class() == ITEM_CLASS_MISC && it.get_type()) {
@@ -455,18 +476,23 @@ void Game::outfitter_menu(int s)
   Faction_type ft = h.factions[set.faction].type;
   int markup = 100;                     // see ware_price for who's cheap at what
   std::vector<int> stock;
-  for (int i = 0; i < NUM_WARES; i++) {
-    if (WARES[i].faction_mask == 0 || (WARES[i].faction_mask & (1 << ft))) {
-      if (ITEM_TYPES.lookup_name(WARES[i].item)) {
-        stock.push_back(i);
+  bool clothes = false;                 // Tab: provisions <-> clothes
+  const Ware* WARES = ::WARES;
+  while (true) {
+    WARES = clothes ? CLOTHES : ::WARES;
+    int count = clothes ? NUM_CLOTHES : NUM_WARES;
+    stock.clear();
+    for (int i = 0; i < count; i++) {
+      if (WARES[i].faction_mask == 0 || (WARES[i].faction_mask & (1 << ft))) {
+        if (ITEM_TYPES.lookup_name(WARES[i].item)) {
+          stock.push_back(i);
+        }
       }
     }
-  }
-  while (true) {
     w.clear();
     put(w, 1, 0, h.factions[set.faction].color, "OUTFITTER - " + set.name);
     put(w, 1, 1, c_yellow, "Cash $" + num(cash));
-    put(w, 1, 3, c_white, "FOR SALE");
+    put(w, 1, 3, c_white, clothes ? "FOR SALE - CLOTHES" : "FOR SALE");
 // Two columns of wares (a-z)
     for (int k = 0; k < stock.size() && k < 26; k++) {
       int col = k / 16, row = k % 16;
@@ -489,12 +515,17 @@ void Game::outfitter_menu(int s)
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);
     }
-    put(w, 1, 24, c_dkgray, "a-z: buy   A-P: sell from your pack   Esc: back");
+    put(w, 1, 24, c_dkgray, std::string("a-z: buy   A-P: sell from your pack   Tab: ") +
+        (clothes ? "provisions" : "clothes") + "   Esc: back");
     w.refresh();
     long ch = input();
     note = "";
     if (ch == KEY_ESC || ch == 'q') {
       return;
+    }
+    if (ch == '\t') {
+      clothes = !clothes;
+      continue;
     }
     if (ch >= 'a' && ch < 'a' + (int)std::min((int)stock.size(), 26)) {
       const Ware &wr = WARES[stock[ch - 'a']];

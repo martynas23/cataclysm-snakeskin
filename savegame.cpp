@@ -435,6 +435,12 @@ bool Game::save_game()
     }
   }
   out << "\n";
+// Weather and how warm and wet you are
+  out << "CLIMATE " << weather << " " << weather_until << " " << body_band;
+  for (int i = 0; i < HP_PART_MAX; i++) {
+    out << " " << body_heat[i] << " " << body_wet[i] << " " << body_clock[i];
+  }
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -827,6 +833,17 @@ bool Game::load_game(std::string world_name)
       in >> x >> y >> k;
       plants_picked[Point(x, y)] = k;
     }
+  }
+  in >> std::ws;
+  if (in.peek() == 'C') {                    // optional: CLIMATE
+    std::string ct;
+    in >> ct >> weather >> weather_until >> body_band;
+    for (int i = 0; i < HP_PART_MAX; i++) {
+      in >> body_heat[i] >> body_wet[i] >> body_clock[i];
+    }
+  } else {
+    weather = WEATHER_CLEAR;
+    weather_until = 0;
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters
     if (story_marks[i].first >= 0 && story_marks[i].first < quests.size()) {

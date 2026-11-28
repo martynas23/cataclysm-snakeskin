@@ -746,6 +746,7 @@ clothing
   armor_bash:  1
   encumbrance: 1
   covers: head
+  warmth: 4
 done
 
 clothing
@@ -760,6 +761,7 @@ clothing
   armor_bash: 1
   armor_cut:  1
   covers: head
+  warmth: 2
 done
 
 clothing
@@ -772,6 +774,7 @@ clothing
   volume: 10
   armor_cut: 1
   covers: head
+  warmth: 1
 done
 
 clothing
@@ -787,6 +790,7 @@ clothing
   armor_bash: 8
   armor_cut: 12
   armor_pierce: 18
+  warmth: 2
 done
 
 clothing
@@ -805,6 +809,7 @@ clothing
   armor_pierce: 18
   bash:    8
   to_hit: -1
+  warmth: 3
 done
 
 clothing
@@ -851,6 +856,7 @@ clothing
   armor_bash:  10
   armor_cut:    8
   armor_pierce: 3
+  warmth: 2
 done
 
 clothing
@@ -881,6 +887,7 @@ clothing
   protection:   2
   encumbrance:  1
   covers: mouth
+  warmth: 5
 done
 
 clothing
@@ -894,6 +901,7 @@ clothing
   volume: 3
   protection: 1
   covers: mouth
+  warmth: 1
 done
 
 clothing
@@ -906,6 +914,7 @@ clothing
   volume: 10
   armor_bash: 1
   covers: torso
+  warmth: 2
 done
 
 clothing
@@ -918,6 +927,7 @@ clothing
   volume: 14
   armor_bash: 1
   covers: torso arms
+  warmth: 3
 done
 
 clothing
@@ -929,6 +939,7 @@ clothing
   weight: 1
   volume: 6
   covers: torso
+  warmth: 1
 done
 
 clothing
@@ -943,6 +954,7 @@ clothing
   armor_cut:     2
   encumbrance:   1
   covers: torso arms
+  warmth: 10
 done
  
 clothing
@@ -959,6 +971,7 @@ clothing
   armor_pierce:  4
   encumbrance:   2
   covers: torso arms
+  warmth: 9
 done
 
 clothing
@@ -976,6 +989,7 @@ clothing
   armor_pierce:  2
   encumbrance:   1
   covers: torso arms
+  warmth: 6
 done
 
 clothing
@@ -990,6 +1004,7 @@ clothing
   armor_bash:    5
   encumbrance:   2
   covers: torso arms
+  warmth: 18
 done
 
 clothing
@@ -1007,6 +1022,7 @@ clothing
   encumbrance:  2
   covers: hands
   flags: plural
+  warmth: 4
 done
 
 clothing
@@ -1021,6 +1037,7 @@ clothing
   encumbrance:  1
   covers: hands
   flags: plural
+  warmth: 3
 done
 
 clothing
@@ -1037,6 +1054,7 @@ clothing
   encumbrance:  2
   covers: hands
   flags: plural
+  warmth: 5
 done
 
 clothing
@@ -1051,6 +1069,7 @@ clothing
   encumbrance: 2
   covers: hands
   flags: plural
+  warmth: 1
 done
 
 clothing
@@ -1066,6 +1085,7 @@ clothing
   armor_pierce: 1
   covers: legs
   flags: plural
+  warmth: 4
 done
 
 clothing
@@ -1082,6 +1102,7 @@ clothing
   encumbrance:  1
   covers: legs
   flags: plural
+  warmth: 4
 done
 
 clothing
@@ -1099,6 +1120,7 @@ clothing
   encumbrance:  3
   covers: legs
   flags: plural
+  warmth: 7
 done
 
 clothing
@@ -1110,6 +1132,7 @@ clothing
   weight: 3
   volume: 6
   covers: legs
+  warmth: 1
 done
 
 clothing
@@ -1125,6 +1148,7 @@ clothing
   encumbrance: -1
   covers: feet
   flags: plural
+  warmth: 2
 done
 
 clothing
@@ -1141,6 +1165,7 @@ clothing
   encumbrance: 1
   covers: feet
   flags: plural
+  warmth: 2
 done
 
 clothing
@@ -1158,6 +1183,7 @@ clothing
   encumbrance: 2
   covers: feet
   flags: plural
+  warmth: 5
 done
 
 clothing
@@ -1176,6 +1202,7 @@ clothing
   encumbrance: 3
   covers: feet
   flags: plural
+  warmth: 5
 done
 
 clothing
@@ -4965,4 +4992,47 @@ food
   volume:  2
   food:   8
   water:   8
+done
+
+# Snakeskin: weather gear
+
+clothing
+  name: oilskin coat
+  description:
+    A long sailor's coat of oiled canvas, lined with wool.  Rain runs off it.
+  done
+  glyph: [ yellow black
+  weight: 12
+  volume: 40
+  armor_bash: 2
+  armor_cut: 2
+  encumbrance: 2
+  covers: torso arms
+  warmth: 10
+  waterproof: 1
+done
+
+clothing
+  name: wool hat
+  description:
+    A thick knitted hat that comes down over the ears.
+  done
+  glyph: [ ltgray black
+  weight: 1
+  volume: 4
+  covers: head
+  warmth: 7
+done
+
+clothing
+  name: wool mittens
+  description:
+    Knitted mittens.  Clumsy, but your fingers stay warm.
+  done
+  glyph: [ ltgray black
+  weight: 1
+  volume: 3
+  encumbrance: 1
+  covers: hands
+  warmth: 7
 done

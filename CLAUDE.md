@@ -74,7 +74,9 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `{text:x}` -> text grid of the screen; `{map:x}` -> the whole loaded 325x325 local map as glyphs
   (`@` you, `B` hull, sight ignored; testmode.cpp); `{turn:label}` -> log note with turn, action
   points, position and the terrain underfoot (time step costs with it); `{note:..}`; `{N}` ignored.
-  log.txt also lists every monster within 30 tiles (name, position, asleep/posted/hostile). The run ends when keys run
+  log.txt also lists every monster within 30 tiles (name, position, asleep/posted/hostile), and a
+  `climate:` line (weather, air, base, local mean, body heat and wetness per part) plus worn items.
+  Spawning items with `D i` inside a settlement counts as theft (they get taken back) - test elsewhere. The run ends when keys run
   out: `<out>/final.png`, `final.txt`, `log.txt` (world, turn, position, HP, cash, boat, quests,
   contracts, every message, every popup/query text, debugmsgs). Default out dir `testout/run`
   (gitignored). Exe flags behind it: `--keys --script <file> --load <world> --new --seed <n> --out
@@ -105,7 +107,9 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `c` chart the whole sea + know every harbor, `?` map info, `b` place bonus, `l` merchant lugger
   alongside, `s` finish the current storyline chapter (pays it; chapter 5 runs the finale),
   `g` go to (`story`, `home`, `sea` = calm open water, `storm`, a harbor name prefix, or `x,y`; shifts
-  the map like sailing, boat comes along if aboard), `t` skip N hours (480 = a season).
+  the map like sailing, boat comes along if aboard), `t` skip N hours (480 = a season; also rerolls
+  the weather), `w` set the weather 0-7 (clear cloudy fog drizzle rain thunder snow blizzard; snow
+  only where the air is at or below freezing).
 - Playing through by script (what worked): a scratch `play.ps1` that loads a save, plays keys, saves
   (`{esc}{esc}{esc}Sy`). Hunting from the deck: `.....v~{esc}` repeated (with nothing in sight Enter does
   nothing and the aim cursor stays open - the Esc closes it). Going ashore: `H`, a direction, `y`.
@@ -178,6 +182,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
+| `climate.cpp` | Weather (`weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
 | `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
 | `cargo.cpp` | Cargo crates mirrored as inventory items |
@@ -395,6 +400,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   (15 by day). Smashing is loud and wakes people; picking things up is quiet. HUD/list/look show
   "asleep", tiles draw a z.
 - Property includes the harbor tile itself (office, warehouses, crates), not only village footprints.
+- Caught stealing (`theft_check` -> `property_crime` returns the witness): `confiscate` compares what
+  you carry with a `carried_snapshot` taken before the pickup and puts everything gained (new items,
+  extra count or charges) back where it came from: "<witness> takes it back from you." Pickups, `e`
+  on containers and fruit picking all go through it.
 
 ### 6.14 Biomes and ground (2026-11-28)
 - `assign_biomes` (worldmap_generate.cpp) after ocean/lake/rocky/swamp/fungus: a rain-shadow noise
@@ -426,6 +435,32 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   evergreen (pine: no autumn turn), heather (purple-brown), ash (grey), sand, water, built; a standing
   plant on sand/ash takes that class. `daylight_tint` scales channels (no additive tint: unlit black
   stays black).
+
+### 6.15 Weather and body temperature (climate.cpp)
+- Weather (saved): clear, cloudy, fog, drizzle, rain, thunderstorm, snow, blizzard. A new spell every
+  1-6 h, weighted by season and local terrain (desert 15% of the rain, scrub 50%, swamp/mangrove/deep
+  forest 150%), with a pull to keep the current one. Rain becomes snow and thunder a blizzard when the
+  base air is <= 0.5 C. Sea storms (`storm_left`) and fog banks (`fog_left`) override it. Messages
+  on change ("It starts to rain.", "Fog rolls in."...). Light cap (sight): fog 5, blizzard 6, thunder
+  12, rain 16, snow 18, drizzle 24.
+- Air: worldgen mean temperature of the tile (latitude, height) + season (+-9 C sine, peak
+  midsummer) + hour (+-4, peak 15:00; halved under cloud; desert +5 and +-9, scrub +2 and +-6) +
+  weather (rain -3, thunder -5, blizzard -6, clear night -2) - 2 aboard. Home island: spring ~10 C by
+  day, ~4 at night; winter days ~6; the far north goes well below freezing.
+- Body (per HP part, once a minute): felt = air (indoors pulled halfway to 18) + clothing warmth
+  (`warmth:` per item, hands/feet/face count half; halved when wet) - wet/10 (+12 near a fire field);
+  under water (swimming, or legs when wading) felt = sea temperature. Heat drifts 10%/min toward
+  (felt-16)*4 below 16 or (felt-30)*5 above 30, clamped +-100. Bands +-25/50/75: cold/very
+  cold/freezing, warm/hot/scorching. Very cold hurts limbs (1 HP / 12 min), freezing everything
+  (limbs 1 / 3 min, head/torso 1 / 6 min); hot hurts the torso, scorching head and torso.
+  Wetness: rain 1/3/5 per minute outdoors (waterproof cover /5), spray aboard in rough water +2;
+  dries 1-6 per minute (warm, indoors, fire). Getting very cold/hot or taking damage cancels any
+  activity (waiting, sleeping, work). HUD status line: "Rain, 4 C  Soaked  Very cold: head arms".
+- Tiles pass 4c: overcast dims and greys the view, fog/blizzard whiten seen tiles with distance,
+  rain streaks / snowflakes (shadowed) except over indoor tiles, lightning flashes in thunderstorms.
+- Clothing: every piece has `warmth`; new oilskin coat (10, waterproof), wool hat (7), wool
+  mittens (7). Outfitter page 2 (Tab) sells 21 clothes. Starting clothes include a jean jacket.
+- Player only: NPCs and monsters don't feel the weather.
 
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
@@ -460,7 +495,8 @@ Order: `SNAKESKIN_SAVE 1` / world data (`Worldmap::save_data`) / history (`Histo
 overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`, optional `START island settlement`) / `GAME 1` / time / uids / player (name, pos,
 stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / contracts / standing /
 `GRUDGE` / `HOME` / `STORY` / `TRIBUTE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
-`CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / optional `PICKED` / `END`.
+`CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / optional `PICKED` /
+optional `CLIMATE weather until band (heat wet clock) x7` / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
 - Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
   tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts

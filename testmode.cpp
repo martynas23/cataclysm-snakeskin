@@ -102,6 +102,18 @@ void Game::script_report()
     out << "creatures on map: " << hostile << " hostile (nearest " <<
            (hostile ? near_d : -1) << "), " << other << " others; unspawned here " <<
            pending << "\n";
+// The weather and how warm and wet you are, per part (head torso arms legs)
+    out << "climate: " << weather_name(weather_now()) << " air " << air_temperature() <<
+           " base " << base_air_temperature() << " local mean " <<
+           worldmap->get_temperature(player_world_tile().x, player_world_tile().y) <<
+           " heat";
+    for (int p = 1; p < HP_PART_MAX; p++) out << " " << body_heat[p];
+    out << " wet";
+    for (int p = 1; p < HP_PART_MAX; p++) out << " " << body_wet[p];
+    out << "\n";
+    for (int i = 0; i < player->items_worn.size(); i++) {
+      out << "  worn: " << player->items_worn[i].get_name() << "\n";
+    }
 // Who is close by: name, where (local), asleep/posted
     for (std::list<Entity*>::iterator it = entities.instances.begin();
          it != entities.instances.end(); it++) {

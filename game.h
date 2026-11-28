@@ -180,6 +180,12 @@ int helm_slot(int cls);
 Point slot_offset(int cls, Point uv, int hx, int hy);
 Point slot_of_offset(int cls, Point off, int hx, int hy);
 const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2, GRUDGE_DAMAGE = 4;
+
+// climate.cpp: the weather (values are saved)
+enum Weather_kind { WEATHER_CLEAR = 0, WEATHER_CLOUDY, WEATHER_FOG, WEATHER_DRIZZLE,
+                    WEATHER_RAIN, WEATHER_THUNDER, WEATHER_SNOW, WEATHER_BLIZZARD,
+                    WEATHER_MAX };
+std::string weather_name(int w);
 // Snakeskin: tiles (tiles.cpp)
 extern bool TILES_MODE;
 extern int TILE_ZOOM;      // drawn tile size in pixels
@@ -371,7 +377,25 @@ public:
   bool adjacent_fits(Tripoint t, int kind);
 // Taking or breaking what belongs to a settlement, seen by its people
   int property_owner(Tripoint local);     // faction, or -1
-  void property_crime(Tripoint where, int kind);
+  Entity* property_crime(Tripoint where, int kind);   // the witness, or NULL
+// What you carry, by uid -> (count, charges), to give back what was stolen
+  std::map<int, std::pair<int, int> > carried_snapshot();
+  void confiscate(const std::map<int, std::pair<int, int> > &before, Tripoint where,
+                  Entity* witness);
+  void theft_check(const std::map<int, std::pair<int, int> > &before, Tripoint where);
+// climate.cpp: weather, air temperature, and how warm or wet you are
+  int weather, weather_until;
+  int body_heat[HP_PART_MAX];          // -100 freezing .. 0 fine .. +100 scorching
+  int body_wet[HP_PART_MAX];           // 0 dry .. 100 soaked
+  int body_clock[HP_PART_MAX];         // builds up to a point of cold or heat damage
+  int body_band;                       // the worst band last told
+  int weather_now();
+  float base_air_temperature();
+  float air_temperature();
+  int weather_light_cap();
+  void weather_tick();
+  void body_tick();
+  std::string climate_hud();
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,
                      bool show_path, int minx, int miny, int maxx, int maxy);

@@ -32,6 +32,12 @@ Game::Game()
   throttle = 0;
   last_rough = 0;
   fog_left  = 0;
+  weather = WEATHER_CLEAR;
+  weather_until = 0;
+  body_band = 0;
+  for (int i = 0; i < HP_PART_MAX; i++) {
+    body_heat[i] = body_wet[i] = body_clock[i] = 0;
+  }
   tile_bullet_on = false;
   last_goal_tile = Point(-1, -1);
   last_sea_spawn = -1;
@@ -490,6 +496,8 @@ bool Game::main_loop()
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
   check_contracts();
   sea_update();
+  weather_tick();         // Snakeskin: the weather, and the cold or heat on you
+  body_tick();
   boat_part_effects();    // Snakeskin: nets, stills
   sync_cargo();
   if (check_player_death()) {
@@ -548,15 +556,17 @@ there.<c=/>", map->get_name(player->pos).c_str());
       } else if (map->item_count(player->pos) == 1) {
 // Only one item - no need for the interface
         std::vector<Item> *items = map->items_at(player->pos);
+        std::map<int, std::pair<int, int> > had = carried_snapshot();
         if (player->add_item( (*items)[0] )) {
           items->clear();
-          property_crime(player->pos, GRUDGE_THEFT);
+          theft_check(had, player->pos);
         }
       } else {
         int before = map->item_count(player->pos);
+        std::map<int, std::pair<int, int> > had = carried_snapshot();
         pickup_items(player->pos);
         if (map->item_count(player->pos) < before) {
-          property_crime(player->pos, GRUDGE_THEFT);
+          theft_check(had, player->pos);
         }
       }
       break;
@@ -1933,6 +1943,7 @@ void Game::update_hud()
             "<c=/> (seaworthy " << seaworthiness() << "/" << need << ")\n";
     }
   }
+  st << climate_hud() << "\n";
   std::string ail = player->get_all_status_text();
   if (!ail.empty()) {
     st << ail;
@@ -2178,10 +2189,22 @@ active items!");
       add_msg("The whole sea is charted.");
       break;
 
+    case DEBUG_ACTION_WEATHER: {             // test mode: set the weather
+      int wn = int_input_popup("Weather 0-7 (clear cloudy fog drizzle rain thunder snow blizzard):");
+      if (wn >= 0 && wn < WEATHER_MAX) {
+        weather = (wn == WEATHER_SNOW) ? WEATHER_RAIN : (wn == WEATHER_BLIZZARD) ?
+                  WEATHER_THUNDER : wn;      // snow is rain in the cold
+        weather_until = time.get_turn() + HOURS(6);
+        add_msg("(debug) %s, %d C.", weather_name(weather_now()).c_str(),
+                (int)air_temperature());
+      }
+    } break;
+
     case DEBUG_ACTION_TIME_SKIP: {           // test mode: move the clock on
       int hours = int_input_popup("Hours to skip (480 = a season):");
       if (hours > 0) {
         time += HOURS(hours);
+        weather_until = 0;                   // fresh weather for the new day
         add_msg("(debug) It is now %s.", time.get_text().c_str());
       }
     } break;
@@ -2920,6 +2943,10 @@ int Game::get_light_level()
   if (fog_left > 0 && aboard && ret > 4) {
     ret = 4;                    // Snakeskin: fog at sea
   }
+  int cap = weather_light_cap();  // fog, rain and snow close the view in
+  if (ret > cap) {
+    ret = cap;
+  }
   return ret;
 }
 
@@ -3219,9 +3246,10 @@ void Game::interact_adjacent()
     return;
   }
   int before = map->item_count(t);
+  std::map<int, std::pair<int, int> > had = carried_snapshot();
   examine_tile(t);
   if (map->item_count(t) < before) {
-    property_crime(t, GRUDGE_THEFT);
+    theft_check(had, t);
   }
 }
 
@@ -3252,11 +3280,11 @@ int Game::property_owner(Tripoint local)
 // You took (GRUDGE_THEFT) or broke (GRUDGE_DAMAGE) something of a
 // settlement's.  If one of its people saw it, they hold it against you; do it
 // often enough and their guards come for you.  Unseen, nobody knows.
-void Game::property_crime(Tripoint where, int kind)
+Entity* Game::property_crime(Tripoint where, int kind)
 {
   int fac = property_owner(where);
   if (fac < 0) {
-    return;
+    return NULL;
   }
   Entity* witness = NULL;
   for (std::list<Entity*>::iterator it = entities.instances.begin();
@@ -3274,7 +3302,7 @@ void Game::property_crime(Tripoint where, int kind)
     }
   }
   if (!witness) {
-    return;
+    return NULL;
   }
   int before = get_standing(fac);
   add_grudge(fac, kind);
@@ -3290,6 +3318,76 @@ void Game::property_crime(Tripoint where, int kind)
   if (before > -40 && get_standing(fac) <= -40) {
     add_msg("<c=red>%s have had enough of you!<c=/>",
             worldmap->history.factions[fac].name.c_str());
+  }
+  return witness;
+}
+
+// Snakeskin: everything you carry, by uid -> (count, charges)
+std::map<int, std::pair<int, int> > Game::carried_snapshot()
+{
+  std::map<int, std::pair<int, int> > ret;
+  for (int i = 0; i < player->inventory.size(); i++) {
+    Item &it = player->inventory[i];
+    ret[it.get_uid()] = std::make_pair(it.count, it.charges);
+  }
+  if (player->weapon.is_real()) {
+    ret[player->weapon.get_uid()] = std::make_pair(player->weapon.count,
+                                                   player->weapon.charges);
+  }
+  return ret;
+}
+
+// You took something and were seen: report it, and hand it back
+void Game::theft_check(const std::map<int, std::pair<int, int> > &before, Tripoint where)
+{
+  Entity* witness = property_crime(where, GRUDGE_THEFT);
+  if (witness) {
+    confiscate(before, where, witness);
+  }
+}
+
+// The witness takes back whatever you gained since `before` and puts it
+// where it was
+void Game::confiscate(const std::map<int, std::pair<int, int> > &before, Tripoint where,
+                      Entity* witness)
+{
+  if (map->move_cost(where) == 0) {
+    where = player->pos;
+  }
+  int taken = 0;
+  for (int i = 0; i < player->inventory.size(); i++) {
+    Item &it = player->inventory[i];
+    std::map<int, std::pair<int, int> >::const_iterator had = before.find(it.get_uid());
+    if (had == before.end()) {
+      Item back = it;
+      player->inventory.erase(player->inventory.begin() + i);
+      i--;
+      map->add_item(back, where);
+      taken++;
+    } else if (it.count > had->second.first) {
+      Item back = it;
+      back.count = it.count - had->second.first;
+      it.count = had->second.first;
+      map->add_item(back, where);
+      taken++;
+    } else if (it.charges > had->second.second) {
+      Item back = it;
+      back.charges = it.charges - had->second.second;
+      it.charges = had->second.second;
+      map->add_item(back, where);
+      taken++;
+    }
+  }
+  if (player->weapon.is_real() &&
+      before.find(player->weapon.get_uid()) == before.end()) {
+    Item back = player->weapon;
+    player->weapon = Item();
+    map->add_item(back, where);
+    taken++;
+  }
+  if (taken > 0) {
+    add_msg("%s takes it back from you.",
+            capitalize(witness->get_name_to_player()).c_str());
   }
 }
 

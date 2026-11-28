@@ -83,6 +83,7 @@ bool Game::harvest_plant(Tripoint local)
   if (!type) {
     return true;
   }
+  std::map<int, std::pair<int, int> > had = carried_snapshot();
   int n = rng(f->lo, f->hi);
   for (int i = 0; i < n; i++) {
     Item it(type);
@@ -93,6 +94,6 @@ bool Game::harvest_plant(Tripoint local)
   }
   plants_picked[Point(abs.x, abs.y)] = season_key(time);
   player->use_ap(150);
-  property_crime(local, GRUDGE_THEFT);
+  theft_check(had, local);
   return true;
 }

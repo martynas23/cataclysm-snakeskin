@@ -120,6 +120,8 @@ public:
   int protection; // Protection from Status_effects that use this vector
   int encumbrance;
   bool covers[BODY_PART_MAX];
+  int warmth;        // Snakeskin: degrees C it adds on the parts it covers
+  bool waterproof;   // keeps the rain off what it covers
 
 };
 

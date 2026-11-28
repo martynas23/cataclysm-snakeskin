@@ -71,3 +71,4 @@ l         = spawn_merchant
 s         = story_step
 g         = teleport
 t         = time_skip
+w         = set_weather

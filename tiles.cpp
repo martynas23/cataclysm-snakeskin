@@ -1624,6 +1624,83 @@ void Game::draw_tiles_view()
 // Pass 4b: the light of the hour over everything in the view
   daylight_tint(cv.px, cv.w, pw, ph, time.daylight(), time.get_hour() >= 12);
 
+// Pass 4c: the weather - grey skies, fog thickening with distance, rain and
+// snow falling (not indoors), lightning
+  {
+    int wn = weather_now();
+    int dim = 256;
+    switch (wn) {
+      case WEATHER_CLOUDY:   dim = 236; break;
+      case WEATHER_DRIZZLE:  dim = 224; break;
+      case WEATHER_RAIN:     dim = 206; break;
+      case WEATHER_THUNDER:  dim = 184; break;
+      case WEATHER_SNOW:     dim = 232; break;
+      case WEATHER_BLIZZARD: dim = 220; break;
+    }
+    bool flash = (wn == WEATHER_THUNDER && hash3(turn, 3, 11) % 37 == 0);
+    int pcx = ox + (player->pos.x - x0) * TW_DRAW + TW_DRAW / 2;
+    int pcy = oy + (player->pos.y - y0) * TH_DRAW + TH_DRAW / 2;
+    if (dim < 256 || wn == WEATHER_FOG || wn == WEATHER_BLIZZARD || flash) {
+      for (int y = 0; y < ph; y++) {
+        unsigned int* row = cv.px + y * cv.w;
+        for (int x = 0; x < pw; x++) {
+          unsigned int c = row[x];
+          int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+          int lum = (r * 3 + g * 6 + b) / 10;
+          r = (r * 3 + lum) / 4; g = (g * 3 + lum) / 4; b = (b * 3 + lum) / 4;   // greyer
+          r = r * dim >> 8; g = g * dim >> 8; b = b * dim >> 8;
+          int scx = (x - ox) / TW_DRAW, scy = (y - oy) / TH_DRAW;
+          bool in_sight = x >= ox && y >= oy && scx < cols && scy < rows &&
+                          seen[scx * rows + scy];
+          if ((wn == WEATHER_FOG || wn == WEATHER_BLIZZARD) && in_sight) {
+            float d = sqrtf((float)((x - pcx) * (x - pcx) + (y - pcy) * (y - pcy))) /
+                      TW_DRAW;
+            int a = std::min(230, (int)(d * (wn == WEATHER_FOG ? 38 : 30)));
+            int fr = 150, fg = 156, fb = 162;
+            if (time.daylight() < 0.5f) { fr = 40; fg = 46; fb = 56; }
+            if (c == 0) a = 0;                  // the unseen dark stays dark
+            r += (fr - r) * a / 256; g += (fg - g) * a / 256; b += (fb - b) * a / 256;
+          }
+          if (flash && c != 0) {
+            r = std::min(255, r * 3 / 2 + 50); g = std::min(255, g * 3 / 2 + 50);
+            b = std::min(255, b * 3 / 2 + 60);
+          }
+          row[x] = (r << 16) | (g << 8) | b;
+        }
+      }
+    }
+    int drops = 0;
+    bool snow = (wn == WEATHER_SNOW || wn == WEATHER_BLIZZARD);
+    if (wn == WEATHER_DRIZZLE) drops = pw * ph / 1400;
+    if (wn == WEATHER_RAIN)    drops = pw * ph / 500;
+    if (wn == WEATHER_THUNDER) drops = pw * ph / 260;
+    if (wn == WEATHER_SNOW)    drops = pw * ph / 700;
+    if (wn == WEATHER_BLIZZARD) drops = pw * ph / 200;
+    for (int i = 0; i < drops; i++) {
+      unsigned int h = hash3(i, turn, 7);
+      int x = h % pw, y = (h >> 11) % ph;
+      int cx = (x - ox) / TW_DRAW, cy = (y - oy) / TH_DRAW;
+      if (cx < 0 || cy < 0 || cx >= cols || cy >= rows || !seen[cx * rows + cy]) continue;
+      if (map->has_flag(TF_INDOORS, Tripoint(x0 + cx, y0 + cy, z))) continue;
+      if (snow) {
+        int s = (wn == WEATHER_BLIZZARD && (h >> 28) % 2) ? 3 : 2;
+        for (int dx = 0; dx < s; dx++) {              // a faint shadow, so flakes
+          cv.blend(x + dx + 1, y + s, 0x404858, 120);  // show against the snow
+        }
+        for (int dy = 0; dy < s; dy++) {
+          for (int dx = 0; dx < s; dx++) {
+            cv.blend(x + dx - (wn == WEATHER_BLIZZARD ? dy * 2 : 0), y + dy, 0xF2F6FF, 210);
+          }
+        }
+      } else {
+        int len = 5 + (h >> 24) % 5;
+        for (int k = 0; k < len; k++) {
+          cv.blend(x - k / 3, y + k, 0xB4C4DC, 110);
+        }
+      }
+    }
+  }
+
 // Pass 5: overlays (aiming marks, markers), the selector path and cursor
   for (int cx = 0; cx < cols; cx++) {
     for (int cy = 0; cy < rows; cy++) {

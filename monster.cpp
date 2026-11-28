@@ -217,6 +217,12 @@ void Monster::drop_loot()
     drop_one(tops, 6, 75, pos);
     drop_one(bottoms, 4, 45, pos);
     drop_one(feet, 3, 30, pos);
+// The drowned went down in sea gear
+    if (n.find("drowned") != std::string::npos) {
+      const Loot sea[] = { { "oilskin coat", 12 }, { "sea boots", 15 }, { "sou'wester", 10 },
+                           { "fisherman's sweater", 15 }, { "wool socks", 15 } };
+      drop_from(sea, 5, pos);
+    }
     const Loot l[] = { { "rag", 30 }, { "rag", 15 } };
     drop_from(l, 2, pos);
     drop_one(pockets, 8, 20, pos);
@@ -231,8 +237,10 @@ void Monster::drop_loot()
     drop_one(shirts, 4, 80, pos);
     drop_one(shoes, 3, 60, pos);
     const Loot l[] = { { "jeans", 50 }, { "rag", 30 }, { "rope", 10 },
-                       { "bundle of money", 10 }, { "work gloves", 15 } };
-    drop_from(l, 5, pos);
+                       { "bundle of money", 10 }, { "work gloves", 15 },
+                       { "wool socks", 25 }, { "fisherman's sweater", 12 },
+                       { "wool hat", 15 }, { "sewing kit", 8 } };
+    drop_from(l, 9, pos);
     drop_one(tools, 9, 50, pos);
     drop_one(food, 6, 40, pos);
   } else if (n == "guard") {

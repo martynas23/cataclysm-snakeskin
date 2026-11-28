@@ -239,19 +239,19 @@ name: items_gun_accessories
 done
 
 name: items_hats
-  items: w:10 cap / w:10 cotton hat / w:5 fedora
+  items: w:10 cap / w:10 cotton hat / w:5 fedora / w:6 wool hat / w:5 straw hat / w:2 sou'wester
 done
 
 name: items_shirts
-  items: w:20 t shirt / w:18 dress shirt / w:15 tank top
+  items: w:20 t shirt / w:18 dress shirt / w:15 tank top / w:8 linen shirt / w:4 long johns
 done
 
 name: items_jackets
-  items: w:20 wool sweater / w:5 leather jacket / w:7 jean jacket / w:12 puffy coat
+  items: w:20 wool sweater / w:5 leather jacket / w:7 jean jacket / w:12 puffy coat / w:5 fisherman's sweater / w:3 oilskin coat
 done
 
 name: items_gloves
-  items: w:12 cotton gloves / w:10 leather gloves / w:1 work gloves
+  items: w:12 cotton gloves / w:10 leather gloves / w:1 work gloves / w:6 wool mittens
 done
 
 name: items_pants
@@ -260,15 +260,15 @@ done
 
 # Just shoes you'd find in a common clothing store - e.g. no steeltoed boots
 name: items_shoes
-  items: w:40 sneakers / w:30 oxfords / w:15 boots
+  items: w:40 sneakers / w:30 oxfords / w:15 boots / w:5 sea boots / w:15 wool socks
 done
 
 name: items_misc_clothing
-  items: w:20 backpack / w:30 purse / w:10 scarf / w:20 bandana
+  items: w:20 backpack / w:30 purse / w:10 scarf / w:20 bandana / w:6 wool blanket / w:4 sewing kit
 done
 
 name: items_all_clothes
-  items: w:3 cap / w:3 cotton hat / w:1 fedora / w:20 t shirt / w:18 dress shirt / w:15 tank top / w:3 cotton gloves / w:2 leather gloves / w:20 wool sweater / w:5 leather jacket / w:7 jean jacket / w:12 puffy coat / w:20 jeans / w:10 cargo pants / w:3 leather pants / w:15 skirt / w:20 sneakers / w:15 oxfords / w:8 boots / w:4 backpack / w:6 purse / w:5 scarf / w:3 bandana
+  items: w:3 cap / w:3 cotton hat / w:1 fedora / w:20 t shirt / w:18 dress shirt / w:15 tank top / w:3 cotton gloves / w:2 leather gloves / w:20 wool sweater / w:5 leather jacket / w:7 jean jacket / w:12 puffy coat / w:20 jeans / w:10 cargo pants / w:3 leather pants / w:15 skirt / w:20 sneakers / w:15 oxfords / w:8 boots / w:4 backpack / w:6 purse / w:5 scarf / w:3 bandana / w:4 wool hat / w:3 wool socks / w:3 long johns / w:3 fisherman's sweater / w:2 linen shirt / w:2 straw hat / w:3 wool blanket / w:2 sewing kit / w:1 wetsuit / w:1 sea boots
 done
 
 name: items_hard_liquor

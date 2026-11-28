@@ -181,6 +181,20 @@ Point slot_offset(int cls, Point uv, int hx, int hy);
 Point slot_of_offset(int cls, Point off, int hx, int hy);
 const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2, GRUDGE_DAMAGE = 4;
 
+// ships.cpp: vessels about their business at sea (kinds are saved)
+enum Ship_kind { SHIP_FISHER = 0, SHIP_TRADER, SHIP_PATROL, SHIP_NOMAD, SHIP_BANDIT,
+                 SHIP_KIND_MAX };
+struct Ship_info
+{
+  int faction, home, kind, cls;   // whose, from which settlement, what, hull class
+  int hx, hy;                     // heading
+  Point dest;                     // absolute tile she's steering for now
+  Point goal;                     // where she's really bound, once past you (-1: none)
+  int next_move;                  // turn of her next tile
+  bool sated;                     // a raider who's had what she came for
+  int stuck, best_d;              // moves without getting closer; closest yet
+};
+
 // climate.cpp: the weather (values are saved)
 enum Weather_kind { WEATHER_CLEAR = 0, WEATHER_CLOUDY, WEATHER_FOG, WEATHER_DRIZZLE,
                     WEATHER_RAIN, WEATHER_THUNDER, WEATHER_SNOW, WEATHER_BLIZZARD,
@@ -396,6 +410,18 @@ public:
   void weather_tick();
   void body_tick();
   std::string climate_hud();
+// ships.cpp
+  std::map<int, Ship_info> ships;        // monster uid -> the vessel she is
+  int ship_spawn_wait;                   // turn before which nobody new sails in
+  void ships_tick();                     // spawn out of sight, sail, fight, despawn
+  std::vector<Tripoint> ship_tiles(Tripoint centre, const Ship_info &si, int hx, int hy);
+  bool ship_at(Tripoint local, int ignore_uid = -1);
+  bool ship_hostile(Entity* ent);
+  bool ship_talk();                      // c aboard, alongside a ship
+  void ship_sunk(Entity* ent);
+  int  ship_paint(int faction);
+  Entity* ship_alongside(int max_d);
+  bool debug_spawn_ship(int kind);
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,
                      bool show_path, int minx, int miny, int maxx, int maxy);
@@ -410,7 +436,7 @@ public:
   bool people_hostile_at(Tripoint local);
   bool meet_islander(Entity* ent);        // talk / attack prompt
   void talk_to_islander(Entity* ent);   // the talk menu (quests.cpp)
-  void islander_rumour(Entity* ent);     // "what's the news?" (islanders.cpp)
+  void islander_rumour(Entity* ent, int ship_home = -1);     // "what's the news?" (islanders.cpp)
 // Crafting, construction, the boat editor (workshop.cpp)
   Work work;
   int sleep_hp;                        // hit points when you lay down

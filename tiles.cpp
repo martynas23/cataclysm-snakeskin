@@ -663,7 +663,8 @@ void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
 // painted), a pointed bow on the front row, a rail round the edge, and each
 // fitted part on its own tile.  At a diagonal heading the tiles stay square
 // and step, as CDDA's vehicles do.  (dcx, dcy): pixel centre of the deck
-// tile.  style: 0 yours, 1 raider, 2 patrol (a single tile, no deck).
+// tile.  style: 0 yours, 1 raider, 2 patrol (a single tile, no deck), 3 a ship
+// about her business (full hull, wood deck, rails in her owners' paint).
 void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
                  int cls, int plating, int paint,
                  const std::vector<std::string>* deck, int style)
@@ -672,7 +673,8 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
   if (hx == 0 && hy == 0) hx = 1;
   std::vector<Point> off;
   int beam = 1;
-  if (style == 0) {
+  bool ambient = (style == 3);
+  if (style == 0 || ambient) {
     beam = boat_beam(cls);
     off = boat_offsets(BOAT_CLASSES[cls].length, beam, hx, hy);
   } else {
@@ -691,8 +693,13 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
   int tr = 100, tg = 100, tb = 100;
   Hull_paint hp = paint_for(style == 1 ? HULL_RAIDER : style == 2 ? HULL_PATROL :
                             HULL_PLAYER, plating, paint);
+  if (ambient && paint > 0) {                // her owners' colour on the gunwale
+    hp.rr = hp.r; hp.rg = hp.g; hp.rb = hp.b;
+    hp.er = 44; hp.eg = 32; hp.eb = 20;
+  }
   if (style == 1) { tr = 62; tg = 52; tb = 48; }
   else if (style == 2) { base = "vp_trunk_floor"; tr = 96; tg = 100; tb = 106; }
+  else if (ambient) { tr = 104; tg = 98; tb = 92; }      // weathered wood
   else if (paint > 0) {
     base = "vp_trunk_floor";
     tr = std::max(20, std::min(200, hp.r * 100 / 150));
@@ -1581,6 +1588,57 @@ void Game::draw_tiles_view()
       } else if (ent->is_monster()) {
         Monster* mon = static_cast<Monster*>(ent);
         std::string name = mon->type ? mon->type->name : "";
+// Snakeskin: a ship about her business - a real hull in her owners' colours,
+// crew on deck, and a net in the water if she's fishing
+        if (ships.count(mon->uid)) {
+          const Ship_info &si = ships[mon->uid];
+          float cxp = px + TW_DRAW * 0.5f, cyp = py + TH_DRAW * 0.5f;
+          int paint = (si.kind == SHIP_BANDIT) ? 7 : ship_paint(si.faction);
+          draw_vessel(cv, cxp, cyp, si.hx, si.hy, si.cls, 0, paint, NULL, 3);
+          float ux = si.hx, uy = si.hy;
+          normalize(ux, uy);
+// Her owners' flag on a staff at the stern
+          {
+            Hull_paint fp = paint_for(HULL_PLAYER, 0, paint);
+            float back = (BOAT_CLASSES[si.cls].length / 2) * TW_DRAW;
+            int fx = (int)(cxp - ux * back), fy = (int)(cyp - uy * back);
+            int s8 = std::max(1, TW_DRAW / 12);
+            for (int k = 0; k < 6 * s8; k++) cv.blend(fx, fy - k, 0x3A2A1A, 255);   // staff
+            for (int yy = 0; yy < 3 * s8; yy++) {
+              for (int xx = 0; xx < 5 * s8; xx++) {
+                cv.blend(fx + 1 + xx, fy - 6 * s8 + yy, rgb(fp.r, fp.g, fp.b),
+                         (xx + yy) % 5 == 0 ? 200 : 255);
+              }
+            }
+          }
+          if (si.kind == SHIP_FISHER && !mon->angry) {
+            float sx = -uy, sy = ux;                         // over the side
+            float out = (boat_beam(si.cls) * 0.5f + 0.9f) * TW_DRAW;
+            for (int k = -6; k <= 6; k++) {
+              float bx = cxp + sx * out + ux * k * TW_DRAW * 0.18f;
+              float by = cyp + sy * out + uy * k * TW_DRAW * 0.18f;
+              for (int j = -2; j <= 2; j++) {
+                cv.blend((int)(bx + sx * j * 2), (int)(by + sy * j * 2), 0xD8D4C4,
+                         (k + j) % 2 ? 90 : 150);
+              }
+              if (k == -6 || k == 6) cv.blend((int)bx, (int)by, 0xE04030, 255);
+            }
+          }
+          const char* role = (si.kind == SHIP_PATROL) ? "guard" :
+                             (si.kind == SHIP_BANDIT) ? "rifleman" : "settler";
+          int crew = (si.cls >= 2) ? 2 : 1;
+          int full = TW_DRAW, small = TW_DRAW * 3 / 4;
+          for (int c = 0; c < crew; c++) {
+            float along = (c == 0) ? -0.3f : 1.0f;            // helm aft, one forward
+            int sx2 = (int)(cxp + ux * along * full) - small / 2;
+            int sy2 = (int)(cyp + uy * along * full) - small / 2;
+            if (!cv.visible(sx2 + small / 2, sy2 + small / 2)) continue;
+            TW_DRAW = TH_DRAW = small;
+            draw_islander(role, mon->uid + c * 7, si.faction, sx2, sy2);
+            TW_DRAW = TH_DRAW = full;
+          }
+          continue;
+        }
         std::string role = islander_role(name);
         if (!role.empty()) {
           draw_islander(role, mon->uid, faction_at(mon->pos), px, py);

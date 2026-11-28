@@ -498,6 +498,14 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Confiscation:** a witness to a theft takes the goods back.
   - **Test mode:** `D w` sets the weather.
 
+- **Ships about their business, more clothes (2026-11-28):**
+  - **Ship types:** fishing boats, traders, patrols, nomad boats and bandit boats from nearby factions.
+  - **Seamless traffic:** they spawn out of sight (more near busy harbors), sail past you or come in to fish, and leave over the horizon.
+  - **Drawing:** real hulls with the owner's colours and flag, crew, and nets.
+  - **Hailing (c):** news, trade, and fish.
+  - **Fighting:** fire on a ship and patrols fight back while others flee; sinking a ship costs standing and leaves crates. Bandit boats shoot and board.
+  - **Clothes:** 14 new pieces plus a sewing kit and wool blanket; 9 clothing recipes; sea gear on the drowned.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

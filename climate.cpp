@@ -253,6 +253,7 @@ void Game::body_tick()
 // Clothes: warmth per part (hands, feet and face count half), and what's
 // kept dry
   float warmth[HP_PART_MAX] = { 0 };
+  float sealed[HP_PART_MAX] = { 0 };          // waterproof warmth (wetsuits)
   bool dry_cover[HP_PART_MAX] = { false };
   for (int i = 0; i < player->items_worn.size(); i++) {
     Item &it = player->items_worn[i];
@@ -270,6 +271,7 @@ void Game::body_tick()
       warmth[hp] += minor ? c->warmth * 0.5f : c->warmth;
       seen[hp] = true;
       if (c->waterproof && !minor) dry_cover[hp] = true;
+      if (c->waterproof) sealed[hp] += minor ? c->warmth * 0.5f : c->warmth;
     }
   }
   float air = air_temperature();
@@ -320,7 +322,7 @@ void Game::body_tick()
 // What this part feels
     float felt;
     if (under) {
-      felt = water_t;
+      felt = water_t + sealed[p];
     } else {
       float a = indoors ? air + (18.0f - air) * 0.5f : air;   // walls and a roof
       felt = a + warmth[p] * (body_wet[p] > 50 ? 0.5f : 1.0f) - body_wet[p] / 10.0f;

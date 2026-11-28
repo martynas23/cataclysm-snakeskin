@@ -119,6 +119,10 @@ bool Game::footprint_ok(Tripoint deck, int hx, int hy, bool entities_block,
       if (why) *why = "land";
       return false;
     }
+    if (ship_at(p)) {               // another vessel's hull
+      if (why) *why = "a ship";
+      return false;
+    }
     if (entities_block) {
       Entity* e = entities.entity_at(p);
       if (e && e != player) {

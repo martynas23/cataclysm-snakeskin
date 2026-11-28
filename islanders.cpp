@@ -59,6 +59,9 @@ bool Monster::is_enemy(Entity* ent)
   if (type && type->name == "merchant lugger") {
     return false;             // a merchant runs; she never fights
   }
+  if (GAME.ships.count(uid)) {  // ships.cpp decides
+    return ent->is_player() && GAME.ship_hostile(this);
+  }
   if (genus_of(this) == "bandits" && ent->is_player()) {
     return angry || !GAME.gang_friendly_at(pos);
   }
@@ -183,7 +186,7 @@ void Game::provoke_islanders(Tripoint where)
   }
 }
 
-void Game::islander_rumour(Entity* ent)
+void Game::islander_rumour(Entity* ent, int ship_home)
 {
   History &h = worldmap->history;
   int fac = faction_at(ent->pos);
@@ -197,7 +200,17 @@ void Game::islander_rumour(Entity* ent)
   bool guard = (ent->get_name() == "guard");
 
   std::vector<std::string> lines;
-  if (fac >= 0) {
+// Snakeskin: a ship's crew talk about home, not the island they're off
+  if (ship_home >= 0) {
+    fac = h.settlements[ship_home].faction;
+    place = h.settlements[ship_home].name;
+    isl = NULL;
+    guard = false;
+    who = "the skipper";
+    lines.push_back("\"We're out of " + place + ". " + capitalize(h.factions[fac].name) +
+                    ".\"");
+  }
+  if (fac >= 0 && ship_home < 0) {
     lines.push_back("\"Welcome to " + place + ". We're " + h.factions[fac].name +
                     " here.\"");
     if (guard) {
@@ -309,7 +322,7 @@ void Game::islander_rumour(Entity* ent)
     lines.push_back("\"...\"");
   }
   std::string said = lines[rng(0, lines.size() - 1)];
-  add_msg("%s: %s", who.c_str(), said.c_str());
+  add_msg("%s: %s", capitalize(who).c_str(), said.c_str());
 // What you're told goes on your chart
   if (!nest_line.empty() && said == nest_line) {
     know_harbor(best);

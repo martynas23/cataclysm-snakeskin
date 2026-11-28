@@ -160,3 +160,77 @@ recipe: solar still
   component: tarp 1
   component: rope 1
 done
+
+recipe: rag wraps
+  category: clothes
+  result: rag wraps 1
+  time: 10
+  component: rag 3
+done
+
+recipe: foot wraps
+  category: clothes
+  result: foot wraps 1
+  time: 10
+  component: rag 3
+done
+
+recipe: rag hood
+  category: clothes
+  result: rag hood 1
+  time: 20
+  tool: sewing kit
+  component: rag 4
+done
+
+recipe: patchwork cloak
+  category: clothes
+  result: patchwork cloak 1
+  time: 60
+  skill: survival 1
+  tool: sewing kit
+  component: rag 12
+done
+
+recipe: tarp poncho
+  category: clothes
+  result: tarp poncho 1
+  time: 15
+  tool: pocket knife | hunting knife | combat knife | chef knife | machete
+  component: tarp 1
+done
+
+recipe: wool socks
+  category: clothes
+  result: wool socks 2
+  time: 45
+  tool: sewing kit
+  component: wool blanket 1
+done
+
+recipe: wool hat
+  category: clothes
+  result: wool hat 1
+  time: 40
+  tool: sewing kit
+  component: wool blanket 1
+done
+
+recipe: blanket coat
+  category: clothes
+  result: blanket coat 1
+  time: 120
+  skill: survival 2
+  tool: sewing kit
+  component: wool blanket 3
+done
+
+recipe: oilskin coat
+  category: clothes
+  result: oilskin coat 1
+  time: 150
+  skill: survival 3
+  tool: sewing kit
+  component: tarp 2
+  component: wool blanket 1
+done

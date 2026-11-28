@@ -416,17 +416,19 @@ const int NUM_WARES = sizeof(WARES) / sizeof(WARES[0]);
 
 // Snakeskin: the outfitter's second page (Tab): clothes for the weather
 const Ware CLOTHES[] = {
-  { "t shirt",         5, 0 }, { "tank top",        4, 0 },
-  { "dress shirt",    10, 0 }, { "wool sweater",   30, 0 },
+  { "t shirt",         5, 0 }, { "wool sweater",   30, 0 },
   { "jean jacket",    30, 0 }, { "leather jacket", 60, 0 },
   { "puffy coat",     70, 0 }, { "oilskin coat",   55, 0 },
-  { "cap",             5, 0 }, { "cotton hat",      6, 0 },
   { "wool hat",       12, 0 }, { "scarf",           8, 0 },
-  { "cotton gloves",   5, 0 }, { "work gloves",     8, 0 },
+  { "work gloves",     8, 0 },
   { "leather gloves", 15, 0 }, { "wool mittens",   12, 0 },
-  { "jeans",          15, 0 }, { "cargo pants",    18, 0 },
-  { "leather pants",  45, 0 }, { "sneakers",       15, 0 },
-  { "boots",          30, 0 },
+  { "jeans",          15, 0 }, { "leather pants",  45, 0 },
+  { "sneakers",       15, 0 }, { "boots",          30, 0 },
+  { "sou'wester",     18, 0 }, { "sea boots",      40, 0 },
+  { "fisherman's sweater", 45, 0 }, { "wool socks",      6, 0 },
+  { "long johns",     20, 0 }, { "straw hat",       6, 0 },
+  { "linen shirt",    10, 0 }, { "wetsuit",       120, (1 << FACTION_TRADERS) | (1 << FACTION_NOMADS) },
+  { "sewing kit",     15, 0 }, { "wool blanket",   20, 0 },
 };
 const int NUM_CLOTHES = sizeof(CLOTHES) / sizeof(CLOTHES[0]);
 

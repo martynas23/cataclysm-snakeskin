@@ -33,6 +33,7 @@ Game::Game()
   last_rough = 0;
   fog_left  = 0;
   weather = WEATHER_CLEAR;
+  ship_spawn_wait = 0;
   weather_until = 0;
   body_band = 0;
   for (int i = 0; i < HP_PART_MAX; i++) {
@@ -496,6 +497,7 @@ bool Game::main_loop()
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
   check_contracts();
   sea_update();
+  ships_tick();           // Snakeskin: ships about their business
   weather_tick();         // Snakeskin: the weather, and the cold or heat on you
   body_tick();
   boat_part_effects();    // Snakeskin: nets, stills
@@ -630,7 +632,9 @@ there.<c=/>", map->get_name(player->pos).c_str());
       break;
 
     case IACTION_TALK:
-      look_around(false, true);
+      if (!ship_talk()) {     // Snakeskin: hail a ship alongside first
+        look_around(false, true);
+      }
       break;
 
     case IACTION_CRAFT:
@@ -1054,9 +1058,11 @@ void Game::clean_up_dead_entities()
         std::string g = (mon->type && mon->type->genus) ?
                         mon->type->genus->name : "";
         if (n == "merchant lugger") merchant_sunk(ent);
+        bool bandit_boat = (n == "bandit boat");
+        if (ships.count(ent->uid)) ship_sunk(ent);
         std::string key = (n == "drowned") ? "drowned" :
                           (g == "zombies") ? "zombie" :
-                          (g == "bandits" || n == "raider skiff") ? "bandit" :
+                          (g == "bandits" || n == "raider skiff" || bandit_boat) ? "bandit" :
                           (g == "people") ? "islander:" + std::to_string(faction_at(ent->pos)) :
                           (g == "crabs") ? "crab" : "";
         if (!key.empty()) {
@@ -2088,7 +2094,10 @@ void Game::debug_command()
         add_msg("<c=dkgray>'%s' did not match any items.<c=/>", name.c_str());
       } else {
         Item spawned(type);
-        map->add_item(spawned, player->pos);
+        spawned.prep_for_generation();
+        if (!aboard || !player->add_item(spawned)) {   // aboard: into your pack
+          map->add_item(spawned, player->pos);
+        }
         add_msg("Spawned %s (UID %d, next UID %d).",
                 spawned.get_name_indefinite().c_str(), spawned.get_uid(),
                 next_item_uid);
@@ -2243,6 +2252,11 @@ active items!");
     } break;
 
     case DEBUG_ACTION_SPAWN_MERCHANT: {      // test mode: a lugger close by
+      int kind = int_input_popup("Ship 0-4 (fishing trader patrol nomad bandit), 9 lugger:");
+      if (kind >= 0 && kind < SHIP_KIND_MAX) {
+        add_msg(debug_spawn_ship(kind) ? "(debug) A ship appears." : "(debug) No room.");
+        break;
+      }
       int owner = merchant_owner(player_world_tile());
       if (spawn_sea_monster("merchant lugger", 1, 2)) {
         merchant_faction[last_sea_spawn] = owner;

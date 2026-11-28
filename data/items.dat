@@ -5035,4 +5035,209 @@ clothing
   encumbrance: 1
   covers: hands
   warmth: 7
+  flags: plural
+done
+
+# Snakeskin: more clothes, for buying, finding and making
+
+clothing
+  name: sou'wester
+  description:
+    A broad oilskin hat with a long brim behind, to keep the rain off your neck.
+  done
+  glyph: [ yellow black
+  weight: 2
+  volume: 8
+  covers: head
+  warmth: 3
+  waterproof: 1
+done
+
+clothing
+  name: sea boots
+  description:
+    Tall rubber boots, lined with felt.  Your feet stay dry on a wet deck.
+  done
+  glyph: [ dkgray black
+  weight: 6
+  volume: 20
+  covers: feet
+  warmth: 5
+  waterproof: 1
+  flags: plural
+done
+
+clothing
+  name: fisherman's sweater
+  description:
+    A heavy, oily-wool sweater knitted in a tight pattern.  Warm even damp.
+  done
+  glyph: [ white black
+  weight: 7
+  volume: 30
+  encumbrance: 1
+  covers: torso arms
+  warmth: 12
+done
+
+clothing
+  name: wool socks
+  description:
+    Thick knitted socks.
+  done
+  glyph: [ ltgray black
+  weight: 1
+  volume: 2
+  covers: feet
+  warmth: 3
+  flags: plural
+done
+
+clothing
+  name: long johns
+  description:
+    Long underwear, top and bottom in one.  Worn under everything else.
+  done
+  glyph: [ ltred black
+  weight: 3
+  volume: 8
+  covers: torso arms legs
+  warmth: 6
+  flags: plural
+done
+
+clothing
+  name: straw hat
+  description:
+    A wide-brimmed hat of woven straw.
+  done
+  glyph: [ yellow black
+  weight: 1
+  volume: 10
+  covers: head
+  warmth: 1
+done
+
+clothing
+  name: linen shirt
+  description:
+    A loose, light shirt for hot days.
+  done
+  glyph: [ white black
+  weight: 2
+  volume: 8
+  covers: torso arms
+  warmth: 1
+done
+
+clothing
+  name: wetsuit
+  description:
+    A neoprene suit that keeps you warm in the water.
+  done
+  glyph: [ dkgray black
+  weight: 8
+  volume: 25
+  encumbrance: 2
+  covers: torso arms legs
+  warmth: 6
+  waterproof: 1
+done
+
+clothing
+  name: rag wraps
+  description:
+    Strips of rag wound round your hands.
+  done
+  glyph: [ ltred black
+  weight: 1
+  volume: 3
+  covers: hands
+  warmth: 2
+  flags: plural
+done
+
+clothing
+  name: foot wraps
+  description:
+    Strips of rag wound round your feet.
+  done
+  glyph: [ ltred black
+  weight: 1
+  volume: 3
+  covers: feet
+  warmth: 2
+  flags: plural
+done
+
+clothing
+  name: rag hood
+  description:
+    A hood stitched together from rags.
+  done
+  glyph: [ ltred black
+  weight: 1
+  volume: 5
+  covers: head
+  warmth: 3
+done
+
+clothing
+  name: patchwork cloak
+  description:
+    A cloak pieced together from rags and scraps.  It keeps the wind off.
+  done
+  glyph: [ brown black
+  weight: 6
+  volume: 30
+  encumbrance: 1
+  covers: torso arms
+  warmth: 6
+done
+
+clothing
+  name: tarp poncho
+  description:
+    A tarp with a hole cut for your head.  Ugly, but the rain runs off it.
+  done
+  glyph: [ blue black
+  weight: 4
+  volume: 20
+  encumbrance: 1
+  covers: torso arms
+  warmth: 1
+  waterproof: 1
+done
+
+clothing
+  name: blanket coat
+  description:
+    A long coat cut from wool blankets.  Heavy and very warm.
+  done
+  glyph: [ brown black
+  weight: 12
+  volume: 45
+  encumbrance: 2
+  covers: torso arms legs
+  warmth: 12
+done
+
+tool
+  name: sewing kit
+  description:
+    Needles, thread and a thimble in a tin.  For making and mending clothes.
+  done
+  glyph: ; ltgray black
+  weight: 1
+  volume: 2
+done
+
+weapon
+  name: wool blanket
+  description:
+    A heavy grey wool blanket.  Warm to sleep under, and good cloth.
+  done
+  glyph: * ltgray black
+  weight: 8
+  volume: 40
 done

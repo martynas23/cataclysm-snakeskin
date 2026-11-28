@@ -114,6 +114,19 @@ void Game::script_report()
     for (int i = 0; i < player->items_worn.size(); i++) {
       out << "  worn: " << player->items_worn[i].get_name() << "\n";
     }
+// Ships about their business
+    out << "ships: " << ships.size() << "\n";
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      Entity* e = *it;
+      if (!ships.count(e->uid)) continue;
+      const Ship_info &si = ships[e->uid];
+      out << "  ship: " << e->get_name() << " of " <<
+             worldmap->history.factions[si.faction].name << " at " << e->pos.x << "," <<
+             e->pos.y << " d" << rl_dist(e->pos, player->pos) << " heading " << si.hx <<
+             "," << si.hy << " bound " << si.dest.x << "," << si.dest.y <<
+             (ship_hostile(e) ? " hostile" : "") << "\n";
+    }
 // Who is close by: name, where (local), asleep/posted
     for (std::list<Entity*>::iterator it = entities.instances.begin();
          it != entities.instances.end(); it++) {

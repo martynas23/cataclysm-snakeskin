@@ -102,10 +102,11 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   saves. Recreate in the scratchpad when needed. Running many launches visibly opens/closes the game
   window on the user's machine - the user dislikes this; batch steps and prefer headless checks
   (`--dump-world`, Python renders) where possible.
-- Debug keys (test mode, prefix `D`): `i` create item (type partial name, Enter), `m` spawn monster
+- Debug keys (test mode, prefix `D`): `i` create item (type partial name, Enter; aboard it goes into
+  your pack), `m` spawn monster
   (then pick tile with cursor), `M` build mapgen layout on current submap, `x` +100 XP,
-  `c` chart the whole sea + know every harbor, `?` map info, `b` place bonus, `l` merchant lugger
-  alongside, `s` finish the current storyline chapter (pays it; chapter 5 runs the finale),
+  `c` chart the whole sea + know every harbor, `?` map info, `b` place bonus, `l` a ship 2-4 tiles off
+  (0 fishing, 1 trader, 2 patrol, 3 nomad, 4 bandit; 9 = merchant lugger), `s` finish the current storyline chapter (pays it; chapter 5 runs the finale),
   `g` go to (`story`, `home`, `sea` = calm open water, `storm`, a harbor name prefix, or `x,y`; shifts
   the map like sailing, boat comes along if aboard), `t` skip N hours (480 = a season; also rerolls
   the weather), `w` set the weather 0-7 (clear cloudy fog drizzle rain thunder snow blizzard; snow
@@ -182,6 +183,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
+| `ships.cpp` | Ships about their business: `ships_tick` (spawn out of sight, sail, fight, despawn), `ship_tiles`/`ship_at` (hull footprints), `ship_hostile`, `ship_talk` (c alongside), `ship_sunk`, `debug_spawn_ship` |
 | `climate.cpp` | Weather (`weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
 | `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
@@ -458,9 +460,47 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   activity (waiting, sleeping, work). HUD status line: "Rain, 4 C  Soaked  Very cold: head arms".
 - Tiles pass 4c: overcast dims and greys the view, fog/blizzard whiten seen tiles with distance,
   rain streaks / snowflakes (shadowed) except over indoor tiles, lightning flashes in thunderstorms.
-- Clothing: every piece has `warmth`; new oilskin coat (10, waterproof), wool hat (7), wool
-  mittens (7). Outfitter page 2 (Tab) sells 21 clothes. Starting clothes include a jean jacket.
+- Clothing: every piece has `warmth`; waterproof wear also counts under water (wetsuit). Added:
+  oilskin coat, wool hat, wool mittens, sou'wester, sea boots, fisherman's sweater, wool socks,
+  long johns, straw hat, linen shirt, wetsuit (traders/nomads), crafted rag wraps, foot wraps, rag
+  hood, patchwork cloak, tarp poncho, blanket coat; materials sewing kit (tool) and wool blanket.
+  Recipes (category clothes) in recipes.dat; found in clothing shops/houses (item groups), on the
+  drowned (sea gear) and settlers. Outfitter page 2 (Tab) sells 25 (<= 26 keys). Starting clothes
+  include a jean jacket. Plural-named clothes need `flags: plural` (else "a sea boots").
 - Player only: NPCs and monsters don't feel the weather.
+
+### 6.16 Ships about their business (ships.cpp)
+- Monsters `fishing boat`, `trading ship`, `patrol boat`, `nomad boat`, `bandit boat` (monsters.dat,
+  speed 0: the AI never moves them) + `Game::ships[uid]` Ship_info (faction, home settlement, kind,
+  hull class, cardinal heading, dest/goal as absolute tiles, stuck/best_d progress, sated). Not saved:
+  ambient ships are left out of the save and new ones sail in after a load.
+- Spawning (`ships_tick`, every 20 turns; 100-turn wait after a failed try): want = 1 + living
+  settlements within 22 lg (max 7; 1 in the storm belt). Owner picked weighted by nearness; kind by
+  faction type (bandits -> bandit boat, traders -> trader, military -> patrol, nomads -> nomad,
+  others mostly fishing). Classes: fishing skiff/trawler, trader cutter/coaster, patrol cutter, nomad
+  trawler, bandit skiff. Placed sight+4..sight+16 tiles out where you can't see, footprint all water.
+  Fishing boats need a coast in the 3x3 world tiles and steer to a spot 4-12 tiles from you, then
+  lie with nets out (1/600 per move to shift). Others steer for a pass point 6-12 tiles to one side
+  of you (on water, else the other side, else straight on), then for their goal (another harbor
+  within 50 lg, round home for patrols, anywhere for nomads/bandits).
+- Sailing: one tile per turn (patrol, bandit) or two turns (others); headings stay cardinal (hulls
+  draw clean) and they edge sideways for diagonal courses; candidates ahead/edge/other axis/turns/
+  astern, footprint must be water, no reef, not your hull, not another ship, no creature. No progress
+  in 12 moves: give up that point. Removed beyond sight+30 or near the map edge (out of sight).
+- Your boat can't sail through a ship's hull (`footprint_ok` -> `ship_at`).
+- Hostility (`ship_hostile`, used by `Monster::is_enemy`): bandit boats unless you're a bandit with
+  standing > -20 with that gang; patrols at standing <= -40; any patrol/bandit that's been hit. A
+  damaged ship turns angry (owners -10 + GRUDGE_BLOOD, "Shouts carry across the water"); angry
+  fishers/traders/nomads flee, patrols chase and fire (5%/turn within 14, 2-5 hull). Bandit boats
+  chase, shoot (6%/turn within 12) and board alongside (take cargo or half your cash), then sail off
+  sated. Sunk by you (`ship_sunk` from the kill hook): owners -20 + BLOOD, traders leave 2-4
+  floating crates (nomads 1-2), counts for QUEST_RAID; bandit boats count as "bandit" kills.
+- `c` with a ship's hull within 2 (aboard: hull to hull) hails her before islanders: news
+  (`islander_rumour(ent, home)` - the skipper talks about home), traders/nomads trade
+  (`outfitter_menu(home)`), fishermen sell 3 raw fish for $9.
+- Drawing (tiles pass 4): `draw_vessel` style 3 = full hull, weathered wood deck, gunwale in the
+  owner's paint (`ship_paint` maps faction colour to the 7 paints; bandits black), a flag in that
+  colour at the stern, crew (helm + one forward on bigger hulls), and a net beside fishing boats.
 
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
@@ -530,6 +570,9 @@ optional `CLIMATE weather until band (heat wet clock) x7` / `END`.
 - Biomes: harbors/villages keep their own layouts whatever the biome; deep forest and dense pine cut
   sight to a few tiles (intended, untested for fun); no biome-specific creatures or weather yet.
 - Luggers' owner (`merchant_faction`) isn't saved: after a reload a lugger has no owner (no standing hit).
+- Ambient ships: the patrol fighting back and angry ships fleeing are untested live (bandit boarding,
+  hailing, trading, fish, and sinking a trader were played by script). Ships don't fight each other
+  or the drowned; there's no sea traffic on the chart/minimap.
 - No mainland expedition / endgame beyond the faction arcs.
 - Legacy Cataclysm II screens remain (title banner, crafting menu, some 80x25 layouts).
 - "smoke zombie shoots the guard for 0 damage" oddity; trees cast shadow stripes on water.

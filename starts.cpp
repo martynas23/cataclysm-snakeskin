@@ -336,7 +336,7 @@ void Game::faction_start()
     if (f == home_faction) {
       v = (kind == FACTION_BANDITS) ? 40 : 25;
     } else if (kind == FACTION_BANDITS) {
-      v = lair ? (war ? -30 : -10) : -45;
+      v = lair ? (war ? -30 : -10) : -60;   // one good deed won't clear a bandit's name
     } else if (!lair) {
       if (war) v = (kind == FACTION_MILITARY) ? -40 : -30;
       else if (ally) v = 10;

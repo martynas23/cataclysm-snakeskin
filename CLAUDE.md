@@ -345,7 +345,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   harbor within 35 +1 (>=5: -1), island threat +1/+2.
 - `faction_start`: cash settlers/faith 40, traders 120, medics/military 60, nomads 15, bandits 20 (+role
   cash; test 5000). Standing: own +25 (bandits +40); allies +10; at war -30 (military -40); faith +10 to
-  all non-bandits not at war; bandits: every non-bandit -45 (harbors shut, guards hostile), other gangs
+  all non-bandits not at war; bandits: every non-bandit -60 (harbors shut, guards hostile; a castaway rescue is +8, a paid fine +25), other gangs
   -10 (at war -30). Nomads and bandits start with the Gull. Known harbors: own within 60, traders own +
   allies, nomads all within 50, bandits lairs within 70.
 - `home_settlement/home_faction/home_role` (save tag `HOME`), `home_kind()`.

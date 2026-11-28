@@ -1153,6 +1153,14 @@ void Entity::move_to(Map* map, int x, int y, int z)
     if (base_move_cost == 0) {   // Snakeskin: swimming through deep water
       base_move_cost = 100;
     }
+// Snakeskin: rough ground (underbrush, rubble, shallows) slows walkers, but
+// swimmers and boats are at home in the water
+    if (map->has_flag(TF_WATER, x, y, z)) {
+      Entity_AI ai = get_AI();
+      if (ai.uses_feature(PATHFEAT_SWIMS) || ai.uses_feature(PATHFEAT_WATER_ONLY)) {
+        base_move_cost = 100;
+      }
+    }
     if (has_trait(TRAIT_FLEET) && base_move_cost == 100) {
       base_move_cost = 90;
     }

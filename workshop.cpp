@@ -303,7 +303,7 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     return true;
   }
   if (job.needs == "tree") {
-    if (ter != "tree" && ter != "small tree" && ter != "fungal tree") {
+    if (!is_tree_name(ter)) {
       why = "That needs a tree.";
       return false;
     }

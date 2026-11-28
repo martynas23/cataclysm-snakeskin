@@ -50,7 +50,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   files are picked up automatically). Filter output with `Select-String "error"`.
 - Flags: `--test` / `--debug` (test mode: start aboard at helm, $5000, 15x sea encounters, debug key `D`),
   `--dump-world` (headless: generate a world, write `worlddump.txt`, `worldhistory.txt`,
-  `worlddump_political.txt`, `worlddump_color.txt`; prints landmark list at top of worlddump.txt).
+  `worlddump_political.txt`, `worlddump_color.txt`; prints landmark list and an island-terrain census
+  (share of island land per world terrain) at top of worlddump.txt).
 - The exe is GUI-subsystem: bash does not wait for it. Use `Start-Process -Wait` in PowerShell when you
   need completion (e.g. `--dump-world`).
 - Terminal: 120x40 cells (from `data/FONTDATA`), font 8x16 => 960x640 back buffer.
@@ -71,7 +72,9 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   Key syntax (`script_add_keys`, catacurse.cpp): chars; `~` Enter; `{esc} {tab} {bs} {enter} {up}
   {down} {left} {right} {lb} {tilde}`; `{shot:x}` -> `<out>/x.png` (back buffer, exact pixels);
   `{text:x}` -> text grid of the screen; `{map:x}` -> the whole loaded 325x325 local map as glyphs
-  (`@` you, `B` hull, sight ignored; testmode.cpp); `{note:..}`; `{N}` ignored. The run ends when keys run
+  (`@` you, `B` hull, sight ignored; testmode.cpp); `{turn:label}` -> log note with turn, action
+  points, position and the terrain underfoot (time step costs with it); `{note:..}`; `{N}` ignored.
+  log.txt also lists every monster within 30 tiles (name, position, asleep/posted/hostile). The run ends when keys run
   out: `<out>/final.png`, `final.txt`, `log.txt` (world, turn, position, HP, cash, boat, quests,
   contracts, every message, every popup/query text, debugmsgs). Default out dir `testout/run`
   (gitignored). Exe flags behind it: `--keys --script <file> --load <world> --new --seed <n> --out
@@ -175,6 +178,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
+| `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
 | `cargo.cpp` | Cargo crates mirrored as inventory items |
 | `quests.cpp` | Islander quests (`make_quest`, `make_first_boat_quest`), talk menu (`talk_to_islander`), `quest_event`, `check_quests` (retrieval item placement), `count_items`/`take_items` (charges + container contents) |
@@ -211,7 +215,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
    islets that vanish entirely and are <= 16 tiles are kept).
 3. `find_islands` (reroll up to 20x until home island is 40-300 tiles and not mainland). Ids: 0 home,
    1 mainland, rest by size.
-4. climate, hydrology, biomes, `place_cities` (mainland), bonuses.
+4. climate, hydrology, biomes (`assign_biomes`, section 6.14), `place_cities` (mainland), bonuses.
 5. `compute_danger`: mainland 100, home 3; else `ring=(d+24)/144 + 0.10*noise` from home centre,
    `danger = 8 + 82*max(0.8*ring^1.3, m^1.5)` where m = proximity to mainland. => calm <~55 tiles,
    heavy seas to ~100, storm belt beyond / near mainland.
@@ -392,6 +396,37 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   "asleep", tiles draw a z.
 - Property includes the harbor tile itself (office, warehouses, crates), not only village footprints.
 
+### 6.14 Biomes and ground (2026-11-28)
+- `assign_biomes` (worldmap_generate.cpp) after ocean/lake/rocky/swamp/fungus: a rain-shadow noise
+  (`shadow`, 1/34) subtracts up to ~140 rainfall regionally; then desert (t>=14, r<26), scrubland
+  (t>=10, r<38), moor (t<9, r<46), wild orchard (10<=t<=21, r<62, `orchard` noise > 0.40, small
+  patches), woods for r>=46 or t<9: pine woods (t<10 or alt>330), deep forest (r>=66), else forest;
+  any woods where `fire` noise > 0.47 become burnt woods; the rest meadow (`flowers` noise > 0) or
+  field. Typical island share: forest ~12%, scrub 2-11%, desert 2-9%, deep forest 1-6%, pine 3-7%,
+  moor 1-5%, meadow 1-5%, orchard and burnt ~1% each (beach ~25% is the coast ring).
+- Data: world terrains + biomes in `world_terrain.dat`/`biomes.dat` (each has bonuses: cabin,
+  campsite, pond, barn, graveyard...), local layouts `data/mapgen/<biome>.map` (deep forest: glade,
+  deadfall, berry thicket; pine: dense, rocky; burnt: regrowth; orchard: rows/scatter; meadow: copses;
+  scrub: thorny; desert: dunes, cactus field, rare oasis; moor: bog, standing stones).
+- New local terrains: pine tree, old oak, dead tree, stump, apple/pear/cherry/plum tree, blueberry
+  bush, cactus, dry grass, wildflowers, bluebells, heather, ash. Settlement capacity counts meadow,
+  orchard, pine, deep forest and scrub as farmland (desert, moor, burnt don't).
+- Chart colours: `world_pixel` has an explicit colour per land terrain (LAND table), lightened by height.
+- Fruit (`plants.cpp`): `e` on apple/pear (autumn), cherry/plum/blueberry/cactus (summer) picks 1-6
+  fruit items; once per plant per season (`plants_picked`, save tag `PICKED`, only the current season
+  is kept). Out of season or picked, a fruit tree falls through to the felling question.
+- Move costs (terrain.dat, CDDA-like; `Entity::move_to` charges player and monsters alike, monster
+  pathing weighs them): underbrush/berry bush/rubble/shallow water 300, small tree 250 (passable),
+  stump 200, tall grass/heather/dirt mound 150, dry grass 120. Swimmers and boats pay 100 in water.
+- Tiles: `TILE_SEASON` swaps in the tileset's `_season_winter/_autumn/_summer` sprites during the
+  ground pass, `TILE_PICKED` the `_harvested` ones; later layers of an alias (`a+b`) and standing
+  plants (`standing_plant`: trees, bushes, stump, boulder, heather, tall grass) draw without their
+  sprite's own background, over `ground_under` (commonest neighbouring grass/sand/ash/dirt), so trees
+  stand on grass and cactus on sand. Flowers vanish in winter. `season_cell` classes: plants,
+  evergreen (pine: no autumn turn), heather (purple-brown), ash (grey), sand, water, built; a standing
+  plant on sand/ash takes that class. `daylight_tint` scales channels (no additive tint: unlit black
+  stays black).
+
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
 - Inventory: full-window custom renderer (`Player::inventory_ui(single, remove, title)`).
@@ -425,7 +460,7 @@ Order: `SNAKESKIN_SAVE 1` / world data (`Worldmap::save_data`) / history (`Histo
 overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`, optional `START island settlement`) / `GAME 1` / time / uids / player (name, pos,
 stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / contracts / standing /
 `GRUDGE` / `HOME` / `STORY` / `TRIBUTE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
-`CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / `END`.
+`CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / optional `PICKED` / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
 - Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
   tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts
@@ -453,7 +488,11 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
   spawned targets for culls/hits (the local dead were too sparse / the harbor's people gone).
 - Still untested live: robbing a lugger alongside by sailing up to her (only via `D l`), hauling the
   crates a sunk lugger leaves, finale tiles inside the player's 13x13 map (skipped, stay stale),
-  islanders reaching beds through doors in every layout, guards catching a night thief.
+  islanders reaching beds through doors in every layout.
+- Night theft verified by script: an awake free guard within 6 tiles catches you; the sixth theft turns
+  the faction hostile and the guards open fire.
+- Biomes: harbors/villages keep their own layouts whatever the biome; deep forest and dense pine cut
+  sight to a few tiles (intended, untested for fun); no biome-specific creatures or weather yet.
 - Luggers' owner (`merchant_faction`) isn't saved: after a reload a lugger has no owner (no standing hit).
 - No mainland expedition / endgame beyond the faction arcs.
 - Legacy Cataclysm II screens remain (title banner, crafting menu, some 80x25 layouts).

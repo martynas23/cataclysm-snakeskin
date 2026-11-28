@@ -680,7 +680,9 @@ void History::setup_islands()
       Worldmap_tile* t = world->get_tile(pts[i]);
       if (t->terrain) {
         std::string n = t->terrain->name;
-        if (n == "field" || n == "forest" || n == "farm plot" || n == "beach") {
+        if (n == "field" || n == "forest" || n == "farm plot" || n == "beach" ||
+            n == "meadow" || n == "wild orchard" || n == "pine woods" ||
+            n == "deep forest" || n == "scrubland") {
           farmland++;
         } else if (t->has_flag(WTF_SHOP) || n == "house" || n == "road") {
           town++;

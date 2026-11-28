@@ -935,13 +935,28 @@ void Worldmap::assign_biomes(const std::vector<bool> &river,
         *b_swamp  = BIOMES.lookup_name("swamp"),
         *b_fungus = BIOMES.lookup_name("mushroom forest"),
         *b_rocky  = BIOMES.lookup_name("rocky"),
-        *b_lake   = BIOMES.lookup_name("lake");
-  Value_noise blight;
+        *b_lake   = BIOMES.lookup_name("lake"),
+// Snakeskin biomes
+        *b_deep   = BIOMES.lookup_name("deep forest"),
+        *b_pine   = BIOMES.lookup_name("pine woods"),
+        *b_burnt  = BIOMES.lookup_name("burnt woods"),
+        *b_orch   = BIOMES.lookup_name("wild orchard"),
+        *b_meadow = BIOMES.lookup_name("meadow"),
+        *b_scrub  = BIOMES.lookup_name("scrubland"),
+        *b_desert = BIOMES.lookup_name("desert"),
+        *b_moor   = BIOMES.lookup_name("moor");
+  Value_noise blight, shadow, fire, orchard, flowers;
 
   for (int x = 0; x < W; x++) {
     for (int y = 0; y < W; y++) {
       int i = idx(x, y);
       int alt = altitude[i], t = temperature[i], r = rainfall[i];
+// Rain shadows: whole regions far drier than the sea air alone would make
+// them, so some islands are scrub and sand while their neighbours are woods
+      float dry = shadow.fbm(x, y, 1 / 34.0f, 2);
+      if (dry > 0.05f) {
+        r -= (int)((dry - 0.05f) * 150);
+      }
       Biome* b;
       if (alt <= 0) {
         b = b_ocean;
@@ -953,9 +968,34 @@ void Worldmap::assign_biomes(const std::vector<bool> &river,
         b = b_swamp;
       } else if (r >= 50 && blight.fbm(x, y, 1 / 14.0f, 2) > 0.47f) {
         b = b_fungus;
-      } else if (r >= 46 || (t < 9 && r >= 38)) {
-        b = b_forest;
+      } else if (t >= 14 && r < 26) {
+        b = b_desert;
+      } else if (t >= 10 && r < 38) {
+        b = b_scrub;
+      } else if (t < 9 && r < 46) {
+        b = b_moor;                          // cold, windswept heath
+      } else if (t >= 10 && t <= 21 && r < 62 &&
+                 orchard.fbm(x, y, 1 / 7.0f, 2) > 0.40f) {
+        b = b_orch;                          // an old orchard gone wild
+      } else if (r >= 46 || t < 9) {
+// Woods: pine in the cold and high up, old deep forest where it's wettest,
+// and here and there a stretch the fires of the Fall burned out
+        if (t < 10 || alt > 330) {
+          b = b_pine;
+        } else if (r >= 66) {
+          b = b_deep;
+        } else {
+          b = b_forest;
+        }
+        if (fire.fbm(x, y, 1 / 11.0f, 2) > 0.47f) {
+          b = b_burnt;
+        }
+      } else if (flowers.fbm(x, y, 1 / 18.0f, 2) > 0.0f) {
+        b = b_meadow;
       } else {
+        b = b_grass;
+      }
+      if (!b) {
         b = b_grass;
       }
       biomes[x][y] = b;
@@ -988,7 +1028,7 @@ void Worldmap::assign_biomes(const std::vector<bool> &river,
         continue;                                  // sea cliffs
       } else if (b == b_swamp) {
         tiles[x][y].set_terrain("salt marsh");
-      } else if (b == b_forest && temperature[i] >= 20) {
+      } else if ((b == b_forest || b == b_deep) && temperature[i] >= 20) {
         tiles[x][y].set_terrain("mangrove");
       } else {
         tiles[x][y].set_terrain("beach");

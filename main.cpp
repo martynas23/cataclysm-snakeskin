@@ -259,6 +259,30 @@ static void dump_world()
             world->landmarks[i].pos.x, world->landmarks[i].pos.y,
             (int)world->landmarks[i].tiles.size());
   }
+// Island ground by world terrain (not the mainland), most common first
+  {
+    std::map<std::string, int> census;
+    int total = 0;
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        if (world->get_altitude(x, y) <= 0) continue;
+        if (world->get_island_id(x, y) == world->get_mainland_id()) continue;
+        World_terrain* t = world->get_tile(x, y)->terrain;
+        census[t ? t->name : "?"]++;
+        total++;
+      }
+    }
+    std::vector<std::pair<int, std::string> > order;
+    for (std::map<std::string, int>::iterator it = census.begin(); it != census.end(); it++) {
+      order.push_back(std::make_pair(-it->second, it->first));
+    }
+    std::sort(order.begin(), order.end());
+    fprintf(f, "island terrain (%d tiles):", total);
+    for (int i = 0; i < order.size(); i++) {
+      fprintf(f, " %s %d%%", order[i].second.c_str(), -order[i].first * 100 / std::max(1, total));
+    }
+    fprintf(f, "\n");
+  }
   int land = 0, mainland = 0, islands = 0, rivers = 0, lakes = 0, home = 0;
   std::vector<int> ids = world->get_island_ids();
   for (int i = 0; i < ids.size(); i++) {

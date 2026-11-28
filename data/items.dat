@@ -4886,3 +4886,83 @@ tool
   volume: 10
 done
 
+
+# Snakeskin: wild fruit
+
+food
+  name: apple
+  plural: apples
+  description:
+    A crisp apple from a tree nobody tends any more.
+  done
+  glyph: % red black
+  weight:  1
+  volume:  2
+  food:   10
+  water:   6
+done
+
+food
+  name: pear
+  plural: pears
+  description:
+    A ripe pear, soft and sweet.
+  done
+  glyph: % yellow black
+  weight:  1
+  volume:  2
+  food:   10
+  water:   7
+done
+
+food
+  name: cherries
+  description:
+    A handful of dark cherries.
+  done
+  glyph: % red black
+  weight:  1
+  volume:  2
+  food:   6
+  water:   4
+  flags: plural
+done
+
+food
+  name: plums
+  description:
+    A few purple plums, a little sour.
+  done
+  glyph: % magenta black
+  weight:  1
+  volume:  2
+  food:   8
+  water:   5
+  flags: plural
+done
+
+food
+  name: blueberries
+  description:
+    A handful of wild blueberries.
+  done
+  glyph: % blue black
+  weight:  1
+  volume:  2
+  food:   6
+  water:   3
+  flags: plural
+done
+
+food
+  name: prickly pear
+  plural: prickly pears
+  description:
+    The fruit of a cactus, peeled of its spines.
+  done
+  glyph: % ltred black
+  weight:  1
+  volume:  2
+  food:   8
+  water:   8
+done

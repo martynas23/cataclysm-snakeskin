@@ -160,10 +160,18 @@ const std::vector<std::string>& resolve(const std::string &kind,
 
 int TW_DRAW = 24, TH_DRAW = 24;   // drawn size of a tile, in pixels
 
+// Snakeskin: set around the ground pass.  TILE_SEASON is "_season_winter"
+// etc. (the tileset's seasonal sprites are used where they exist),
+// TILE_PICKED asks for the "_harvested" sprite of a fruit tree or bush, and
+// TILE_UPPER marks a layer stacked on ground (drawn without its own
+// background, so a cactus stands on sand rather than on a dirt square).
+std::string TILE_SEASON;
+bool TILE_PICKED = false, TILE_UPPER = false, TILE_ON_GROUND = false;
+
 void blit_ref(const Tile_ref &r, int px, int py, int rot)
 {
-  if (r.bg >= 0) tiles_blit(SHEET_TILES, r.bg, TS.tw, TS.th, px, py,
-                            TW_DRAW, TH_DRAW, 0);
+  if (r.bg >= 0 && !TILE_UPPER) tiles_blit(SHEET_TILES, r.bg, TS.tw, TS.th, px, py,
+                                           TW_DRAW, TH_DRAW, 0);
   if (r.fg >= 0) tiles_blit(SHEET_TILES, r.fg, TS.tw, TS.th, px, py,
                             TW_DRAW, TH_DRAW, rot);
 }
@@ -301,6 +309,13 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
     return;
   }
   std::string id = id_in;
+// The season's own sprite (snowy trees, autumn apples), or a picked one
+  if (TILE_PICKED && TS.ids.count(id + "_harvested")) {
+    id += "_harvested";
+  }
+  if (!TILE_SEASON.empty() && TS.ids.count(id + TILE_SEASON)) {
+    id += TILE_SEASON;
+  }
   bool ns_run = (mask & 5) && !(mask & 10);
   bool swapped = false;
 // "_h" ids have a "_v" twin for north-south runs
@@ -359,8 +374,15 @@ void draw_thing(const std::string &kind, const std::string &name, glyph g,
 // Lower layers are ground under the thing (water under a pier, dirt under
 // a boulder), so they're drawn as their plain middle piece
   for (int i = 0; i < ids.size(); i++) {
+// No flowers under the snow
+    if (i > 0 && TILE_SEASON == "_season_winter" &&
+        (ids[i] == "f_dandelion" || ids[i] == "f_bluebell" || ids[i] == "f_dahlia")) {
+      continue;
+    }
+    TILE_UPPER = (i > 0) || TILE_ON_GROUND;
     draw_id(ids[i], px, py, (i + 1 < ids.size()) ? 15 : mask);
   }
+  TILE_UPPER = false;
 }
 
 // ---- Hand-drawn things: boats, foam, ripples, cursors ----
@@ -1180,19 +1202,57 @@ void Game::change_zoom(int dir)
 
 namespace {
 
-enum Season_ground { SG_PLANTS, SG_SAND, SG_WATER, SG_BUILT };
+// Trees and bushes are drawn over the ground of their neighbours
+bool standing_plant(const std::string &ter)
+{
+  return is_tree_name(ter) || ter == "underbrush" || ter == "blueberry bush" ||
+         ter == "stump" || ter == "tall grass" || ter == "hedge" || ter == "heather" ||
+         ter == "boulder";
+}
+
+// The commonest open ground next to (x, y): "grass", "sand", "ash" or "dirt"
+std::string ground_under(Map* map, int x, int y, int z)
+{
+  int grass = 0, sand = 0, ash = 0, dirt = 0;
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      if (!dx && !dy) continue;
+      Tile* n = map->get_tile(x + dx, y + dy, z);
+      if (!n || !n->terrain) continue;
+      const std::string &nn = n->terrain->name;
+      if (nn == "grass" || nn == "wildflowers" || nn == "bluebells") grass++;
+      else if (nn == "sand" || nn == "beach sand" || nn == "dry grass" || nn == "cactus") sand++;
+      else if (nn == "ash") ash++;
+      else if (nn == "dirt") dirt++;
+    }
+  }
+  if (sand > grass && sand > ash && sand >= dirt) return "sand";
+  if (ash > grass && ash >= dirt) return "ash";
+  if (grass > 0 && grass >= dirt) return "grass";
+  return "dirt";
+}
+
+// SG_EVERGREEN: pines keep their colour through the autumn; SG_HEATHER: the
+// moor's heather, purple-brown but for the snow
+enum Season_ground { SG_PLANTS, SG_EVERGREEN, SG_HEATHER, SG_ASH, SG_SAND, SG_WATER,
+                     SG_BUILT };
 
 Season_ground season_ground(Terrain* t)
 {
   if (t->has_flag(TF_WATER)) return SG_WATER;
   const std::string &n = t->name;
+  if (n == "pine tree") return SG_EVERGREEN;
+  if (n == "heather") return SG_HEATHER;
+  if (n == "ash") return SG_ASH;
+  if (n == "cactus" || n == "dry grass") return SG_SAND;
   const char* plants[] = { "grass", "tree", "forest", "shrub", "brush", "bush",
                            "flower", "field", "farm", "moss", "marsh", "swamp",
-                           "mangrove", "crop", "weed" };
-  for (int i = 0; i < 15; i++) {
+                           "mangrove", "crop", "weed", "oak", "bluebell", "heather",
+                           "stump" };
+  for (int i = 0; i < sizeof(plants) / sizeof(plants[0]); i++) {
     if (n.find(plants[i]) != std::string::npos) return SG_PLANTS;
   }
-  if (n == "dirt" || n == "mud") return SG_PLANTS;
+  if (n == "dirt" || n == "mud" || n == "ash" || n == "dirt mound") return SG_PLANTS;
   if (n.find("sand") != std::string::npos || n.find("beach") != std::string::npos) {
     return SG_SAND;
   }
@@ -1231,19 +1291,36 @@ void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
       unsigned int c = row[x];
       int r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255;
       int lum = (r * 3 + gg * 6 + b) / 10;
+      Season_ground gs = g;
+      if (g == SG_HEATHER) {                      // greens to purple-brown
+        if (season != SEASON_WINTER && gg > r && gg > b) {
+          c = mix_rgb(c, 112 + lum / 5, 66 + lum / 8, 100 + lum / 5, 180);
+          r = (c >> 16) & 255; gg = (c >> 8) & 255; b = c & 255;
+        }
+        gs = SG_PLANTS;
+      } else if (g == SG_ASH) {                   // burnt ground: grey
+        if (season != SEASON_WINTER) {
+          c = mix_rgb(c, lum * 9 / 10, lum * 9 / 10, lum, 150);
+          r = (c >> 16) & 255; gg = (c >> 8) & 255; b = c & 255;
+        }
+        gs = SG_BUILT;
+      }
+      Season_ground g = gs;
       switch (season) {
         case SEASON_WINTER:
-          if (g == SG_PLANTS) {
-            c = mix_rgb(c, 232, 238, 246, 120 + lum * 90 / 255);   // snow, thickest on top
+// The tileset's winter sprites carry the snow; this only cools and dusts
+// them so tiles without a winter sprite still match
+          if (g == SG_PLANTS || g == SG_EVERGREEN) {
+            c = mix_rgb(c, 232, 238, 246, 40 + lum * 60 / 255);
           } else if (g == SG_SAND) {
-            c = mix_rgb(c, 226, 232, 240, 90);
+            c = mix_rgb(c, 226, 232, 240, 60);
           } else if (g == SG_WATER) {
             c = mix_rgb(c, lum, lum + 6, lum + 14, 90);           // grey winter sea
           } else {
             c = mix_rgb(c, 225, 230, 238, 40);
           }
           break;
-        case SEASON_AUTUMN:
+        case SEASON_AUTUMN:                         // evergreens keep their green
           if (g == SG_PLANTS && gg > r && gg > b) {
             int green = gg - (r > b ? r : b);
             int nr = r + green * 9 / 10 + 20, ng = gg - green * 2 / 5, nb = b * 3 / 4;
@@ -1252,18 +1329,18 @@ void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
             c = mix_rgb(c, lum, lum, lum + 8, 30);
           }
           break;
-        case SEASON_SUMMER:
-          if (g == SG_PLANTS) {
-            c = (clamp255(r * 96 / 100) << 16) | (clamp255(gg * 110 / 100 + 4) << 8) |
-                clamp255(b * 92 / 100);
+        case SEASON_SUMMER:                         // deep, saturated greens
+          if (g == SG_PLANTS || g == SG_EVERGREEN) {
+            c = (clamp255(r * 76 / 100) << 16) | (clamp255(gg * 110 / 100 + 4) << 8) |
+                clamp255(b * 66 / 100);
           } else if (g == SG_WATER || g == SG_SAND) {
             c = mix_rgb(c, clamp255(r + 12), clamp255(gg + 12), clamp255(b + 10), 128);
           }
           break;
-        default:                                    // spring: fresh and light
-          if (g == SG_PLANTS) {
-            c = (clamp255(r * 102 / 100 + 4) << 16) | (clamp255(gg * 106 / 100 + 10) << 8) |
-                clamp255(b);
+        default:                                    // spring: fresh, light green
+          if (g == SG_PLANTS || g == SG_EVERGREEN) {
+            c = (clamp255(r * 96 / 100 + 14) << 16) | (clamp255(gg * 112 / 100 + 22) << 8) |
+                clamp255(b * 90 / 100 + 2);
           }
           break;
       }
@@ -1292,20 +1369,22 @@ void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
 void daylight_tint(unsigned int* px, int stride, int w, int h, float day, bool evening)
 {
   if (day >= 0.999f) return;
-  int k = (int)(256 * (0.36f + 0.64f * day));          // brightness
+// Scales, never adds, so the unlit dark stays black
+  float k = 0.34f + 0.66f * day;                         // brightness
   float low = 1.0f - (day < 0.5f ? (0.5f - day) : (day - 0.5f)) * 2.0f;  // peaks mid-twilight
   if (day < 0.15f) low = 0;
-  int warm = (int)(low * (evening ? 70 : 45));          // orange at dusk, paler at dawn
-  int blue = (int)((1.0f - day) * 34);
+  float warm = low * (evening ? 0.16f : 0.10f);          // golden at dusk, paler at dawn
+  float night = 1.0f - day;
+  int kr = (int)(256 * k * (1.0f + warm) * (1.0f - 0.30f * night));
+  int kg = (int)(256 * k * (1.0f + warm * 0.25f) * (1.0f - 0.14f * night));
+  int kb = (int)(256 * k * (1.0f - warm * 0.8f) * (1.0f + 0.22f * night));
   for (int y = 0; y < h; y++) {
     unsigned int* row = px + y * stride;
     for (int x = 0; x < w; x++) {
       unsigned int c = row[x];
       int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-      r = (r * k >> 8) + warm - blue / 2;
-      g = (g * k >> 8) + warm / 3 - blue / 4;
-      b = (b * k >> 8) + blue - warm / 3;
-      row[x] = (clamp255(r) << 16) | (clamp255(g) << 8) | clamp255(b);
+      row[x] = (clamp255(r * kr >> 8) << 16) | (clamp255(g * kg >> 8) << 8) |
+               clamp255(b * kb >> 8);
     }
   }
 }
@@ -1358,6 +1437,12 @@ void Game::draw_tiles_view()
   cv.oy = oy;
 
 // Pass 1: ground, furniture, items, fields
+  switch (time.get_season()) {
+    case SEASON_SUMMER: TILE_SEASON = "_season_summer"; break;
+    case SEASON_AUTUMN: TILE_SEASON = "_season_autumn"; break;
+    case SEASON_WINTER: TILE_SEASON = "_season_winter"; break;
+    default:            TILE_SEASON.clear();            break;
+  }
   for (int cx = 0; cx < cols; cx++) {
     for (int cy = 0; cy < rows; cy++) {
       int tx = x0 + cx, ty = y0 + cy;
@@ -1389,7 +1474,17 @@ void Game::draw_tiles_view()
           mask |= (1 << d);
         }
       }
+// A tree or bush stands on the ground around it (grass, sand, ash), not on
+// the dirt square its sprite comes with
+      std::string under = standing_plant(ter) ? ground_under(map, tx, ty, z) : "";
+      if (!under.empty()) {
+        draw_thing("terrain", under, t->terrain->sym, px, py, 15);
+        TILE_ON_GROUND = true;
+      }
+      TILE_PICKED = fruit_season(ter) >= 0 && plant_picked(abs_pos);
       draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
+      TILE_PICKED = false;
+      TILE_ON_GROUND = false;
       if (!visible) {
 // Remembered, not seen: the ground and anything fixed, in grey
         if (t->furniture.is_real()) {
@@ -1413,6 +1508,7 @@ void Game::draw_tiles_view()
       }
     }
   }
+  TILE_SEASON.clear();
 
 // Pass 2: the sea moving - ripples on open water, foam in the wake
   for (int cx = 0; cx < cols; cx++) {
@@ -1453,8 +1549,14 @@ void Game::draw_tiles_view()
       Tile* t = map->get_tile(tx, ty, z);
       if (!t || !t->terrain) continue;
       Tripoint a = to_absolute(Tripoint(tx, ty, z));
+      Season_ground sg = season_ground(t->terrain);
+      if (standing_plant(t->terrain->name)) {
+        std::string under = ground_under(map, tx, ty, z);
+        if (under == "sand") sg = SG_SAND;
+        else if (under == "ash") sg = SG_ASH;
+      }
       season_cell(cv.px, cv.w, ox + cx * TW_DRAW, oy + cy * TH_DRAW, TW_DRAW, TH_DRAW,
-                  pw, ph, season, season_ground(t->terrain), a.x, a.y);
+                  pw, ph, season, sg, a.x, a.y);
     }
   }
 

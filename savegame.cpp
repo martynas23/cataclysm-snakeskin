@@ -421,6 +421,20 @@ bool Game::save_game()
            " " << q.xp << " " << q.standing << " " << q.deadline << " " <<
            (q.done ? 1 : 0) << "\n";
   }
+// Fruit picked this season (older seasons have grown back)
+  int this_season = time.get_year() * 4 + int(time.get_season()), npicked = 0;
+  for (std::map<Point, int, Pointcomp>::iterator it = plants_picked.begin();
+       it != plants_picked.end(); it++) {
+    if (it->second == this_season) npicked++;
+  }
+  out << "PICKED " << npicked;
+  for (std::map<Point, int, Pointcomp>::iterator it = plants_picked.begin();
+       it != plants_picked.end(); it++) {
+    if (it->second == this_season) {
+      out << " " << it->first.x << " " << it->first.y << " " << it->second;
+    }
+  }
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -800,6 +814,18 @@ bool Game::load_game(std::string world_name)
         q.done = (done != 0);
         quests.push_back(q);
       }
+    }
+  }
+  plants_picked.clear();
+  in >> std::ws;
+  if (in.peek() == 'P') {                    // optional: PICKED
+    std::string pt;
+    int n = 0;
+    in >> pt >> n;
+    for (int i = 0; i < n; i++) {
+      int x, y, k;
+      in >> x >> y >> k;
+      plants_picked[Point(x, y)] = k;
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

@@ -360,3 +360,67 @@ Name: campsite
   Spread_cost: 10
   Spread: 1d3 - 1
 Done
+
+# Snakeskin biomes
+Name: deep forest
+  Glyph: T green black
+  Beach: beach
+  Beach_range: 2
+  Road_cost: 200
+  Spread_cost: 2
+Done
+
+Name: pine woods
+  Glyph: ^ green black
+  Beach: beach
+  Beach_range: 2
+  Road_cost: 150
+  Spread_cost: 2
+Done
+
+Name: burnt woods
+  Glyph: 7 dkgray black
+  Beach: beach
+  Beach_range: 1
+  Road_cost: 120
+  Spread_cost: 2
+Done
+
+Name: wild orchard
+  Glyph: Y ltred black
+  Beach: beach
+  Beach_range: 1
+  Road_cost: 110
+  Spread_cost: 2
+Done
+
+Name: meadow
+  Glyph: , ltgreen black
+  Beach: beach
+  Beach_range: 1
+  Road_cost: 100
+Done
+
+Name: scrubland
+  Glyph: , brown black
+  Beach: beach
+  Beach_range: 1
+  Road_cost: 110
+  Spread_cost: 2
+Done
+
+Name: desert
+  Glyph: : yellow black
+  Beach: beach
+  Beach_range: 1
+  Road_cost: 130
+  Spread_cost: 2
+Done
+
+Name: moor
+  Glyph: ; ltgray black
+  Beach: beach
+  Beach_range: 1
+  Road_cost: 130
+  Spread_cost: 2
+Done

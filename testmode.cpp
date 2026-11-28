@@ -102,6 +102,17 @@ void Game::script_report()
     out << "creatures on map: " << hostile << " hostile (nearest " <<
            (hostile ? near_d : -1) << "), " << other << " others; unspawned here " <<
            pending << "\n";
+// Who is close by: name, where (local), asleep/posted
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      Entity* e = *it;
+      if (e == player || !e->is_monster() || rl_dist(e->pos, player->pos) > 30) continue;
+      Monster* m = static_cast<Monster*>(e);
+      out << "  near: " << e->get_name() << " at " << e->pos.x << "," << e->pos.y <<
+             " d" << rl_dist(e->pos, player->pos) << (m->asleep ? " asleep" : "") <<
+             (m->has_post ? " posted" : "") << (m->angry ? " angry" : "") <<
+             (e->is_enemy(player) ? " hostile" : "") << "\n";
+    }
   }
   for (int i = 0; i < contracts.size(); i++) {
     out << "contract " << contracts[i].crates << " crates to settlement " <<
@@ -145,6 +156,14 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       }
       out << row << "\n";
     }
+  }
+// {turn:label}: the turn, your position and the ground under you, to the log
+  if (cmd == "turn" && player) {
+    std::stringstream ss;
+    ss << arg << ": turn " << time.get_turn() << " ap " << player->action_points <<
+          " at " << player->pos.x << "," << player->pos.y << " on " <<
+          map->get_name(player->pos);
+    script_note(ss.str());
   }
 }
 

@@ -42,3 +42,43 @@ Name: lake
   terrain: fresh water
   flags: lake
 Done
+
+Name: deep forest
+  terrain: deep forest
+  bonuses: w:60 cabin / w:30 campsite / w:20 pond
+Done
+
+Name: pine woods
+  terrain: pine woods
+  bonuses: w:50 cabin / w:60 campsite / w:20 ranger station
+Done
+
+Name: burnt woods
+  terrain: burnt woods
+  bonuses: w:40 cabin / w:20 graveyard
+Done
+
+Name: wild orchard
+  terrain: wild orchard
+  bonuses: w:60 barn / w:30 farm plot / w:20 pond
+Done
+
+Name: meadow
+  terrain: meadow
+  bonuses: w:60 pond / w:30 barn / w:20 campsite
+Done
+
+Name: scrubland
+  terrain: scrubland
+  bonuses: w:50 campsite / w:20 cabin / w:10 graveyard
+Done
+
+Name: desert
+  terrain: desert
+  bonuses: w:40 campsite / w:20 graveyard
+Done
+
+Name: moor
+  terrain: moor
+  bonuses: w:40 cabin / w:30 graveyard / w:20 pond
+Done

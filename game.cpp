@@ -3208,9 +3208,13 @@ void Game::interact_adjacent()
     player->use_ap(100);
     return;
   }
-// A tree: chop it down for a log and branches (the construction job)
+// Fruit in season; then a tree: chop it down for a log and branches (the
+// construction job)
+  if (!here && harvest_plant(t)) {
+    return;
+  }
   std::string ter = map->get_name(t);
-  if (!here && (ter == "tree" || ter == "small tree" || ter == "fungal tree")) {
+  if (!here && is_tree_name(ter)) {
     chop_tree(t);
     return;
   }
@@ -3380,7 +3384,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       if (e && e != player && is_islander(e)) return true;
       if (tile->signal_applies("open")) return true;
       std::string ter = map->get_name(t);
-      if (ter == "tree" || ter == "small tree" || ter == "fungal tree") return true;
+      if (is_tree_name(ter) || fruit_season(ter) >= 0) return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;
       return map->furniture_at(t) != NULL;
     }

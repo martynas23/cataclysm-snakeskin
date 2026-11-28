@@ -170,6 +170,8 @@ struct Port_board
 };
 
 bool is_islander(Entity* ent);   // Snakeskin: settlers and guards
+int fruit_season(const std::string &ter);  // plants.cpp: season it bears, or -1
+bool is_tree_name(const std::string &ter);  // plants.cpp: can be felled for a log
 int boat_beam(int cls);          // boat_shape.cpp: tiles across
 std::vector<Point> boat_offsets(int length, int beam, int hx, int hy);
 std::vector<Point> deck_slots(int cls);     // helm.cpp: hull tiles, stern first
@@ -519,6 +521,10 @@ public:
   std::map<int, int> merchant_faction;  // lugger uid -> who she sails for
   std::map<int, int> merchant_met;      // lugger uid -> already hailed
   std::map<int, int> tribute_day;       // settlement -> day it last paid you
+// plants.cpp: fruit trees and bushes, picked once a season
+  std::map<Point, int, Pointcomp> plants_picked;  // abs tile -> year*4+season
+  bool plant_picked(Tripoint abs);
+  bool harvest_plant(Tripoint local);
   std::vector<std::pair<int, int> > story_marks;   // load: quest index -> chapter
   bool gang_friendly_at(Tripoint local);
   int  merchant_owner(Point here);

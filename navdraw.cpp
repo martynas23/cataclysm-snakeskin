@@ -89,10 +89,34 @@ unsigned int world_pixel(Worldmap* world, int x, int y, bool rough)
     if (ter->name == "river" || ter->name == "fresh water") {
       return mk(60, 110, 190);
     }
-    const int* q = NC_RGB[ter->sym.fg & 15];
-    r = (r * 70 + q[0] * 30) / 100;
-    g = (g * 70 + q[1] * 30) / 100;
-    b = (b * 70 + q[2] * 30) / 100;
+// Snakeskin: the land's own colour where it has one (woods dark, desert
+// sand, moor grey-violet), lightened a little with height
+    struct Land { const char* name; int r, g, b; };
+    static const Land LAND[] = {
+      { "field",           112, 152,  70 }, { "meadow",       132, 170,  78 },
+      { "forest",           62, 118,  52 }, { "deep forest",   30,  78,  36 },
+      { "pine woods",       44,  96,  72 }, { "burnt woods",   86,  76,  66 },
+      { "wild orchard",    118, 150,  58 }, { "scrubland",    150, 140,  84 },
+      { "desert",          214, 188, 118 }, { "moor",         124, 112, 116 },
+      { "swamp",            70, 104,  64 }, { "mushroom forest", 128, 116, 138 },
+      { "rocky",           132, 118,  98 }, { "beach",        206, 192, 140 },
+    };
+    bool found = false;
+    for (int k = 0; k < sizeof(LAND) / sizeof(LAND[0]); k++) {
+      if (ter->name == LAND[k].name) {
+        r = LAND[k].r + (int)(30 * t);
+        g = LAND[k].g + (int)(18 * t);
+        b = LAND[k].b + (int)(16 * t);
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const int* q = NC_RGB[ter->sym.fg & 15];
+      r = (r * 70 + q[0] * 30) / 100;
+      g = (g * 70 + q[1] * 30) / 100;
+      b = (b * 70 + q[2] * 30) / 100;
+    }
   }
 // Light from the north-west
   int a0 = (x > 0 && y > 0) ? world->get_altitude(x - 1, y - 1) : alt;

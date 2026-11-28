@@ -483,6 +483,13 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Seasons:** day length follows the year (16.5 hours of light at midsummer, 7.5 at midwinter). The tiles are recoloured by season (spring flowers, summer greens, autumn colours, winter snow) and by light (warm dawn and dusk, blue night).
   - **Test mode:** `D g` teleport and `D t` time skip.
 
+- **Biomes, fruit, move costs, season sprites (2026-11-28):**
+  - **New biomes:** deep forest, pine woods, burnt woods, wild orchard, meadow, scrubland, desert and moor, placed by temperature, rainfall and a rain-shadow noise. Each has its own local layouts (glades, an oasis, standing stones) and its own chart colour.
+  - **Fruit:** fruit trees, blueberry bushes and cactus bear in season. Pick with `e`, once per plant per season (save tag PICKED).
+  - **Move costs:** set CDDA-style for both the player and NPCs (underbrush, rubble and shallows 3x; young trees now passable at 2.5x).
+  - **Season visuals:** the tileset's seasonal and picked sprites are used. Plants stand on the neighbouring ground instead of a dirt square. Night and dusk tints scale the colours instead of adding to them.
+  - **Night theft:** a guard catching a night thief is now verified by script.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

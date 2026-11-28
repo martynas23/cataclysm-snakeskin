@@ -67,7 +67,7 @@ done
 
 name: underbrush
   glyph: % ltgreen black
-  movecost: 200
+  movecost: 300
   hp: 10
   destroy: grass
   smash:
@@ -81,7 +81,7 @@ done
 
 name: small tree
   glyph: 1 green black
-  movecost:   0
+  movecost:   250
   hp: 40
   destroy: underbrush
   smash:
@@ -139,7 +139,7 @@ done
 
 name: shallow water
   glyph: ~ ltblue black
-  movecost: 200
+  movecost: 300
   flags: water plural
 done
 
@@ -151,7 +151,7 @@ done
 
 name: shallow salt water
   glyph: ~ ltcyan black
-  movecost: 200
+  movecost: 300
   flags: water plural
 done
 
@@ -179,7 +179,7 @@ done
 
 name: fungal undergrowth
   glyph: % dkgray black
-  movecost: 150
+  movecost: 250
   destroy: dirt
   hp: 50
   flags: plural mutable
@@ -187,7 +187,7 @@ done
 
 name: rubble
   glyph: % ltgray black
-  movecost: 120
+  movecost: 300
   flags: plural
 done
 
@@ -1085,4 +1085,149 @@ name: fire pit
   signal: dig
     result: hole
   done
+done
+
+# Snakeskin biomes: woods, orchards, heath, desert and moor ground
+
+name: pine tree
+  glyph: 7 green black
+  movecost:   0
+  hp: 500
+  destroy: dirt
+  flags: opaque flammable
+done
+
+name: old oak
+  glyph: 7 green black
+  movecost:   0
+  hp: 800
+  destroy: underbrush
+  flags: opaque flammable
+done
+
+name: dead tree
+  glyph: 7 brown black
+  movecost:   0
+  hp: 200
+  destroy: dirt
+  smash:
+    failure_sound: "thunk."
+    success_sound: "crack!"
+    armor: bash 1d20 + 30
+  done
+  flags: flammable mutable
+done
+
+name: stump
+  glyph: o brown black
+  movecost:   200
+  hp: 300
+  destroy: dirt
+  flags: flammable
+done
+
+name: apple tree
+  glyph: 7 ltred black
+  movecost:   0
+  hp: 400
+  destroy: underbrush
+  flags: opaque flammable
+done
+
+name: pear tree
+  glyph: 7 yellow black
+  movecost:   0
+  hp: 400
+  destroy: underbrush
+  flags: opaque flammable
+done
+
+name: cherry tree
+  glyph: 7 red black
+  movecost:   0
+  hp: 400
+  destroy: underbrush
+  flags: opaque flammable
+done
+
+name: plum tree
+  glyph: 7 magenta black
+  movecost:   0
+  hp: 400
+  destroy: underbrush
+  flags: opaque flammable
+done
+
+name: blueberry bush
+  glyph: % blue black
+  movecost: 300
+  hp: 10
+  destroy: grass
+  smash:
+    failure_sound: "crunch."
+    success_sound: "crunch."
+    armor: bash 1d20 + 20
+    ignore_chance: 25
+  done
+  flags: flammable mutable
+done
+
+name: cactus
+  glyph: Y green black
+  movecost:   0
+  hp: 60
+  destroy: sand
+  smash:
+    failure_sound: "thwack."
+    success_sound: "squelch!"
+    armor: bash 1d10 + 10
+  done
+  flags: mutable
+done
+
+name: dry grass
+  glyph: " yellow black
+  movecost: 120
+  signal: dig
+    result: hole
+  done
+  flags: plural floor mutable
+done
+
+name: wildflowers
+  glyph: . yellow black
+  movecost: 100
+  signal: dig
+    result: hole
+  done
+  flags: plural floor mutable
+done
+
+name: bluebells
+  glyph: . blue black
+  movecost: 100
+  signal: dig
+    result: hole
+  done
+  flags: plural floor mutable
+done
+
+name: heather
+  glyph: " magenta black
+  movecost: 150
+  hp: 10
+  destroy: dirt
+  signal: dig
+    result: hole
+  done
+  flags: plural floor mutable flammable
+done
+
+name: ash
+  glyph: . dkgray black
+  movecost: 100
+  signal: dig
+    result: hole
+  done
+  flags: plural floor mutable
 done

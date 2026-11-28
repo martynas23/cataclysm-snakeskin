@@ -1379,6 +1379,13 @@ void Worldmap::place_monsters()
         if (biomes[x][y] && biomes[x][y]->has_flag(BIOME_FLAG_CITY)) {
           tmpspawn.population += danger[i] / 10;
         }
+// The mainland: hordes - every tile crawling, and now and then a mass of them
+        if (get_island_id(x, y) == get_mainland_id()) {
+          tmpspawn.population = rng(5, 12) + (one_in(7) ? rng(20, 35) : 0);
+          if (biomes[x][y] && biomes[x][y]->has_flag(BIOME_FLAG_CITY)) {
+            tmpspawn.population += rng(10, 20);
+          }
+        }
         tiles[x][y].monsters.push_back(tmpspawn);
       }
     }

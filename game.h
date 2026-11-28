@@ -201,6 +201,8 @@ struct Ship_info
   std::vector<Item> hold;         // her stores, and what her dead had on them
   std::set<int> ashore;           // crew who've jumped ashore after you
   bool owned;                     // a boat of yours you left (saved; take her helm to sail her)
+  bool fetch;                     // coming to pick you up (you shouted and waved)
+  int fetch_stuck;                // turns she's been unable to get closer
   Boat stored;                    // ...and everything about her
   bool recall;                    // the landing party is heading back aboard
   int shore_quiet;                // turns the landing party hasn't seen you
@@ -472,6 +474,9 @@ public:
   void swim_tick();
   void boat_sunk();                      // into the water you go
   bool rescue_aboard(Tripoint target);   // a friendly crew haul you out
+  void rescue_by(int id);                // ...and carry you to their harbor
+  void hail_for_help();                  // shout and wave at any ship in sight
+  bool stranded();                       // in the water, or ashore with no boat
   bool claim_ship(int id);               // an abandoned ship becomes yours
   std::string ship_label(const Ship_info &si);   // "the Gull" / "the abandoned trawler"
   std::string boat_save_line(const Boat &b);

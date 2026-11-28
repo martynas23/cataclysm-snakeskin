@@ -21,10 +21,22 @@ const char* NEW_NAMES[] = { "Kittiwake", "Second Chance", "Tern", "Driftwood", "
                             "Lucky Ann", "Fulmar", "Black Dog", "Whelk", "Marigold" };
 }
 
+namespace {
+bool deep_water(Map* map, Tripoint p)
+{
+  Tile* t = map->get_tile(p);
+  return t && t->terrain && map->has_flag(TF_WATER, p) && t->terrain->movecost == 0;
+}
+}
+
 bool Game::swimming()
 {
-  return player && map && !aboard && on_ship < 0 &&
-         map->has_flag(TF_WATER, player->pos) && map->move_cost(player->pos) == 0;
+  return player && map && !aboard && on_ship < 0 && deep_water(map, player->pos);
+}
+
+bool Game::stranded()
+{
+  return swimming() || (!aboard && on_ship < 0 && !boat.exists);
 }
 
 bool Game::clinging()
@@ -41,8 +53,7 @@ bool Game::clinging()
 // A step into deep water (swimming already, or going in on purpose)
 bool Game::swim_move(Tripoint target)
 {
-  if (!map->has_flag(TF_WATER, target) || map->move_cost(target) != 0 ||
-      boat_occupies(target) || ship_covering(target) != -1) {
+  if (!deep_water(map, target) || boat_occupies(target) || ship_covering(target) != -1) {
     return false;
   }
   if (!swimming() && !msg_query_yn("Swim out into deep water?")) {
@@ -67,13 +78,6 @@ void Game::swim_tick()
     return;
   }
   int was = swim_breath;
-  if (clinging()) {
-    if (time.get_turn() % 2 == 0 && swim_breath < BREATH_MAX) swim_breath++;
-    if (was < BREATH_MAX / 2 && swim_breath >= BREATH_MAX / 2) {
-      add_msg("Holding on to the crate, you get your breath back.");
-    }
-    return;
-  }
   int drain = 1;
   if (player->current_weight() * 10 > player->maximum_weight() * 6) drain++;
   if (worldmap && worldmap->roughness(player_world_tile().x, player_world_tile().y) >= 1) drain++;
@@ -134,17 +138,31 @@ bool Game::rescue_aboard(Tripoint target)
   Ship_info &si = ships[id];
   if (si.derelict || ship_hostile(si) || si.crew.empty()) return false;
   History &h = worldmap->history;
-  int home = si.home;
-  if (home < 0 || home >= h.settlements.size() ||
-      h.settlements[home].state != SETTLEMENT_ALIVE) {
+  if (si.home < 0 || si.home >= h.settlements.size() ||
+      h.settlements[si.home].state != SETTLEMENT_ALIVE) {
     return false;
   }
+  rescue_by(id);
+  return true;
+}
+
+void Game::rescue_by(int id)
+{
+  Ship_info &si = ships[id];
+  History &h = worldmap->history;
+  int home = si.home;
+  bool wet = swimming();
   std::string kind = ship_kind_name(si.kind);
   std::string where = h.settlements[home].name;
   Point dest = h.settlements[home].pos;
   int hours = std::max(1, rl_dist(player_world_tile(), dest) / 6 + 1);
-  popup("Hands reach down from the %s and haul you over the side. They wrap you in "
-        "a blanket and carry you to %s.", kind.c_str(), where.c_str());
+  if (wet) {
+    popup("Hands reach down from the %s and haul you over the side. They wrap you in "
+          "a blanket and carry you to %s.", kind.c_str(), where.c_str());
+  } else {
+    popup("The %s's crew row in and take you off, and carry you to %s.",
+          kind.c_str(), where.c_str());
+  }
   remove_ship(id);
   debug_teleport_quiet(dest);
   time += HOURS(hours);
@@ -152,7 +170,47 @@ bool Game::rescue_aboard(Tripoint target)
   swim_breath = BREATH_MAX;
   know_harbor(home);
   add_msg("The crew of the %s put you ashore at %s.", kind.c_str(), where.c_str());
-  return true;
+}
+
+// Shout and wave: the nearest friendly ship you can see turns to pick you up
+void Game::hail_for_help()
+{
+  player->use_ap(100);
+  make_sound("someone shouting", 15, player->pos);
+  int sight = std::min(30, player->sight_range(get_light_level()));
+  History &h = worldmap->history;
+  int best = -1, best_d = 9999;
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    Ship_info &si = it->second;
+    if (si.derelict || si.crew.empty() || ship_hostile(si) || si.home < 0 ||
+        si.home >= h.settlements.size() || h.settlements[si.home].state != SETTLEMENT_ALIVE) {
+      continue;
+    }
+    std::vector<Tripoint> hull = ship_tiles(ship_local(si), si, si.hx, si.hy);
+    int d = 9999;
+    bool seen = false;
+    for (int i = 0; i < hull.size(); i++) {
+      d = std::min(d, rl_dist(hull[i], player->pos));
+      seen = seen || player->can_sense(map, hull[i].x, hull[i].y);
+    }
+    if (seen && d <= sight && d < best_d) {
+      best_d = d;
+      best = it->first;
+    }
+  }
+  if (best == -1) {
+    add_msg("You shout and wave. Nobody answers.");
+    return;
+  }
+  Ship_info &si = ships[best];
+  if (si.fetch) {
+    add_msg("You shout and wave. The %s is coming.", ship_kind_name(si.kind));
+    return;
+  }
+  si.fetch = true;
+  si.fetch_stuck = 0;
+  add_msg("You shout and wave. Someone aboard the %s waves back, and she turns toward you.",
+          ship_kind_name(si.kind));
 }
 
 // Taking an abandoned ship: she's yours, and the boat you had is left adrift
@@ -202,6 +260,8 @@ bool Game::claim_ship(int id)
     old.recall = false;
     old.shore_quiet = 0;
     old.owned = true;
+    old.fetch = false;
+    old.fetch_stuck = 0;
     old.stored = boat;
     boat.exists = false;
     ships[next_ship_id++] = old;

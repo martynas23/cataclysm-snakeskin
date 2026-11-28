@@ -688,7 +688,11 @@ there.<c=/>", map->get_name(player->pos).c_str());
       break;
 
     case IACTION_TALK:
-      look_around(false, true);
+      if (swimming()) {
+        hail_for_help();                     // swim.cpp: shout and wave
+      } else {
+        look_around(false, true);
+      }
       break;
 
     case IACTION_CRAFT:
@@ -2899,7 +2903,11 @@ void Game::look_around(bool examine, bool talk)
       }
     }
     if (!nearest) {
-      add_msg("There's nobody in sight to talk to.");
+      if (stranded()) {
+        hail_for_help();                     // no boat, nobody about: shout and wave
+      } else {
+        add_msg("There's nobody in sight to talk to.");
+      }
       return;
     }
 // Snakeskin: someone you can see but who's past the edge of the view -

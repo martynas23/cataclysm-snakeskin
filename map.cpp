@@ -1893,6 +1893,16 @@ debugmsg("Spawning monsters at World[%d:%d](%s), Submap[%d:%d:%d](%s)",
       available_tiles.erase( available_tiles.begin() + index );
 // Create a monster and place it there
       Monster* mon = (*monsters)[i].generate_monster();
+// Snakeskin: the mainland's dead are the horde - bigger, faster, harder
+      if (mon && mon->type && mon->type->genus && mon->type->genus->name == "zombies" &&
+          world->get_island_id(worldx, worldy) == world->get_mainland_id()) {
+        const std::string &n = mon->type->name;
+        Monster_type* h = NULL;
+        if (n == "zombie") h = MONSTER_TYPES.lookup_name("horde zombie");
+        else if (n == "fast zombie") h = MONSTER_TYPES.lookup_name("horde runner");
+        else if (n == "zombie brute") h = MONSTER_TYPES.lookup_name("horde brute");
+        if (h) mon->set_type(h);
+      }
 //debugmsg("Generating '%s'", mon->get_name().c_str());
       mon->pos = Tripoint(pos.x, pos.y, zlevel);
 /*

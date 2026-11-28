@@ -235,7 +235,7 @@ void Monster::drop_loot()
     const Loot l[] = { { "rag", 30 }, { "rag", 15 } };
     drop_from(l, 2, pos);
     drop_one(pockets, 8, 20, pos);
-    if (n == "zombie brute") {
+    if (n == "zombie brute" || n == "horde brute") {
       const Loot b[] = { { "work gloves", 30 }, { "hard hat", 20 },
                          { "steel-toed boots", 20 } };
       drop_from(b, 3, pos);
@@ -482,6 +482,18 @@ void Monster::take_turn()
     return;
   }
   if (night_turn()) {
+    return;
+  }
+// Snakeskin: the dead far off (past 40 tiles, nothing to chase) idle - no
+// hunt for victims, an aimless shuffle now and then.  A mainland horde is
+// thousands strong and every hunt looks at everyone else on the map.
+  if (type && type->genus && type->genus->name == "zombies" && !plan.is_active() &&
+      rl_dist(pos, GAME.player->pos) > 40) {
+    if (one_in(8)) {
+      wander();
+    } else {
+      pause();
+    }
     return;
   }
 // TODO: Move make_plans() outside of this function?

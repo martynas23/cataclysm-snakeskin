@@ -880,6 +880,8 @@ bool Game::load_game(std::string world_name)
       si.next_move = 0;
       si.sated = si.angry = si.recall = false;
       si.derelict = si.owned = true;
+      si.fetch = false;
+      si.fetch_stuck = 0;
       si.stuck = si.shore_quiet = 0;
       si.best_d = 999999;
       ships[next_ship_id++] = si;
@@ -981,10 +983,41 @@ bool Game::check_player_death()
   add_msg("<c=red>You die.<c=/>");
   draw_all();
   std::stringstream ss;
-  ss << "You died, killed by " << cause << ".\n\n";
+  bool at_sea = swimming();
+  if (at_sea && cause == "drowning") {
+    ss << "You drowned, lost at sea.\n\n";
+  } else if (at_sea) {
+    ss << "You died in the sea, killed by " << cause << ".\n\n";
+  } else {
+    ss << "You died, killed by " << cause << ".\n\n";
+  }
   ss << "It was " << time.get_text() << ". ";
 
-  if (worldmap) {
+  if (worldmap && at_sea) {
+// Where the sea took you: off the nearest harbor
+    History &h = worldmap->history;
+    Point here = player_world_tile();
+    int best = -1, best_d = 9999;
+    for (int i = 0; i < h.settlements.size(); i++) {
+      if (h.settlements[i].state != SETTLEMENT_ALIVE) continue;
+      int d = rl_dist(here, h.settlements[i].pos);
+      if (d < best_d) { best_d = d; best = i; }
+    }
+    if (best >= 0 && best_d <= 60) {
+      int dx = here.x - h.settlements[best].pos.x, dy = here.y - h.settlements[best].pos.y;
+      std::string dir = std::string(dy * 2 < -best_d ? "north" : dy * 2 > best_d ? "south" : "") +
+                        (dx * 2 > best_d ? "east" : dx * 2 < -best_d ? "west" : "");
+      if (best_d == 0 || dir.empty()) {
+        ss << "The sea took your body just off " << h.settlements[best].name << ".\n\n";
+      } else {
+        ss << "The sea took your body " << best_d << (best_d == 1 ? " league " : " leagues ") <<
+              dir << " of " << h.settlements[best].name << ".\n\n";
+      }
+    } else {
+      ss << "The sea took your body, far out on the open water of " <<
+            worldmap->get_name() << ".\n\n";
+    }
+  } else if (worldmap) {
     ss << "Your body lies somewhere in " << worldmap->get_name() << ".\n\n";
   }
   ss << "You had $" << cash;

@@ -101,7 +101,7 @@ void Game::script_report()
            " within 6 lg\n";
     out << "creatures on map: " << hostile << " hostile (nearest " <<
            (hostile ? near_d : -1) << "), " << other << " others; unspawned here " <<
-           pending << "\n";
+           pending << "; " << entities.instances.size() << " entities loaded\n";
 // The weather and how warm and wet you are, per part (head torso arms legs)
     out << "climate: " << weather_name(weather_now()) << " air " << air_temperature() <<
            " base " << base_air_temperature() << " local mean " <<
@@ -308,6 +308,25 @@ Point Game::debug_place(std::string where)
           }
         }
         if (open) { bd = d; best = Point(x, y); }
+      }
+    }
+    return best;
+  }
+  if (where == "mainland") {    // the nearest mainland tile 3 leagues in from the coast
+    Point here = player_world_tile();
+    Point best(-1, -1);
+    int bd = 9999, ml = worldmap->get_mainland_id();
+    for (int x = 3; x < WORLDMAP_SIZE - 3; x++) {
+      for (int y = 3; y < WORLDMAP_SIZE - 3; y++) {
+        if (worldmap->get_island_id(x, y) != ml) continue;
+        bool inland = true;
+        for (int dx = -3; dx <= 3 && inland; dx++) {
+          for (int dy = -3; dy <= 3 && inland; dy++) {
+            inland = worldmap->get_altitude(x + dx, y + dy) > 0;
+          }
+        }
+        int d = rl_dist(here, Point(x, y));
+        if (inland && d < bd) { bd = d; best = Point(x, y); }
       }
     }
     return best;

@@ -295,6 +295,8 @@ bool Game::spawn_ship(int kind, int s, bool close)
   si.kind = kind;
   si.sated = si.angry = si.derelict = false;
   si.owned = false;
+  si.fetch = false;
+  si.fetch_stuck = 0;
   si.recall = false;
   si.shore_quiet = 0;
   si.stuck = 0;
@@ -475,7 +477,8 @@ void Game::ships_tick()
       d = std::min(d, aboard ? hull_distance(cur[i]) : rl_dist(cur[i], player->pos));
     }
     if ((lp.x < 8 || lp.y < 8 || lp.x >= N - 8 || lp.y >= N - 8 ||
-         d > sight + (si.ashore.empty() ? 30 : 70)) && on_ship != id && !si.owned) {
+         d > sight + (si.ashore.empty() ? 30 : 70)) && on_ship != id && !si.owned &&
+        !si.fetch) {
       remove_ship(id);                        // over the horizon
       continue;
     }
@@ -537,15 +540,23 @@ void Game::ships_tick()
         si.best_d = 999999;
       }
     }
+    if (si.fetch) {
+      if (!stranded() || hostile || si.derelict || si.crew.empty()) {
+        si.fetch = false;                     // you've got out of it, or she can't help now
+      } else if (d <= (swimming() ? 1 : 3)) {
+        rescue_by(id);
+        return;                               // the map moved under everyone
+      }
+    }
 // Sailing
-    if (si.derelict || turn < si.next_move || !si.ashore.empty()) {
+    if (si.derelict || (turn < si.next_move && !si.fetch) || !si.ashore.empty()) {
       continue;
     }
     int speed = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT) ? 1 : 2;
     si.next_move = turn + speed;
     Tripoint a = si.pos;
     bool there = rl_dist(Point(a.x, a.y), si.dest) <= 3;
-    bool fishing = (si.kind == SHIP_FISHER && !si.angry);
+    bool fishing = (si.kind == SHIP_FISHER && !si.angry && !si.fetch);
     if (fishing && there && !one_in(600)) {
       continue;                               // nets out: she lies where she is
     }
@@ -566,7 +577,10 @@ void Game::ships_tick()
       }
     }
     float dx, dy;
-    if (hostile && fights && d <= 30) {       // after you
+    if (si.fetch) {                           // coming for you
+      dx = player->pos.x - lp.x;
+      dy = player->pos.y - lp.y;
+    } else if (hostile && fights && d <= 30) {       // after you
       dx = player->pos.x - lp.x;
       dy = player->pos.y - lp.y;
     } else if (si.angry && !fights && d <= 25) {   // away from you
@@ -638,6 +652,17 @@ void Game::ships_tick()
         if (e) e->pos = t[k++];
       }
       break;
+    }
+    if (si.fetch) {                           // can't get any nearer (a reef, the shore)
+      if (si.pos == a) {
+        if (++si.fetch_stuck >= 25) {
+          si.fetch = false;
+          add_msg("The %s can't get any closer, and sails on.", SHIP_NAME[si.kind]);
+        }
+      } else {
+        si.fetch_stuck = 0;
+      }
+      continue;
     }
     int dnow = rl_dist(Point(si.pos.x, si.pos.y), si.dest);
     if (dnow < si.best_d) {

@@ -590,9 +590,15 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Sinking (`swim.cpp`): hull 0 -> `boat_sunk()` (boat gone, 0-2 floating crates, you in the
   water). Deep water: `swim_move` (220 ap a stroke, asks before going in from the shallows),
   `swim_tick`: breath 80, -1/turn (+1 heavy pack, +1 rough water), 0 = 5-9 torso damage a turn
-  (~90 turns treading water). Next to a floating crate: no drain, slow recovery. Out of deep
-  water: +3/turn. Escapes: your boat (`board_boat`), an empty ship (`step_onto_ship`), a friendly
-  crewed ship (`rescue_aboard`: popup, put ashore at her home harbor, hours pass).
+  (~90 turns treading water; crates and waiting don't help - `swimming()` reads the terrain, so
+  a floating crate's tile is still deep water). Out of deep water: +3/turn. Escapes: your boat
+  (`board_boat`), an empty ship (`step_onto_ship`), a friendly crewed ship (`rescue_aboard` ->
+  `rescue_by`: popup, put ashore at her home harbor, hours pass).
+- Hailing (`hail_for_help`): `c` while swimming, or with no boat and nobody to talk to
+  (`stranded()`): shout (noise 15); the nearest friendly crewed ship whose hull you can see within
+  30 gets `fetch`: she steers for you every turn (nets up), and picks you up at hull distance 1
+  (3 if you're ashore). Gives up after 25 turns without moving ("can't get any closer").
+- Death at sea: "You drowned, lost at sea." / "The sea took your body N leagues DIR of X."
 - Claiming (`claim_ship`): `H` on an empty ship's deck -> she becomes `boat` (class, hull scaled,
   heading, owner paint); her hold opens first (mode 2: what you leave goes over the side); your
   old boat becomes a derelict Ship_info with `owned` = true and `stored` = the whole Boat (deck,
@@ -601,6 +607,12 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `ship_label` names them ("the Gull"). Taking an owned ship's helm restores her `stored` boat.
 - Ships at war (`ships_at_war`: bandit vs non-bandit): crews shoot each other; patrols/bandits
   chase the nearest enemy ship within 25, fishers/traders/nomads run from bandits within 15.
+- Mainland hordes: new worlds give mainland tiles 5-12 zombies (1 in 7 a mass of +20-35, cities
+  +10-20). `Map::spawn_monsters` swaps zombie / fast zombie / zombie brute on the mainland for
+  horde zombie / horde runner / horde brute (zombie genus, chance 0 so they never spawn
+  otherwise). Zombies more than 40 tiles from you with no plan idle (no victim search): a
+  coastal map holds ~1500 creatures and monster turns cost ~7 ms (181 ms before the idle rule).
+  `entity_at` is a linear scan - keep that in mind before raising populations further.
 - Arson: a lighter's fire on settlement property -> `property_crime` with `crime_by_fire` (-25,
   the witness's people turn on you). Fire fields keep their creator when they spread (Map::add_field
   dropped it); a fire of yours that burns away a tile of theirs -> `arson_burned` ("Smoke and

@@ -540,6 +540,12 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Bullets:** penetration applies to your armour, at least a quarter of any hit gets through, and hit messages show the damage after armour.
   - **Fire:** blazes burn people standing next to them, and creatures back away.
 
+- **Hail a ship, no crate rest, death at sea, mainland hordes (2026-11-28):**
+  - **Hailing:** shout and wave to bring a friendly ship over to pick you up.
+  - **Drowning:** crates no longer stop it.
+  - **Death message:** names where the sea took you.
+  - **Mainland:** bigger hordes of tougher horde zombies, runners and brutes; far-off zombies idle, keeping turns fast.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

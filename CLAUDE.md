@@ -1,0 +1,341 @@
+# CLAUDE.md - Deadwater technical handoff
+
+Audience: Claude (Claude Code agent). No human developer works on this code.
+This file describes the CURRENT state; `HANDOFF.md` is the older chronological changelog (cp1252,
+milestone by milestone) - consult it only for history/rationale.
+Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
+
+---
+
+## 0. Project identity and standing directives
+
+- Deadwater: single-player roguelike (sailing, boat-building, zombies, island factions) forked from
+  Whales/Cataclysm2 (C++, GPLv3, upstream dead since 2016). Repo: `C:\Users\disco\Desktop\Deadwater`,
+  branch `master`. Windows-only build (GDI renderer in `catacurse.cpp`).
+- Design target: "OSRS sailing + Feudalism" archipelago sandbox with Dwarf-Fortress-style worldgen/history,
+  CDDA-style controls and feel.
+- User directives (treat as hard constraints unless the user reverses them):
+  - NO autopilot. NO route lines, NO waypoint arrows. Chart marks only the destination point; HUD shows
+    straight-line bearing/distance ("Name N lg DIR"). Player steers every tile.
+  - Controls should follow modern CDDA conventions (e = examine/interact, E = eat, V = list, etc.).
+  - Message log is for in-game events only. UI chatter (zoom level, "press direction") must NOT go to
+    the log; prompts are drawn over the map (`Game::ask_direction`).
+  - If an action has exactly one valid adjacent target, act without asking (`Game::pick_adjacent`).
+  - Uncharted chart areas are plain black (no hatching). Rumour reveals on the chart are wanted.
+  - Factions spread across the whole map; distinct faction types with specialties.
+  - Visual fidelity matters: use real tileset sprites where they exist; hand-draw (pixel code) where the
+    tileset lacks a good sprite (pier, stone wall, boats are tileset-based with procedural shaping).
+- Work style the user expects: implement, build, verify in game with screenshots, commit with
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Keep `HANDOFF.md` changelog appended
+  (optional now that this file exists; update THIS file when architecture changes).
+
+---
+
+## 1. Build and run
+
+- Toolchain: WinLibs GCC 16 (C++17 default). Not on PATH by default; prepend:
+  `%LOCALAPPDATA%\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin`
+- Build (PowerShell, from repo root):
+  ```
+  Get-Process deadwater -ErrorAction SilentlyContinue | Stop-Process -Force   # exe is locked while running
+  mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 deadwater.exe
+  ```
+  `Makefile.Windows` compiles every `*.cpp` except `cuss_editor.cpp`/`cusstest.cpp` (wildcard; new .cpp
+  files are picked up automatically). Filter output with `Select-String "error"`.
+- Flags: `--test` / `--debug` (test mode: start aboard at helm, $5000, 15x sea encounters, debug key `D`),
+  `--dump-world` (headless: generate a world, write `worlddump.txt`, `worldhistory.txt`,
+  `worlddump_political.txt`, `worlddump_color.txt`; prints landmark list at top of worlddump.txt).
+- The exe is GUI-subsystem: bash does not wait for it. Use `Start-Process -Wait` in PowerShell when you
+  need completion (e.g. `--dump-world`).
+- Terminal: 120x40 cells (from `data/FONTDATA`), font 8x16 => 960x640 back buffer.
+
+---
+
+## 2. Test harness (how to verify things)
+
+- `tools/drive.ps1 -Launch [-GameArgs "--test"] -Keys "<keys>" -Gap <ms> -Wait <s> -Out <png>`
+  launches the game, types keys, screenshots the window. Without `-Launch` it types into the running
+  instance. Key syntax: literal chars; `{N}` = wait N seconds; `~` = Enter; ESC via `[char]27` in PS.
+  Use single quotes or escaping for `$` in PowerShell.
+- New game from title (default character, named Test): `n{3} {4}~{1}llll>> >Test>y{6}`
+  (`{3}` wait for worldgen screen, space = hurry history, Enter = accept world, char creation keys).
+- Every new game rolls a new random world. For multi-step play, save and reload a fixed save:
+  title `l` opens load menu (letters a.., alphabetical by world name). Loading takes ~6-10 s; send keys
+  only after `{10}`. After a load the player is AT THE HELM with throttle 0 (so `H` lets go). Save is
+  `S` then `y` (save and quit); give it `{8}` before killing the process - sector files are large and a
+  premature kill can leave a save that fails to load ("damaged (game): expected GAME, read ...").
+  Close any open screen (ESC) before sending `S`, or the keys go to that screen.
+- Scratch helper used last session: a `play.ps1` that loads slot X, plays keys, screenshots, ESC ESC,
+  saves. Recreate in the scratchpad when needed. Running many launches visibly opens/closes the game
+  window on the user's machine - the user dislikes this; batch steps and prefer headless checks
+  (`--dump-world`, Python renders) where possible.
+- Debug keys (test mode, prefix `D`): `i` create item (type partial name, Enter), `m` spawn monster
+  (then pick tile with cursor), `M` build mapgen layout on current submap, `x` +100 XP,
+  `c` chart the whole sea + know every harbor, `?` map info, `b` place bonus.
+- Headless world inspection: `--dump-world`, then `python tools/render_world.py worlddump_color.txt out.png 3`
+  or a land/sea mask from the `== altitude` layer of `worlddump.txt` ('~' = sea).
+- `tools/tile_audit.py out.png` renders every terrain/furniture/monster/field/item with its tile.
+- Screenshots: crop with PIL in the scratchpad; Read the PNG to view.
+
+---
+
+## 3. Editing conventions and pitfalls
+
+- Large edits: write a Python script in the scratchpad that does exact `str.replace` with `assert a in s`
+  guards, run it via PowerShell. Use raw strings (`r'''...'''`) or the Edit tool when C++ contains `\n`
+  escapes (non-raw Python turns `\\n` into a real newline otherwise). After a failed partial patch,
+  check which replacements already applied before re-running.
+- `HANDOFF.md` is cp1252: read/write with `encoding='cp1252'`; the Edit tool refuses it.
+- Windows headers define `near` and `far` macros: never use them as identifiers.
+- C++17: `std::random_shuffle` is removed - use a manual Fisher-Yates with `rng()`.
+- Many helpers live in file-local anonymous namespaces (e.g. `count_items`/`take_items` in quests.cpp,
+  `list_menu` in worldgen_ui.cpp). Expose wrappers (`quest_item_count`) instead of extern-declaring them.
+- `History` has a `private:` section after line ~152 of history.h - public API goes above it.
+- Pixel drawing after curses output: call `tiles_sync()` (GdiFlush) before writing pixels;
+  `tiles_text()` flushes after GDI text. Draw pixels AFTER the curses `Window::refresh()` of the same
+  area, then `present_screen()` (or let the next `getch` blit).
+- Mapgen (`data/mapgen/*.map`): one `item_group` per map character; a duplicate raises a blocking debugmsg.
+- `Window(0,0,80,25)` legacy screens: prefer `extern int TERM_COLS, TERM_ROWS; Window w(0,0,TERM_COLS,TERM_ROWS)`.
+- `Faction_type` enum: only APPEND before `FACTION_MAX` (values are saved). Same for `Quest_type`.
+- Outfitter stock per faction must stay <= 26 (keys a-z); check when adding `WARES` entries.
+
+---
+
+## 4. Coordinates and core loop
+
+- World map: `WORLDMAP_SIZE` 255x255 world tiles ("leagues"); must be a multiple of `SECTOR_SIZE` 15.
+- Local map: submaps of `SUBMAP_SIZE` 25x25 tiles; `Map` holds `MAP_SIZE` 13x13 submaps around the player,
+  shifting as you move. One world tile == one submap.
+- Absolute tile coords = world tile * 25 + offset. `Game::to_absolute(local)` / `to_local(abs)` use
+  `map->posx/posy`. `Game::player_world_tile()` = boat.pos/25 when aboard else player abs/25.
+  `Boat::pos` is ABSOLUTE (survives map shifts).
+- Sector cache: `save/<world>/map.X.Y` (and `saves/<world>.sectors/` for saves).
+- Main loop (game.cpp): player acts -> `boat_tick()` (boat moves |throttle| tiles) -> monsters -> per-turn
+  checks (`check_contracts()` -> `track_goals()`, `check_quests()`, harbor arrival) -> `draw_all()`
+  (`update_hud()` then tiles view or ASCII).
+
+---
+
+## 5. File map
+
+| File | Role |
+|---|---|
+| `game.cpp/.h` | Game class: main loop, input dispatch (`handle_action`), HUD (`update_hud`), player_move, look/talk cursor (`look_around`), `ask_direction`, `pick_adjacent`, `interact_adjacent`, `list_around` (V), property crime, debug commands, starting state |
+| `helm.cpp` | Deck slots, helm, throttle, steering cursor (`steer_hx/hy`), `drive_input`, `boat_tick`, `walk_deck`, `board_boat`, `clear_islanders_ahead`, `gun_tile` |
+| `boat_shape.cpp` | Hull footprint (`boat_offsets`, `boat_beam`), `footprint_ok`, `boat_occupies`, `hull_distance`, `berth_near` (prefers `berth_roomy`), `relocate_boat` |
+| `shipyard.cpp` | `BOAT_CLASSES`, `Boat::recompute`, shipyard menu, boat guns (`fire_boat_guns`, `aim_boat_gun`) |
+| `workshop.cpp` | Crafting `&`, construction `*`, boat editor `B`, `PART_DEFS`, timed work, sleep `$`, wait, paint, `chop_tree` |
+| `sea.cpp` | Sea encounters (`sea_tick`), drowned/raiders/patrols, castaways, bottles, flotsam, minimap ASCII fallback, nav target/heading, rough water + seaworthiness |
+| `port.cpp` | Harbor menu `P` (job board, deliver, sell, market/outfitter/shipyard/charts/clinic), contracts `J`, standing, chart reveal (`reveal_chart`, `reveal_island`), chart shop (`buy_charts`, `buy_island_chart`), `clinic`, `check_contracts` |
+| `port_gen.cpp` | Local harbor layouts (`randomize_port`), walled settlements (`wall_settlement`), guard posts |
+| `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
+| `cargo.cpp` | Cargo crates mirrored as inventory items |
+| `quests.cpp` | Islander quests (`make_quest`, `make_first_boat_quest`), talk menu (`talk_to_islander`), `quest_event`, `check_quests` (retrieval item placement), `count_items`/`take_items` (charges + container contents) |
+| `islanders.cpp` | People hostility (`Monster::is_enemy`), `faction_at`, `meet_islander`, grudges + `grudge_text`, `provoke_islanders`, rumours (`islander_rumour`) |
+| `history.cpp/.h` | DF-style history sim: factions, settlements, islands, figures, events, wars, raids, colonies, nomad moves, bandits; `pick_island`, `found_settlement`, `settlement_near`, `resettled`, `link_islands`, `island_threat`, save/load |
+| `worldmap.cpp/.h` | Worldmap: terrain grid, sea chart UI (`get_point`), chart state hooks (`chart_known`, `chart_harbors`, `charted`), roughness, save/load incl. overrides/footprints/landmarks |
+| `worldmap_generate.cpp` | Worldgen pipeline (section 6.1), `separate_mainland`, `compute_danger`, `place_people`, `island_threats`, `advance_history` |
+| `landmarks.cpp` | Abandoned places: kinds table, `place_landmarks`, `landmark_monsters`, `landmark_at`, `landmark_name`, `landmark_danger_word` |
+| `worldgen_ui.cpp/.h` | Worldgen screen (pixel map + live history), legends browser, political map, rename screen |
+| `navdraw.cpp/.h` | Pixel nav rendering: `world_pixel()`, `Pix` primitives, `draw_chart_pixels()` |
+| `navgame.cpp` | `draw_pixel_minimap()`, `reveal_island()` |
+| `tiles.cpp` | Tileset loading (`tiles.idx`), alias lookup (`data/tiles_map.txt`), multitile joining, tiles view (`draw_tiles_view`), `draw_vessel`, `draw_pier_tile`, `draw_stone_wall_tile`, paper dolls / NPC looks, zoom, boat gallery |
+| `catacurse.cpp/.h` | Windows GDI curses emulation; 32-bit DIB back buffer; `tiles_blit`, `tiles_style` (tint/taper), `tiles_fill`, `tiles_text`, `tiles_sync`, `present_screen` |
+| `savegame.cpp` | Save/load (section 8) |
+| `player.cpp` | Player, inventory UI (`inventory_ui`, full-window rewrite), skills UI |
+| `monster.cpp` | Monster, death + loot tables (`Monster::drop_loot`) |
+| `entity.cpp` | Entity base: senses (`can_sense` uses player sight range), XP, attacks |
+| `keybind.cpp/.h` | Action enums + names (must add both enum and name string for new actions) |
+| `main.cpp` | Entry, CLI flags, `dump_world()` |
+| `data/*.dat` | items, monsters, monster_genera, terrain, furniture, recipes, constructions, item_groups, biomes, world_terrain, professions; `keybindings.txt`; `tiles_map.txt`; `mapgen/*.map` |
+| `gfx/ChestHole/` | Tileset (CDDA 0.C ChestHole): `tiles.png` (16 sprites/row, 24px), `tile_config.json`, generated `tiles.idx` |
+| `cuss/*.cuss` | Legacy UI layouts (HUD generated by `tools/make_hud.py`) |
+| `tools/` | `drive.ps1`, `render_world.py`, `tile_audit.py`, `convert_tileset.py`, `make_hud.py` |
+
+---
+
+## 6. Systems reference
+
+### 6.1 Worldgen pipeline (`Worldmap::generate`)
+1. `generate_landforms` (fbm noise + ridges; mainland band on one random edge; sea level = 80th percentile
+   of open-sea elevation; region noise weight 0.08; home island bump near centre; stores `COASTLINE[along]`).
+2. `separate_mainland`: mainland = land within `COASTLINE+0.5` reached from the edge; other land within 4
+   tiles of mainland sinks (channel); islands opened with radius-2 disc (removes spits/necks < 5 wide;
+   islets that vanish entirely and are <= 16 tiles are kept).
+3. `find_islands` (reroll up to 20x until home island is 40-300 tiles and not mainland). Ids: 0 home,
+   1 mainland, rest by size.
+4. climate, hydrology, biomes, `place_cities` (mainland), bonuses.
+5. `compute_danger`: mainland 100, home 3; else `ring=(d+24)/144 + 0.10*noise` from home centre,
+   `danger = 8 + 82*max(0.8*ring^1.3, m^1.5)` where m = proximity to mainland. => calm <~55 tiles,
+   heavy seas to ~100, storm belt beyond / near mainland.
+6. `history.simulate` -> `apply_history` (harbors, village/camp/ruin footprints) -> `place_monsters` ->
+   `place_people` -> `place_landmarks` -> `island_threats` -> `compute_roughness`.
+- `advance_history(years)` (worldgen `a`) re-runs danger/apply/monsters/people/threats/`landmark_monsters`.
+- Roughness: 0/1/2 from danger (>=38 heavy, >=62 storm) plus storm within 4 tiles of non-mainland edges.
+  Seaworthiness = boat class (0..3) + plating; heavy needs 2, storm needs 4 (`rough_water_tick`).
+
+### 6.2 History (`history.cpp`)
+- Fall year = STARTING_YEAR - 45..70. 9-13 flotillas at the Fall: #0 settlers (takes home island 0),
+  #1-2 (sometimes #3) bandits, rest `random_civil_type()` (settlers 28, military 18, faith 15, traders 15,
+  nomads 13, medics 11 %). Each lands from a random point (spread).
+- Yearly: growth/famine, storms, walls, overrun by the dead (`p = 0.0015 + 0.05*d^2*(1-defense)`),
+  wars/raids, colonies (civil at pop>=200, bandits at 100 1-in-3), nomad relocation (1-in-9/yr, up to 80
+  lg), late flotillas (years 3-35, 1-in-6), bandit respawn when < 2 gangs.
+- `pick_island(f, from, range, reclaim)`: civil weight `capacity*10/(d/3+12) * (220-danger)/220`;
+  nomads prefer small islands; bandits prefer small, >= 14 lg from home, far from other lairs;
+  all non-bandits multiplied by `(nearest living settlement + 4)/16` (spread). Islands >= 110 tiles
+  (not home) can take a second settlement of another faction (weight x0.4).
+- `finish()`: tops bandit lairs up to clamp(settleable islands/12, 4, 8).
+- Big islands: `Hist_island::settlement` + `second`. `settlement_near(island, p)` picks the nearer;
+  `resettled(s)` = a living settlement within 3 tiles of ruin s. `second` is not saved; `link_islands()`
+  rebuilds it on load.
+- `island_threat(id)`: 0 quiet / 1 troubled / 2 half overrun (hash + danger; faith -25, military -15).
+
+### 6.3 Factions (types and specialties)
+| Type | Specialty |
+|---|---|
+| settlers | food 70% at outfitter; sell Ruger 10/22 + .22; fetch quests |
+| military | guns/ammo 80%; island threat -15; extra bounty quests; defense +15 |
+| faith | island threat -25 (burn the dead) |
+| traders | outfitter 90%, cargo pay +25%, cheaper charts, "every harbor" chart |
+| bandits | lairs; outfitter +20%; black-market shipyard |
+| nomads | relocate over history; chart shop `r` sea-roads (harbors + landmarks within 70 lg, $110); repair $2/pt; rope/tarp/bottles/planks/nails 60% |
+| medics | port `h` clinic: full heal $2/missing HP ($1 if trusted); medical 60% |
+- Names/titles per type in `faction_name()` / `title_for()`; NPC guard looks per type in tiles.cpp.
+
+### 6.4 Landmarks (abandoned places, `landmarks.cpp`)
+- 10-20 per world on WILD/RUINS islands (not home/mainland); up to 3 quiet ones reserved in calm waters
+  (islands >= 8 tiles there, else >= 15). Difficulty from island danger: <30 quiet, <60 dangerous, else deadly.
+- Kinds (world-terrain building tiles, first = main building):
+  quiet: fishing hamlet, hunting cabins, lonely farm; dangerous: ranger outpost, graveyard chapel,
+  roadside stop; deadly: dead town, gun street, drowned museum. Loot comes from each building's mapgen.
+- Zombie population per landmark tile: 1-3 / 4-8 / 9-15 (`landmark_monsters`).
+- Shown on chart/minimap (diamond green/amber/red + name) when `charted(pos)`. Rumours may name one
+  (charts it only if that line is the one spoken).
+
+### 6.5 Settlements, people, property
+- Footprints: villages (1 + pop/150 tiles, <= 9), bandit camps (2), ruins (3, only if not resettled).
+  `Worldmap::footprint` maps world tile -> settlement; `footprint_settlement(x,y)` is the public accessor.
+- People: genus `people` (settler, guard) and `bandits` (bandit, bandit rifleman); stats in
+  `monster_genera.dat`/`monsters.dat` (buffed: settler ~59 HP, guard 4d6+70 HP armor 6/8/4, rifle pierce 22
+  var 6d10; bandits 4d6+50).
+- Hostility: people hostile to player only if angry or standing <= -40 with island faction.
+- Property crime (`property_crime`): taking items (pickup/`e`) or smashing in a living settlement's
+  footprint, if an islander of that faction within 15 tiles can see you: theft -12 + GRUDGE_THEFT,
+  vandalism -15 + GRUDGE_DAMAGE. Grudges: THEFT=1, BLOOD=2, DAMAGE=4.
+- Loot on death (`Monster::drop_loot`): settlers (clothes, tools, food), guards (Ruger Mini-14, 5.56,
+  baton, clothes), bandits (blades, booze, money; riflemen FN FAL + 7.62), zombies/drowned (clothes ->
+  rags, pocket items; brutes work gear).
+
+### 6.6 Chart, fog, navigation
+- `Game::chart` (flag per world tile), `known_harbors` (set). Start: 6 lg around home (whole islands).
+  Sailing reveals 2 lg (1 ashore) WITHOUT whole-island expansion; harbor arrival reveals 4 lg whole
+  islands; purchases/quests/rumours/bottles use `reveal_chart(c, r, true)` -> `reveal_island(id, 2)` for
+  every touched island (never mainland). Taking a cargo job reveals 1 lg at the destination + knows it.
+- Chart shop `n`: 15 lg, 35 lg, faction harbors, all harbors (traders), bandit nests (military/traders),
+  `i` single island chart (10-70 lg, price 15 + size/6 + d/2), `r` nomad sea-roads.
+- Nav: `nav_target` (settlement) marked via J/chart Enter/jobs; `nav_heading()` = "Name N lg DIR"
+  (straight line). No route computation exists anymore.
+- Pixel chart (`draw_chart_pixels`): zoom `z` cycles 6/3/12 px per tile; black = uncharted; harbors as
+  owner-colour squares, ruins hollow, landmarks diamonds, marked harbor magenta ring, boat arrow.
+- Pixel minimap (`draw_pixel_minimap`, HUD element `draw_minimap` blanked then overdrawn): ~40x36 tiles
+  at 4 px, sub-tile smooth scrolling.
+
+### 6.7 Boats
+- Classes (`BOAT_CLASSES`): skiff hull60 hold6 mounts1 len3; cutter 90/8/2/5 $2200; trawler 130/14/2/5
+  $1600; coaster 220/26/3/7 $4200. Beam 1/1/2/3 (`boat_beam`).
+- Footprint: rotated rectangle at 8 headings (`boat_offsets`); all collision/boarding/drawing use it.
+- Deck: one part per hull tile (`deck_slots(cls)`, sorted stern->bow, slot (0,0) = helm). Parts
+  (`PART_DEFS`): locker, plate, mg, cannon, motor (stern), net, lantern, bunk, still. `Boat::recompute`.
+- Helm: `H` on the helm tile. Up/down = throttle (-1..`max_throttle()`); left/right move the steering
+  cursor (max +-90 deg off bow). Boat never turns stationary: each tile moved in `boat_tick` turns one
+  heading toward the cursor if the footprint fits, else goes straight. Blocked: rams/aground damage.
+  Friendly islanders in the path step aside. Cursor drawn 2 tiles past the bow (`draw_cursor`, ASCII 'X').
+- Berths: `berth_near` prefers `berth_roomy` (touches boardable land; 3 tiles clear ahead or astern then
+  a turn fits).
+- Drawing: `draw_vessel` (tileset vehicle sprites, tint by plating/paint, bow taper at cardinal headings,
+  rails on open edges; at diagonals rails are skipped and corner diamonds fill gaps).
+- Guns fire from their own deck tiles. Paint 1-7 (items "tin of X paint").
+
+### 6.8 Economy and quests
+- Contracts: pay = crates*value*20% + dist*crates + 15 (traders +25%); deadline = dist*TURNS_PER_LEAGUE*2
+  + 1h; fast bonus +20%; missed deadline = theft. Hold mirrored as items (`cargo.cpp`).
+- Market (`m`): 10 commodities, `price_factor` by faction type, stock depletion.
+- Outfitter (`o`): `WARES` with faction masks; `ware_price` applies specialties; `item_value` for selling
+  (weapons valued by total damage/2+2).
+- Starting cash $40 (test $5000). No job board/shipyard until you own a boat.
+- First-boat quest (`make_first_boat_quest`, `target_place == -2`): 6 planks / 3 rope / 10 bandages /
+  14 jerky / 8 branches / cull 2-3 zombies. Reward: the Gull skiff (`place_boat_near_player`).
+- Quest types: BOUNTY, CULL, COURIER, FETCH, SCOUT, SALVAGE, RETRIEVE (append-only enum).
+  RETRIEVE stores landmark index as `target_place = -10 - i` (`quest_landmark()`), `have` = item placed;
+  item spawns on an indoor floor of the landmark's main building when the player is ashore within 1 world
+  tile. FETCH/RETRIEVE hand-in counts charges and container contents.
+- XP spent with `K` (cost (3*(lvl+1))^2+50, rounded to 5). Skills with Deadwater effects: Barter, Speech,
+  Mechanics, Seamanship (Driving).
+
+### 6.9 UI notes
+- HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
+- Inventory: full-window custom renderer (`Player::inventory_ui(single, remove, title)`).
+- V list: creatures + items in sight, nearest first.
+- Talk `c`: nearest sensed islander; if off-screen, talks directly.
+- Worldgen screen: pixel map of the whole world with live history overlay; keys Enter play, `a` +10 years,
+  `r` reroll, `l` legends, `p` political, `n` rename (world/factions/settlements/islands/people; chronicle
+  text is string-replaced), Esc back.
+- Tiles: aliases in `data/tiles_map.txt` (`terrain: name = id[+id...]`, `draw_*` pseudo ids for
+  hand-drawn tiles: `draw_pier`, `draw_stone_wall`, `draw_stone_wall_half`). Windows use
+  `t_window_enhanced` (plain `t_window` reads as a door in ChestHole).
+
+---
+
+## 7. Keybindings (data/keybindings.txt)
+
+Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;
+`E` eat; `x` examine cursor; `X`/`;` look; `g` grab; `i` inventory; `d` drop; `w` wield; `W` wear;
+`T` take off; `a` apply; `R` read; `r`/`(` reload; `t` throw; `f` fire; `F` fire mode; `-`/`+` scroll log;
+`M`/`:` sea chart; `L` legends; `P` port; `J` contracts; `v` boat guns; backtick toggles tiles;
+`z`/`]` zoom in; `Z`/`[` zoom out; `V` list around; `c` talk; `&` craft; `*` construct; `B` boat editor;
+`$` sleep; `|` wait menu; `H` helm; `@` status; `K` skills; `S` save+quit; `Q` quit; `D` debug (test).
+Adding an action: enum in keybind.h + name in keybind.cpp `interface_action_name` + binding line +
+case in game.cpp. Rebinding a key already bound logs a debugmsg at startup.
+
+---
+
+## 8. Save format (`save/saves/<world>.sav`, `SAVE_VERSION` 1, text, tokens)
+
+Order: `DEADWATER_SAVE 1` / world data (`Worldmap::save_data`) / history (`History::save_data`) /
+overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`) / `GAME 1` / time / uids / player (name, pos,
+stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / contracts / standing /
+`GRUDGE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
+`CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / `END`.
+- Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
+- Optional/late blocks are tag-peeked so older saves load (e.g. `load_overrides` peeks `LANDMARKS` via
+  tellg/seekg). Keep new blocks optional or bump `SAVE_VERSION` deliberately.
+- Rebuilt on load (not saved): job boards' derived data, wake, `Hist_island::second`, history markers,
+  roughness. Load puts the player at the helm with throttle 0 if aboard.
+- World files (`SAVE_DIR/worlds/<name>.map`, written by Create World / world menu) end with
+  `DEADWATER_HISTORY` + history + overrides.
+
+---
+
+## 9. Known issues / backlog (as of 2026-11-28)
+
+- Coastlines are hard to read from the chart: beach world tiles are mostly sand locally; the boat runs
+  aground often near islands. Candidate fixes: show beach/shallows on the pixel chart at close zoom,
+  shallow-water warning, or a lookout hint when land is within N tiles ahead.
+- Early cargo pay generous ($131 for 21 lg in ~30 game min vs 1h54m deadline); deadlines loose.
+- Combat retune untested in play (people much stronger now); zombies not retuned.
+- Landmarks + retrieval quests are untested in live play (generation, chart, save/load verified).
+- One-target actions and the rename screen compile but were not exercised in game.
+- Long voyages may be empty; sea event pacing untested over long trips.
+- Faction world is static after game start (no live wars/raids/relocations during play).
+- No late-game goal (mainland expedition, faction arcs).
+- Legacy Cataclysm II screens remain (title banner, crafting menu, some 80x25 layouts).
+- "smoke zombie shoots the guard for 0 damage" oddity; trees cast shadow stripes on water.
+- `--dump-world` writes into the repo root (worlddump*.txt are untracked noise).
+
+---
+
+## 10. User/assistant memory
+
+The user's auto-memory (outside the repo) records: Deadwater vision + milestones
+(`deadwater-boat-roguelike`), show art drafts early, examine text is flavour. Do not store secrets.

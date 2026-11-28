@@ -517,6 +517,13 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Chart:** harbors that attack you on sight get a red cross on the chart and minimap, with standing in the cursor panel.
   - **Construction:** 43 jobs covering walls, doors and windows, floors, piers, land reclamation, furniture and earthworks, plus salvage jobs that yield rocks, glass, scrap and planks. There's a recipe for nails from scrap, and dowels can replace nails.
 
+- **Boarding derelicts, hold search, less rain, faster drawing (2026-11-28):**
+  - **Ships:** board empty ships from your deck, a pier or the shore. `e` searches her hold (the dead crew's things go there) or strips her, from land too. Items go in quietly or stay put, so no wear/wield popup storm.
+  - **Rain:** wet spells hold less strongly and rain spells are shorter (about 8-20% of hours).
+  - **Text rendering:** batched into runs; the HUD went from 5.5 ms to 1.3 ms, and a frame from 14 ms to 9.5 ms.
+  - **Input lag:** removed the 25 ms sleep after every key.
+  - **Test tools:** perf timers and `{wxstats}`, plus `run.ps1 -Exe` for the dev build.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

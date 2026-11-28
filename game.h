@@ -201,6 +201,21 @@ struct Ship_info
   std::vector<Item> hold;         // her stores, and what her dead had on them
 };
 
+// Snakeskin: where the time goes in a turn (test reports read it)
+enum Perf_phase { PERF_DRAW = 0, PERF_FIELDS, PERF_MONSTERS, PERF_SEA, PERF_SHIPS,
+                  PERF_CLIMATE, PERF_CONTRACTS, PERF_BOAT, PERF_HUD, PERF_TILES,
+                  PERF_SHIFT, PERF_MINIMAP, PERF_NEARBY, PERF_MSGS, PERF_MAX };
+extern double PERF_TOTAL[PERF_MAX], PERF_WORST[PERF_MAX];
+extern long PERF_COUNT[PERF_MAX];
+struct Perf_timer
+{
+  int phase;
+  long long start;
+  Perf_timer(int p);
+  ~Perf_timer();
+};
+std::string perf_phase_name(int p);
+
 // climate.cpp: the weather (values are saved)
 enum Weather_kind { WEATHER_CLEAR = 0, WEATHER_CLOUDY, WEATHER_FOG, WEATHER_DRIZZLE,
                     WEATHER_RAIN, WEATHER_THUNDER, WEATHER_SNOW, WEATHER_BLIZZARD,
@@ -440,6 +455,10 @@ public:
   int  ship_paint(int faction);
   int  ship_alongside(int max_d);        // ship id, or -1
   bool debug_spawn_ship(int kind);
+  int on_ship;                           // the ship whose deck you're standing on, or -1
+  bool stow_item(Item it);               // into your pack if it fits; no questions
+  void ship_hold_menu(int id, bool sinking);
+  bool step_onto_ship(Tripoint target);  // from your boat, a pier or the shore
   bool spawn_ship(int kind, int settlement, bool close);
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,

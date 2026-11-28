@@ -114,6 +114,19 @@ void Game::script_report()
     for (int i = 0; i < player->items_worn.size(); i++) {
       out << "  worn: " << player->items_worn[i].get_name() << "\n";
     }
+// Where the time went (per call, milliseconds)
+    {
+      std::stringstream pf;
+      pf << "perf:";
+      for (int p = 0; p < PERF_MAX; p++) {
+        if (!PERF_COUNT[p]) continue;
+        char buf[64];
+        snprintf(buf, sizeof(buf), " %s %.2f avg %.1f worst", perf_phase_name(p).c_str(),
+                 PERF_TOTAL[p] / PERF_COUNT[p], PERF_WORST[p]);
+        pf << buf << " |";
+      }
+      out << pf.str() << "\n";
+    }
 // Ships about their business
     out << "ships: " << ships.size() << "\n";
     const char* kinds[SHIP_KIND_MAX] = { "fishing boat", "trading ship", "patrol boat",
@@ -183,12 +196,39 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       out << row << "\n";
     }
   }
+// {wxstats:hours}: run the weather forward hour by hour (clock restored
+// after) and log how often each kind came up, by season
+  if (cmd == "wxstats" && player) {
+    int hours = atoi(arg.c_str());
+    Time saved = time;
+    int w0 = weather, u0 = weather_until, s0 = storm_left, f0 = fog_left;
+    storm_left = fog_left = 0;
+    int count[4][WEATHER_MAX] = { { 0 } }, total[4] = { 0 };
+    for (int h = 0; h < hours; h++) {
+      time += HOURS(1);
+      weather_tick();
+      int s = int(time.get_season());
+      count[s][weather_now()]++;
+      total[s]++;
+    }
+    for (int s = 0; s < 4; s++) {
+      std::stringstream ss;
+      ss << "weather " << season_name(Season(s)) << " (" << total[s] << " h):";
+      for (int w = 0; w < WEATHER_MAX; w++) {
+        if (count[s][w]) ss << " " << weather_name(w) << " " << count[s][w] * 100 / std::max(1, total[s]) << "%";
+      }
+      script_note(ss.str());
+    }
+    time = saved;
+    weather = w0; weather_until = u0; storm_left = s0; fog_left = f0;
+  }
 // {turn:label}: the turn, your position and the ground under you, to the log
   if (cmd == "turn" && player) {
     std::stringstream ss;
     ss << arg << ": turn " << time.get_turn() << " ap " << player->action_points <<
           " at " << player->pos.x << "," << player->pos.y << " on " <<
-          map->get_name(player->pos);
+          map->get_name(player->pos) << " weather " << weather_name(weather_now()) <<
+          " " << (int)air_temperature() << "C " << time.get_text();
     script_note(ss.str());
   }
 }

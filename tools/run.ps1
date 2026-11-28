@@ -24,7 +24,8 @@ param(
   [string]$Out = "testout\run",
   [switch]$Show,
   [switch]$Build,
-  [int]$Timeout = 120
+  [int]$Timeout = 120,
+  [string]$Exe = "snakeskin.exe"   # snakeskin_dev.exe when the real game is open
 )
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -45,7 +46,7 @@ if ($Keys -or (-not $Script -and -not $Load -and -not $New)) { $argv += "--keys"
 if ($Show) { $argv += "--show" }
 $argv += "--out"; $argv += (Quote $Out)
 if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
-$p = Start-Process .\snakeskin.exe -ArgumentList ($argv -join ' ') -PassThru
+$p = Start-Process ".\$Exe" -ArgumentList ($argv -join ' ') -PassThru
 if (-not $p.WaitForExit($Timeout * 1000)) {
   $p.Kill()
   Write-Output "TIMED OUT after $Timeout s (a screen waiting on input that never came?)"

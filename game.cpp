@@ -1,4 +1,5 @@
 #include "game.h"
+#include <chrono>
 #include "starts.h"
 #include "worldgen_ui.h"
 #include "catacurse.h"
@@ -36,6 +37,7 @@ Game::Game()
   ship_spawn_wait = 0;
   next_ship_id = 1;
   loot_into_ship = -1;
+  on_ship = -1;
   weather_until = 0;
   body_band = 0;
   for (int i = 0; i < HP_PART_MAX; i++) {
@@ -464,6 +466,7 @@ bool Game::main_loop()
     shift_if_needed();
 // Print everything (update_hud() and map->draw())
     if (!player->has_activity()) {
+      Perf_timer pt(PERF_DRAW);
       draw_all();
     }
 
@@ -483,26 +486,38 @@ bool Game::main_loop()
     }
   }
 // Snakeskin: the boat moves under her own way
-  boat_tick();
+  {
+    Perf_timer pt(PERF_BOAT);
+    boat_tick();
+  }
   if (check_player_death()) {
     return false;
   }
 // Map processes fields after the player
-  map->process_fields();
+  {
+    Perf_timer pt(PERF_FIELDS);
+    map->process_fields();
+  }
 // Shift the map - it's likely that the player moved or something
   shift_if_needed();
 // Now all other entities get their turn
-  move_entities();
+  {
+    Perf_timer pt(PERF_MONSTERS);
+    move_entities();
+  }
 // Maybe a monster killed us
   if (game_over || check_player_death()) {
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  check_contracts();
-  sea_update();
-  ships_tick();           // Snakeskin: ships about their business
-  weather_tick();         // Snakeskin: the weather, and the cold or heat on you
-  body_tick();
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); }
+  { Perf_timer pt(PERF_SEA); sea_update(); }
+  { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
+  {
+    Perf_timer pt(PERF_CLIMATE);
+    weather_tick();       // Snakeskin: the weather, and the cold or heat on you
+    body_tick();
+  }
   boat_part_effects();    // Snakeskin: nets, stills
   sync_cargo();
   if (check_player_death()) {
@@ -511,6 +526,34 @@ bool Game::main_loop()
 // Advance the turn
   time.increment();
   return true;    // This keeps the game going
+}
+
+double PERF_TOTAL[PERF_MAX] = { 0 }, PERF_WORST[PERF_MAX] = { 0 };
+long PERF_COUNT[PERF_MAX] = { 0 };
+
+namespace {
+long long perf_now_us()
+{
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+           std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
+
+Perf_timer::Perf_timer(int p) : phase(p), start(perf_now_us()) {}
+Perf_timer::~Perf_timer()
+{
+  double ms = (perf_now_us() - start) / 1000.0;
+  PERF_TOTAL[phase] += ms;
+  PERF_COUNT[phase]++;
+  if (ms > PERF_WORST[phase]) PERF_WORST[phase] = ms;
+}
+
+std::string perf_phase_name(int p)
+{
+  const char* n[PERF_MAX] = { "draw", "fields", "monsters", "sea", "ships", "climate",
+                              "contracts", "boat", "  hud", "  tiles", "map shift",
+                              "    minimap", "    in sight", "    messages" };
+  return (p >= 0 && p < PERF_MAX) ? n[p] : "?";
 }
 
 void Game::reset_temp_values()
@@ -1174,7 +1217,7 @@ void Game::process_active_items()
 
 void Game::shift_if_needed()
 {
-  //return;
+  Perf_timer pt(PERF_SHIFT);
   int min = SUBMAP_SIZE * (MAP_SIZE / 2), max = min + SUBMAP_SIZE - 1;
   int shiftx = 0, shifty = 0;
   if (player->pos.x < min) {
@@ -1615,6 +1658,34 @@ void Game::player_move(int xdif, int ydif)
     else walk_deck(xdif, ydif);
     return;
   }
+// Snakeskin: on another ship's deck - walk it, or step off her
+  if (on_ship >= 0 && !ent) {
+    if (!ships.count(on_ship)) {
+      on_ship = -1;
+    } else if (ship_covering(target) == on_ship) {
+      player->pos = target;
+      player->use_ap(100);
+      return;
+    } else if (boat_occupies(target)) {
+      on_ship = -1;
+      board_boat(target);
+      return;
+    } else if (!map->has_flag(TF_WATER, target) && player->can_move_to(map, newx, newy)) {
+      on_ship = -1;
+      player->pos = target;
+      player->use_ap(100);
+      add_msg("You step off her onto dry ground.");
+      return;
+    } else if (step_onto_ship(target)) {
+      return;
+    } else {
+      add_msg("That's open water - you'd go over the side.");
+      return;
+    }
+  }
+  if (!aboard && !ent && step_onto_ship(target)) {
+    return;
+  }
   if (false) {
     if (map->has_flag(TF_WATER, newx, newy, player->pos.z)) {
       wake.push_back(boat.pos);
@@ -1850,7 +1921,10 @@ void Game::set_temp_light_level(int level)
 
 void Game::draw_all()
 {
-  update_hud();
+  {
+    Perf_timer pt(PERF_HUD);
+    update_hud();
+  }
   if (TILES_MODE && tiles_ready()) {
 // Snakeskin: tiles - blank the text map, gather overlays, draw sprites
     tile_overlays.clear();
@@ -1859,6 +1933,7 @@ void Game::draw_all()
     w_map->clear();
     w_map->refresh();
     draw_sea_overlay();      // records the wake
+    Perf_timer pt(PERF_TILES);
     draw_tiles_view();       // draws the boat too
     return;
   }
@@ -1889,7 +1964,10 @@ void Game::draw_all()
 void Game::update_hud()
 {
 //debugmsg("update_hud(); mes %d, new %d", messages.size(), new_messages);
-  print_messages();
+  {
+    Perf_timer pt(PERF_MSGS);
+    print_messages();
+  }
 // Update date
   i_hud.set_data("text_date", time.get_text());
 // Update location description
@@ -1964,6 +2042,7 @@ void Game::update_hud()
   i_hud.set_data("text_status", status);
 // In sight: the nearest creatures, with where they are and how they feel
   {
+    Perf_timer pt(PERF_NEARBY);
     struct Seen { int d; Entity* e; };
     std::vector<Seen> seen;
     for (std::list<Entity*>::iterator it = entities.instances.begin();
@@ -2020,6 +2099,7 @@ void Game::update_hud()
 // Draw minimap
   cuss::element* minimap = i_hud.find_by_name("draw_minimap");
   if (minimap) {
+    Perf_timer pt(PERF_MINIMAP);
     update_minimap(minimap);   // Snakeskin: centered on you
   }
   if (player->weapon.is_real()) {
@@ -3264,9 +3344,9 @@ void Game::interact_adjacent()
         }
       }
     }
-    if (ship_interact()) {
-      return;
-    }
+  }
+  if (ship_interact()) {
+    return;
   }
   Point dir = pick_adjacent("Interact with what?", 3);
   if (dir.x == -2) {

@@ -204,9 +204,9 @@ void Game::weather_tick()
     for (int i = 3; i < 6; i++) wt[i] = wt[i] * wet / 100;
     if (wet < 100) wt[2] = wt[2] * wet / 100;
   }
-// Weather tends to hold
+// Weather tends to hold - dry spells more than wet ones
   if (!first && weather >= 0 && weather < 6) {
-    wt[weather] += 30;
+    wt[weather] += precipitating(weather) ? 12 : 30;
   }
   int total = 0;
   for (int i = 0; i < 6; i++) total += wt[i];
@@ -215,7 +215,7 @@ void Game::weather_tick()
   weather = pick;
   int lo = HOURS(2), hi = HOURS(6);
   if (pick == WEATHER_FOG || pick == WEATHER_DRIZZLE) { lo = HOURS(1); hi = HOURS(3); }
-  if (pick == WEATHER_RAIN) { lo = HOURS(1); hi = HOURS(4); }
+  if (pick == WEATHER_RAIN) { lo = HOURS(1); hi = HOURS(3); }
   if (pick == WEATHER_THUNDER) { lo = HOURS(1) / 2; hi = HOURS(2); }
   weather_until = turn + rng(lo, hi);
   if (first) {
@@ -277,7 +277,7 @@ void Game::body_tick()
   float air = air_temperature();
   int w = weather_now();
   bool indoors = map->has_flag(TF_INDOORS, player->pos);
-  bool in_water = !aboard && map->has_flag(TF_WATER, player->pos);
+  bool in_water = !aboard && on_ship < 0 && map->has_flag(TF_WATER, player->pos);
   bool swimming = in_water && map->move_cost(player->pos) == 0;
   Point wt = player_world_tile();
   float water_t = (worldmap ? worldmap->get_temperature(wt.x, wt.y) : 15) +

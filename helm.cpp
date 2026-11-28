@@ -202,6 +202,9 @@ void Game::walk_deck(int dx, int dy)
     }
     return;
   }
+  if (throttle == 0 && GAME.step_onto_ship(target)) {   // across to an empty ship
+    return;
+  }
   if (!map->has_flag(TF_WATER, target) && player->can_move_to(map, target.x, target.y)) {
     if (throttle != 0) {
       add_msg("She's still under way - stop her first.");

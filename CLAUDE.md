@@ -76,7 +76,13 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   points, position and the terrain underfoot (time step costs with it); `{note:..}`; `{N}` ignored.
   log.txt also lists every monster within 30 tiles (name, position, asleep/posted/hostile), and a
   `climate:` line (weather, air, base, local mean, body heat and wetness per part) plus worn items.
-  Spawning items with `D i` inside a settlement counts as theft (they get taken back) - test elsewhere. The run ends when keys run
+  Spawning items with `D i` inside a settlement counts as theft (they get taken back) - test elsewhere.
+  `perf:` line: average and worst milliseconds per turn phase (draw, hud, tiles, monsters, fields,
+  ships, climate, map shift...; `Perf_timer` in game.cpp). `{wxstats:hours}` runs the weather roller
+  forward (clock restored) and logs how often each weather came up per season.
+- If the user's game is running, snakeskin.exe is locked: never kill it (it may be their session).
+  Build `mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 TARGET=snakeskin_dev.exe
+  snakeskin_dev.exe` and run tests with `tools\run.ps1 -Exe snakeskin_dev.exe ...`. The run ends when keys run
   out: `<out>/final.png`, `final.txt`, `log.txt` (world, turn, position, HP, cash, boat, quests,
   contracts, every message, every popup/query text, debugmsgs). Default out dir `testout/run`
   (gitignored). Exe flags behind it: `--keys --script <file> --load <world> --new --seed <n> --out
@@ -142,6 +148,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Many helpers live in file-local anonymous namespaces (e.g. `count_items`/`take_items` in quests.cpp,
   `list_menu` in worldgen_ui.cpp). Expose wrappers (`quest_item_count`) instead of extern-declaring them.
 - `History` has a `private:` section after line ~152 of history.h - public API goes above it.
+- Curses text (`DrawWindow`, catacurse.cpp) goes out in runs of one colour (one ExtTextOut with
+  exact cell spacing), spaces and empty cells skipped; a run must break on any non-printing cell.
+  `getch` no longer sleeps 25 ms after a blocking read (that was input lag); polling reads sleep 10.
+  Measured frame: ~9.5 ms (tiles view ~8, HUD ~1.3; game logic < 1 ms a turn).
 - Pixel drawing after curses output: call `tiles_sync()` (GdiFlush) before writing pixels;
   `tiles_text()` flushes after GDI text. Draw pixels AFTER the curses `Window::refresh()` of the same
   area, then `present_screen()` (or let the next `getch` blit).
@@ -443,8 +453,9 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 
 ### 6.15 Weather and body temperature (climate.cpp)
 - Weather (saved): clear, cloudy, fog, drizzle, rain, thunderstorm, snow, blizzard. A new spell every
-  1-6 h, weighted by season and local terrain (desert 15% of the rain, scrub 50%, swamp/mangrove/deep
-  forest 150%), with a pull to keep the current one. Rain becomes snow and thunder a blizzard when the
+  1-6 h (rain 1-3 h), weighted by season and local terrain (desert 15% of the rain, scrub 50%,
+  swamp/mangrove/deep forest 150%), with a pull to keep the current one (+30 dry, +12 wet).
+  Measured (`wxstats`, a year): drizzle+rain+thunder ~8-20% of hours by season. Rain becomes snow and thunder a blizzard when the
   base air is <= 0.5 C. Sea storms (`storm_left`) and fog banks (`fog_left`) override it. Messages
   on change ("It starts to rain.", "Fog rolls in."...). Light cap (sight): fog 5, blizzard 6, thunder
   12, rain 16, snow 18, drizzle 24.
@@ -493,10 +504,17 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Gunfire into the hull: a round that hits nobody and ends on a hull tile (`launch_projectile`,
   per round `!stopped`) -> `ship_hull_hit` (damage/3); half hull "holed and settling"; 0 ->
   `ship_sink` (crew go down, traders 2-4 / nomads 1-2 floating crates, owners -20 if by you).
-- `e` aboard (`interact_adjacent`): first a floating crate within 2 of any hull tile (boathook ->
-  `check_flotsam`), else `ship_interact`: a derelict within 2 -> "Strip the abandoned X?" (an hour):
-  planks 2+2*class, nails, rope, rags, gear by kind (fishing net, mg mount, solar still, deck
-  lantern), her hold (stores + dead crew's things), traders' cargo crates into your hold; she sinks.
+- `e` aboard: first a floating crate within 2 of any hull tile (boathook -> `check_flotsam`). Then,
+  aboard or ashore/on a pier, `ship_interact` on a derelict within 2 (or the one you're on):
+  a) search her hold (`ship_hold_menu`: take items one by one or `,` all that fit; `stow_item`
+  never prompts - what doesn't fit stays), b) strip her (an hour): planks 2+2*class, nails, rope,
+  rags, scrap metal, gear by kind go into her hold, then the hold menu opens ("what you leave goes
+  down with her") and she sinks. Traders'/nomads' cargo goes into your hold if your boat is within
+  6 tiles (or you're aboard), else floats off in crates.
+- Boarding (`on_ship` = ship id, not saved): walking from your deck (`walk_deck`), a pier or the
+  shore onto a derelict's hull (`step_onto_ship`); `player_move` walks her deck, steps off onto land
+  or your boat. Not "in water" for the climate. A ship you're on is never despawned; removing it
+  puts you back aboard your boat if it's within 2.
 - Hostility (`ship_hostile`): angry; bandit boats unless you're a bandit with standing > -20 with
   that gang; patrols at standing <= -40. Bandit boats board from hull distance 2 (cargo or half your
   cash) then sail off sated.

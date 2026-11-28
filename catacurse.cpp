@@ -183,12 +183,29 @@ inline void FillRectDIB(int x, int y, int width, int height, unsigned char color
     FillPix(x, y, width, height, PaletteRGB(color));
 };
 
+// Snakeskin: text goes out in runs - consecutive characters of one colour in
+// a single ExtTextOut (cells spaced exactly), and spaces aren't drawn at all.
+// Drawing a character at a time made the HUD alone cost ~5 ms a frame.
+static char run_text[256];
+static INT run_dx[256];
+static int run_len = 0, run_x = 0, run_y = 0, run_fg = -1;
+
+static void flush_text_run()
+{
+    if (run_len <= 0) return;
+    int color = RGB(windowsPalette[run_fg].rgbRed, windowsPalette[run_fg].rgbGreen,
+                    windowsPalette[run_fg].rgbBlue);
+    SetTextColor(backbuffer, color);
+    ExtTextOut(backbuffer, run_x, run_y, 0, NULL, run_text, run_len, run_dx);
+    run_len = 0;
+}
+
 void DrawWindow(WINDOW *win)
 {
     int i,j,drawx,drawy;
     char tmp;
     for (j=0; j<win->height; j++){
-        if (win->line[j].touched)
+        if (win->line[j].touched) {
             for (i=0; i<win->width; i++){
                 win->line[j].touched=false;
                 drawx=((win->x+i)*fontwidth);
@@ -201,15 +218,16 @@ void DrawWindow(WINDOW *win)
                 int BG = win->line[j].BG[i];
                 FillRectDIB(drawx,drawy,fontwidth,fontheight,BG);
 
-                if ( tmp > 0){
-                //if (tmp==95){//If your font doesnt draw underscores..uncomment
-                //        HorzLineDIB(drawx,drawy+fontheight-2,drawx+fontwidth,1,FG);
-                //    } else { // all the wa to here
-                    int color = RGB(windowsPalette[FG].rgbRed,windowsPalette[FG].rgbGreen,windowsPalette[FG].rgbBlue);
-                    SetTextColor(backbuffer,color);
-                    ExtTextOut(backbuffer,drawx,drawy,0,NULL,&tmp,1,NULL);
-                //    }     //and this line too.
+                if ( tmp > 0 && tmp != ' '){
+                    if (run_len > 0 && (FG != run_fg || run_len >= 250)) flush_text_run();
+                    if (run_len == 0) { run_x = drawx; run_y = drawy; run_fg = FG; }
+                    run_text[run_len] = tmp;
+                    run_dx[run_len] = fontwidth;
+                    run_len++;
+                } else if ( tmp >= 0 ) {
+                    flush_text_run();             // a space (or empty cell): background only
                 } else if (  tmp < 0 ) {
+                    flush_text_run();
                     switch (tmp) {
                     case -60://box bottom/top side (horizontal line)
                         HorzLineDIB(drawx,drawy+halfheight,drawx+fontwidth,1,FG);
@@ -260,7 +278,12 @@ void DrawWindow(WINDOW *win)
                     }
                     };//switch (tmp)
                 }//(tmp < 0)
+                else {
+                    flush_text_run();             // off the edge
+                }
             };//for (i=0;i<_windows[w].width;i++)
+            flush_text_run();
+        }
     };// for (j=0;j<_windows[w].height;j++)
     win->draw=false;                //We drew the window, mark it as so
 };
@@ -513,8 +536,8 @@ int getch(void)
     else
     {
         CheckMessages();
-    };
-    Sleep(25);
+        Sleep(10);      // a polling read: don't spin (blocking reads no longer
+    };                  // sleep 25 ms after every key - that was pure input lag)
     return lastchar;
 };
 

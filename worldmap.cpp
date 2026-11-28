@@ -501,6 +501,20 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px, row++, place == "uncharted" ? c_dkgray : c_white,
                      c_black, pw, "%s", place.c_str());
     w_panel.putstr_n(px, row++, status_col, c_black, pw, "%s", status.c_str());
+// Snakeskin: how its people take to you
+    if (here_settlement >= 0) {
+      int hf = history.settlements[here_settlement].faction;
+      int st = GAME.get_standing(hf);
+      if (GAME.worldmap && GAME.attacks_on_sight(hf)) {
+        w_panel.putstr_n(px, row++, c_ltred, c_black, pw, "attack you on sight");
+      } else if (st < 0) {
+        w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "wary of you (%d)", st);
+      } else if (st >= 25) {
+        w_panel.putstr_n(px, row++, c_ltgreen, c_black, pw, "friendly (%d)", st);
+      } else {
+        w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "neutral (%d)", st);
+      }
+    }
     int lm = charted(posx, posy) ? landmark_at(posx, posy) : -1;
     if (lm >= 0) {
       int df = landmarks[lm].difficulty;
@@ -540,6 +554,8 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "cargo bound here");
       w_panel.putch(px, row, c_ltcyan, c_black, '#');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "harbor (owner)");
+      w_panel.putch(px, row, c_ltred, c_black, 'x');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "hostile to you");
       w_panel.putch(px, row, c_dkgray, c_black, '#');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins (hollow)");
       w_panel.putch(px, row, c_yellow, c_black, '*');

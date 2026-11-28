@@ -513,6 +513,10 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Boathook:** `e` hooks a crate within 2 tiles of the hull. The "Finders keepers" text is gone.
   - **Guns:** criticals and headshots toned down; rifle rounds weaker; the Gunman starts with a Ruger 10/22; FAL and Mini-14 drop less often.
 
+- **Hostile harbors on the chart; construction from scratch (2026-11-28):**
+  - **Chart:** harbors that attack you on sight get a red cross on the chart and minimap, with standing in the cursor panel.
+  - **Construction:** 43 jobs covering walls, doors and windows, floors, piers, land reclamation, furniture and earthworks, plus salvage jobs that yield rocks, glass, scrap and planks. There's a recipe for nails from scrap, and dowels can replace nails.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

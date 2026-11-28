@@ -234,3 +234,11 @@ recipe: oilskin coat
   component: tarp 2
   component: wool blanket 1
 done
+
+recipe: nails from scrap
+  category: basics
+  result: nails 1
+  time: 40
+  tool: hammer
+  component: scrap metal 3
+done

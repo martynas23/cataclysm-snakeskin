@@ -309,6 +309,61 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+// Snakeskin: more things to build on, or take apart
+  if (job.needs == "shallows") {
+    if (ter != "shallow water" && ter != "shallow salt water") {
+      why = "That needs shallow water to fill in.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "window_frame") {
+    if (ter != "window frame") {
+      why = "That needs an empty window frame.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "door") {
+    if (ter != "closed door" && ter != "open door") {
+      why = "That needs a door.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "brush") {
+    if (ter != "underbrush" && ter != "blueberry bush" && ter != "tall grass" &&
+        ter != "heather" && ter != "dry grass") {
+      why = "That needs brush or tall grass.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "boulder") {
+    if (ter != "boulder") {
+      why = "That needs a boulder.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "stone_wall") {
+    if (ter != "stone wall" && ter != "short stone wall") {
+      why = "That needs a stone wall.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "wood_floor") {
+    if (ter != "wood floor" && ter != "floor") {
+      why = "That needs a plank floor.";
+      return false;
+    }
+    if (t->furniture.is_real() || !t->items.empty()) {
+      why = "Clear that floor first.";
+      return false;
+    }
+    return true;
+  }
   if (job.needs == "wood_wall") {
     if (ter != "wood wall" && ter != "short wood wall" &&
         ter != "stockade fence" && ter != "picket fence") {
@@ -400,6 +455,13 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "tree" ? "on a tree" :
                          j.needs == "wood_wall" ? "on a wooden wall or fence" :
                          j.needs == "wood_furniture" ? "on wooden furniture" :
+                         j.needs == "shallows" ? "in shallow water" :
+                         j.needs == "window_frame" ? "in a window frame" :
+                         j.needs == "door" ? "on a door" :
+                         j.needs == "brush" ? "on brush" :
+                         j.needs == "boulder" ? "on a boulder" :
+                         j.needs == "stone_wall" ? "on a stone wall" :
+                         j.needs == "wood_floor" ? "on a plank floor" :
                                                        "on open ground";
         std::string res = !j.terrain.empty() ? j.terrain :
                           !j.furniture.empty() ? j.furniture : "cleared";

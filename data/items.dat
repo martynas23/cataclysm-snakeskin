@@ -5241,3 +5241,27 @@ weapon
   weight: 8
   volume: 40
 done
+
+# Snakeskin: building materials
+
+weapon
+  name: pane of glass
+  plural: panes of glass
+  description:
+    A sheet of window glass, whole, with the putty still on its edges.
+  done
+  glyph: [ ltcyan black
+  weight: 6
+  volume: 20
+done
+
+weapon
+  name: scrap metal
+  description:
+    Twisted bits of steel: hinges, brackets, bolts.  A hammer can make nails of it.
+  done
+  glyph: , ltgray black
+  weight: 6
+  volume: 6
+  flags: plural
+done

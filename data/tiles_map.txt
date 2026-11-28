@@ -392,3 +392,4 @@ terrain: wildflowers = t_grass+f_dandelion
 terrain: bluebells = t_grass+f_bluebell
 terrain: heather = t_shrub_blueberry_harvested
 terrain: ash = t_dirt+f_ash
+terrain: flagstone floor = t_rock_floor

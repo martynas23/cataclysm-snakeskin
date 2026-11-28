@@ -2,66 +2,105 @@
 # square next to you.
 #
 # construction: <name>
+#   category: <heading the menu groups it under>
 #   time: <minutes>
 #   skill: <skill data name> <level>   (optional)
 #   tool: a | b                        (as in recipes.dat)
 #   component: item count | item count
-#   needs: ground | water | window | door_frame | hole | rubble | tree |
-#          wood_wall | wood_furniture
+#   needs: ground | water | shallows | window | window_frame | door_frame |
+#          door | hole | rubble | tree | brush | boulder | wood_wall |
+#          stone_wall | wood_floor | wood_furniture
 #          (ground = open floor with nothing on it; water = sea or shallows)
 #   yields: item count | item count    (all of these, left on the square)
 #   terrain: <terrain it becomes>      (or)
 #   furniture: <furniture placed>
 # done
+#
+# Nails can always be swapped for wooden pegs (wood dowels, cut from planks).
 
-construction: wood wall
+# ---- Walls and frames
+
+construction: plank wall
+  category: walls
   time: 60
   skill: construction 1
   tool: hammer
   component: wood plank 6
-  component: nails 20
+  component: nails 20 | wood dowel 10
   needs: ground
   terrain: wood wall
 done
 
-construction: wood floor
+construction: log wall
+  category: walls
+  time: 90
+  skill: construction 1
+  tool: hatchet | large axe
+  component: log 3
+  component: rope 1
+  needs: ground
+  terrain: wood wall
+done
+
+construction: half wall of planks
+  category: walls
   time: 30
   tool: hammer
   component: wood plank 3
-  component: nails 10
+  component: nails 10 | wood dowel 5
   needs: ground
-  terrain: wood floor
+  terrain: short wood wall
 done
 
-construction: door
-  time: 45
+construction: dry-stone wall
+  category: walls
+  time: 90
   skill: construction 1
-  tool: hammer
-  component: wood plank 4
-  component: nails 12
+  component: rock 12
   needs: ground
-  terrain: closed door
+  terrain: stone wall
 done
 
-construction: hang a door in a frame
-  time: 30
-  tool: hammer
-  component: wood plank 4
-  component: nails 12
-  needs: door_frame
-  terrain: closed door
+construction: low stone wall
+  category: walls
+  time: 45
+  component: rock 6
+  needs: ground
+  terrain: short stone wall
 done
 
-construction: board up a window
-  time: 20
+construction: door frame
+  category: walls
+  time: 25
   tool: hammer
   component: wood plank 2
-  component: nails 8
-  needs: window
-  terrain: wood wall
+  component: nails 6 | wood dowel 4
+  needs: ground
+  terrain: door frame
+done
+
+construction: window frame
+  category: walls
+  time: 25
+  tool: hammer
+  component: wood plank 2
+  component: nails 6 | wood dowel 4
+  needs: ground
+  terrain: window frame
+done
+
+construction: picket fence
+  category: walls
+  time: 30
+  tool: hammer
+  component: wood plank 3
+  component: nails 6 | wood dowel 4
+  needs: ground
+  terrain: picket fence
 done
 
 construction: stockade fence
+  category: walls
   time: 45
   tool: hatchet | large axe
   component: log 2 | chunk of wood 6
@@ -70,44 +109,228 @@ construction: stockade fence
   terrain: stockade fence
 done
 
+construction: brushwood fence
+  category: walls
+  time: 30
+  tool: pocket knife | hunting knife | combat knife | machete | hatchet
+  component: tree branch 6
+  component: rope 1
+  needs: ground
+  terrain: field fence
+done
+
+# ---- Doors and windows
+
+construction: door
+  category: doors
+  time: 45
+  skill: construction 1
+  tool: hammer
+  component: wood plank 4
+  component: nails 12 | wood dowel 6
+  needs: ground
+  terrain: closed door
+done
+
+construction: hang a door in a frame
+  category: doors
+  time: 30
+  tool: hammer
+  component: wood plank 4
+  component: nails 12 | wood dowel 6
+  needs: door_frame
+  terrain: closed door
+done
+
+construction: glaze a window
+  category: doors
+  time: 30
+  skill: construction 1
+  tool: hammer
+  component: pane of glass 1
+  component: nails 4 | wood dowel 2
+  needs: window_frame
+  terrain: window
+done
+
+construction: shutter a window frame
+  category: doors
+  time: 20
+  tool: hammer
+  component: wood plank 2
+  component: nails 8 | wood dowel 4
+  needs: window_frame
+  terrain: wood wall
+done
+
+construction: board up a window
+  category: doors
+  time: 20
+  tool: hammer
+  component: wood plank 2
+  component: nails 8 | wood dowel 4
+  needs: window
+  terrain: wood wall
+done
+
+# ---- Floors (plank and flagstone floors count as indoors: a roof over you)
+
+construction: plank floor
+  category: floors
+  time: 30
+  tool: hammer
+  component: wood plank 3
+  component: nails 10 | wood dowel 5
+  needs: ground
+  terrain: wood floor
+done
+
+construction: flagstone floor
+  category: floors
+  time: 40
+  skill: construction 1
+  component: rock 6
+  needs: ground
+  terrain: flagstone floor
+done
+
+construction: stone path
+  category: floors
+  time: 20
+  component: rock 3
+  needs: ground
+  terrain: stone path
+done
+
+# ---- The waterfront
+
 construction: wooden pier
+  category: harbor
   time: 60
   skill: construction 1
   tool: hammer
   component: wood plank 4
-  component: nails 12
+  component: nails 12 | wood dowel 6
   component: rope 1
   needs: water
   terrain: wooden pier
 done
 
+construction: log pier
+  category: harbor
+  time: 90
+  skill: construction 1
+  tool: hatchet | large axe
+  component: log 2
+  component: rope 2
+  needs: water
+  terrain: wooden pier
+done
+
+construction: fill in the shallows
+  category: harbor
+  time: 90
+  tool: shovel
+  component: rock 10
+  needs: shallows
+  terrain: dirt
+done
+
+# ---- Furnishing
+
+construction: storage crate
+  category: furniture
+  time: 30
+  tool: hammer
+  component: wood plank 4
+  component: nails 8 | wood dowel 4
+  needs: ground
+  furniture: crate
+done
+
+construction: table
+  category: furniture
+  time: 40
+  tool: hammer
+  component: wood plank 4
+  component: nails 10 | wood dowel 5
+  needs: ground
+  furniture: table
+done
+
+construction: wooden chair
+  category: furniture
+  time: 25
+  tool: hammer
+  component: wood plank 2
+  component: nails 6 | wood dowel 3
+  needs: ground
+  furniture: wood chair
+done
+
+construction: bench
+  category: furniture
+  time: 30
+  tool: hammer
+  component: wood plank 3
+  component: nails 8 | wood dowel 4
+  needs: ground
+  furniture: bench
+done
+
+construction: shelves
+  category: furniture
+  time: 40
+  tool: hammer
+  component: wood plank 4
+  component: nails 10 | wood dowel 5
+  needs: ground
+  terrain: shelves
+done
+
+construction: counter
+  category: furniture
+  time: 45
+  tool: hammer
+  component: wood plank 5
+  component: nails 12 | wood dowel 6
+  needs: ground
+  terrain: counter
+done
+
+construction: makeshift bed
+  category: furniture
+  time: 40
+  tool: hammer
+  component: wood plank 3
+  component: rag 6 | wool blanket 1
+  component: nails 8 | wood dowel 4
+  needs: ground
+  terrain: bed
+done
+
+construction: tent
+  category: furniture
+  time: 25
+  component: tarp 1
+  component: tree branch 4
+  component: rope 1
+  needs: ground
+  furniture: pup tent
+done
+
 construction: fire pit
+  category: furniture
   time: 15
   component: rock 6
   needs: ground
   terrain: fire pit
 done
 
-construction: makeshift bed
-  time: 40
-  tool: hammer
-  component: wood plank 3
-  component: rag 6
-  component: nails 8
-  needs: ground
-  terrain: bed
-done
-
-construction: storage crate
-  time: 30
-  tool: hammer
-  component: wood plank 4
-  component: nails 8
-  needs: ground
-  furniture: crate
-done
+# ---- Earthworks
 
 construction: dig a pit
+  category: earthworks
   time: 60
   tool: shovel
   needs: ground
@@ -115,20 +338,25 @@ construction: dig a pit
 done
 
 construction: fill a pit
+  category: earthworks
   time: 30
   tool: shovel
   needs: hole
   terrain: dirt
 done
 
-construction: clear rubble
+construction: pile up earth
+  category: earthworks
   time: 30
   tool: shovel
-  needs: rubble
-  terrain: dirt
+  needs: ground
+  terrain: dirt mound
 done
 
+# ---- Salvage: taking things apart for what's in them
+
 construction: chop down a tree
+  category: salvage
   time: 45
   tool: hatchet | large axe
   needs: tree
@@ -136,7 +364,44 @@ construction: chop down a tree
   yields: log 1 | tree branch 3
 done
 
+construction: cut brush
+  category: salvage
+  time: 15
+  tool: pocket knife | hunting knife | combat knife | machete | hatchet
+  needs: brush
+  terrain: grass
+  yields: tree branch 2
+done
+
+construction: break up a boulder
+  category: salvage
+  time: 60
+  tool: sledgehammer | pickaxe
+  needs: boulder
+  terrain: dirt
+  yields: rock 8
+done
+
+construction: clear rubble
+  category: salvage
+  time: 30
+  tool: shovel
+  needs: rubble
+  terrain: dirt
+  yields: rock 3
+done
+
+construction: knock down a stone wall
+  category: salvage
+  time: 60
+  tool: sledgehammer | pickaxe
+  needs: stone_wall
+  terrain: dirt
+  yields: rock 8
+done
+
 construction: tear down a wooden wall
+  category: salvage
   time: 40
   tool: hammer | crowbar
   needs: wood_wall
@@ -144,7 +409,35 @@ construction: tear down a wooden wall
   yields: wood plank 3 | nails 10
 done
 
+construction: take out a window
+  category: salvage
+  time: 20
+  tool: hammer | screwdriver | crowbar
+  needs: window
+  terrain: window frame
+  yields: pane of glass 1
+done
+
+construction: take a door off
+  category: salvage
+  time: 25
+  tool: hammer | screwdriver | crowbar
+  needs: door
+  terrain: door frame
+  yields: wood plank 3 | scrap metal 1
+done
+
+construction: pull up floorboards
+  category: salvage
+  time: 30
+  tool: hammer | crowbar
+  needs: wood_floor
+  terrain: dirt
+  yields: wood plank 2 | nails 6
+done
+
 construction: break up wooden furniture
+  category: salvage
   time: 20
   tool: hammer | crowbar | hatchet
   needs: wood_furniture

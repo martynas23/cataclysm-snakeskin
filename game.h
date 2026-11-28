@@ -430,6 +430,7 @@ public:
   bool ship_hostile(const Ship_info &si);
   bool crew_enemy(Entity* crewman, Entity* other);
   int  faction_of(Entity* ent);          // crew: their ship's; others: the island's
+  bool attacks_on_sight(int faction);    // their people go for you when they see you
   void ship_provoked(int id);
   void ship_talk(Entity* crewman);       // c on one of her crew
   bool ship_interact();                  // e alongside: strip a derelict

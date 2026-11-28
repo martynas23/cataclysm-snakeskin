@@ -84,6 +84,19 @@ int Game::faction_at(Tripoint local)
   return worldmap->history.settlements[s].faction;
 }
 
+// Bandit gangs fight anyone but their own (and a bandit in their good books);
+// everyone else once your standing with them is down to -40
+bool Game::attacks_on_sight(int faction)
+{
+  if (faction < 0 || !worldmap || faction >= worldmap->history.factions.size()) {
+    return false;
+  }
+  if (worldmap->history.factions[faction].type == FACTION_BANDITS) {
+    return !(home_kind() == FACTION_BANDITS && get_standing(faction) > -20);
+  }
+  return get_standing(faction) <= -40;
+}
+
 bool Game::people_hostile_at(Tripoint local)
 {
   int fac = faction_at(local);

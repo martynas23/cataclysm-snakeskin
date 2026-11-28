@@ -1231,3 +1231,10 @@ name: ash
   done
   flags: plural floor mutable
 done
+
+# Snakeskin: a floor of flat stones, under a roof
+name: flagstone floor
+  glyph: . ltgray black
+  movecost: 100
+  flags: floor indoors
+done

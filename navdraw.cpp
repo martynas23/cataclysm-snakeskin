@@ -1,4 +1,5 @@
 #include "navdraw.h"
+#include "game.h"
 #include "worldmap.h"
 #include "history.h"
 #include "catacurse.h"
@@ -335,6 +336,14 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       float x = SX(st.pos.x) + ppt / 2.0f, y = SY(st.pos.y) + ppt / 2.0f;
       unsigned int c = alive ? nc_rgb(h.factions[st.faction].color) : 0x6A6A6A;
       P.square(x, y, q, c, !alive);
+// Snakeskin: people who'll attack you on sight - a red cross over the square
+      if (alive && GAME.worldmap && GAME.attacks_on_sight(st.faction)) {
+        float r = q * 0.75f + 1;
+        P.line(x - r, y - r, x + r, y + r, 3.2f, 0x000000);
+        P.line(x - r, y + r, x + r, y - r, 3.2f, 0x000000);
+        P.line(x - r, y - r, x + r, y + r, 1.8f, 0xFF3030);
+        P.line(x - r, y + r, x + r, y - r, 1.8f, 0xFF3030);
+      }
     }
   }
 // Abandoned places you've charted: a diamond, green / amber / red by danger

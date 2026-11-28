@@ -690,6 +690,7 @@ bool Game::ship_interact()
   haul.push_back(std::make_pair(std::string("nails"), 1));
   haul.push_back(std::make_pair(std::string("rope"), rng(1, 2)));
   haul.push_back(std::make_pair(std::string("rag"), rng(1, 3)));
+  haul.push_back(std::make_pair(std::string("scrap metal"), rng(1, 2 + si.cls)));
   if (si.kind == SHIP_FISHER && !one_in(3)) haul.push_back(std::make_pair(std::string("fishing net"), 1));
   if (si.kind == SHIP_PATROL && one_in(3)) haul.push_back(std::make_pair(std::string("machine gun mount"), 1));
   if (si.kind == SHIP_NOMAD && one_in(3)) haul.push_back(std::make_pair(std::string("solar still"), 1));

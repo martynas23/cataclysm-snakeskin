@@ -44,6 +44,13 @@ void Game::script_report()
     out << " " << HP_part_name(HP_part(i)) << "=" << player->current_hp[i];
   }
   out << "\ncash $" << cash << "  xp " << player->experience << "\n";
+  History &h = worldmap->history;
+  if (home_settlement >= 0 && home_settlement < h.settlements.size()) {
+    out << "home " << h.settlements[home_settlement].name << " of " <<
+           h.factions[home_faction].name << " (" <<
+           faction_type_name(h.factions[home_faction].type) << "), story chapter " <<
+           story_chapter << "\n";
+  }
   if (boat.exists) {
     out << "boat " << boat.name << " hull " << boat.hull << "/" << boat.hull_max <<
            " pos " << boat.pos.x << "," << boat.pos.y << " heading " <<

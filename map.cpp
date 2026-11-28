@@ -1,5 +1,7 @@
 #include "field.h"
 #include "map.h"
+#include <set>
+#include <cstdio>
 #include "history.h"
 #include "worldmap.h"
 #include "rng.h"
@@ -1451,6 +1453,39 @@ void Submap_pool::save_all()
         }
       }
     }
+  }
+}
+
+void Submap_pool::refresh_tiles(const std::vector<Point> &tiles)
+{
+  std::set<std::pair<int, int> > drop;
+  for (int i = 0; i < tiles.size(); i++) {
+    Point p = tiles[i];
+    int sx = p.x / SECTOR_SIZE, sy = p.y / SECTOR_SIZE;
+    bool pooled = (sector.x != -1 && sx >= sector.x && sx < sector.x + 3 &&
+                   sy >= sector.y && sy < sector.y + 3);
+    if (!pooled) {
+      drop.insert(std::make_pair(sx, sy));
+      continue;
+    }
+    if (GAME.map && p.x >= GAME.map->posx && p.x < GAME.map->posx + MAP_SIZE &&
+        p.y >= GAME.map->posy && p.y < GAME.map->posy + MAP_SIZE) {
+      continue;               // under the player's feet: leave it be
+    }
+    for (int z = 0; ; z++) {
+      Tripoint t(p.x, p.y, z);
+      if (point_map.count(t) == 0) break;
+      Submap* sm = point_map[t];
+      remove_point(t);
+      remove_submap(sm);
+    }
+    generate_submap(p.x, p.y, 0);
+  }
+  std::string map_dir = SAVE_DIR + "/" + GAME.worldmap->get_name();
+  for (std::set<std::pair<int, int> >::iterator it = drop.begin(); it != drop.end(); it++) {
+    std::stringstream fn;
+    fn << map_dir << "/map." << it->first << "." << it->second;
+    remove(fn.str().c_str());
   }
 }
 

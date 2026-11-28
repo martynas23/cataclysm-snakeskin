@@ -460,6 +460,15 @@ The local map can be drawn with the ChestHole tileset (CC-BY-SA 3.0, credits in 
   - **Scripted runs** (`tools/run.ps1`; `--keys/--script/--load/--new/--seed/--out/--show`): hidden window, keys from a queue, PNG screenshots and text dumps written by the game itself, `log.txt` with state and messages. A new game takes about 5 s.
   - **Piers:** each sea side of a harbor gets 1-2 planned piers from the shore to the edge of the harbor submap and 2-4 tiles on into the sea submap next door (`pier_plan`, `extend_piers`), some wide, some with a T-head. Harbors with no sea side still get the old short random piers.
 
+- **Starting factions, roles, bandit play, storylines (2026-11-28):**
+  - **Start picker:** after worldgen you choose any living settlement, sorted by difficulty (the faction kind plus what's around it). The danger and rough-water rings recentre on it (`Worldmap::set_start`).
+  - **Roles:** a role screen (three roles per faction kind) replaces the stats, traits and profession screens.
+  - **Faction kinds** set money, standing, boats and known harbors. Bandits are hostile to everyone but other lairs.
+  - **Bandit play:** friendly gangs, gang jobs (raid, extort, hit, rival bounty), and tribute at harbors that are shut to you.
+  - **Merchant luggers:** they trade with anyone, run from bandits, and can be robbed or sunk.
+  - **Storylines:** five chapters per faction kind, ending in a world change (colony, razed lair, cleansed island, trading post, haven, cure, captured harbor).
+  - **Debug keys:** `D l` puts a lugger alongside; `D s` finishes the current chapter.
+
 ## Engine fixes already made (needed for modern GCC and Windows)
 `catacurse.cpp` (the Windows GDI version of curses):
 - the colour-pair table held 50 entries but 64 are used (heap overflow)

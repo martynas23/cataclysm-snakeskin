@@ -184,6 +184,10 @@ public:
   void load_area_centered_on(int center_x, int center_y);
   void save_all();   // Snakeskin: write every loaded sector to disk (keep them)
   void reset();      // Snakeskin: drop everything (new game / load)
+// Snakeskin: the world changed under these tiles - regenerate their submaps
+// (those in the pool now, unless the player's map holds them; sectors on disk
+// are dropped whole and come back fresh)
+  void refresh_tiles(const std::vector<Point> &tiles);
 
   int size();
   std::string all_size();

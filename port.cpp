@@ -835,6 +835,7 @@ void Game::check_contracts()
     }
   }
   track_goals();
+  track_story();
   check_quests();
   int p = port_here();
   if (p != last_port) {

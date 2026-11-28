@@ -139,6 +139,11 @@ int quest_item_count(Player* p, const std::string &name)
 }
 
 // Snakeskin: retrieval quests keep their landmark in target_place as -10 - i
+std::string quest_wrap(const std::string &text, int width)
+{
+  return wrap_text(text, width);
+}
+
 int quest_landmark(const Quest &q)
 {
   return (q.type == QUEST_RETRIEVE && q.target_place <= -10) ? -10 - q.target_place : -1;
@@ -186,6 +191,11 @@ std::string Game::quest_text(const Quest &q)
     case QUEST_RAID:    return "Rob or sink " + num(q.need) + " merchant luggers (" +
                                num(q.have) + "/" + num(q.need) + ")";
     case QUEST_EXTORT:  return "Collect tribute from " + place;
+    case QUEST_REACH: {
+      if (q.target_place == -3) return "Sail into the storm belt";
+      Hist_island* ti = h.get_island(q.target_place);
+      return "Reach " + (ti ? ti->name : std::string("the island"));
+    }
     case QUEST_HIT:     return "Kill " + num(q.need) + " of " +
                                (q.faction_target >= 0 ?
                                 h.factions[q.faction_target].name : std::string("the islanders")) +
@@ -196,7 +206,11 @@ std::string Game::quest_text(const Quest &q)
     return "Bring " + num(q.need) + " " + q.target + " (for a boat)";
   }
   switch (q.type) {
-    case QUEST_FETCH:   return "Bring " + num(q.need) + " " + q.target;
+    case QUEST_FETCH:
+      if (q.need > 1 && q.target.compare(0, 9, "crate of ") == 0) {
+        return "Bring " + num(q.need) + " crates of " + q.target.substr(9);
+      }
+      return "Bring " + num(q.need) + " " + q.target;
     case QUEST_SCOUT:   return "Look over the ruins of " + place;
     case QUEST_SALVAGE: return "Haul in " + num(q.need) + " floating crates (" +
                                num(q.have) + "/" + num(q.need) + ")";
@@ -480,6 +494,8 @@ void Game::talk_to_islander(Entity* ent)
     std::string menu = capitalize(who) + ".\n\n  a) What's the news?\n";
     if (alive) menu += "  b) Any work going?\n";
     if (ready != -1) menu += "  c) About that job - it's done.\n";
+    bool story = alive && story_available(s);
+    if (story) menu += "  d) " + leader_name() + " wants a word.\n";
     menu += "\n  any other key: goodbye";
     draw_all();
     long ch = popup_getkey("%s", menu.c_str());
@@ -494,6 +510,10 @@ void Game::talk_to_islander(Entity* ent)
     }
     if (ready != -1 && (ch == 'c' || ch == 'C')) {
       finish_quest(ready);
+      return;
+    }
+    if (story && (ch == 'd' || ch == 'D')) {
+      story_offer(s);
       return;
     }
     return;
@@ -685,6 +705,12 @@ void Game::pay_quest(const Quest &q, const std::string &line)
   }
   cash += q.cash;
   change_standing(q.faction, q.standing, false);
+  if (q.story) {
+    add_msg("<c=ltgreen>%s %s: +$%d.<c=/>", line.c_str(), q.giver_name.c_str(), q.cash);
+    player->gain_experience(q.xp);
+    story_chapter_done(q);
+    return;
+  }
   if (one_in(4)) {                        // and a little something extra
     const char* tins[] = { "tin of red paint", "tin of blue paint", "tin of green paint", "tin of yellow paint", "tin of white paint", "tin of purple paint", "tin of black paint" };
     Item_type* t = ITEM_TYPES.lookup_name(tins[rng(0, 6)]);

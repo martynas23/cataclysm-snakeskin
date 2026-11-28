@@ -137,7 +137,14 @@ private:
                      const std::vector<bool> &lake);
   void place_cities();
   void compute_danger();
-  void apply_history();
+public:
+  void apply_history(bool adjust_danger = true);
+// After a change to history during play: restamp harbors, villages, camps
+// and ruins (danger untouched) and respawn people where things changed.
+// Returns the world tiles whose local maps should be rebuilt.
+  std::vector<Point> history_changed(const std::vector<int> &settlements);
+  void clear_island_dead(int island);   // a cleansed island: no zombies spawn
+private:
   std::map<int, World_terrain*> port_original; // tile idx -> terrain under a port
   std::map<int, int> footprint;  // tile idx -> settlement whose village/camp/ruins it is
   void place_people();           // islanders, bandits and the dead in footprints

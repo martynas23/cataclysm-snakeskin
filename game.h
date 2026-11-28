@@ -142,7 +142,8 @@ struct Work
 // Snakeskin: a job from an islander (quests.cpp)
 enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
                   QUEST_SCOUT, QUEST_SALVAGE, QUEST_RETRIEVE,
-                  QUEST_RAID, QUEST_EXTORT, QUEST_HIT };   // append only (saved)
+                  QUEST_RAID, QUEST_EXTORT, QUEST_HIT,
+                  QUEST_REACH };   // append only (saved)
 struct Quest
 {
   int type;
@@ -155,10 +156,11 @@ struct Quest
   int deadline;              // turn; 0 = no deadline
   bool done;                 // objective met: go back and report
   int faction_target;        // QUEST_HIT: whose people
+  int story;                 // storyline chapter (story.cpp), 0 = an ordinary job
   std::string pitch;         // what they said (not saved)
   Quest() : type(0), giver(-1), faction(-1), target_place(-1), need(1),
             have(0), cash(0), xp(0), standing(0), deadline(0), done(false),
-            faction_target(-1) { }
+            faction_target(-1), story(0) { }
 };
 
 struct Port_board
@@ -466,6 +468,21 @@ public:
   int home_settlement, home_faction, home_role;
   int home_kind();                   // Faction_type of home_faction, or -1
   void faction_start();              // money, standing, boat, charts by kind
+// story.cpp: your faction's storyline
+  int story_chapter;                 // next/current chapter 1..5, 6 = done
+  int story_target, story_target2;   // island / settlement / landmark per kind
+  std::string story_title();
+  std::string leader_name();
+  void story_pick_targets();
+  std::string island_ref(int id);
+  std::string harbor_ref(int s);
+  int  story_harbor(int lo, int hi);
+  bool make_story_quest(int chapter, Quest &q, std::string &title);
+  bool story_available(int s);
+  void story_offer(int s);
+  void track_story();
+  void story_chapter_done(const Quest &q);
+  void story_finale();
 // Snakeskin: why a faction hates you, so they say the right thing
   std::vector<int> grudge;           // per faction: GRUDGE_THEFT | GRUDGE_BLOOD
   void add_grudge(int faction, int kind);
@@ -499,6 +516,7 @@ public:
   std::map<int, int> merchant_faction;  // lugger uid -> who she sails for
   std::map<int, int> merchant_met;      // lugger uid -> already hailed
   std::map<int, int> tribute_day;       // settlement -> day it last paid you
+  std::vector<std::pair<int, int> > story_marks;   // load: quest index -> chapter
   bool gang_friendly_at(Tripoint local);
   int  merchant_owner(Point here);
   bool spawn_merchant(int faction);

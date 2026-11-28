@@ -99,7 +99,14 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   (`--dump-world`, Python renders) where possible.
 - Debug keys (test mode, prefix `D`): `i` create item (type partial name, Enter), `m` spawn monster
   (then pick tile with cursor), `M` build mapgen layout on current submap, `x` +100 XP,
-  `c` chart the whole sea + know every harbor, `?` map info, `b` place bonus.
+  `c` chart the whole sea + know every harbor, `?` map info, `b` place bonus, `l` merchant lugger
+  alongside, `s` finish the current storyline chapter (pays it; chapter 5 runs the finale).
+- New game in scripts: title `n`, worldgen `~` (opens the start picker), picker `~` (cursor starts on
+  the island-0 settlement, NOT the top: send `k` x60 first for absolute positions), role screen `~`.
+  `--new` does `n~~~` with the name Test. Test mode (`--test`) generates the same world for a seed as
+  normal mode. The `home` line in log.txt names the start settlement, faction kind and story chapter.
+- `c` (talk) goes straight to the menu when the nearest islander is off-screen (e.g. aboard at the
+  helm), else opens a cursor (then Enter). Script accordingly.
 - Headless world inspection: `--dump-world`, then `python tools/render_world.py worlddump_color.txt out.png 3`
   or a land/sea mask from the `== altitude` layer of `worlddump.txt` ('~' = sea).
 - `tools/tile_audit.py out.png` renders every terrain/furniture/monster/field/item with its tile.
@@ -156,6 +163,9 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `sea.cpp` | Sea encounters (`sea_tick`), drowned/raiders/patrols, castaways, bottles, flotsam, minimap ASCII fallback, nav target/heading, rough water + seaworthiness |
 | `port.cpp` | Harbor menu `P` (job board, deliver, sell, market/outfitter/shipyard/charts/clinic), contracts `J`, standing, chart reveal (`reveal_chart`, `reveal_island`), chart shop (`buy_charts`, `buy_island_chart`), `clinic`, `check_contracts` |
 | `port_gen.cpp` | Local harbor layouts (`randomize_port`), piers that run into the neighbouring sea submap (`pier_plan` hashed from the harbor's world tile + side; `extend_piers` builds the sea part; `SUBMAP_GEN_MAP/POS` globals set in `Submap::generate`), walled settlements (`wall_settlement`), guard posts |
+| `starts.cpp/.h` | Start picker rules: `start_difficulty` (kind base + location reasons), `start_blurb`, roles table (`start_roles`, 3 per kind: stats/skills/kit/cash), `Player::apply_role`, `Game::faction_start` (money, standing, boats, known harbors), `START_CHOICE` |
+| `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
+| `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
 | `cargo.cpp` | Cargo crates mirrored as inventory items |
@@ -292,15 +302,70 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Market (`m`): 10 commodities, `price_factor` by faction type, stock depletion.
 - Outfitter (`o`): `WARES` with faction masks; `ware_price` applies specialties; `item_value` for selling
   (weapons valued by total damage/2+2).
-- Starting cash $40 (test $5000). No job board/shipyard until you own a boat.
+- Starting cash by faction kind (6.10). No job board/shipyard until you own a boat.
 - First-boat quest (`make_first_boat_quest`, `target_place == -2`): 6 planks / 3 rope / 10 bandages /
   14 jerky / 8 branches / cull 2-3 zombies. Reward: the Gull skiff (`place_boat_near_player`).
-- Quest types: BOUNTY, CULL, COURIER, FETCH, SCOUT, SALVAGE, RETRIEVE (append-only enum).
+- Quest types: BOUNTY, CULL, COURIER, FETCH, SCOUT, SALVAGE, RETRIEVE, RAID, EXTORT, HIT, REACH
+  (append-only enum).
   RETRIEVE stores landmark index as `target_place = -10 - i` (`quest_landmark()`), `have` = item placed;
   item spawns on an indoor floor of the landmark's main building when the player is ashore within 1 world
   tile. FETCH/RETRIEVE hand-in counts charges and container contents.
 - XP spent with `K` (cost (3*(lvl+1))^2+50, rounded to 5). Skills with Snakeskin effects: Barter, Speech,
   Mechanics, Seamanship (Driving).
+
+### 6.10 Starts (start picker, roles, faction kinds)
+- Worldgen final screen Enter -> `start_picker` (worldgen_ui.cpp): every living settlement, easiest first,
+  with `start_difficulty` word (Easy..Brutal) and reasons; moving the cursor calls
+  `Worldmap::preview_start` (danger + roughness only) so the map shows the rings round that choice.
+  Enter -> `role_screen` (a-c role, n name, s sex) -> `Worldmap::set_start(s)`: `start_island`, then
+  compute_danger, apply_history, monsters, people, landmarks (old ones' ground restored from
+  `Landmark::original`, unsaved), threats, roughness. Loaded world files run the picker in
+  `setup_new_game`. The old stats/traits/profession screens are no longer used for new games.
+- Kind base difficulty: settlers/traders 1, medics/faith 2, military/nomads 3, bandits 6; plus mainland
+  <25 lg +2 (<45 +1), storm edge <18 +1, lairs within 25 +1/+2, war enemies within 30 +1, <=1 friendly
+  harbor within 35 +1 (>=5: -1), island threat +1/+2.
+- `faction_start`: cash settlers/faith 40, traders 120, medics/military 60, nomads 15, bandits 20 (+role
+  cash; test 5000). Standing: own +25 (bandits +40); allies +10; at war -30 (military -40); faith +10 to
+  all non-bandits not at war; bandits: every non-bandit -45 (harbors shut, guards hostile), other gangs
+  -10 (at war -30). Nomads and bandits start with the Gull. Known harbors: own within 60, traders own +
+  allies, nomads all within 50, bandits lairs within 70.
+- `home_settlement/home_faction/home_role` (save tag `HOME`), `home_kind()`.
+
+### 6.11 Bandit play (bandits.cpp)
+- Genus `bandits` friendly to the player iff home kind is bandits and standing with the gang at that
+  spot (`faction_at`, else your own gang) > -20; then `is_islander` is true (talk, HUD green). Lair gate
+  posts spawn `bandit rifleman` instead of `guard`.
+- Merchant lugger (monster `merchant lugger`, genus the sea, never hostile; `merchant_faction[uid]` =
+  nearest non-lair harbor's faction within 40 lg). Sea encounter weight 10 (30 for bandits); bandits get
+  no raider skiffs. Non-bandits: she sails to you; bandits: she runs within 14. Alongside (hull distance
+  <= 1, once): popup buy water/bandages/hull patch or `r` rob (unarmed: 50% beaten off; armed = boat gun
+  or wielded launcher): 2-4 own-goods crates (or $30-90 if hold full), owner -15 + THEFT. Sinking her:
+  3 floating crates, owner -20 + BLOOD. Both count for QUEST_RAID.
+- Tribute: port menu at a shut harbor, bandit with boat, `x`: chance 50 + 10*(guns*2/3 + class + wielded
+  gun - defense/10 - pop/100 - military 3), clamp 10-90; pays 20 + pop/5 + fire*5; 5-day cooldown per
+  settlement (`tribute_day`, tag `TRIBUTE`); owner -8 + THEFT; counts for QUEST_EXTORT.
+- Gang jobs (`make_gang_quest`, at a lair): RAID (rob/sink 1-3), EXTORT (a harbor within 60), HIT (kill 2-3
+  of a faction's people; kill key `islander:<faction>`), BOUNTY on a rival gang.
+
+### 6.12 Storylines (story.cpp)
+- Offered by "<leader> wants a word" (talk menu `d`) at any settlement of your faction, if you have a boat
+  and no story quest is active. `story_chapter` 1..5 (6 = done), `story_target/2` picked at chapter 1.
+  Chapters are Quests with `story` = chapter (giver = home settlement, no deadline); handing in goes
+  through `pay_quest` -> `story_chapter_done`. A chapter the world can't supply is skipped.
+- QUEST_REACH: `target_place` island id (within 2 lg) or -3 (any storm-belt tile aboard), checked each turn
+  in `track_story`, then report back.
+- Arcs and finales (`story_finale`, all on reporting chapter 5):
+  settlers New Ground (wild island 12-50 lg) -> `History::colonize`; traders The Sea-Road (far harbor +
+  wild island halfway) -> trading post colony, +10 with all non-bandits; nomads The Far Water (rough-water
+  island) -> haven colony; military Clear the Sea (nearest lair) -> `History::fall(RAZED)`; bandits King
+  of the Sea (weak harbor within 55) -> `History::change_hands`; faith Burn the Dead (troubled island) ->
+  `History::cleansed` (threat 0, zombie spawns cleared); medics The Cure (deadly landmark) ->
+  `History::threat_relief = 1` (every island one threat level lower), +15 with all non-bandits.
+- World changes during play: `Worldmap::history_changed(settlements)` = `apply_history(false)` (no danger
+  change) + respawn people on the touched tiles; `Submap_pool::refresh_tiles` regenerates pooled
+  submaps outside the player's 13x13 map and deletes on-disk sector files that hold changed tiles.
+- Saved: tag `STORY chapter target target2 threat_relief ncleansed ids... nstoryquests (idx chapter)...`
+  (before `TRIBUTE`; story quest marks applied after QUESTS load).
 
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
@@ -332,13 +397,14 @@ case in game.cpp. Rebinding a key already bound logs a debugmsg at startup.
 ## 8. Save format (`save/saves/<world>.sav`, `SAVE_VERSION` 1, text, tokens)
 
 Order: `SNAKESKIN_SAVE 1` / world data (`Worldmap::save_data`) / history (`History::save_data`) /
-overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`) / `GAME 1` / time / uids / player (name, pos,
+overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`, optional `START island settlement`) / `GAME 1` / time / uids / player (name, pos,
 stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / contracts / standing /
-`GRUDGE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
+`GRUDGE` / `HOME` / `STORY` / `TRIBUTE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
 `CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
-- Optional/late blocks are tag-peeked so older saves load (e.g. `load_overrides` peeks `LANDMARKS` via
-  tellg/seekg). Keep new blocks optional or bump `SAVE_VERSION` deliberately.
+- Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
+  tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts
+  the next read (cost one broken load already). Keep new blocks optional or bump `SAVE_VERSION`.
 - Rebuilt on load (not saved): job boards' derived data, wake, `Hist_island::second`, history markers,
   roughness. Load puts the player at the helm with throttle 0 if aboard.
 - World files (`SAVE_DIR/worlds/<name>.map`, written by Create World / world menu) end with
@@ -356,8 +422,10 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
 - Landmarks + retrieval quests are untested in live play (generation, chart, save/load verified).
 - One-target actions and the rename screen compile but were not exercised in game.
 - Long voyages may be empty; sea event pacing untested over long trips.
-- Faction world is static after game start (no live wars/raids/relocations during play).
-- No late-game goal (mainland expedition, faction arcs).
+- Faction world is static after game start apart from storyline finales (no live wars/raids).
+- Untested in live play: REACH chapters (only debug-stepped), tribute, a lugger chase, finale map
+  regeneration near the player (tiles inside the 13x13 map are skipped and stay stale), nomad finale.
+- No mainland expedition / endgame beyond the faction arcs.
 - Legacy Cataclysm II screens remain (title banner, crafting menu, some 80x25 layouts).
 - "smoke zombie shoots the guard for 0 damage" oddity; trees cast shadow stripes on water.
 - `--dump-world` writes into the repo root (worlddump*.txt are untracked noise).

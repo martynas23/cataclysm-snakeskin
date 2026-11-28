@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 #include <istream>
 #include <ostream>
 
@@ -150,6 +151,13 @@ public:
 
   std::string chronicle();   // the full history as readable text
   std::string random_person_name();   // for the player, at the start
+// Changes during play (story finales).  Each logs its event in the present.
+  int  colonize(int faction, int island, int population, std::string text);
+  void fall(int s, Settlement_state how, std::string text);
+  void change_hands(int s, int faction, std::string text);
+  std::set<int> cleansed;    // islands swept clean of the dead (threat 0)
+  int threat_relief;         // taken off every island's threat
+  void clear_story_marks() { cleansed.clear(); threat_relief = 0; }
 
 // Save/load (see savegame.cpp for the string encoding)
   void save_data(std::ostream& out);

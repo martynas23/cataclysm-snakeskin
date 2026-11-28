@@ -293,6 +293,21 @@ bool Game::save_game()
   }
   out << "\n";
   out << "HOME " << home_settlement << " " << home_faction << " " << home_role << "\n";
+  {
+    History &sh = worldmap->history;
+    out << "STORY " << story_chapter << " " << story_target << " " << story_target2 <<
+           " " << sh.threat_relief << " " << sh.cleansed.size();
+    for (std::set<int>::iterator it = sh.cleansed.begin(); it != sh.cleansed.end(); it++) {
+      out << " " << *it;
+    }
+    int nq = 0;
+    for (int i = 0; i < quests.size(); i++) if (quests[i].story) nq++;
+    out << " " << nq;
+    for (int i = 0; i < quests.size(); i++) {
+      if (quests[i].story) out << " " << i << " " << quests[i].story;
+    }
+    out << "\n";
+  }
   out << "TRIBUTE " << tribute_day.size();
   for (std::map<int, int>::iterator it = tribute_day.begin(); it != tribute_day.end(); it++) {
     out << " " << it->first << " " << it->second;
@@ -560,6 +575,27 @@ bool Game::load_game(std::string world_name)
     if (in.peek() == 'H') {
       in >> tag >> home_settlement >> home_faction >> home_role;
     }
+    story_chapter = 1;
+    story_target = story_target2 = -1;
+    story_marks.clear();
+    in >> std::ws;
+    if (in.peek() == 'S') {
+      History &sh = worldmap->history;
+      int nc, nq;
+      in >> tag >> story_chapter >> story_target >> story_target2 >> sh.threat_relief >> nc;
+      sh.cleansed.clear();
+      for (int i = 0; i < nc; i++) {
+        int id;
+        in >> id;
+        sh.cleansed.insert(id);
+      }
+      in >> nq;
+      for (int i = 0; i < nq; i++) {
+        int qi, ch;
+        in >> qi >> ch;
+        story_marks.push_back(std::make_pair(qi, ch));
+      }
+    }
     tribute_day.clear();
     in >> std::ws;
     if (in.peek() == 'T') {
@@ -761,6 +797,12 @@ bool Game::load_game(std::string world_name)
       }
     }
   }
+  for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters
+    if (story_marks[i].first >= 0 && story_marks[i].first < quests.size()) {
+      quests[story_marks[i].first].story = story_marks[i].second;
+    }
+  }
+  story_marks.clear();
   player->assign_personal_missions(false);   // top up to three goals
   if (in.fail()) {
     popup("The save file is damaged (end).");

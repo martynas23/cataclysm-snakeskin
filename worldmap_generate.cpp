@@ -208,6 +208,65 @@ void Worldmap::generate()
   }
 }
 
+std::vector<Point> Worldmap::history_changed(const std::vector<int> &sets)
+{
+  std::set<int> touched;
+  std::set<int> which(sets.begin(), sets.end());
+  for (std::map<int, int>::iterator it = footprint.begin(); it != footprint.end(); it++) {
+    if (which.count(it->second)) touched.insert(it->first);
+  }
+  apply_history(false);
+  for (std::map<int, int>::iterator it = footprint.begin(); it != footprint.end(); it++) {
+    if (which.count(it->second)) touched.insert(it->first);
+  }
+  for (int k = 0; k < sets.size(); k++) {
+    if (sets[k] >= 0 && sets[k] < history.settlements.size()) {
+      Point p = history.settlements[sets[k]].pos;
+      touched.insert(idx(p.x, p.y));
+    }
+  }
+  Monster_genus *people  = MONSTER_GENERA.lookup_name("people"),
+                *bandits = MONSTER_GENERA.lookup_name("bandits"),
+                *zombies = MONSTER_GENERA.lookup_name("zombies");
+  std::vector<Point> ret;
+  for (std::set<int>::iterator it = touched.begin(); it != touched.end(); it++) {
+    int x = *it / W, y = *it % W;
+    ret.push_back(Point(x, y));
+    std::vector<Monster_spawn> &m = tiles[x][y].monsters;
+    m.clear();
+    int s = -1;
+    if (footprint.count(*it)) s = footprint[*it];
+    for (int k = 0; k < sets.size(); k++) {
+      if (sets[k] >= 0 && history.settlements[sets[k]].pos == Point(x, y)) s = sets[k];
+    }
+    if (s < 0 || !people || !bandits || !zombies) continue;
+    Hist_settlement &set = history.settlements[s];
+    Monster_spawn sp;
+    sp.population = 0;
+    if (set.state == SETTLEMENT_ALIVE) {
+      bool lair = (history.factions[set.faction].type == FACTION_BANDITS);
+      sp.genus = lair ? bandits : people;
+      sp.population = lair ? rng(3, 5) : rng(2, 4);
+    } else if (set.state != SETTLEMENT_ABANDONED) {
+      sp.genus = zombies;
+      sp.population = (set.state == SETTLEMENT_OVERRUN) ? rng(3, 7) : rng(0, 2);
+    }
+    if (sp.population > 0) m.push_back(sp);
+  }
+  return ret;
+}
+
+void Worldmap::clear_island_dead(int island)
+{
+  std::vector<Point> pts = get_island_points(island);
+  for (int i = 0; i < pts.size(); i++) {
+    std::vector<Monster_spawn> &m = tiles[pts[i].x][pts[i].y].monsters;
+    for (int k = (int)m.size() - 1; k >= 0; k--) {
+      if (m[k].genus && m[k].genus->name == "zombies") m.erase(m.begin() + k);
+    }
+  }
+}
+
 void Worldmap::preview_start(int settlement)
 {
   if (settlement < 0 || settlement >= history.settlements.size()) return;
@@ -340,7 +399,7 @@ void Worldmap::place_people()
 }
 
 // Settled islands have been cleared of the dead; ruins are crawling with them.
-void Worldmap::apply_history()
+void Worldmap::apply_history(bool adjust_danger)
 {
 // Harbors: put back whatever was under old ports, then build a port at every
 // living settlement (bandit lairs too - they have their own sort of dock).
@@ -420,7 +479,7 @@ void Worldmap::apply_history()
     }
   }
 
-  for (int i = 0; i < W * W; i++) {
+  for (int i = 0; adjust_danger && i < W * W; i++) {
     int id = island_id[i];
     if (id < 0) {
       continue;

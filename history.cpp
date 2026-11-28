@@ -104,11 +104,14 @@ std::string faction_type_name(Faction_type type)
 
 History::History()
 {
+  threat_relief = 0;
   clear();
 }
 
 void History::clear()
 {
+  cleansed.clear();
+  threat_relief = 0;
   figures.clear();
   factions.clear();
   settlements.clear();
@@ -1505,6 +1508,28 @@ std::string History::random_person_name()
   return person_name();
 }
 
+int History::colonize(int faction, int island, int population, std::string text)
+{
+  year = present_year - fall_year;
+  int s = found_settlement(faction, island, population, -1);
+  log(text);
+  return s;
+}
+
+void History::fall(int s, Settlement_state how, std::string text)
+{
+  year = present_year - fall_year;
+  settlement_falls(s, how, text);
+}
+
+void History::change_hands(int s, int faction, std::string text)
+{
+  year = present_year - fall_year;
+  if (s < 0 || s >= settlements.size()) return;
+  settlements[s].faction = faction;
+  log(text);
+}
+
 std::string History::chronicle()
 {
   std::stringstream ss;
@@ -1734,7 +1759,9 @@ int History::island_threat(int island_id)
     if (t == FACTION_FAITH) roll -= 25;          // they burn their dead
     if (t == FACTION_MILITARY) roll -= 15;       // and soldiers patrol
   }
-  return roll < 45 ? 0 : roll < 90 ? 1 : 2;
+  int t = roll < 45 ? 0 : roll < 90 ? 1 : 2;
+  if (cleansed.count(island_id)) return 0;
+  return std::max(0, t - threat_relief);
 }
 
 // The nearest living settlement on an island to p (a big island can have two)

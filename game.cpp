@@ -178,6 +178,8 @@ bool Game::setup_new_game(int world_index)
   }
   home_faction = (home_settlement >= 0) ? hist.settlements[home_settlement].faction : -1;
   home_role = START_CHOICE.role;
+  story_chapter = 1;
+  story_target = story_target2 = -1;
   player->name = START_CHOICE.name.empty() ? hist.random_person_name() : START_CHOICE.name;
   player->male = START_CHOICE.male;
   {
@@ -2166,6 +2168,29 @@ active items!");
       }
       add_msg("The whole sea is charted.");
       break;
+
+    case DEBUG_ACTION_STORY_STEP: {          // test mode: finish this chapter
+      bool found = false;
+      for (int i = 0; i < quests.size(); i++) {
+        if (quests[i].story) {
+          Quest q = quests[i];
+          quests.erase(quests.begin() + i);
+          pay_quest(q, "(debug)");
+          found = true;
+          break;
+        }
+      }
+      if (!found && story_chapter >= 1 && story_chapter <= 5) {
+        Quest q;
+        std::string title;
+        if (story_chapter == 1 && story_target == -1) story_pick_targets();
+        if (make_story_quest(story_chapter, q, title)) {
+          pay_quest(q, "(debug)");
+        } else {
+          story_chapter++;
+        }
+      }
+    } break;
 
     case DEBUG_ACTION_SPAWN_MERCHANT: {      // test mode: a lugger close by
       int owner = merchant_owner(player_world_tile());

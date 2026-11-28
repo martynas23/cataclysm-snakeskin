@@ -240,6 +240,10 @@ std::string start_blurb(int faction_type)
 void Player::apply_role(const Start_role &r)
 {
   stats = Stats(r.str, r.dex, r.intl, r.per);
+  stats.strength_max     = stats.strength;      // as the old character screen did
+  stats.dexterity_max    = stats.dexterity;
+  stats.intelligence_max = stats.intelligence;
+  stats.perception_max   = stats.perception;
   for (int k = 0; k < 4; k++) {
     if (r.skill[k] != SKILL_NULL) skills.set_level(r.skill[k], r.level[k]);
   }
@@ -269,6 +273,7 @@ void Player::apply_role(const Start_role &r)
       else inventory.push_back(it);
     }
   }
+  assign_personal_missions();
 }
 
 

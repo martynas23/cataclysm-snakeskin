@@ -291,6 +291,7 @@ bool Game::save_game()
     out << " " << grudge[i];
   }
   out << "\n";
+  out << "HOME " << home_settlement << " " << home_faction << " " << home_role << "\n";
 
 // Monsters around you
   int count = 0;
@@ -536,6 +537,22 @@ bool Game::load_game(std::string world_name)
     } else {
       in.clear();
       in.seekg(before);
+    }
+  }
+// Home (newer saves); older ones started on the home island
+  {
+    std::streampos before = in.tellg();
+    std::string tag;
+    home_settlement = worldmap->start_settlement;
+    if (home_settlement < 0 && !worldmap->history.islands.empty()) {
+      home_settlement = worldmap->history.islands[0].settlement;
+    }
+    home_faction = home_settlement >= 0 ?
+                   worldmap->history.settlements[home_settlement].faction : -1;
+    home_role = 0;
+    in >> std::ws;            // peek, don't seek: text-mode seeks drift
+    if (in.peek() == 'H') {
+      in >> tag >> home_settlement >> home_faction >> home_role;
     }
   }
 

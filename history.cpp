@@ -1500,6 +1500,11 @@ bool History::marker_at(int x, int y, glyph &sym)
 // ---------------------------------------------------------------------------
 // Output
 
+std::string History::random_person_name()
+{
+  return person_name();
+}
+
 std::string History::chronicle()
 {
   std::stringstream ss;

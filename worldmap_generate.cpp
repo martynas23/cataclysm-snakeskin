@@ -160,6 +160,8 @@ void Worldmap::generate()
   }
 
   history.clear();
+  start_island = 0;
+  start_settlement = -1;
   std::fill(altitude.begin(), altitude.end(), -100);
   progress(this, "Raising the land from the sea");
 // The home island must not be joined to the mainland; reroll if it is.
@@ -196,6 +198,47 @@ void Worldmap::generate()
   compute_danger();
   history.simulate(this);
   apply_history();
+  place_monsters();
+  place_people();
+  place_landmarks();
+  island_threats();
+  compute_roughness();
+  if (!history.islands.empty()) {
+    start_settlement = history.islands[0].settlement;
+  }
+}
+
+void Worldmap::preview_start(int settlement)
+{
+  if (settlement < 0 || settlement >= history.settlements.size()) return;
+  Point p = history.settlements[settlement].pos;
+  start_island = get_island_id(p.x, p.y);
+  compute_danger();
+  compute_roughness();
+}
+
+void Worldmap::set_start(int settlement)
+{
+  if (settlement < 0 || settlement >= history.settlements.size()) return;
+  start_settlement = settlement;
+  Point p = history.settlements[settlement].pos;
+  start_island = get_island_id(p.x, p.y);
+// The abandoned places go where the new rings say: put their ground back
+  for (int i = 0; i < landmarks.size(); i++) {
+    Landmark &L = landmarks[i];
+    for (int k = 0; k < L.tiles.size() && k < L.original.size(); k++) {
+      if (L.original[k]) tiles[L.tiles[k].x][L.tiles[k].y].terrain = L.original[k];
+      tiles[L.tiles[k].x][L.tiles[k].y].monsters.clear();
+    }
+  }
+  landmarks.clear();
+  compute_danger();
+  apply_history();
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      tiles[x][y].monsters.clear();
+    }
+  }
   place_monsters();
   place_people();
   place_landmarks();
@@ -1166,7 +1209,7 @@ void Worldmap::compute_danger()
   std::vector<int> dist = bfs_distance(src, all, true);
   int home_dist = 9999;
   for (int i = 0; i < W * W; i++) {
-    if (island_id[i] == 0 && dist[i] < home_dist) {
+    if (island_id[i] == start_island && dist[i] < home_dist) {
       home_dist = dist[i];
     }
   }
@@ -1179,7 +1222,7 @@ void Worldmap::compute_danger()
 // to the mainland it is deadlier still.
   int hx = 0, hy = 0, hn = 0;
   for (int i = 0; i < W * W; i++) {
-    if (island_id[i] == 0) { hx += i / W; hy += i % W; hn++; }
+    if (island_id[i] == start_island) { hx += i / W; hy += i % W; hn++; }
   }
   if (hn) { hx /= hn; hy /= hn; } else { hx = hy = W / 2; }
   Value_noise wobble;
@@ -1189,7 +1232,7 @@ void Worldmap::compute_danger()
       danger[i] = 100;
       continue;
     }
-    if (island_id[i] == 0) {
+    if (island_id[i] == start_island) {
       danger[i] = 3;
       continue;
     }

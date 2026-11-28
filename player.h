@@ -29,6 +29,7 @@ public:
 // Game start function
   void prep_new_character();
   bool create_new_character();
+  void apply_role(const struct Start_role &role);   // starts.cpp
   void set_profession(Profession* prof);
   Profession* get_profession();
 

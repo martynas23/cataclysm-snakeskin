@@ -4,6 +4,7 @@
 #include "game.h"
 #include "files.h"
 #include "worldmap.h"
+#include "starts.h"
 #include <ctime>
 #include <stdio.h>  // Output errors on bad command line options
 #include <getopt.h>
@@ -197,7 +198,9 @@ bool parse_options(int argc, char* argv[])
 
   if (QUICK_NEW) {
 // New game from the title screen: accept the world, default character "Test"
-    script_keys = "n~llll>> >Test>y" + script_keys;
+    script_keys = "n~~~" + script_keys;
+    START_CHOICE.name = "Test";
+    START_CHOICE.male = true;
     SCRIPT_MODE = 1;
   }
   if (SCRIPT_MODE) {

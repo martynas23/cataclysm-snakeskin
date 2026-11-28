@@ -100,6 +100,7 @@ public:
     int kind, difficulty, island;      // difficulty 1 quiet .. 3 deadly
     Point pos;                         // the main building's world tile
     std::vector<Point> tiles;
+    std::vector<World_terrain*> original;   // ground under it (not saved)
   };
   std::vector<Landmark> landmarks;
   int landmark_at(int x, int y);           // index, or -1
@@ -108,6 +109,13 @@ public:
   void landmark_monsters();
   glyph chart_glyph(int x, int y);
   void advance_history(int years);  // run history on, then redo danger/monsters
+// Where the player starts: the danger rings (calm home waters out to the storm
+// belt) centre on this island.  set_start rebuilds everything that follows
+// from danger; preview_start only redoes danger and rough water (for the
+// start picker's map).
+  int start_island, start_settlement;
+  void set_start(int settlement);
+  void preview_start(int settlement);
 
   Point random_tile_with_terrain(std::string name,       int island = -1);
   Point random_tile_with_terrain(World_terrain* terrain, int island = -1);

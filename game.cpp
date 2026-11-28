@@ -1,4 +1,6 @@
 #include "game.h"
+#include "starts.h"
+#include "worldgen_ui.h"
 #include "catacurse.h"
 #include "navdraw.h"
 #include "worldgen_ui.h"
@@ -119,7 +121,10 @@ bool Game::setup_new_game(int world_index)
       debugmsg("Couldn't load worldmap from '%s'.", world_file.c_str());
       return false;
     }
-  } else if (!worldgen_screen(worldmap)) {  // the player backed out
+    if (!start_picker(worldmap)) {
+      return false;
+    }
+  } else if (!worldgen_screen(worldmap)) {  // the player backed out (or chose no start)
     delete worldmap;
     worldmap = NULL;
     return false;
@@ -164,18 +169,30 @@ bool Game::setup_new_game(int world_index)
   map = new Map;
   player = new Player;
   player->prep_new_character();
-// Player::create_new_character() returns false if the user cancels the process.
-  if (!player->create_new_character()) {
-    return false;
+// Snakeskin: no character screens - your name, and the role you picked in
+// your faction, set you up (starts.cpp)
+  History &hist = worldmap->history;
+  home_settlement = START_CHOICE.settlement;
+  if (home_settlement < 0 || home_settlement >= hist.settlements.size()) {
+    home_settlement = worldmap->start_settlement;
+  }
+  home_faction = (home_settlement >= 0) ? hist.settlements[home_settlement].faction : -1;
+  home_role = START_CHOICE.role;
+  player->name = START_CHOICE.name.empty() ? hist.random_person_name() : START_CHOICE.name;
+  player->male = START_CHOICE.male;
+  {
+    int nroles = 0;
+    const Start_role* roles = start_roles(home_kind(), nroles);
+    if (home_role < 0 || home_role >= nroles) home_role = 0;
+    player->apply_role(roles[home_role]);
   }
 // entities[0] should always be the player!
   entities.add_entity(player);
-// Snakeskin: start moored at the home island's harbor, if it has one.
-  History &hist = worldmap->history;
+// Snakeskin: start at your settlement's harbor
   Point start(-1, -1);
   bool at_port = false;
-  if (!hist.islands.empty() && hist.islands[0].settlement != -1) {
-    start = hist.settlements[hist.islands[0].settlement].pos;
+  if (home_settlement >= 0) {
+    start = hist.settlements[home_settlement].pos;
     at_port = true;
   }
   if (start.x == -1) {
@@ -194,9 +211,7 @@ bool Game::setup_new_game(int world_index)
   boards.clear();
   markets.clear();
   standing.assign(hist.factions.size(), 0);
-  if (at_port) {
-    standing[hist.settlements[hist.islands[0].settlement].faction] = 25;
-  }
+  grudge.clear();
   last_port = -1;
   nav_target = -1;
   wake.clear();
@@ -232,7 +247,8 @@ bool Game::setup_new_game(int world_index)
     }
     player->pos = best;
   }
-  if (TESTING_MODE && place_boat_near_player()) {   // --test: start aboard
+  faction_start();        // money, standing, charts; nomads and bandits get a boat
+  if (TESTING_MODE && (boat.exists || place_boat_near_player())) {   // --test: start aboard
     player->pos = to_local(boat.pos);
     aboard = true;
     at_helm = true;

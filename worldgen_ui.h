@@ -17,6 +17,9 @@
 class Worldmap;
 
 bool worldgen_screen(Worldmap* world);
+// Choose the settlement and role you start with (sets world->set_start and
+// START_CHOICE, starts.h).  False if the player backs out.
+bool start_picker(Worldmap* world);
 void legends_browser(Worldmap* world);
 
 // Draw the whole world shrunk into cols x rows characters of w at (ox, oy).

@@ -99,6 +99,8 @@ Worldmap::Worldmap() :
   island_id  (WORLDMAP_SIZE * WORLDMAP_SIZE, -1),
   mainland_id (-1),
   mainland_side (0),
+  start_island (0),
+  start_settlement (-1),
   chart_boat (-1, -1),
   chart_target (-1)
 {
@@ -1163,6 +1165,7 @@ void Worldmap::save_overrides(std::ostream& out)
       out << " " << L.tiles[k].x << " " << L.tiles[k].y;
     }
   }
+  out << "\nSTART " << start_island << " " << start_settlement;
   out << "\n";
 }
 
@@ -1212,6 +1215,14 @@ bool Worldmap::load_overrides(std::istream& in)
     in.clear();
     in.seekg(mark);
   }
+// Where the player started (newer saves only)
+  start_island = 0;
+  start_settlement = -1;
+  in >> std::ws;              // peek, don't seek: text-mode seeks drift
+  if (in.peek() == 'S') {
+    in >> t2 >> start_island >> start_settlement;
+  }
+  rough.clear();   // rebuilt round the start island when first asked
   return !in.fail();
 }
 
@@ -1254,8 +1265,8 @@ void Worldmap::compute_roughness()
 {
   rough.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 0);
   int hx = 0, hy = 0, hn = 0;
-  if (islands.count(0)) {
-    std::vector<Point> &pts = islands[0];
+  if (islands.count(start_island)) {
+    std::vector<Point> &pts = islands[start_island];
     for (int k = 0; k < pts.size(); k++) { hx += pts[k].x; hy += pts[k].y; hn++; }
   }
   if (hn) { hx /= hn; hy /= hn; } else { hx = hy = WORLDMAP_SIZE / 2; }

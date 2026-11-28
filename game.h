@@ -458,6 +458,10 @@ public:
   int cash;
   std::vector<Contract> contracts;   // cargo in the hold
   std::vector<int> standing;         // per faction, -100 .. 100
+// Where you started and who you belong to (starts.cpp)
+  int home_settlement, home_faction, home_role;
+  int home_kind();                   // Faction_type of home_faction, or -1
+  void faction_start();              // money, standing, boat, charts by kind
 // Snakeskin: why a faction hates you, so they say the right thing
   std::vector<int> grudge;           // per faction: GRUDGE_THEFT | GRUDGE_BLOOD
   void add_grudge(int faction, int kind);

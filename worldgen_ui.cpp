@@ -3,6 +3,9 @@
 #include "history.h"
 #include "catacurse.h"
 #include "navdraw.h"
+#include "starts.h"
+#include "rng.h"
+#include "skill.h"
 #include <sstream>
 #include <map>
 #include <cmath>
@@ -28,6 +31,7 @@ int PANEL_X = 50, PANEL_W = 30;
 // character overview.
 bool PIX_ON = false;
 int PIX_SIZE = 255, PIX_OX = 0, PIX_OY = 0;
+int PICK_RING = -1;    // settlement the start picker has under its cursor
 
 void fit_screen()
 {
@@ -652,13 +656,7 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
   put(w, PANEL_X + 2, y++, c_dkgray, PANEL_W - 3, num(h.events.size()) +
       " events recorded.");
   y++;
-  if (!h.factions.empty() && h.factions[0].ended == -1) {
-    l = wrap("You start on " + h.islands[0].name + ", home of " +
-             h.factions[0].name + ".", PANEL_W - 3);
-    for (int i = 0; i < l.size(); i++) put(w, PANEL_X + 2, y++,
-                                           h.factions[0].color, PANEL_W - 3,
-                                           l[i]);
-  }
+
 // The key to the map
   y++;
   put(w, PANEL_X + 2, y++, c_ltblue, PANEL_W - 3, "The map");
@@ -696,7 +694,7 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
     }
   }
   y = SCREEN_Y - 8;
-  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Enter  play this world");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Enter  choose where you start");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "a      advance 10 years");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "r      reroll");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "l      read the legends");
@@ -869,13 +867,12 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
       }
     }
   }
-// Where you start: a white ring round the home island's settlement
-  if (final && !h.settlements.empty() && !h.factions.empty() &&
-      h.factions[0].ended == -1) {
-    for (int k = 0; k < h.settlements.size(); k++) {
+// Where you start: a white ring round the starting settlement
+  int ring_s = (PICK_RING >= 0) ? PICK_RING : world->start_settlement;
+  if (final && ring_s >= 0 && ring_s < h.settlements.size()) {
+    for (int k = ring_s; k == ring_s; k++) {
       Hist_settlement &st = h.settlements[k];
-      if (st.faction != 0 || st.state != SETTLEMENT_ALIVE) continue;
-      if (world->get_island_id(st.pos.x, st.pos.y) != 0) continue;
+      if (st.state != SETTLEMENT_ALIVE) continue;
       int cx = PIX_OX + (st.pos.x * 2 + 1) * M / (2 * W),
           cy = PIX_OY + (st.pos.y * 2 + 1) * M / (2 * W);
       int rr = R + 5;
@@ -1038,8 +1035,10 @@ bool worldgen_screen(Worldmap* world)
       }
       long ch = input();
       if (ch == '\n') {
-        gen_win = NULL;
-        return true;
+        if (start_picker(world)) {
+          gen_win = NULL;
+          return true;
+        }
       } else if (ch == KEY_ESC) {
         gen_win = NULL;
         return false;
@@ -1058,6 +1057,208 @@ bool worldgen_screen(Worldmap* world)
         WORLDGEN_PROGRESS = NULL;
         collect_events(world->history);
       }
+    }
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// Where you start: any living settlement.  The map shows the calm, heavy and
+// storm waters as they'd lie round each choice.  Then your role there.
+
+namespace {
+
+std::string skill_list(const Start_role &r)
+{
+  std::string s;
+  for (int k = 0; k < 4; k++) {
+    if (r.skill[k] == SKILL_NULL) continue;
+    if (!s.empty()) s += ", ";
+    s += skill_type_user_name(r.skill[k]) + " " + num(r.level[k]);
+  }
+  return s;
+}
+
+std::string kit_list(const Start_role &r)
+{
+  std::string s;
+  for (int k = 0; k < 6 && r.items[k]; k++) {
+    if (!s.empty()) s += ", ";
+    s += r.items[k];
+  }
+  return s.empty() ? "nothing extra" : s;
+}
+
+bool role_screen(Worldmap* world, int s)
+{
+  History &h = world->history;
+  Hist_settlement &st = h.settlements[s];
+  Hist_faction &fac = h.factions[st.faction];
+  int count = 0;
+  const Start_role* roles = start_roles(fac.type, count);
+  int sel = 0;
+  if (START_CHOICE.name.empty()) {
+    START_CHOICE.name = h.random_person_name();
+    START_CHOICE.male = one_in(2);
+  }
+  fit_screen();
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  while (true) {
+    w.clear();
+    int x = 2, W = SCREEN_X - 4, y = 1;
+    put(w, x, y++, c_ltblue, W, "YOUR PLACE IN " + fac.name);
+    put(w, x, y++, c_ltgray, W, st.name + " on " + h.islands[st.island].name +
+        ", " + faction_type_name(fac.type));
+    y++;
+    std::vector<std::string> bl = wrap(start_blurb(fac.type), W);
+    for (int i = 0; i < bl.size(); i++) put(w, x, y++, c_white, W, bl[i]);
+    y++;
+    for (int i = 0; i < count; i++) {
+      std::string line = std::string(1, 'a' + i) + ") " + roles[i].name;
+      if (i == sel) {
+        w.putstr_n(x, y, c_black, c_ltgray, 24, "%s", line.c_str());
+      } else {
+        put(w, x, y, c_white, 24, line);
+      }
+      put(w, x + 26, y, c_ltgray, W - 26, roles[i].line);
+      y++;
+    }
+    y++;
+    const Start_role &r = roles[sel];
+    put(w, x, y++, c_yellow, W, std::string(r.name));
+    put(w, x, y++, c_ltgray, W, "Str " + num(r.str) + "   Dex " + num(r.dex) +
+        "   Per " + num(r.per) + "   Int " + num(r.intl));
+    put(w, x, y++, c_ltgray, W, "Skills: " + skill_list(r));
+    put(w, x, y++, c_ltgray, W, "Kit: " + kit_list(r) +
+        (r.cash ? ", $" + num(r.cash) : ""));
+    y++;
+    put(w, x, y++, c_white, W, "Name: " + START_CHOICE.name);
+    put(w, x, y++, c_white, W, std::string("Sex: ") + (START_CHOICE.male ? "male" : "female"));
+    put(w, x, SCREEN_Y - 1, c_dkgray, W,
+        "a-c, j/k: role   n: name   s: sex   Enter: start   Esc: back");
+    w.refresh();
+    long ch = input();
+    if (ch == KEY_ESC) {
+      return false;
+    } else if (ch == '\n') {
+      START_CHOICE.settlement = s;
+      START_CHOICE.role = sel;
+      return true;
+    } else if (ch >= 'a' && ch < 'a' + count) {
+      sel = ch - 'a';
+    } else if (ch == 'j' || ch == KEY_DOWN) {
+      sel = (sel + 1) % count;
+    } else if (ch == 'k' || ch == KEY_UP) {
+      sel = (sel + count - 1) % count;
+    } else if (ch == 'n' || ch == 'N') {
+      std::string nn = string_edit_popup(START_CHOICE.name, "Your name:");
+      if (!nn.empty()) START_CHOICE.name = nn;
+    } else if (ch == 's' || ch == 'S') {
+      START_CHOICE.male = !START_CHOICE.male;
+    }
+  }
+}
+
+} // namespace
+
+bool start_picker(Worldmap* world)
+{
+  History &h = world->history;
+  struct Cand { int s, score; std::string why; };
+  std::vector<Cand> cands;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    if (h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+    Cand c;
+    c.s = s;
+    c.score = start_difficulty(world, s, &c.why);
+    cands.push_back(c);
+  }
+  if (cands.empty()) return false;
+  for (int i = 1; i < cands.size(); i++) {         // easiest first
+    for (int j = i; j > 0 && (cands[j].score < cands[j - 1].score ||
+         (cands[j].score == cands[j - 1].score &&
+          h.settlements[cands[j].s].name < h.settlements[cands[j - 1].s].name)); j--) {
+      std::swap(cands[j], cands[j - 1]);
+    }
+  }
+  int orig = world->start_settlement;
+  int sel = 0;
+  for (int i = 0; i < cands.size(); i++) {
+    if (cands[i].s == orig) sel = i;
+  }
+  fit_screen();
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  int previewed = -1, top = 0;
+  while (true) {
+    int s = cands[sel].s;
+    if (previewed != s) {
+      world->preview_start(s);
+      previewed = s;
+    }
+    Hist_settlement &st = h.settlements[s];
+    Hist_faction &fac = h.factions[st.faction];
+    w.clear();
+    if (!PIX_ON) draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, false);
+    for (int y = 0; y < SCREEN_Y; y++) {
+      w.putch(PANEL_X, y, c_dkgray, c_black, LINE_XOXO);
+    }
+    int X = PANEL_X + 2, PW = PANEL_W - 3;
+    put(w, X, 0, c_ltblue, PW, "WHERE DO YOU START?");
+    int list_top = 2, details = 14;
+    int rows = SCREEN_Y - list_top - details - 1;
+    if (sel < top) top = sel;
+    if (sel >= top + rows) top = sel - rows + 1;
+    for (int i = 0; i < rows && top + i < cands.size(); i++) {
+      Cand &c = cands[top + i];
+      Hist_settlement &cs = h.settlements[c.s];
+      Hist_faction &cf = h.factions[cs.faction];
+      int y = list_top + i;
+      if (top + i == sel) {
+        w.putstr_n(X, y, c_black, c_ltgray, PW, "%-16s %-9s %s", cs.name.c_str(),
+                   faction_type_name(cf.type).c_str(), difficulty_word(c.score).c_str());
+      } else {
+        put(w, X, y, cf.color, 16, cs.name);
+        put(w, X + 17, y, c_ltgray, 9, faction_type_name(cf.type));
+        put(w, X + 27, y, difficulty_color(c.score), PW - 27, difficulty_word(c.score));
+      }
+    }
+    int y = SCREEN_Y - details;
+    put(w, X, y++, fac.color, PW, fac.name);
+    put(w, X, y++, c_white, PW, st.name + ", " + h.islands[st.island].name);
+    put(w, X, y++, c_ltgray, PW, faction_type_name(fac.type) + ", " +
+        num(st.population) + " people");
+    std::vector<std::string> l = wrap(start_blurb(fac.type), PW);
+    for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_ltgray, PW, l[i]);
+    put(w, X, y++, difficulty_color(cands[sel].score), PW,
+        difficulty_word(cands[sel].score));
+    l = wrap(cands[sel].why, PW);
+    for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_dkgray, PW, l[i]);
+    put(w, X, SCREEN_Y - 1, c_dkgray, PW, "j/k: move   Enter: choose   Esc: back");
+    w.refresh();
+    if (PIX_ON) {
+      PICK_RING = s;
+      draw_world_pixels(world, false, true);
+      PICK_RING = -1;
+      present_screen();
+    }
+    long ch = input();
+    int n = cands.size();
+    if (ch == KEY_ESC) {
+      if (orig >= 0) world->set_start(orig);
+      return false;
+    } else if (ch == '\n') {
+      if (role_screen(world, s)) {
+        world->set_start(s);
+        return true;
+      }
+    } else if (ch == 'j' || ch == KEY_DOWN || ch == '2') {
+      sel = std::min(n - 1, sel + 1);
+    } else if (ch == 'k' || ch == KEY_UP || ch == '8') {
+      sel = std::max(0, sel - 1);
+    } else if (ch == ' ' || ch == '>') {
+      sel = std::min(n - 1, sel + rows);
+    } else if (ch == '-' || ch == '<') {
+      sel = std::max(0, sel - rows);
     }
   }
 }

@@ -75,7 +75,7 @@ void Worldmap::place_landmarks()
   std::vector<int> pool, quiet;
   for (int i = 0; i < history.islands.size(); i++) {
     Hist_island &isl = history.islands[i];
-    if (i == 0 || isl.id == mainland_id) continue;
+    if (isl.id == start_island || isl.id == mainland_id) continue;
     Island_state st = history.island_state(isl.id);
     if (st != ISLAND_WILD && st != ISLAND_RUINS) continue;
     bool calm = get_danger(isl.center.x, isl.center.y) < 30;
@@ -142,6 +142,8 @@ void Worldmap::place_landmarks()
     L.pos = best;
     L.tiles = chosen;
     for (int i = 0; i < chosen.size(); i++) {
+      Worldmap_tile* t = get_tile(chosen[i].x, chosen[i].y);
+      L.original.push_back(t ? t->terrain : NULL);
       set_terrain(chosen[i].x, chosen[i].y, kind.tiles[i]);
     }
     landmarks.push_back(L);

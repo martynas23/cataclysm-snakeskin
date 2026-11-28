@@ -123,6 +123,8 @@ public:
   int warmth;        // Snakeskin: degrees C it adds on the parts it covers
   bool waterproof;   // keeps the rain off what it covers
   int layer;         // Snakeskin: 0 under, 1 normal, 2 outer - one of each per body part
+  std::string repair_with;   // what mends it (rag; leather scrap; ballistic panel...)
+  int repair_difficulty;     // taken off the mending chance (combat armour is hard)
 
 };
 

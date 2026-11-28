@@ -779,6 +779,8 @@ done
 
 clothing
   name: hard hat
+  repair: scrap metal
+  repair_difficulty: 10
   description:
     A hard plastic hat. Provides excellent protection against damage of all
     kinds.
@@ -795,6 +797,8 @@ done
 
 clothing
   name: football helmet
+  repair: scrap metal
+  repair_difficulty: 10
   description:
     A hard plastic helmet which covers the head fully.  Before these were
     introduced, concussions were extremely common in football.  Oh wait, they
@@ -961,6 +965,7 @@ done
  
 clothing
   name: leather jacket
+  repair: leather scrap
   layer: outer
   description:
     A tough leather jacket.  Provides decent protection for your arms and torso.
@@ -1048,6 +1053,7 @@ done
 
 clothing
   name: leather gloves
+  repair: leather scrap
   description:
     A pair of fine leather gloves, lined with lamb's wool inside.  Quite warm.
   done
@@ -1113,6 +1119,7 @@ done
 
 clothing
   name: leather pants
+  repair: leather scrap
   description:
     A pair of black leather pants.  Not very comfortable or easy to move in, but
     they're sexy...?  They also provide decent protection against cuts.
@@ -1160,6 +1167,7 @@ done
 
 clothing
   name: oxfords
+  repair: leather scrap
   layer: outer
   description:
     Men's dress shoes, made out of fine, tough leather.
@@ -1178,6 +1186,7 @@ done
 
 clothing
   name: boots
+  repair: leather scrap
   layer: outer
   description:
     A pair of tough leather boots.  Not great for running in, but they do
@@ -1197,6 +1206,8 @@ done
 
 clothing
   name: steel-toed boots
+  repair: leather scrap
+  repair_difficulty: 5
   layer: outer
   description:
     A pair of touch leather boots, with a layer of steel covering the front.
@@ -1217,6 +1228,7 @@ done
 
 clothing
   name: holster
+  repair: leather scrap
   description:
     A belt-worn handgun holster.  It can be used to carry other stuff, too!
   done
@@ -5318,6 +5330,8 @@ done
 # stores, now and then off a guard or a rifleman)
 clothing
   name: ballistic vest
+  repair: ballistic panel
+  repair_difficulty: 20
   description:
     A soft body-armour vest of woven aramid panels.  It stops pistol rounds
     and slows rifle fire, and turns most blades.
@@ -5335,6 +5349,8 @@ done
 
 clothing
   name: plate carrier
+  repair: ceramic plate
+  repair_difficulty: 25
   description:
     A heavy carrier with ceramic plates front and back.  It will stop a rifle
     round or two, and it weighs like it.
@@ -5352,6 +5368,8 @@ done
 
 clothing
   name: combat helmet
+  repair: ballistic panel
+  repair_difficulty: 25
   description:
     A composite military helmet with a padded liner and a chin strap.
   done
@@ -5368,6 +5386,8 @@ done
 
 clothing
   name: tactical gloves
+  repair: ballistic panel
+  repair_difficulty: 15
   description:
     Close-fitting gloves with padded, armoured knuckles and cut-proof palms.
   done
@@ -5385,6 +5405,8 @@ done
 
 clothing
   name: combat boots
+  repair: leather scrap
+  repair_difficulty: 10
   layer: outer
   description:
     Tall laced military boots with a stiff sole and a reinforced toe.
@@ -5403,6 +5425,8 @@ done
 
 clothing
   name: combat trousers
+  repair: ballistic panel
+  repair_difficulty: 15
   description:
     Ripstop trousers with knee pads and aramid panels sewn into the thighs.
   done
@@ -5416,4 +5440,35 @@ clothing
   encumbrance: 1
   warmth: 5
   flags: plural
+done
+
+weapon
+  name: ballistic panel
+  description:
+    A square of woven aramid cut from body armour, stiff and heavy for its size.
+    Sewn into a vest or a helmet liner, it patches the armour.
+  done
+  glyph: , dkgray black
+  weight: 4
+  volume: 8
+done
+
+weapon
+  name: ceramic plate
+  description:
+    A curved ceramic trauma plate, the kind that rides in a plate carrier.
+  done
+  glyph: , ltgray black
+  weight: 25
+  volume: 20
+done
+
+weapon
+  name: leather scrap
+  description:
+    A palm-sized piece of tough leather, good for patching boots and jackets.
+  done
+  glyph: , brown black
+  weight: 1
+  volume: 3
 done

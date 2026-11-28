@@ -250,3 +250,27 @@ recipe: fire drill
   component: tree branch 2 | chunk of wood 2
   component: rag 2 | rope 1
 done
+
+recipe: ballistic panels from a vest
+  category: basics
+  result: ballistic panel 3
+  time: 30
+  tool: pocket knife | hunting knife | combat knife | chef knife | machete
+  component: ballistic vest 1 | combat trousers 1
+done
+
+recipe: ceramic plates from a plate carrier
+  category: basics
+  result: ceramic plate 2
+  time: 15
+  tool: pocket knife | hunting knife | combat knife | chef knife | machete
+  component: plate carrier 1
+done
+
+recipe: leather scraps
+  category: basics
+  result: leather scrap 4
+  time: 10
+  tool: pocket knife | hunting knife | combat knife | chef knife | machete
+  component: leather jacket 1 | leather pants 1 | leather gloves 2 | boots 1 | oxfords 1 | holster 1
+done

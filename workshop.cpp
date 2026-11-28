@@ -1217,8 +1217,9 @@ void Game::chop_tree(Tripoint where)
   start_work(WORK_BUILD, idx, where, -1, "", j.minutes, j.name);
 }
 
-// ---- Mending clothes: a with a sewing kit.  A rag mends a step (torn ->
-// ripped ...); new clothes take two rags to reinforce (++).  Survival helps.
+// ---- Mending clothes: a with a sewing kit.  One piece of the clothing's own
+// material (rags; leather scraps; ballistic panels or ceramic plates for combat
+// armour) mends a step; two reinforce new clothes (++).  Survival helps.
 
 int quest_item_count(Player* p, const std::string &name);
 void quest_take_items(Player* p, const std::string &name, int n);
@@ -1237,9 +1238,14 @@ void Game::mend_clothing()
     add_msg("Your %s is as good as needle and thread can make it.", it.get_name().c_str());
     return;
   }
+  Item_type_clothing* ct = static_cast<Item_type_clothing*>(it.get_type());
+  std::string mat = ct->repair_with;
   int rags = (it.wear == 0) ? 2 : 1;
-  if (quest_item_count(player, "rag") < rags) {
-    add_msg("You need %d %s to patch it with.", rags, rags == 1 ? "rag" : "rags");
+  if (quest_item_count(player, mat) < rags) {
+    Item_type* mt = ITEM_TYPES.lookup_name(mat);
+    std::string mname = !mt ? mat : rags == 1 ? mt->get_name() : mt->get_name_plural();
+    add_msg("You need %s%s to mend your %s.", rags == 1 ? "" : "two ", mname.c_str(),
+            it.get_name().c_str());
     return;
   }
   bool reinforce = (it.wear == 0);
@@ -1256,13 +1262,15 @@ void Game::finish_mend()
   }
   bool reinforce = (it->wear == 0);
   int rags = reinforce ? 2 : 1;
-  if (quest_item_count(player, "rag") < rags) {
-    add_msg("You've run out of rags.");
+  Item_type_clothing* ct = static_cast<Item_type_clothing*>(it->get_type());
+  if (quest_item_count(player, ct->repair_with) < rags) {
+    add_msg("You've run out of what you were mending it with.");
     return;
   }
-  quest_take_items(player, "rag", rags);
+  quest_take_items(player, ct->repair_with, rags);
   int skill = player->skills.get_level(SKILL_SURVIVAL);
-  int chance = reinforce ? 35 + 8 * skill : 70 + 5 * skill;
+  int chance = (reinforce ? 35 + 8 * skill : 70 + 5 * skill) - ct->repair_difficulty;
+  chance = std::max(5, chance);
   if (rng(1, 100) <= chance) {
     it->wear--;
     add_msg(reinforce ? "You reinforce your %s." : "You mend your %s.", it->get_name().c_str());

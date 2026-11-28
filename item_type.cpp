@@ -39,6 +39,8 @@ Item_type_clothing::Item_type_clothing()
   warmth = 0;
   waterproof = false;
   layer = 1;
+  repair_with = "rag";
+  repair_difficulty = 0;
   for (int i = 0; i < BODY_PART_MAX; i++) {
     covers[i] = false;
   }
@@ -454,6 +456,14 @@ bool Item_type_clothing::handle_data(std::string ident, std::istream &data)
 
   } else if (ident == "warmth:") {
     data >> warmth;
+    std::getline(data, junk);
+
+  } else if (ident == "repair:") {
+    std::getline(data, repair_with);
+    repair_with = trim(repair_with);
+
+  } else if (ident == "repair_difficulty:") {
+    data >> repair_difficulty;
     std::getline(data, junk);
 
   } else if (ident == "layer:") {

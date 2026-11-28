@@ -576,7 +576,11 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `Item::wear` (-1 `++` reinforced, 0, 1 scratched, 2 ripped, 3 torn, 4 shredded, then gone; saved
   as `Wear:`): armour x1.25/1/.85/.65/.45/.25, warmth -10%/level. The outermost piece over the hit
   spot wears (chance 3%/point absorbed, bash 1%). `a` on a sewing kit -> `mend_clothing`
-  (WORK_MEND): 1 rag mends a level (70%+5*Survival), 2 rags reinforce new clothes (35%+8*Survival).
+  (WORK_MEND): 1 piece of the clothing's `repair:` material (default rag) mends a level
+  (70%+5*Survival), 2 reinforce new clothes (35%+8*Survival), minus `repair_difficulty`.
+  Leather goods/boots: leather scrap; soft combat armour: ballistic panel (-15..-25); plate
+  carrier: ceramic plate (-25); helmets: scrap metal. Panels/plates: gun shops, security stores,
+  or cut from spare armour (recipes); leather scraps from leather clothes.
   Combat armour (rare: gun shops, security stores, guards 5-6%, riflemen): ballistic vest, plate
   carrier, combat helmet, tactical gloves, combat boots, combat trousers.
 - Smashing: terrain `debris: 1-3 wood plank / 0-2 nails` (parsed at destroy time, terrain loads

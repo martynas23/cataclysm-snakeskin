@@ -273,6 +273,23 @@ void Player::apply_role(const Start_role &r)
       else inventory.push_back(it);
     }
   }
+// In hand from the start: the role's gun, else its best blade or club
+  if (!weapon.is_real()) {
+    int pick = -1, best = 7;
+    for (int i = 0; i < inventory.size(); i++) {
+      Item &it = inventory[i];
+      if (it.get_item_class() == ITEM_CLASS_LAUNCHER) { pick = i; break; }
+      if (it.get_item_class() == ITEM_CLASS_MISC && it.get_type()) {
+        int dmg = 0;
+        for (int d = 0; d < DAMAGE_MAX; d++) dmg += it.get_type()->damage[d];
+        if (dmg > best) { best = dmg; pick = i; }
+      }
+    }
+    if (pick >= 0) {
+      weapon = inventory[pick];
+      inventory.erase(inventory.begin() + pick);
+    }
+  }
   assign_personal_missions();
 }
 

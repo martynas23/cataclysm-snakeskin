@@ -1815,10 +1815,12 @@ void Entity::reload_prep(int uid)
     return;
   }
   int speed = it->time_to_reload();
-// Improve reload time by skills if it's a launcher
-  if (it->get_item_class() == ITEM_CLASS_LAUNCHER) {
+// Improve reload time by skills if it's a launcher.  Snakeskin: the item being
+// reloaded, which needn't be the one in your hands (this read the wielded
+// weapon, and crashed reloading a gun from your pack with nothing wielded)
+  if (it->get_item_class() == ITEM_CLASS_LAUNCHER && it->get_type()) {
     Item_type_launcher* launcher =
-      static_cast<Item_type_launcher*>(weapon.get_type());
+      static_cast<Item_type_launcher*>(it->get_type());
     Skill_type sk_used = launcher->skill_used;
     int sk_level = skills.get_level(sk_used);
     if (sk_level >= 12) {

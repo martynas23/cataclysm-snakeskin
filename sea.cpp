@@ -546,7 +546,7 @@ void Game::rescue_castaway()
     know_harbor(best);
     reveal_chart(h.settlements[best].pos, 3, true);
     add_msg("\"I'm from %s, %d leagues %s. If you're ever there, they'll "
-            "remember you.\" (It's on your chart now.)",
+            "remember you.\"",
             h.settlements[best].name.c_str(), best_d,
             direction_to(here, h.settlements[best].pos).c_str());
     change_standing(h.settlements[best].faction, 8, false);

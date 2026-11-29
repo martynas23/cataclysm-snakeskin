@@ -54,6 +54,18 @@ void Game::script_report()
            faction_type_name(h.factions[home_faction].type) << "), story chapter " <<
            story_chapter << "\n";
   }
+  {
+    int alive_n = 0;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state == SETTLEMENT_ALIVE) alive_n++;
+    }
+    out << "history: season " << world_season << ", " << alive_n <<
+           " settlements alive, " << SUBMAP_POOL.stale.size() << " stale tiles, " <<
+           (int)h.events.size() - live_events << " events in play:\n";
+    for (int i = std::max(0, live_events); i < h.events.size(); i++) {
+      out << "  " << h.events[i].year << " " << h.events[i].text << "\n";
+    }
+  }
   if (boat.exists) {
     out << "boat " << boat.name << " hull " << boat.hull << "/" << boat.hull_max <<
            " pos " << boat.pos.x << "," << boat.pos.y << " heading " <<
@@ -225,6 +237,22 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       PERF_TOTAL[p] = PERF_WORST[p] = 0;
       PERF_COUNT[p] = 0;
     }
+  }
+// {fall:name}: the dead overrun the living settlement whose name starts so
+// ({season:x}: run a world turn now)
+  if (cmd == "fall" && worldmap) {
+    History &h = worldmap->history;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state != SETTLEMENT_ALIVE ||
+          h.settlements[s].name.compare(0, arg.size(), arg) != 0) continue;
+      h.fall(s, SETTLEMENT_OVERRUN, "(test) " + h.settlements[s].name + " is overrun.");
+      std::vector<int> ch(1, s);
+      world_changed(ch);
+      break;
+    }
+  }
+  if (cmd == "season") {
+    world_turn(time.get_year());
   }
 // {hull:n}: knock the boat's hull down to n (0 sinks her)
   if (cmd == "hull" && boat.exists) {

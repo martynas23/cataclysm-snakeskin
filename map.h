@@ -17,6 +17,7 @@
 #include "pathfind.h"
 #include "field.h"
 #include <istream>
+#include <set>
 
 class Entity_pool;
 class Entity;
@@ -184,10 +185,13 @@ public:
   void load_area_centered_on(int center_x, int center_y);
   void save_all();   // Snakeskin: write every loaded sector to disk (keep them)
   void reset();      // Snakeskin: drop everything (new game / load)
-// Snakeskin: the world changed under these tiles - regenerate their submaps
-// (those in the pool now, unless the player's map holds them; sectors on disk
-// are dropped whole and come back fresh)
+// Snakeskin: the world changed under these tiles - regenerate their submaps.
+// Pooled ones outside the player's map are redone at once; the rest are
+// marked `stale` and redone when their sector is next loaded (saved with the
+// game), so nothing changes in front of you and the rest of a sector on disk
+// (what you built or dropped there) is kept.
   void refresh_tiles(const std::vector<Point> &tiles);
+  std::set<int> stale;          // world tiles (x * WORLDMAP_SIZE + y)
 
   int size();
   std::string all_size();

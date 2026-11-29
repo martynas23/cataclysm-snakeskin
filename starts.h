@@ -41,7 +41,8 @@ struct Start_choice
   int role;
   std::string name;
   bool male;
-  Start_choice() : settlement(-1), role(0), male(true) { }
+  int season;                 // Season you start in: summer easiest, winter hardest
+  Start_choice() : settlement(-1), role(0), male(true), season(0) { }
 };
 extern Start_choice START_CHOICE;
 

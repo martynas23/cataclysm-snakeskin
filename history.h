@@ -159,6 +159,12 @@ public:
   std::set<int> cleansed;    // islands swept clean of the dead (threat 0)
   int threat_relief;         // taken off every island's threat
   void clear_story_marks() { cleansed.clear(); threat_relief = 0; }
+// Snakeskin: history goes on during play, one season at a time (game.cpp,
+// Game::world_turn).  Each settlement, faction, rivalry and person gets its
+// year's turn with a 1 in 4 chance, so a year of seasons is about a year of
+// worldgen.  `keep` (your home settlement) never falls, moves or changes
+// hands.  Fills `changed` with every settlement founded, fallen or taken.
+  void live_season(int year_now, int keep, std::vector<int> &changed);
 
 // Save/load (see savegame.cpp for the string encoding)
   void save_data(std::ostream& out);
@@ -168,6 +174,10 @@ public:
 private:
   Worldmap* world;
   int year;                  // years since the Fall during simulate()
+  bool live;                 // a season of play (live_season), not worldgen
+  int keep;                  // live: the settlement that never falls
+  std::set<int> touched;     // live: settlements founded, fallen or taken
+  bool skip_live();          // live: this one sits the season out (3 in 4)
   std::map<int, int> marker; // world tile index -> settlement id
 
   void run_year();

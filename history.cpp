@@ -124,6 +124,9 @@ History::History()
 
 void History::clear()
 {
+  live = false;
+  keep = -1;
+  touched.clear();
   cleansed.clear();
   threat_relief = 0;
   figures.clear();
@@ -513,6 +516,7 @@ int History::found_settlement(int faction, int island, int population,
     islands[island].second = s.id;
   }
   islands[island].last_settlement = s.id;
+  touched.insert(s.id);
   (void)founder;
   return s.id;
 }
@@ -520,6 +524,7 @@ int History::found_settlement(int faction, int island, int population,
 void History::settlement_falls(int s, Settlement_state how, std::string text)
 {
   Hist_settlement &set = settlements[s];
+  touched.insert(s);
   set.state = how;
   set.ended = fall_year + year;
   set.population = 0;
@@ -656,6 +661,39 @@ void History::advance(Worldmap* w, int years)
   }
   present_year = fall_year + year;
   finish();
+}
+
+bool History::skip_live()
+{
+  return live && !one_in(4);
+}
+
+// Snakeskin: a season of play.  The world's year follows the game's calendar.
+void History::live_season(int year_now, int keep_s, std::vector<int> &changed)
+{
+  if (events.empty() || !world) {
+    return;
+  }
+  if (year_now > fall_year + year) {
+    year = year_now - fall_year;
+  }
+  present_year = fall_year + year;
+  live = true;
+  keep = keep_s;
+  touched.clear();
+  if (one_in(4)) {
+    arrivals();
+  }
+  tend_settlements();
+  faction_affairs();
+  diplomacy();
+  bury_dead_factions();
+  age_figures();
+  live = false;
+  keep = -1;
+  changed.assign(touched.begin(), touched.end());
+  touched.clear();
+  rebuild_markers();
 }
 
 void History::run_year()
@@ -895,7 +933,7 @@ void History::tend_settlements()
 {
   for (int s = 0; s < settlements.size(); s++) {
     if (settlements[s].state != SETTLEMENT_ALIVE ||
-        settlements[s].founded == fall_year + year) {
+        settlements[s].founded == fall_year + year || skip_live()) {
       continue;
     }
     Hist_settlement &set = settlements[s];
@@ -924,7 +962,7 @@ void History::tend_settlements()
       set.population += (int)(set.population * rate) + rng(-2, 3);
       set.starving = false;
     }
-    if (set.island == 0 && set.population < 25) {
+    if ((set.island == 0 || s == keep) && set.population < 25) {
       set.population = 25;    // the home harbor always hangs on
     }
     if (set.population < 8) {
@@ -968,7 +1006,7 @@ void History::tend_settlements()
     }
 
 // The dead.  The home island's settlement never falls to them.
-    if (set.island != 0) {
+    if (set.island != 0 && s != keep) {
       float d = isl.danger / 100.0f;
       float p = 0.0015f + 0.05f * d * d * (1.0f - set.defense / 100.0f);
       if (set.population < 100) {
@@ -1037,7 +1075,7 @@ void History::faction_affairs()
       continue;
     }
     std::vector<int> own = faction_settlements(f);
-    if (own.empty()) {
+    if (own.empty() || skip_live()) {
       continue;
     }
     Faction_type type = factions[f].type;
@@ -1069,7 +1107,8 @@ void History::faction_affairs()
 // for another island, leaving the old one empty
     if (type == FACTION_NOMADS && year >= 4) {
       for (int k = 0; k < own.size(); k++) {
-        if (settlements[own[k]].state != SETTLEMENT_ALIVE || !one_in(9)) continue;
+        if (settlements[own[k]].state != SETTLEMENT_ALIVE || !one_in(9) ||
+            own[k] == keep) continue;
         Point at = islands[settlements[own[k]].island].center;
         int island = pick_island(f, at, 80, true);
         if (island == -1) continue;
@@ -1140,7 +1179,7 @@ void History::faction_affairs()
             mainland_city + " with something worse than salvage.");
         kill_figure(leader, "turned, after an expedition to " +
                     mainland_city);
-        if (settlements[s].island != 0) {
+        if (settlements[s].island != 0 && s != keep) {
           settlement_falls(s, SETTLEMENT_OVERRUN, "The sickness spreads, and " +
                            settlements[s].name + " on " +
                            island_ref(settlements[s].island) +
@@ -1166,7 +1205,7 @@ void History::faction_affairs()
           farthest = own[k];
         }
       }
-      if (farthest != -1 && settlements[farthest].island != 0) {
+      if (farthest != -1 && settlements[farthest].island != 0 && farthest != keep) {
         Faction_type nt = type;
         if (one_in(4)) {
           nt = random_civil_type();
@@ -1174,11 +1213,13 @@ void History::faction_affairs()
         int nf = new_faction(nt, f, settlements[farthest].name);
         std::string leaver = settlements[farthest].name;
         settlements[farthest].faction = nf;
+        touched.insert(farthest);
         for (int k = 1; k < own.size(); k++) {
-          if (own[k] != farthest && settlements[own[k]].island != 0 &&
+          if (own[k] != farthest && settlements[own[k]].island != 0 && own[k] != keep &&
               island_distance(settlements[own[k]].island,
                               settlements[farthest].island) <= 12) {
             settlements[own[k]].faction = nf;
+            touched.insert(own[k]);
           }
         }
         factions[nf].relations[f] = factions[f].relations[nf] = -40;
@@ -1190,7 +1231,9 @@ void History::faction_affairs()
 
 // Hard times breed pirates
     if (type == FACTION_MILITARY && year >= 10 && rng(1, 1000) <= 8 &&
-        faction_population(f) < 200) {
+        faction_population(f) < 200 &&
+        !(keep >= 0 && keep < settlements.size() && settlements[keep].faction == f)) {
+      for (int k = 0; k < own.size(); k++) touched.insert(own[k]);
       std::string old = factions[f].name;
       factions[f].type = FACTION_BANDITS;
       factions[f].color = c_ltred;
@@ -1213,7 +1256,7 @@ void History::diplomacy()
       continue;
     }
     for (int b = a + 1; b < n; b++) {
-      if (factions[b].ended != -1 || faction_settlements(b).empty()) {
+      if (factions[b].ended != -1 || faction_settlements(b).empty() || skip_live()) {
         continue;
       }
       Hist_faction &A = factions[a], &B = factions[b];
@@ -1287,7 +1330,7 @@ void History::diplomacy()
         enemies.push_back(b);
       }
     }
-    if (enemies.empty()) {
+    if (enemies.empty() || skip_live()) {
       continue;
     }
     if (rng(1, 100) <= (bandit ? 55 : 35)) {
@@ -1342,7 +1385,7 @@ void History::raid(int a, int b)
   std::string verb = (A.type == FACTION_BANDITS ? "raid" : "attack");
   std::stringstream ss;
 
-  if (attack > defend * 1.6f && T.island != 0 && one_in(2)) {
+  if (attack > defend * 1.6f && T.island != 0 && target != keep && one_in(2)) {
     if (A.type == FACTION_BANDITS || one_in(3)) {
       int dead = T.population;
       settlement_falls(target, SETTLEMENT_RAZED, "");
@@ -1357,6 +1400,7 @@ void History::raid(int a, int b)
       }
     } else {
       T.faction = a;
+      touched.insert(target);
       T.population = T.population * 3 / 4;
       ss << A.name << " storm " << T.name << " on " << island_ref(T.island) <<
             "; it now flies their flag.";
@@ -1405,7 +1449,7 @@ void History::age_figures()
   int now = fall_year + year;
   for (int i = 0; i < figures.size(); i++) {
     Hist_figure &f = figures[i];
-    if (f.died != -1) continue;
+    if (f.died != -1 || skip_live()) continue;
     int fac = f.faction;
     bool sitting = fac >= 0 && fac < factions.size() && factions[fac].leader == i &&
                    factions[fac].ended == -1 && !faction_settlements(fac).empty();

@@ -465,6 +465,13 @@ bool Game::save_game()
     out << " " << *it;
   }
   out << "\n";
+  out << "LIVE " << world_season << " " << live_events << " " <<   // optional
+         SUBMAP_POOL.stale.size();
+  for (std::set<int>::iterator it = SUBMAP_POOL.stale.begin();
+       it != SUBMAP_POOL.stale.end(); it++) {
+    out << " " << *it;
+  }
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -915,6 +922,20 @@ bool Game::load_game(std::string world_name)
       int uid;
       in >> uid;
       yours_on_ground.insert(uid);
+    }
+  }
+  world_season = -1;
+  live_events = worldmap->history.events.size();
+  SUBMAP_POOL.stale.clear();
+  in >> std::ws;
+  if (in.peek() == 'L') {                    // optional: LIVE
+    std::string lt;
+    int n = 0;
+    in >> lt >> world_season >> live_events >> n;
+    for (int i = 0; i < n; i++) {
+      int t;
+      in >> t;
+      SUBMAP_POOL.stale.insert(t);
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

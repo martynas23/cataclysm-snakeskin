@@ -583,3 +583,15 @@ Other files: `files.cpp` (no `d_type` on Windows), `stringfunc.cpp` (out-of-boun
 5. **Polish:** the title screen still shows the Cataclysm II banner (`cuss/i_starting_menu.cuss`), and the starting missions are leftovers ("take some codeine"). The Help menu's Key Commands, Item Index and Monster Index pages were never implemented upstream (`help.cpp`). Long sea trips are slow (about 25 tiles per world tile); the user has ruled out autopilot, so speed has to come from faster boats or shorter routes.
 
 Build in playable milestones, test each one with drive.ps1 screenshots, show me the screenshots, and commit when a milestone works. Start by asking me which milestone to do next, or do #1 (ports and cargo) if I don't say.
+
+## 2026-11-29 - History goes on in play; start season
+
+- Every change of season runs a world turn (live_world.cpp, History::live_season): the yearly
+  history steps with a 1 in 4 chance each, so settlements grow/starve/fall, factions war, raid,
+  colonize, split, and leaders die while you play. Your home never falls.
+- Changed submaps are rebuilt when their sector next loads (Submap_pool::stale, saved in LIVE);
+  sector files are no longer deleted (story finales benefit too). People of fallen places are
+  removed off-screen. Contracts/quests tied to fallen places are called off with news.
+- Rumours carry recent events; ships of factions at war fight.
+- Role screen `w`: start season (summer easy .. winter brutal).
+- Tests: {season:x}, {fall:name}, history line in log.txt.

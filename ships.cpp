@@ -113,7 +113,13 @@ bool Game::ship_hostile(const Ship_info &si)
 bool Game::ships_at_war(const Ship_info &a, const Ship_info &b)
 {
   if (a.derelict || b.derelict) return false;
-  return (a.kind == SHIP_BANDIT) != (b.kind == SHIP_BANDIT);
+  if ((a.kind == SHIP_BANDIT) != (b.kind == SHIP_BANDIT)) return true;
+// Snakeskin: and boats of factions at war with each other
+  History &h = worldmap->history;
+  if (a.faction < 0 || b.faction < 0 || a.faction == b.faction ||
+      a.faction >= h.factions.size() || b.faction >= h.factions.size() ||
+      b.faction >= h.factions[a.faction].war_since.size()) return false;
+  return h.factions[a.faction].war_since[b.faction] != -1;
 }
 
 // Who a crewman fights: you if his ship is against you, and the dead

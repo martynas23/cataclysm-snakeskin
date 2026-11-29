@@ -215,9 +215,18 @@ std::vector<Point> Worldmap::history_changed(const std::vector<int> &sets)
   for (std::map<int, int>::iterator it = footprint.begin(); it != footprint.end(); it++) {
     if (which.count(it->second)) touched.insert(it->first);
   }
+  std::map<int, int> before = footprint;
   apply_history(false);
   for (std::map<int, int>::iterator it = footprint.begin(); it != footprint.end(); it++) {
     if (which.count(it->second)) touched.insert(it->first);
+    std::map<int, int>::iterator b = before.find(it->first);
+    if (b == before.end() || b->second != it->second) {
+      touched.insert(it->first);
+      which.insert(it->second);
+    }
+  }
+  for (std::map<int, int>::iterator b = before.begin(); b != before.end(); b++) {
+    if (!footprint.count(b->first)) touched.insert(b->first);
   }
   for (int k = 0; k < sets.size(); k++) {
     if (sets[k] >= 0 && sets[k] < history.settlements.size()) {

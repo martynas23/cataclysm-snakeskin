@@ -28,6 +28,8 @@ Game::Game()
   w_hud     = NULL;
   player    = NULL;
   aboard    = false;
+  world_season = -1;
+  live_events = 0;
   at_helm = false;
   steer_hx = steer_hy = 0;
   throttle = 0;
@@ -180,7 +182,10 @@ bool Game::setup_new_game(int world_index)
     start_year = worldmap->history.present_year;
   }
   TIME_BASE_YEAR = start_year;
-  time = Time(0, 0, 8, 1, SEASON_SPRING, start_year);
+  time = Time(0, 0, 8, 1, Season(std::max(0, std::min(3, START_CHOICE.season))),
+              start_year);
+  world_season = -1;
+  live_events = worldmap->history.events.size();
   map = new Map;
   player = new Player;
   player->prep_new_character();
@@ -514,7 +519,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); }
   { Perf_timer pt(PERF_SEA); sea_update(); }
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
   {

@@ -1,0 +1,172 @@
+#include "game.h"
+#include "history.h"
+#include "rng.h"
+#include "globals.h"
+#include "stringfunc.h"
+#include <sstream>
+#include <algorithm>
+
+/* Snakeskin: the world goes on while you play.  At every change of season the
+ * history simulation takes another step (History::live_season): settlements
+ * grow, starve and wall themselves in, the dead overrun some, factions make
+ * war and peace and raid each other, colonies go out, nomads move camp,
+ * leaders die.  The world map follows (history_changed), and the submaps that
+ * changed are rebuilt when you are next out of sight of them
+ * (Submap_pool::stale).  Your home settlement never falls.  Work tied to a
+ * place that is gone is called off.
+ */
+
+namespace {
+
+std::string fate_of(const Hist_settlement &s)
+{
+  switch (s.state) {
+    case SETTLEMENT_OVERRUN:   return "the dead have taken " + s.name;
+    case SETTLEMENT_RAZED:     return s.name + " has been burned out";
+    case SETTLEMENT_ABANDONED: return s.name + " stands empty";
+    default:                   return s.name + " is gone";
+  }
+}
+
+bool alive(History &h, int s)
+{
+  return s >= 0 && s < h.settlements.size() &&
+         h.settlements[s].state == SETTLEMENT_ALIVE;
+}
+
+} // namespace
+
+// Called every turn: one world turn for every season that has begun since.
+void Game::season_tick()
+{
+  int now = time.get_year() * 4 + (int)time.get_season();
+  if (world_season < 0 || now < world_season) {
+    world_season = now;
+    return;
+  }
+  int n = 0;
+  while (world_season < now && n < 8) {
+    world_season++;
+    n++;
+    world_turn(world_season / 4);
+  }
+  world_season = now;
+}
+
+void Game::world_turn(int year)
+{
+  if (!worldmap) return;
+  History &h = worldmap->history;
+  if (h.events.empty()) return;
+  int nfac = h.factions.size();
+  std::vector<int> old_type(nfac);
+  for (int f = 0; f < nfac; f++) old_type[f] = h.factions[f].type;
+  std::vector<int> changed;
+  h.live_season(year, home_settlement, changed);
+
+// Who you are to factions that weren't there before, or turned pirate
+  bool bandit = (home_kind() == FACTION_BANDITS);
+  get_standing(0);
+  standing.resize(h.factions.size(), 0);
+  for (int f = 0; f < h.factions.size(); f++) {
+    if (f == home_faction) continue;
+    bool pirate = (h.factions[f].type == FACTION_BANDITS);
+    if (f >= nfac) {
+      int p = h.factions[f].parent;
+      if (pirate) {
+        standing[f] = bandit ? -10 : -60;
+      } else if (p >= 0 && p < nfac) {
+        standing[f] = standing[p];
+      }
+    } else if (pirate && old_type[f] != FACTION_BANDITS) {
+      standing[f] = bandit ? std::max(standing[f], -10) : std::min(standing[f], -60);
+    }
+  }
+
+  world_changed(changed);
+}
+
+// The world moved on under these settlements: the map follows, and work
+// for places that are gone is off
+void Game::world_changed(const std::vector<int> &changed)
+{
+  History &h = worldmap->history;
+  if (!changed.empty()) {
+    std::vector<Point> tiles = worldmap->history_changed(changed);
+    SUBMAP_POOL.refresh_tiles(tiles);
+// The people you met at a place that's gone are gone too (out of your sight:
+// creatures keep their place in the world while you're away).  The dead and
+// raiders leave bodies; those who moved away leave nothing.
+    std::map<int, int> gone;          // world tile -> settlement state there
+    for (int i = 0; i < tiles.size(); i++) {
+      Point p = tiles[i];
+      if (map && p.x >= map->posx && p.x < map->posx + MAP_SIZE &&
+          p.y >= map->posy && p.y < map->posy + MAP_SIZE) continue;
+      int s = worldmap->footprint_settlement(p.x, p.y);
+      for (int k = 0; k < changed.size(); k++) {
+        if (h.settlements[changed[k]].pos == p) s = changed[k];
+      }
+      int state = (s >= 0) ? h.settlements[s].state : SETTLEMENT_ABANDONED;
+      if (state != SETTLEMENT_ALIVE) gone[p.x * WORLDMAP_SIZE + p.y] = state;
+    }
+    std::list<Entity*>::iterator it = entities.instances.begin();
+    while (!gone.empty() && it != entities.instances.end()) {
+      Entity* e = *it;
+      std::string g;
+      if (e->is_monster()) {
+        Monster* m = static_cast<Monster*>(e);
+        if (m->type && m->type->genus) g = m->type->genus->name;
+      }
+      Tripoint a = to_absolute(e->pos);
+      int key = (a.x / SUBMAP_SIZE) * WORLDMAP_SIZE + a.y / SUBMAP_SIZE;
+      if (e->dead || (g != "people" && g != "bandits") || crew_ship.count(e->uid) ||
+          !gone.count(key)) {
+        it++;
+        continue;
+      }
+      if (gone[key] == SETTLEMENT_ABANDONED) {
+        it = entities.erase(it);
+        delete e;
+      } else {
+        e->dead = true;
+        it++;
+      }
+    }
+    clean_up_dead_entities();
+  }
+  std::set<int> told;
+  for (int i = 0; i < contracts.size(); i++) {
+    Contract &c = contracts[i];
+    if (c.faction < 0 || alive(h, c.to)) continue;
+    if (c.to >= 0 && c.to < h.settlements.size() && !told.count(c.to)) {
+      add_msg("<c=yellow>Word reaches you: %s.<c=/>", fate_of(h.settlements[c.to]).c_str());
+      told.insert(c.to);
+    }
+    if (c.crates > 0) {
+      add_msg("The crates you carry for %s are yours now.",
+              h.settlements[c.to].name.c_str());
+    }
+    c.faction = -1;
+    c.pay = 0;
+    c.lost = 0;
+    c.overdue = false;
+  }
+  for (int i = (int)quests.size() - 1; i >= 0; i--) {
+    Quest &q = quests[i];
+    if (q.story) continue;
+    int gone = -1;
+    if (q.giver >= 0 && !alive(h, q.giver)) {
+      gone = q.giver;
+    } else if ((q.type == QUEST_COURIER || q.type == QUEST_EXTORT) &&
+               q.target_place >= 0 && !alive(h, q.target_place)) {
+      gone = q.target_place;
+    }
+    if (gone < 0) continue;
+    if (!told.count(gone)) {
+      add_msg("<c=yellow>Word reaches you: %s.<c=/>", fate_of(h.settlements[gone]).c_str());
+      told.insert(gone);
+    }
+    add_msg("%s's job is off.", q.giver_name.c_str());
+    quests.erase(quests.begin() + i);
+  }
+}

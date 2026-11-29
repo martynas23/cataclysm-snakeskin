@@ -81,6 +81,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `{hull:n}` knocks your boat's hull to n (0 sinks her); `{toship:x}` puts you in the water west
   of an empty ship (`{toship:any}`: any ship) so `l` climbs/swims into her. Commands need the
   `{name:arg}` form. Debug `D l 7` = an empty (derelict) fishing boat.
+  `{season:x}` runs a world turn now (live history, 6.19); `{fall:name}` overruns the living
+  settlement whose name starts so and applies it like a world turn (map, people, voided work).
+  log.txt's `history:` line: season index, settlements alive, stale tiles, then every event
+  since play began.
   `perf:` line: average and worst milliseconds per turn phase (draw, hud, tiles, monsters, fields,
   ships, climate, map shift...; `Perf_timer` in game.cpp). `{wxstats:hours}` runs the weather roller
   forward (clock restored) and logs how often each weather came up per season.
@@ -195,6 +199,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `port_gen.cpp` | Local harbor layouts (`randomize_port`), piers that run into the neighbouring sea submap (`pier_plan` hashed from the harbor's world tile + side; `extend_piers` builds the sea part; `SUBMAP_GEN_MAP/POS` globals set in `Submap::generate`), walled settlements (`wall_settlement`), guard posts |
 | `starts.cpp/.h` | Start picker rules: `start_difficulty` (kind base + location reasons), `start_blurb`, roles table (`start_roles`, 3 per kind: stats/skills/kit/cash), `Player::apply_role`, `Game::faction_start` (money, standing, boats, known harbors), `START_CHOICE` |
 | `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
+| `live_world.cpp` | History in play: `season_tick`, `world_turn`, `world_changed` (map, people, voided work) |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
@@ -368,7 +373,9 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Worldgen final screen Enter -> `start_picker` (worldgen_ui.cpp): every living settlement, easiest first,
   with `start_difficulty` word (Easy..Brutal) and reasons; moving the cursor calls
   `Worldmap::preview_start` (danger + roughness only) so the map shows the rings round that choice.
-  Enter -> `role_screen` (a-c role, n name, s sex) -> `Worldmap::set_start(s)`: `start_island`, then
+  Enter -> `role_screen` (a-c role, n name, s sex, w season: summer Easy / spring Normal / autumn
+  Hard / winter Brutal; `START_CHOICE.season`, the game clock starts in it) ->
+  `Worldmap::set_start(s)`: `start_island`, then
   compute_danger, apply_history, monsters, people, landmarks (old ones' ground restored from
   `Landmark::original`, unsaved), threats, roughness. Loaded world files run the picker in
   `setup_new_game`. The old stats/traits/profession screens are no longer used for new games.
@@ -413,8 +420,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `History::cleansed` (threat 0, zombie spawns cleared); medics The Cure (deadly landmark) ->
   `History::threat_relief = 1` (every island one threat level lower), +15 with all non-bandits.
 - World changes during play: `Worldmap::history_changed(settlements)` = `apply_history(false)` (no danger
-  change) + respawn people on the touched tiles; `Submap_pool::refresh_tiles` regenerates pooled
-  submaps outside the player's 13x13 map and deletes on-disk sector files that hold changed tiles.
+  change) + respawn people on the touched tiles (also every tile whose footprint owner changed:
+  villages grow and shrink); `Submap_pool::refresh_tiles` regenerates pooled submaps outside the
+  player's 13x13 map at once and marks the rest `stale` (redone in `init_submaps` when their
+  sector next loads from disk; saved in `LIVE`), so sector files are never deleted.
 - Saved: tag `STORY chapter target target2 threat_relief ncleansed ids... nstoryquests (idx chapter)...`
   (before `TRIBUTE`; story quest marks applied after QUESTS load).
 
@@ -643,6 +652,30 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Projectile hits on you now apply armour before the message, so "shoots you for N" is after
   armour; monsters keep their old path (take_damage: rng(0, armor)).
 
+### 6.19 Live history (live_world.cpp, 2026-11-29)
+- At every change of season (`Game::season_tick` in the turn checks after `check_contracts`;
+  `world_season` = year*4+season, up to 8 turns caught up after a long skip) `world_turn(year)`
+  runs `History::live_season(year, home_settlement, changed)`: arrivals (1 in 4: stragglers,
+  bandit respawn), tend_settlements, faction_affairs, diplomacy, bury_dead_factions, age_figures,
+  with `live` set so each settlement / faction / faction pair / raider / figure takes its yearly
+  step with a 1 in 4 chance (`skip_live`) - a year of seasons ~ a year of worldgen (~4 logged
+  events a year). `keep` (your home settlement) never falls, moves, breaks away or turns pirate,
+  and can't be burned or taken in raids. `touched` collects settlements founded, fallen or
+  changing faction. Events are logged at the season's own year.
+- `world_changed(changed)`: history_changed + refresh_tiles (see 6.12); people/bandit
+  creatures (not crew) standing on world tiles of places that fell, outside your 13x13 map,
+  die (overrun/razed: bodies and loot stay) or vanish (abandoned) - creatures otherwise keep
+  their place in the world while you're away. Contracts to a fallen place become your own goods
+  ("Word reaches you: the dead have taken X." / "The crates you carry for X are yours now.");
+  non-story quests whose giver fell, or courier/extort targets that fell, are dropped
+  ("<giver>'s job is off."). New factions: schisms inherit the parent's standing, new gangs
+  -60 (-10 if you're a bandit); a faction that turns pirate drops to <= -60.
+- News: `islander_rumour` adds a tip from the last 10 events since play (`live_events` index,
+  this year or last) - "Have you heard? ..."; the grandmother lines only use events from before
+  play. Ships of factions at war fight (`ships_at_war`: bandit vs other, or `war_since` set).
+- Not done: the chart shows the present state of charted harbors (no memory of what you last
+  saw); the sea submap of a harbor's pier isn't refreshed, so a stub of pier can outlive it.
+
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
 - Inventory: full-window custom renderer (`Player::inventory_ui(single, remove, title)`).
@@ -677,7 +710,8 @@ overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`, optional `START islan
 stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / contracts / standing /
 `GRUDGE` / `HOME` / `STORY` / `TRIBUTE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
 `CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / optional `PICKED` /
-optional `CLIMATE weather until band (heat wet clock) x7` / `END`.
+optional `CLIMATE weather until band (heat wet clock) x7` / optional `FLEET` / optional `BUILT` /
+optional `YOURS` / optional `LIVE world_season live_events nstale tiles...` / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
 - Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
   tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts
@@ -699,7 +733,8 @@ optional `CLIMATE weather until band (heat wet clock) x7` / `END`.
 - Landmarks + retrieval quests are untested in live play (generation, chart, save/load verified).
 - One-target actions and the rename screen compile but were not exercised in game.
 - Long voyages may be empty; sea event pacing untested over long trips.
-- Faction world is static after game start apart from storyline finales (no live wars/raids).
+- Live history (6.19) changes the world each season; raids and wars happen off-screen (no
+  attack fleets you can see sailing in yet; ships of warring factions do fight when they meet).
 - Played through by script (2026-11-28): settlers arc to the colony, bandit arc to the captured harbor
   (luggers sunk, tribute, hits), nomad storm belt + haven. Shortcuts used: teleport for long sails,
   spawned targets for culls/hits (the local dead were too sparse / the harbor's people gone).

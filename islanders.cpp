@@ -243,7 +243,7 @@ void Game::islander_rumour(Entity* ent, int ship_home)
     fkey = fkey.substr(4);
   }
   std::vector<int> about;
-  for (int i = 0; i < h.events.size(); i++) {
+  for (int i = 0; i < h.events.size() && i < live_events; i++) {
     const std::string &t = h.events[i].text;
     if ((fac >= 0 && t.find(fkey) != std::string::npos) ||
         t.find(place) != std::string::npos) {
@@ -358,6 +358,29 @@ void Game::islander_rumour(Entity* ent, int ship_home)
     tips.push_back(tip);
     break;
   }
+// What's happened out there lately (history in play, live_world.cpp)
+  {
+    std::vector<int> recent;
+    for (int i = std::max(live_events, (int)h.events.size() - 10);
+         i < h.events.size(); i++) {
+      if (h.events[i].year >= time.get_year() - 1) recent.push_back(i);
+    }
+    if (!recent.empty()) {
+      Tip tip;
+      const char* lead[] = { "Have you heard? ", "Word came in on the last boat. ",
+                             "They're saying ", "News from out there: " };
+      std::string text = h.events[recent[rng(0, recent.size() - 1)]].text;
+      std::string l = lead[rng(0, 3)];
+      if (l == "They're saying " && !text.empty() && text[0] >= 'A' && text[0] <= 'Z' &&
+          text.compare(0, 2, "A ") != 0) {
+        text[0] = text[0] - 'A' + 'a';
+      }
+      tip.line = "\"" + l + text + "\"";
+      tip.harbor = -1;
+      tip.spot = Point(-1, -1);
+      tips.push_back(tip);
+    }
+  }
 // News outweighs small talk: each tip twice
   for (int i = 0; i < tips.size(); i++) {
     lines.push_back(tips[i].line);
@@ -377,7 +400,7 @@ void Game::islander_rumour(Entity* ent, int ship_home)
   for (int i = 0; i < tips.size(); i++) {
     if (said != tips[i].line) continue;
     if (tips[i].harbor >= 0) know_harbor(tips[i].harbor);
-    reveal_chart(tips[i].spot, 1, true);
+    if (tips[i].spot.x >= 0) reveal_chart(tips[i].spot, 1, true);
   }
 }
 

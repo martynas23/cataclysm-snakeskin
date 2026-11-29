@@ -608,6 +608,12 @@ public:
   int home_settlement, home_faction, home_role;
   int home_kind();                   // Faction_type of home_faction, or -1
   void faction_start();              // money, standing, boat, charts by kind
+// live_world.cpp: history goes on, a season at a time
+  int world_season;                  // year*4+season of the last world turn, -1 unset
+  int live_events;                   // history events from here on happened in play
+  void season_tick();
+  void world_turn(int year);
+  void world_changed(const std::vector<int> &settlements);
 // story.cpp: your faction's storyline
   int story_chapter;                 // next/current chapter 1..5, 6 = done
   int story_target, story_target2;   // island / settlement / landmark per kind

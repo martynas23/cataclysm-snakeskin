@@ -1136,8 +1136,16 @@ bool role_screen(Worldmap* world, int s)
     y++;
     put(w, x, y++, c_white, W, "Name: " + START_CHOICE.name);
     put(w, x, y++, c_white, W, std::string("Sex: ") + (START_CHOICE.male ? "male" : "female"));
+    {
+      static const char* sname[4] = { "spring", "summer", "autumn", "winter" };
+      static const char* sword[4] = { "Normal", "Easy", "Hard", "Brutal" };
+      static const nc_color scol[4] = { c_yellow, c_ltgreen, c_ltred, c_red };
+      int se = std::max(0, std::min(3, START_CHOICE.season));
+      put(w, x, y, c_white, W, std::string("Season: ") + sname[se]);
+      put(w, x + 16, y++, scol[se], W - 16, sword[se]);
+    }
     put(w, x, SCREEN_Y - 1, c_dkgray, W,
-        "a-c, j/k: role   n: name   s: sex   Enter: start   Esc: back");
+        "a-c, j/k: role   n: name   s: sex   w: season   Enter: start   Esc: back");
     w.refresh();
     long ch = input();
     if (ch == KEY_ESC) {
@@ -1158,6 +1166,11 @@ bool role_screen(Worldmap* world, int s)
         START_CHOICE.name = nn;
         name_rolled = false;
       }
+    } else if (ch == 'w' || ch == 'W') {
+      static const int order[4] = { 1, 0, 2, 3 };     // summer, spring, autumn, winter
+      int at = 0;
+      for (int i = 0; i < 4; i++) if (order[i] == START_CHOICE.season) at = i;
+      START_CHOICE.season = order[(at + 1) % 4];
     } else if (ch == 's' || ch == 'S') {
       START_CHOICE.male = !START_CHOICE.male;
 // A name we rolled gets a first name to match; yours stays as you wrote it

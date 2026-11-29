@@ -1494,13 +1494,15 @@ void Submap_pool::refresh_tiles(const std::vector<Point> &tiles)
     bool pooled = (sector.x != -1 && sx >= sector.x && sx < sector.x + 3 &&
                    sy >= sector.y && sy < sector.y + 3);
     if (!pooled) {
-      drop.insert(std::make_pair(sx, sy));
+      stale.insert(p.x * WORLDMAP_SIZE + p.y);
       continue;
     }
     if (GAME.map && p.x >= GAME.map->posx && p.x < GAME.map->posx + MAP_SIZE &&
         p.y >= GAME.map->posy && p.y < GAME.map->posy + MAP_SIZE) {
-      continue;               // under the player's feet: leave it be
+      stale.insert(p.x * WORLDMAP_SIZE + p.y);
+      continue;               // under the player's feet: later
     }
+    stale.erase(p.x * WORLDMAP_SIZE + p.y);
     for (int z = 0; ; z++) {
       Tripoint t(p.x, p.y, z);
       if (point_map.count(t) == 0) break;
@@ -1509,12 +1511,6 @@ void Submap_pool::refresh_tiles(const std::vector<Point> &tiles)
       remove_submap(sm);
     }
     generate_submap(p.x, p.y, 0);
-  }
-  std::string map_dir = SAVE_DIR + "/" + GAME.worldmap->get_name();
-  for (std::set<std::pair<int, int> >::iterator it = drop.begin(); it != drop.end(); it++) {
-    std::stringstream fn;
-    fn << map_dir << "/map." << it->first << "." << it->second;
-    remove(fn.str().c_str());
   }
 }
 
@@ -1619,12 +1615,29 @@ void Submap_pool::init_submaps(int sector_x, int sector_y)
           filename << SAVE_DIR << "/" << GAME.worldmap->get_name() << "/map." <<
                       sx << "." << sy;
         }
+        int startx = sx * SECTOR_SIZE, starty = sy * SECTOR_SIZE;
         if (gen_all || !load_submaps( filename.str() )) {
 // No file!  Generate the submaps.
-          int startx = sx * SECTOR_SIZE, starty = sy * SECTOR_SIZE;
           for (int mx = startx; mx < startx + SECTOR_SIZE; mx++) {
             for (int my = starty; my < starty + SECTOR_SIZE; my++) {
               generate_submap(mx, my);
+              stale.erase(mx * WORLDMAP_SIZE + my);
+            }
+          }
+        } else if (!stale.empty()) {
+// Snakeskin: tiles the world changed under since this sector was saved
+          for (int mx = startx; mx < startx + SECTOR_SIZE; mx++) {
+            for (int my = starty; my < starty + SECTOR_SIZE; my++) {
+              if (!stale.count(mx * WORLDMAP_SIZE + my)) continue;
+              stale.erase(mx * WORLDMAP_SIZE + my);
+              for (int z = 0; ; z++) {
+                Tripoint t(mx, my, z);
+                if (point_map.count(t) == 0) break;
+                Submap* sm = point_map[t];
+                remove_point(t);
+                remove_submap(sm);
+              }
+              generate_submap(mx, my, 0);
             }
           }
         }

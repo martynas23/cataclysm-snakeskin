@@ -843,6 +843,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   meets takes it (`ship_hull_hit`) and stops it. Scripted runs log `shot: aimed x,y (tile n),
   path n tiles, ended x,y stopped|flew out` for every player round.
 
+- `<`/`>` change level only on stairs (Cataclysm II had a debug line that moved you up/down
+  anywhere; climbing 5 into the air then stepping off asked "fall 0 floors?" and crashed). The
+  fall count stops at the bottom of the loaded levels; a fall of 0 isn't taken.
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

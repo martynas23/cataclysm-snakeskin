@@ -591,9 +591,10 @@ void Game::do_action(Interface_action act)
     case IACTION_PAUSE:   player->pause();      break;
 
     case IACTION_MOVE_UP:
+// Snakeskin: only by stairs (Cataclysm II's debug line let you climb into
+// thin air, then the fall below the loaded levels never ended)
       if (!map->has_flag(TF_STAIRS_UP, player->pos)) {
         add_msg("You cannot go up here.");
-        player_move_vertical(1);  // Snuck this in for debugging purposes
       } else {
         player_move_vertical(1);
       }
@@ -602,7 +603,6 @@ void Game::do_action(Interface_action act)
     case IACTION_MOVE_DOWN:
       if (!map->has_flag(TF_STAIRS_DOWN, player->pos)) {
         add_msg("You cannot go down here.");
-        player_move_vertical(-1); // Snuck this in for debugging purposes
       } else {
         player_move_vertical(-1);
       }
@@ -1915,9 +1915,13 @@ void Game::player_move(int xdif, int ydif)
   } else if (map->has_flag(TF_OPEN_SPACE, newx, newy)) {
     int levels_to_fall = 0;
     int fall_z = player->pos.z;
-    while (map->has_flag(TF_OPEN_SPACE, newx, newy, fall_z)) {
+    while (map->has_flag(TF_OPEN_SPACE, newx, newy, fall_z) &&
+           fall_z > map->posz - VERTICAL_MAP_SIZE) {   // never past the loaded levels
       levels_to_fall++;
       fall_z--;
+    }
+    if (levels_to_fall <= 0) {               // nothing loaded below: don't step
+      return;
     }
     if (!msg_query_yn("Step out into open space and fall %d floors?",
                       levels_to_fall)) {

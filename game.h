@@ -535,6 +535,7 @@ public:
 
 /**** Island people (islanders.cpp) ****/
   int  faction_at(Tripoint local);        // faction holding that island, or -1
+  Monster_type* guard_for(Tripoint local);  // militiaman / guard / veteran guard by town size
   bool people_hostile_at(Tripoint local);
   bool meet_islander(Entity* ent);        // talk / attack prompt
   void talk_to_islander(Entity* ent);   // the talk menu (quests.cpp)

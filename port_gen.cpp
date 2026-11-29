@@ -558,6 +558,29 @@ void Submap::wall_settlement(World_terrain* terrain[5])
   if (!fence) {
     return;
   }
+// Snakeskin: the wall is as strong as the place: a stockade for a small one,
+// a log palisade once it has walls worth the name (defense 15+) or 200
+// people, stone (and a second pair of guards at each gate) at defense 40+
+// or 500 people
+  bool towers = false;
+  if (SUBMAP_GEN_MAP) {
+    History &h = SUBMAP_GEN_MAP->history;
+    int s = SUBMAP_GEN_MAP->footprint_settlement(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y);
+    for (int i = 0; s < 0 && i < h.settlements.size(); i++) {
+      if (h.settlements[i].state == SETTLEMENT_ALIVE && h.settlements[i].pos == SUBMAP_GEN_POS) s = i;
+    }
+    if (s >= 0 && s < h.settlements.size()) {
+      Hist_settlement &set = h.settlements[s];
+      Terrain* palisade = TERRAIN.lookup_name("log palisade");
+      Terrain* stone = TERRAIN.lookup_name("stone wall");
+      if ((set.defense >= 40 || set.population >= 500) && stone) {
+        fence = stone;
+        towers = true;
+      } else if ((set.defense >= 15 || set.population >= 200) && palisade) {
+        fence = palisade;
+      }
+    }
+  }
   for (int dir = 1; dir <= 4; dir++) {
     World_terrain* n = terrain[dir];
     if (!n || n->has_flag(WTF_WATER)) continue;
@@ -585,6 +608,11 @@ void Submap::wall_settlement(World_terrain* terrain[5])
     int by = (dir == 1 || dir == 3) ? ay : S / 2 + 2;
     guard_posts.push_back(Point(ax, ay));
     guard_posts.push_back(Point(bx, by));
+    if (towers) {                          // a second pair, further in
+      int ix = (dir == 2) ? -2 : (dir == 4) ? 2 : 0, iy = (dir == 1) ? 2 : (dir == 3) ? -2 : 0;
+      guard_posts.push_back(Point(ax + ix, ay + iy));
+      guard_posts.push_back(Point(bx + ix, by + iy));
+    }
   }
 }
 

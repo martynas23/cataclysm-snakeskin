@@ -84,6 +84,26 @@ int Game::faction_at(Tripoint local)
   return worldmap->history.settlements[s].faction;
 }
 
+// Snakeskin: who keeps watch depends on how big the place is.  Under 150
+// people mostly militia; under 450 guards; bigger, more and more veterans.
+// A military faction counts half again.
+Monster_type* Game::guard_for(Tripoint local)
+{
+  Monster_type *mil = MONSTER_TYPES.lookup_name("militiaman"),
+               *grd = MONSTER_TYPES.lookup_name("guard"),
+               *vet = MONSTER_TYPES.lookup_name("veteran guard");
+  int s = settlement_at(local);
+  if (s < 0 || !worldmap || !mil || !grd || !vet) return grd;
+  Hist_settlement &set = worldmap->history.settlements[s];
+  int pop = set.population;
+  if (worldmap->history.factions[set.faction].type == FACTION_MILITARY) pop = pop * 3 / 2;
+  int r = rng(1, 100);
+  if (pop < 150) return r <= 70 ? mil : grd;
+  if (pop < 450) return r <= 15 ? mil : r <= 90 ? grd : vet;
+  if (pop < 800) return r <= 55 ? grd : vet;
+  return r <= 25 ? grd : vet;
+}
+
 // Bandit gangs fight anyone but their own (and a bandit in their good books);
 // everyone else once your standing with them is down to -40
 bool Game::attacks_on_sight(int faction)
@@ -214,7 +234,8 @@ void Game::islander_rumour(Entity* ent, int ship_home)
   std::string place = (near_s != -1) ? h.settlements[near_s].name :
                                        "these islands";
   std::string who = ent->get_name_to_player();
-  bool guard = (ent->get_name() == "guard");
+  bool guard = (ent->get_name() == "guard" || ent->get_name() == "militiaman" ||
+                ent->get_name() == "veteran guard");
 
   std::vector<std::string> lines;
 // Snakeskin: a ship's crew talk about home, not the island they're off
@@ -416,7 +437,7 @@ bool Monster::sleeper()
   if (!type || angry || has_post) return false;
   const std::string &n = type->name;
   if (n == "settler" || n == "bandit") return true;
-  if (n == "guard") return (uid % 2) == 0;       // half the free guards turn in
+  if (n == "guard" || n == "militiaman") return (uid % 2) == 0;   // half the free guards turn in
   return false;
 }
 

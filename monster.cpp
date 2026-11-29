@@ -258,6 +258,18 @@ void Monster::drop_loot()
                        { "jean jacket", 40 }, { "bandages", 40 }, { "water", 40 },
                        { "cap", 30 }, { "ballistic vest", 6 }, { "combat helmet", 5 } };
     drop_from(l, 11, pos);
+  } else if (n == "militiaman") {
+    const Loot l[] = { { "Remington 870", 18 }, { "2-barreled shotgun", 15 }, { "00 shot", 50 },
+                       { "jeans", 60 }, { "work gloves", 25 }, { "boots", 50 },
+                       { "jean jacket", 30 }, { "wool hat", 20 }, { "bandages", 25 } };
+    drop_from(l, 9, pos);
+  } else if (n == "veteran guard") {
+    const Loot l[] = { { "FN FAL", 22 }, { "Ruger Mini-14", 25 }, { "7.62 NATO", 50 },
+                       { "5.56 NATO", 30 }, { "baton", 40 }, { "combat boots", 30 },
+                       { "combat trousers", 25 }, { "ballistic vest", 25 },
+                       { "combat helmet", 18 }, { "tactical gloves", 15 }, { "bandages", 50 },
+                       { "first aid kit", 10 } };
+    drop_from(l, 12, pos);
   } else if (n == "bandit" || n == "bandit rifleman") {
     drop_one(blades, 4, 70, pos);
     drop_one(booze, 4, 50, pos);

@@ -1181,6 +1181,22 @@ void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
       out.push_back(std::string("wield:") + PICKV(guns5, (fh >> 11) + (h >> 5) % 2));
     } break;
   }
+// Snakeskin: a small place's militia carry what they have; a big town's
+// veterans wear armour over the uniform and carry battle rifles
+  if (role == "militia" || role == "veteran") {
+    for (int i = (int)out.size() - 1; i >= 0; i--) {
+      if (out[i].compare(0, 6, "wield:") == 0) out.erase(out.begin() + i);
+    }
+    if (role == "militia") {
+      const char* g[] = { "shotgun_d", "remington_870", "rifle_22" };
+      out.push_back(std::string("wield:") + PICKV(g, h >> 7));
+    } else {
+      const char* g[] = { "fn_fal", "m4a1", "scar_l" };
+      out.push_back("modularvestkevlar");
+      out.push_back("helmet_army");
+      out.push_back(std::string("wield:") + PICKV(g, h >> 7));
+    }
+  }
 }
 
 void draw_outfit(const std::vector<std::string> &outfit, bool male, int px,
@@ -1246,6 +1262,8 @@ std::string islander_role(const std::string &name)
 {
   if (name == "settler") return "settler";
   if (name == "guard") return "guard";
+  if (name == "militiaman") return "militia";
+  if (name == "veteran guard") return "veteran";
   if (name == "bandit") return "bandit";
   if (name == "bandit rifleman") return "rifleman";
   return "";

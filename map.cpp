@@ -1850,7 +1850,8 @@ void Map::spawn_monsters(Worldmap *world, int worldx, int worldy,
         if (move_cost(p.x, p.y, zlevel) <= 0 || GAME.entities.entity_at(p)) {
           continue;
         }
-        Monster_type* mt = guard;
+        Monster_type* mt = GAME.guard_for(p);
+        if (!mt) mt = guard;
         int pf = GAME.faction_at(p);      // a lair's gate is kept by its own
         if (pf >= 0 && GAME.worldmap &&
             GAME.worldmap->history.factions[pf].type == FACTION_BANDITS) {
@@ -1912,6 +1913,11 @@ debugmsg("Spawning monsters at World[%d:%d](%s), Submap[%d:%d:%d](%s)",
       available_tiles.erase( available_tiles.begin() + index );
 // Create a monster and place it there
       Monster* mon = (*monsters)[i].generate_monster();
+// Snakeskin: a settlement's guards are as good as the place is big
+      if (mon && mon->type && mon->type->name == "guard") {
+        Monster_type* g = GAME.guard_for(Tripoint(pos.x, pos.y, zlevel));
+        if (g && g != mon->type) mon->set_type(g);
+      }
 // Snakeskin: the mainland's dead are the horde - bigger, faster, harder
       if (mon && mon->type && mon->type->genus && mon->type->genus->name == "zombies" &&
           world->get_island_id(worldx, worldy) == world->get_mainland_id()) {

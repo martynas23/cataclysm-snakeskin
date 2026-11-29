@@ -321,6 +321,17 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   the area next loads); over -> pending cut, then spare ones out of your 13x13 map removed
   quietly. Measured (seed 3): Coldpoint 131 people -> 13 on the map, Windcove 762 -> 59; set to
   200 / 1300 while away -> 22 / 80. Saves from before keep the old 2-4 per tile until changed.
+- Guards scale with the town (`Game::guard_for`, islanders.cpp; gate posts and every spawned
+  `guard` in Map::spawn_monsters): pop < 150 mostly `militiaman` (3d6+50 HP, shotgun range 9,
+  pierce 12; drops Remington 870 / double-barrel, 00 shot), < 450 `guard`, < 800 55/45
+  guard/`veteran guard`, bigger 75% veterans (5d6+95 HP, armour 10/14/12, battle rifle range
+  20 pierce 26; drops FN FAL / Mini-14, ballistic vest 25%, helmet 18%). Military factions count
+  pop x1.5. Looks: militia carry shotguns/.22s, veterans a kevlar vest, army helmet, battle
+  rifle over the faction uniform (`outfit_for` roles "militia"/"veteran"). Militia sleep like
+  guards (half); veterans don't.
+- Walls (`wall_settlement`) by the settlement: stockade fence (hp 12); `log palisade` (hp 90,
+  bash 10) at defense 15+ or 200 people; stone wall (hp 800) and a second pair of gate guards at
+  defense 40+ or 500 people.
 - People: genus `people` (settler, guard) and `bandits` (bandit, bandit rifleman); stats in
   `monster_genera.dat`/`monsters.dat` (buffed: settler ~59 HP, guard 4d6+70 HP armor 6/8/4, rifle pierce 22
   var 6d10; bandits 4d6+50).

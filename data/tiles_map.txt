@@ -26,6 +26,7 @@ terrain: wood column = t_column
 terrain: cubicle wall = t_wall_half
 terrain: picket fence = t_fence_h
 terrain: stockade fence = t_palisade
+terrain: log palisade = t_palisade
 terrain: chain-link fence = t_chainfence_h
 terrain: iron fence = t_railing_h
 terrain: field fence = t_fence_post

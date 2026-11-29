@@ -629,6 +629,79 @@ name: guard
   done
 done
 
+# Snakeskin: a small place's watch - farmers and fishers with a shotgun
+name: militiaman
+  name_plural: militiamen
+  genus: people
+  glyph: @ ltcyan black
+  chance: 0
+  hp: 3d6 + 50
+  armor:
+    bash   3
+    cut    4
+    pierce 2
+  done
+  accuracy: 9
+  dodge: 6
+  AI:
+    awareness: 3
+    attention: 30
+    goals:
+      attack_enemies
+    done
+  done
+  attack:
+    verb: club / clubs
+    speed: 100
+    bash: 10
+  done
+  ranged_attack:
+    verb: fire a shotgun / fires a shotgun
+    speed: 100
+    charge: 2
+    range: 9
+    variance: 4d10
+    pierce: 12
+  done
+done
+
+# Snakeskin: a big town's guard - drilled, armoured, a battle rifle
+name: veteran guard
+  name_plural: veteran guards
+  genus: people
+  glyph: @ blue black
+  chance: 0
+  hp: 5d6 + 95
+  armor:
+    bash   10
+    cut    14
+    pierce 12
+  done
+  accuracy: 15
+  dodge: 8
+  AI:
+    awareness: 4
+    attention: 60
+    goals:
+      attack_enemies
+    done
+  done
+  attack:
+    verb: club / clubs
+    speed: 100
+    bash: 16
+    cut: 4
+  done
+  ranged_attack:
+    verb: fire a battle rifle / fires a battle rifle
+    speed: 100
+    charge: 2
+    range: 20
+    variance: 5d10
+    pierce: 26
+  done
+done
+
 name: bandit
   name_plural: bandits
   genus: bandits

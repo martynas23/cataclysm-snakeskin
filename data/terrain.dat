@@ -375,6 +375,24 @@ name: stockade fence
   debris: 1-3 chunk of wood
 done
 
+# Snakeskin: a town's wall of whole logs set deep - far harder to break
+# than a stockade
+name: log palisade
+  glyph: { brown black
+  movecost: 0
+  height: 100
+  hp: 90
+  destroy: dirt
+  smash:
+    failure_sound: "Thud!"
+    success_sound: "Crack!"
+    armor: bash 10
+    armor: cut 6
+  done
+  flags: opaque flammable
+  debris: 2-4 log
+done
+
 name: chain-link fence
   glyph: { ltgray black
   movecost: 0

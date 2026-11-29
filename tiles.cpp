@@ -1329,6 +1329,10 @@ void Game::view_cells(int &cols, int &rows)
   }
 }
 
+// Scripted runs (testmode.cpp {seeall}, {view}): see everything / look elsewhere
+bool SCRIPT_SEE_ALL = false;
+Tripoint SCRIPT_VIEW(-1, -1, -1);    // absolute view centre, or x < 0
+
 void Game::change_zoom(int dir)
 {
   const int levels[] = { 12, 16, 24, 32, 48 };
@@ -1565,6 +1569,9 @@ void sleep_mark(unsigned int* px, int stride, int x0, int y0, int clip_w, int cl
 } // namespace
 
 // The local map view, as tiles, in the w_map rectangle
+extern bool SCRIPT_SEE_ALL;
+extern Tripoint SCRIPT_VIEW;
+
 void Game::draw_tiles_view()
 {
   if (!TS.loaded || !w_map || !player || !map) {
@@ -1581,6 +1588,11 @@ void Game::draw_tiles_view()
   int range = player->sight_range(get_light_level());
   int z = player->pos.z;
   int x0 = player->pos.x - cols / 2, y0 = player->pos.y - rows / 2;
+  if (SCRIPT_VIEW.x >= 0) {             // scripted runs: look somewhere else
+    Tripoint v = to_local(SCRIPT_VIEW);
+    x0 = v.x - cols / 2;
+    y0 = v.y - rows / 2;
+  }
   int turn = time.get_turn();
   std::vector<char> seen(cols * rows, 0);
 
@@ -1605,7 +1617,8 @@ void Game::draw_tiles_view()
     for (int cy = 0; cy < rows; cy++) {
       int tx = x0 + cx, ty = y0 + cy;
       int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
-      bool visible = map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
+      bool visible = SCRIPT_SEE_ALL ||
+                     map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
                                  range, SENSE_SIGHT);
       Tripoint abs_pos = to_absolute(Tripoint(tx, ty, z));
       if (visible) {

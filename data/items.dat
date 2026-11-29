@@ -4565,6 +4565,28 @@ done
 # like weight, volume, etc., are derived from the Monster_type that the Item
 # points to.
 
+# Snakeskin: what comes up out of a grave (burial.cpp)
+weapon
+  name: rotting body
+  description:
+    What's left of someone, a few weeks in the ground: a sodden shroud, and
+    inside it a body well on its way to the bone.  The smell is unbearable.
+  done
+  glyph: & brown black
+  weight: 400
+  volume: 60
+done
+
+weapon
+  name: skeleton
+  description:
+    Brown bones in the rags of a shroud, the skull fallen to one side.
+  done
+  glyph: & white black
+  weight: 80
+  volume: 30
+done
+
 corpse
   name: corpse
   description:

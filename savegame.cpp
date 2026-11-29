@@ -478,6 +478,12 @@ bool Game::save_game()
        it != grave_names.end(); it++) {
     out << it->first.x << " " << it->first.y << " " << save_str(it->second) << "\n";
   }
+  out << "BURIED " << grave_buried.size();              // optional: when
+  for (std::map<Point, int, Pointcomp>::iterator it = grave_buried.begin();
+       it != grave_buried.end(); it++) {
+    out << " " << it->first.x << " " << it->first.y << " " << it->second;
+  }
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -954,6 +960,19 @@ bool Game::load_game(std::string world_name)
       Point p;
       in >> p.x >> p.y;
       grave_names[p] = load_str(in);
+    }
+  }
+  grave_buried.clear();
+  in >> std::ws;
+  if (in.peek() == 'B') {                    // optional: BURIED
+    std::string bt;
+    int n = 0;
+    in >> bt >> n;
+    for (int i = 0; i < n; i++) {
+      Point p;
+      int turn;
+      in >> p.x >> p.y >> turn;
+      grave_buried[p] = turn;
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

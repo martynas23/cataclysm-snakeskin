@@ -871,6 +871,9 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     if (posz == 0 && terrain[0]->get_data_name() == "port") {
       randomize_port(terrain);
     }
+    if (posz == 0 && terrain[0]->get_data_name() == "ruins") {
+      ruin_churchyard();        // a fallen harbor's graves stay
+    }
 // Snakeskin: harbors and villages are walled where they face the wild
     if (posz == 0 && (terrain[0]->get_data_name() == "port" ||
                       terrain[0]->get_data_name() == "village")) {

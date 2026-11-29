@@ -604,3 +604,11 @@ Build in playable milestones, test each one with drive.ps1 screenshots, show me 
 - Live history spares story targets and never spawns gangs from your home; hit jobs on dead
   factions are called off. Village growth/shrink verified by script.
 - Test commands: {pop:name=n}, {kill:x|any}, {goto:x,y|grave}.
+
+## 2026-11-29 - Churchyards in ruins; bodies rot
+
+- A fallen harbor's ruins keep its churchyard (broken fence, its graves). Harbors lay the
+  churchyard out before their other buildings so small ones get one too.
+- Digging up a fresh grave gives a corpse (< 2 days), a rotting body (< 30 days) or a skeleton;
+  old graves give skeletons. Burial times saved (BURIED).
+- Test screenshots: {seeall}, {zoom}, {view}; {dig}, {age}, {goto:fresh}.

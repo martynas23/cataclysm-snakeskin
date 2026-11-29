@@ -112,6 +112,7 @@ struct Submap
   void randomize_port(World_terrain* terrain[5]);   // Snakeskin: port_gen.cpp
   void extend_piers(World_terrain* terrain[5]);     // port_gen.cpp
   void wall_settlement(World_terrain* terrain[5]);   // port_gen.cpp
+  void ruin_churchyard();                            // port_gen.cpp
   std::vector<Point> guard_posts;   // gate posts (not saved; spawned once)
 
 /* spec_used is the Mapgen_spec used to generate this.  It's tracked strictly

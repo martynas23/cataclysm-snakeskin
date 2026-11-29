@@ -85,7 +85,12 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   settlement whose name starts so and applies it like a world turn (map, people, voided work);
   `{pop:name=n}` sets a settlement's population (village grows/shrinks); `{kill:x}` the nearest
   of the people on land dies, not by you (`{kill:any}` includes ship crew); `{goto:x,y}` /
-  `{goto:grave}` steps you ashore onto a tile / beside the nearest grave. log.txt `burials:` line.
+  `{goto:grave|fresh}` steps you ashore onto a tile / beside the nearest grave; `{dig:grave|fresh}`
+  digs the adjacent one (no popup); `{age:days}` backdates every fresh grave's burial.
+  Screenshots: `{seeall:1}` ignores sight, `{zoom:px}` tile size, `{view:x,y}` or
+  `{view:wx,wy,dx,dy}` (world tile middle + offset) centres the view, `{view:off}`; stitch shots
+  at zoom 8 with offsets +-32/+-40 for a whole settlement. log.txt `burials:` line and a
+  `settlement` line per living one (founded, pop, kind, world tile).
   Local coordinates depend on the map origin (a reload re-centres it) - find things by command
   or map dump, not by remembered coordinates.
   log.txt's `history:` line: season index, settlements alive, stale tiles, then every event
@@ -690,10 +695,14 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   saw); the sea submap of a harbor's pier isn't refreshed, so a stub of pier can outlive it.
 
 ### 6.20 Churchyards, burials, grave robbing (burial.cpp, 2026-11-29)
-- Every non-bandit harbor layout (`randomize_port` step 6) gets a churchyard: `churchyard fence`
+- Every non-bandit harbor layout (`randomize_port` step 3b, laid out right after the office so
+  it gets room) gets a churchyard (`churchyard()` in port_gen.cpp): `churchyard fence`
   (hand-drawn white picket, `draw_picket`, see-through) round 9x8 .. 6x5, gate facing the office,
   rows of `grave plot` every other row (walks between), filled from the far row by the place's
   age (15% + 1%/year, max 85%) with `grave` (hand-drawn headstone, `draw_grave`, impassable).
+  A fallen harbor's ruins keep one (`Submap::ruin_churchyard`, from Submap::generate for world
+  terrain "ruins" on the settlement's tile, not if resettled or a lair): graves for the years
+  it stood, fence broken 1 in 4, no gate path; it clears rubble but not walls or water.
 - Burials (`burials_tick` every 20 turns by day, `burial_turn` from `Monster::take_turn` before
   night_turn): a `people` corpse in a living non-bandit settlement (its footprint or within 1 lg of
   the harbor) gets the nearest free islander (awake, not posted, not angry, not crew, within 30):
@@ -706,7 +715,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - `e` on a grave: popup with the inscription (`grave_text`, made on first look, saved in
   `GRAVES`: name, years, epitaph; crosses: name, season, year) and `a) Dig it up` (shovel or
   spade; 60 min, fresh 25) -> `open grave` (t_pit_shallow) with 1-3 of `items_grave` /
-  `items_grave_fresh` (+ the body for a fresh one). An islander of the place who sees you at it
+  `items_grave_fresh` and the body: fresh graves by days since burial (`grave_buried`, saved as
+  `BURIED`): < 2 days a corpse, < 30 a `rotting body`, then a `skeleton`; old graves a skeleton. An islander of the place who sees you at it
   (`property_crime` with `crime_grave`, checked at the start and every turn of the work): standing
   to -60 at once ("Grave robber!" / "X shun you."), the work stops. Unowned graves (ruins,
   landmark graveyards) are free to rob. Night doesn't help much at a harbor: gate guards and ship
@@ -748,7 +758,7 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
 `CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / optional `PICKED` /
 optional `CLIMATE weather until band (heat wet clock) x7` / optional `FLEET` / optional `BUILT` /
 optional `YOURS` / optional `LIVE world_season live_events nstale tiles...` / optional
-`GRAVES n (x y inscription)...` / `END`.
+`GRAVES n (x y inscription)...` / optional `BURIED n (x y turn)...` / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
 - Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
   tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts

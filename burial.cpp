@@ -297,6 +297,7 @@ bool Game::burial_turn(Monster* m)
   if (t && fresh) t->set_terrain(fresh);
   grave_names.erase(Point(b.plot.x, b.plot.y));
   grave_text(plot, true);                // the name carved on the cross
+  grave_buried[Point(b.plot.x, b.plot.y)] = time.get_turn();
   if (seen) {
     add_msg("%s buries %s.", capitalize(m->get_name_to_player()).c_str(),
             dead_name(b.corpse).c_str());
@@ -404,9 +405,19 @@ void Game::finish_dig_grave()
   Terrain* open = TERRAIN.lookup_name("open grave");
   if (open) tile->set_terrain(open);
   Tripoint a = to_absolute(t);
-  grave_names.erase(Point(a.x, a.y));
+  Point key(a.x, a.y);
+  grave_names.erase(key);
   bool fresh = (work.index == 1);
-  if (fresh) {                        // the body itself, not long buried
+// How long the body's been in the ground: under two days it's still whole,
+// under a season and a half it's rotting, after that it's bones.  The old
+// graves are years old.
+  int age = 999;                                  // days
+  if (fresh) {
+    age = grave_buried.count(key) ? (time.get_turn() - grave_buried[key]) / DAYS(1) : 10;
+  }
+  grave_buried.erase(key);
+  int state = (age < 2) ? 0 : (age < 30) ? 1 : 2;
+  if (state == 0) {
     Item_type* ct = ITEM_TYPES.lookup_name("corpse");
     Monster_type* who = MONSTER_TYPES.lookup_name(one_in(4) ? "guard" : "settler");
     if (ct) {
@@ -414,6 +425,9 @@ void Game::finish_dig_grave()
       if (who) body.set_corpse(who);
       map->add_item(body, t);
     }
+  } else {
+    Item_type* bt = ITEM_TYPES.lookup_name(state == 1 ? "rotting body" : "skeleton");
+    if (bt) map->add_item(Item(bt), t);
   }
   Item_group* g = ITEM_GROUPS.lookup_name(fresh ? "items_grave_fresh" : "items_grave");
   int n = 0;
@@ -423,8 +437,14 @@ void Game::finish_dig_grave()
     map->add_item(Item(it), t);
     n++;
   }
-  add_msg(fresh ? "You open the grave. The body is still in its shroud." :
-          n ? "You break into the coffin. Bones, and what they were buried with." :
-              "You break into the coffin. Only bones.");
+  if (state == 0) {
+    add_msg("You open the grave. The body is still whole in its shroud.");
+  } else if (state == 1) {
+    add_msg("You open the grave. The stench hits you first; the body is rotting in its shroud.");
+  } else {
+    add_msg(fresh ? "You open the grave. Nothing left but bones." :
+            n ? "You break into the coffin. Bones, and what they were buried with." :
+                "You break into the coffin. Only bones.");
+  }
   player->gain_experience(2);
 }

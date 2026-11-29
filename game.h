@@ -635,6 +635,7 @@ public:
   Tripoint burial_plot(Tripoint spot);
   void drop_burial_bodies();
   std::map<Point, std::string, Pointcomp> grave_names;   // abs tile -> inscription (saved)
+  std::map<Point, int, Pointcomp> grave_buried;          // abs tile -> turn buried (saved)
   std::string grave_text(Tripoint local, bool fresh);
   bool grave_interact(Tripoint t);
   bool property_crime_grave(Tripoint t);

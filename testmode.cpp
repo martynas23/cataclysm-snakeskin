@@ -27,6 +27,10 @@ std::string strip_tags(std::string s)
 }
 }
 
+extern bool SCRIPT_SEE_ALL;
+extern Tripoint SCRIPT_VIEW;
+extern int TILE_ZOOM;
+
 void Game::script_report()
 {
   std::ofstream out((SCRIPT_OUT + "/log.txt").c_str());
@@ -64,6 +68,13 @@ void Game::script_report()
            (int)h.events.size() - live_events << " events in play:\n";
     for (int i = std::max(0, live_events); i < h.events.size(); i++) {
       out << "  " << h.events[i].year << " " << h.events[i].text << "\n";
+    }
+    for (int s = 0; s < h.settlements.size(); s++) {
+      Hist_settlement &st = h.settlements[s];
+      if (st.state != SETTLEMENT_ALIVE) continue;
+      out << "  settlement " << st.name << " founded " << st.founded << " pop " <<
+             st.population << " " << faction_type_name(h.factions[st.faction].type) <<
+             " at " << st.pos.x << "," << st.pos.y << "\n";
     }
   }
   out << "burials: " << burials.size();
@@ -276,12 +287,13 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
 // nearest grave, west of it)
   if (cmd == "goto" && player) {
     Tripoint to(-1, -1, player->pos.z);
-    if (arg == "grave") {
+    if (arg == "grave" || arg == "fresh") {
       int best = 9999;
       for (int dx = -40; dx <= 40; dx++) {
         for (int dy = -40; dy <= 40; dy++) {
           Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
-          if (map->get_name(p) != "grave" || rl_dist(p, player->pos) >= best) continue;
+          if (map->get_name(p) != (arg == "fresh" ? "fresh grave" : "grave") ||
+              rl_dist(p, player->pos) >= best) continue;
           for (int k = 0; k < 8; k++) {
             const int ox[8] = { 0, 0, -1, 1, -1, 1, -1, 1 }, oy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 };
             Tripoint s(p.x + ox[k], p.y + oy[k], p.z);
@@ -300,6 +312,47 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       aboard = at_helm = false;
       player->pos = to;
       add_msg("(test) You're at %d,%d.", to.x, to.y);
+    }
+  }
+// {dig:fresh|grave}: start digging up the adjacent grave of that kind
+  if (cmd == "dig") {
+    std::string want = (arg == "fresh") ? "fresh grave" : "grave";
+    for (int k = 0; k < 8; k++) {
+      const int ox[8] = { 0, 0, -1, 1, -1, 1, -1, 1 }, oy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 };
+      Tripoint g(player->pos.x + ox[k], player->pos.y + oy[k], player->pos.z);
+      if (map->get_name(g) != want) continue;
+      start_work(WORK_DIG_GRAVE, want == "fresh grave" ? 1 : 0, g, -1, "",
+                 want == "fresh grave" ? 25 : 60, "digging up the grave");
+      if (property_crime_grave(g)) player->activity = Player_activity();
+      break;
+    }
+  }
+// {seeall:1|0}: the tiles view ignores sight; {view:x,y} centres it on that
+// local tile ({view:off}: back on you); {zoom:px} sets the tile size
+  if (cmd == "seeall") SCRIPT_SEE_ALL = (arg != "0");
+  if (cmd == "view") {
+    int v[4] = { 0, 0, 0, 0 }, nv = 0;
+    std::stringstream vs(arg);
+    std::string part;
+    while (nv < 4 && std::getline(vs, part, ',')) v[nv++] = atoi(part.c_str());
+    if (arg.find(',') == std::string::npos) {
+      SCRIPT_VIEW = Tripoint(-1, -1, -1);
+    } else if (nv == 4) {      // {view:wx,wy,dx,dy}: a world tile's middle, plus tiles
+      SCRIPT_VIEW = Tripoint(v[0] * SUBMAP_SIZE + SUBMAP_SIZE / 2 + v[2],
+                             v[1] * SUBMAP_SIZE + SUBMAP_SIZE / 2 + v[3], 0);
+    } else {
+      SCRIPT_VIEW = to_absolute(Tripoint(atoi(arg.c_str()),
+                                         atoi(arg.substr(arg.find(',') + 1).c_str()), 0));
+    }
+  }
+  if (cmd == "zoom") TILE_ZOOM = std::max(8, atoi(arg.c_str()));
+  if (cmd == "seeall" || cmd == "view" || cmd == "zoom") draw_all();
+// {age:days}: every fresh grave was buried that many days ago
+  if (cmd == "age") {
+    int days = atoi(arg.c_str());
+    for (std::map<Point, int, Pointcomp>::iterator it = grave_buried.begin();
+         it != grave_buried.end(); it++) {
+      it->second = time.get_turn() - DAYS(days);
     }
   }
 // {kill:x}: the nearest of the people dies (not by you) and leaves a body

@@ -846,6 +846,12 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - `<`/`>` change level only on stairs (Cataclysm II had a debug line that moved you up/down
   anywhere; climbing 5 into the air then stepping off asked "fall 0 floors?" and crashed). The
   fall count stops at the bottom of the loaded levels; a fall of 0 isn't taken.
+- Z-levels (as of 2026-11-29): Cataclysm II's upper floors work - houses, bars, banks, factories,
+  library (mainland and landmark buildings; harbors and our villages have none) have stairs; the
+  floor above is `Submap::generate_above` (a spec of the same `subname`, `floor: n`). Verified by
+  script: up, walk, down, save/load upstairs. Limits: Map::generate builds z 0 and up only (no
+  basements); monsters spawn on z 0 only; tile memory is z 0 only; open air upstairs is drawn
+  black (no view down). Test: `{goto:stairs}` puts you on the nearest stairs up.
 
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's

@@ -315,6 +315,17 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
           }
         }
       }
+    } else if (arg == "stairs") {           // the nearest stairs up on the map
+      int best = 99999, edge = SUBMAP_SIZE * MAP_SIZE;
+      for (int x = 0; x < edge; x++) {
+        for (int y = 0; y < edge; y++) {
+          Tripoint p(x, y, player->pos.z);
+          if (map->has_flag(TF_STAIRS_UP, p) && rl_dist(p, player->pos) < best) {
+            best = rl_dist(p, player->pos);
+            to = p;
+          }
+        }
+      }
     } else if (arg.find(',') != std::string::npos) {
       to.x = atoi(arg.c_str());
       to.y = atoi(arg.substr(arg.find(',') + 1).c_str());

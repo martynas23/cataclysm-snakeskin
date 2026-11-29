@@ -1126,6 +1126,33 @@ void Game::move_entities()
 
 }
 
+// Snakeskin: a kill teaches the weapon that made it - a gun its own skill, a
+// blade or club its kind and Melee, bare hands Unarmed and Melee.  Bigger
+// foes teach more.
+void Game::kill_practice(Monster* mon)
+{
+  if (!mon || (mon->type && mon->type->name == "merchant lugger")) return;
+  int pts = std::max(3, std::min(30, mon->max_hp / 6));
+  Item &w = player->weapon;
+  if (!w.is_real() || !w.get_type()) {
+    player->practice_skill(SKILL_UNARMED, pts);
+    player->practice_skill(SKILL_MELEE, pts / 2);
+    return;
+  }
+  if (w.get_item_class() == ITEM_CLASS_LAUNCHER) {
+    Item_type_launcher* l = static_cast<Item_type_launcher*>(w.get_type());
+    player->practice_skill(l->skill_used, pts);
+    player->practice_skill(SKILL_LAUNCHERS, pts / 3);
+    return;
+  }
+  int bash = w.get_type()->damage[DAMAGE_BASH], cut = w.get_type()->damage[DAMAGE_CUT],
+      pierce = w.get_type()->damage[DAMAGE_PIERCE];
+  Skill_type sk = (cut >= bash && cut >= pierce) ? SKILL_CUT :
+                  (pierce >= bash) ? SKILL_PIERCE : SKILL_BASH;
+  player->practice_skill(sk, pts);
+  player->practice_skill(SKILL_MELEE, pts / 2);
+}
+
 void Game::clean_up_dead_entities()
 {
   std::list<Entity*>::iterator it = entities.instances.begin();
@@ -1149,6 +1176,7 @@ void Game::clean_up_dead_entities()
           player->check_mission(MISSION_KILL, key);
           quest_event(QUEST_BOUNTY, key);      // bounties and culls
         }
+        kill_practice(mon);
       }
       if (player->can_see(map, ent->pos)) {
         if (ent->killed_by_player) {

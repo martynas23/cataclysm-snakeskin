@@ -6,6 +6,8 @@
 #include "skill.h"
 #include <fstream>
 #include <sstream>
+#include <map>
+#include <algorithm>
 
 /* Snakeskin: crafting (&), construction (*) and the boat editor (B).
  *
@@ -103,8 +105,18 @@ void load_jobs(const std::string &file, const std::string &tag,
       job.minutes = atoi(val.c_str());
     } else if (key == "skill") {
       std::pair<std::string, int> nc = name_count(val);
-      job.skill = lookup_skill_type(nc.first);
-      job.skill_level = nc.second;
+      Skill_type sk = lookup_skill_type(nc.first);
+      if (sk != SKILL_NULL && nc.second > 0) job.skills.push_back(std::make_pair(sk, nc.second));
+    } else if (key == "quality") {
+      job.qualities.push_back(name_count(val));
+    } else if (key == "practice") {
+      std::vector<std::string> alts = split_alts(val);
+      for (int i = 0; i < alts.size(); i++) {
+        Skill_type sk = lookup_skill_type(alts[i]);
+        if (sk != SKILL_NULL) job.trains.push_back(sk);
+      }
+    } else if (key == "near") {
+      job.nears.push_back(split_alts(val));
     } else if (key == "tool") {
       job.tools.push_back(split_alts(val));
     } else if (key == "component") {
@@ -127,12 +139,86 @@ void load_jobs(const std::string &file, const std::string &tag,
   }
 }
 
+// Snakeskin: tool qualities (data/qualities.dat): what a tool is good for, and
+// how good.  A hunting knife cuts at 2, a stone knife at 1.
+std::map<std::string, std::map<std::string, int> > ITEM_QUALITIES;
+std::map<std::string, std::string> QUALITY_NAMES;    // cutting -> "cutting edge"
+
+void load_qualities()
+{
+  std::ifstream in((DATA_DIR + "/qualities.dat").c_str());
+  std::string line, q;
+  while (std::getline(in, line)) {
+    std::string t = trim_s(line);
+    if (t.empty() || t[0] == '#') continue;
+    if (t == "done") {
+      q = "";
+      continue;
+    }
+    if (t.compare(0, 8, "quality:") == 0) {
+      std::string rest = trim_s(t.substr(8));
+      size_t bar = rest.find('|');
+      q = trim_s(rest.substr(0, bar));
+      QUALITY_NAMES[q] = bar == std::string::npos ? q : trim_s(rest.substr(bar + 1));
+      continue;
+    }
+    if (q.empty()) continue;
+    std::pair<std::string, int> nc = name_count(t);
+    ITEM_QUALITIES[nc.first][q] = nc.second;
+  }
+}
+
 void ensure_jobs()
 {
   if (jobs_loaded) return;
   jobs_loaded = true;
   load_jobs("recipes.dat", "recipe", RECIPES);
   load_jobs("constructions.dat", "construction", CONSTRUCTIONS);
+  load_qualities();
+}
+
+int item_quality(Item &it, const std::string &q)
+{
+  if (!it.is_real()) return 0;
+  std::map<std::string, std::map<std::string, int> >::iterator f =
+    ITEM_QUALITIES.find(it.get_name());
+  if (f == ITEM_QUALITIES.end()) return 0;
+  std::map<std::string, int>::iterator g = f->second.find(q);
+  return g == f->second.end() ? 0 : g->second;
+}
+
+// Harder work teaches more: each level of skill asked adds a fifth
+int job_xp(const Job &j, int base)
+{
+  int lv = 0;
+  for (int k = 0; k < j.skills.size(); k++) lv += j.skills[k].second;
+  return base + base * lv / 5 + lv * 2;
+}
+
+// Snakeskin: what a job teaches - its practice: line, else the skills it asks
+// for, else what its category is about
+void job_practice(Entity* who, const Job &j, int points)
+{
+  std::vector<Skill_type> sks = j.trains;
+  if (sks.empty()) {
+    for (int k = 0; k < j.skills.size(); k++) sks.push_back(j.skills[k].first);
+  }
+  if (sks.empty()) {
+    const std::string &c = j.category;
+    Skill_type sk = (c == "smithing") ? SKILL_MECHANICS :
+                    (c == "medicine") ? SKILL_FIRST_AID :
+                    (c == "food") ? SKILL_COOKING :
+                    (c == "basics" || c == "primitive" || c == "clothes" ||
+                     c == "leather") ? SKILL_SURVIVAL : SKILL_CONSTRUCTION;
+    sks.push_back(sk);
+  }
+  for (int k = 0; k < sks.size(); k++) who->practice_skill(sks[k], points);
+}
+
+std::string quality_name(const std::string &q)
+{
+  std::map<std::string, std::string>::iterator f = QUALITY_NAMES.find(q);
+  return f == QUALITY_NAMES.end() ? q : f->second;
 }
 
 // ---- What you have: your pack, your hands, and the ground next to you
@@ -143,7 +229,10 @@ int item_amount(Item &it, const std::string &name)
     if (it.get_item_class() == ITEM_CLASS_AMMO) return std::max(1, it.charges);
     return std::max(1, it.count);
   }
-  if (!it.contents.empty() && it.contents[0].get_name() == name) return 1;
+// In a bottle or a bag: count the portions inside (two drinks of water)
+  if (!it.contents.empty() && it.contents[0].get_name() == name) {
+    return std::max(1, it.contents[0].charges);
+  }
   return 0;
 }
 
@@ -169,6 +258,54 @@ int Game::have_amount(const std::string &name)
   return n;
 }
 
+// The best level of a tool quality among what you carry, wield, or have on
+// the ground next to you
+int Game::best_quality(const std::string &quality, std::string *which)
+{
+  ensure_jobs();
+  int best = 0;
+  std::string name;
+  for (int i = 0; i < player->inventory.size(); i++) {
+    int q = item_quality(player->inventory[i], quality);
+    if (q > best) { best = q; name = player->inventory[i].get_name(); }
+  }
+  int q = item_quality(player->weapon, quality);
+  if (q > best) { best = q; name = player->weapon.get_name(); }
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      Tile* t = map->get_tile(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+      if (!t) continue;
+      for (int i = 0; i < t->items.size(); i++) {
+        int q = item_quality(t->items[i], quality);
+        if (q > best) { best = q; name = t->items[i].get_name(); }
+      }
+    }
+  }
+  if (which) *which = name;
+  return best;
+}
+
+// Are you standing by one of these?  "fire": any lit hearth or open fire;
+// "lit forge": a forge with a fire in it; else terrain or furniture by name
+bool Game::near_station(const std::string &what)
+{
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+      Tile* t = map->get_tile(p);
+      if (!t) continue;
+      std::string ter = t->terrain ? t->terrain->name : "";
+      std::string furn = t->furniture.is_real() ? t->furniture.get_name() : "";
+      bool fire = t->field.is_valid() && t->field.type &&
+                  (t->field.type->name == "hearth fire" || t->field.type->name == "fire");
+      if (what == "fire" && fire) return true;
+      if (what == "lit forge" && ter == "forge" && fire) return true;
+      if (what == ter || what == furn) return true;
+    }
+  }
+  return false;
+}
+
 namespace {
 
 // Use up n of something from a list of items; returns how many are left
@@ -186,6 +323,17 @@ int take_from(std::vector<Item> &items, const std::string &name, int n)
     if (it.get_name() == name && it.count > n) {
       it.count -= n;
       return 0;
+    }
+// Out of a container: take portions, and leave you the bottle or bag
+    if (it.get_name() != name) {
+      Item &in = it.contents[0];
+      if (in.charges > n) {
+        in.charges -= n;
+        return 0;
+      }
+      n -= have;
+      it.contents.clear();
+      continue;
     }
     n -= have;
     items.erase(items.begin() + i);
@@ -211,14 +359,46 @@ void Game::use_amount(const std::string &name, int n)
 bool Game::job_ready(const Job &job, std::vector<std::string> *lines)
 {
   bool ok = true;
-  if (job.skill != SKILL_NULL && job.skill_level > 0) {
-    int lv = player->skills.get_level(job.skill);
-    bool good = lv >= job.skill_level;
+  for (int k = 0; k < job.skills.size(); k++) {
+    Skill_type sk = job.skills[k].first;
+    int need = job.skills[k].second;
+    int lv = player->skills.get_level(sk);
+    bool good = lv >= need;
     ok = ok && good;
     if (lines) lines->push_back(std::string(good ? "<c=ltgreen>" : "<c=ltred>") +
-                                "Skill: " + skill_type_user_name(job.skill) +
-                                " " + num(job.skill_level) + " (you: " +
-                                num(lv) + ")<c=/>");
+                                "Skill: " + skill_type_user_name(sk) +
+                                " " + num(need) + " (you: " + num(lv) + ")<c=/>");
+  }
+  for (int k = 0; k < job.qualities.size(); k++) {
+    std::string which;
+    int need = job.qualities[k].second;
+    int lv = best_quality(job.qualities[k].first, &which);
+    bool good = lv >= need;
+    ok = ok && good;
+    if (lines) {
+      std::string have = lv > 0 ? " (your best: " + which + ", " + num(lv) + ")" :
+                                  " (you have none)";
+      lines->push_back(std::string(good ? "" : "<c=ltred>*<c=/> ") + "Tool: " +
+                       std::string(good ? "<c=ltgreen>" : "<c=ltgray>") +
+                       quality_name(job.qualities[k].first) + " " + num(need) +
+                       "<c=/>" + have);
+    }
+  }
+  for (int g = 0; g < job.nears.size(); g++) {
+    bool good = false;
+    std::string text;
+    for (int k = 0; k < job.nears[g].size(); k++) {
+      bool has = near_station(job.nears[g][k]);
+      good = good || has;
+      std::string n = job.nears[g][k] == "fire" ? "a lit fire" :
+                      job.nears[g][k] == "lit forge" ? "a lit forge" :
+                      "a " + job.nears[g][k];
+      text += (k ? " or " : "") + std::string(has ? "<c=ltgreen>" : "<c=ltgray>") +
+              n + "<c=/>";
+    }
+    ok = ok && good;
+    if (lines) lines->push_back(std::string(good ? "" : "<c=ltred>*<c=/> ") +
+                                "Beside: " + text);
   }
   for (int g = 0; g < job.tools.size(); g++) {
     bool good = false;
@@ -414,31 +594,65 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
   extern int TERM_COLS, TERM_ROWS;
   Window w(0, 0, TERM_COLS, TERM_ROWS);
   int sel = 0, top = 0;
-  int list_w = 34, rows = TERM_ROWS - 4;
+  int list_w = 40, rows = TERM_ROWS - 5;
+// Snakeskin: categories along the top (left/right or Tab), "all" first
+  std::vector<std::string> cats;
+  cats.push_back("all");
+  for (int i = 0; i < jobs.size(); i++) {
+    if (std::find(cats.begin(), cats.end(), jobs[i].category) == cats.end() &&
+        !jobs[i].category.empty()) {
+      cats.push_back(jobs[i].category);
+    }
+  }
+  static std::map<std::string, int> last_cat;     // per menu
+  int cat = last_cat.count(title) ? last_cat[title] : 0;
+  if (cat >= (int)cats.size()) cat = 0;
+  bool ready_only = false;
   while (true) {
+    std::vector<int> shown;
+    for (int i = 0; i < jobs.size(); i++) {
+      if (cat != 0 && jobs[i].category != cats[cat]) continue;
+      if (ready_only && !job_ready(jobs[i], NULL)) continue;
+      shown.push_back(i);
+    }
+    if (sel >= (int)shown.size()) sel = std::max(0, (int)shown.size() - 1);
     w.clear();
-    w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s", title.c_str());
+    w.putstr_n(1, 0, c_ltblue, c_black, 20, "%s", title.c_str());
+    int cx = 11;
+    for (int c = 0; c < cats.size(); c++) {
+      std::string label = cats[c];
+      if (cx + (int)label.size() + 2 >= TERM_COLS) break;
+      w.putstr_n(cx, 0, c == cat ? c_black : c_ltgray, c == cat ? c_ltblue : c_black,
+                 label.size() + 2, " %s ", label.c_str());
+      cx += label.size() + 3;
+    }
+    if (ready_only) {
+      w.putstr_n(1, 1, c_ltgreen, c_black, 30, "%s", "(only what you can do now)");
+    }
     if (sel < top) top = sel;
     if (sel >= top + rows) top = sel - rows + 1;
-    std::string last_cat;
-    for (int i = top; i < jobs.size() && i < top + rows; i++) {
+    if (shown.empty()) {
+      w.putstr_n(1, 3, c_dkgray, c_black, list_w - 2, "%s", "Nothing here.");
+    }
+    for (int r = top; r < shown.size() && r < top + rows; r++) {
+      int i = shown[r];
       bool ready = job_ready(jobs[i], NULL);
-      nc_color col = (i == sel) ? (ready ? c_white : c_ltgray) :
+      nc_color col = (r == sel) ? (ready ? c_white : c_ltgray) :
                                   (ready ? c_ltgreen : c_dkgray);
       std::string label = jobs[i].name;
-      if (!jobs[i].category.empty()) {
-        std::string cat = jobs[i].category;
-        if (cat.size() < 10) cat += std::string(10 - cat.size(), ' ');
-        label = cat.substr(0, 10) + " " + label;
+      if (cat == 0 && !jobs[i].category.empty()) {
+        std::string cn = jobs[i].category;
+        if (cn.size() < 10) cn += std::string(10 - cn.size(), ' ');
+        label = cn.substr(0, 10) + " " + label;
       }
-      w.putstr_n(1, 2 + i - top, col, c_black, list_w - 2, "%s%s",
-                 i == sel ? "> " : "  ", label.c_str());
+      w.putstr_n(1, 3 + r - top, col, c_black, list_w - 2, "%s%s",
+                 r == sel ? "> " : "  ", label.c_str());
     }
     for (int y = 1; y < TERM_ROWS - 1; y++) {
       w.putch(list_w, y, c_dkgray, c_black, LINE_XOXO);
     }
-    if (!jobs.empty()) {
-      Job &j = jobs[sel];
+    if (!shown.empty()) {
+      Job &j = jobs[shown[sel]];
       int x = list_w + 2, y = 2, wd = TERM_COLS - x - 1;
       w.putstr_n(x, y++, c_white, c_black, wd, "%s", j.name.c_str());
       y++;
@@ -480,8 +694,30 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
       y++;
       std::vector<std::string> lines;
       bool ready = job_ready(j, &lines);
+// Long lists of alternatives wrap at their "or"s (colour tags don't count)
       for (int i = 0; i < lines.size(); i++) {
-        w.putstr_n(x, y++, c_ltgray, c_black, wd, "%s", lines[i].c_str());
+        std::string rest = lines[i], cur;
+        while (true) {
+          size_t cut = rest.find(" or ");
+          std::string piece = cut == std::string::npos ? rest : rest.substr(0, cut + 4);
+          std::string test = cur + piece, plain;
+          for (size_t c = 0; c < test.size(); c++) {
+            if (test[c] == '<' && test.compare(c, 3, "<c=") == 0) {
+              size_t e = test.find('>', c);
+              if (e != std::string::npos) { c = e; continue; }
+            }
+            plain += test[c];
+          }
+          if (!cur.empty() && (int)plain.size() > wd) {
+            w.putstr_n(x, y++, c_ltgray, c_black, wd, "%s", cur.c_str());
+            cur = "      " + piece;
+          } else {
+            cur = test;
+          }
+          if (cut == std::string::npos) break;
+          rest = rest.substr(cut + 4);
+        }
+        w.putstr_n(x, y++, c_ltgray, c_black, wd, "%s", cur.c_str());
       }
       y++;
       w.putstr_n(x, y, ready ? c_ltgreen : c_ltred, c_black, wd, "%s",
@@ -489,14 +725,31 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          "You're missing something (marked *).");
     }
     w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
-               "up/down (j/k): choose   Enter: do it   Esc: back      "
-               "(materials can be in your pack or on the ground next to you)");
+               "up/down: choose   left/right or Tab: category   r: only what you can do"
+               "   Enter: do it   Esc: back   (materials: your pack or the ground beside you)");
     w.refresh();
     long ch = input();
     if (ch == KEY_ESC || ch == 'q') return -1;
-    if (ch == '\n' && !jobs.empty()) return sel;
+    if (ch == '\n' && !shown.empty()) return shown[sel];
+    if (ch == 'r') {
+      ready_only = !ready_only;
+      sel = top = 0;
+      continue;
+    }
     Point p = input_direction(ch);
-    if (ch == KEY_DOWN || p.y == 1) sel = std::min((int)jobs.size() - 1, sel + 1);
+    if (ch == '\t' || ch == KEY_RIGHT || p.x == 1) {
+      cat = (cat + 1) % cats.size();
+      sel = top = 0;
+      last_cat[title] = cat;
+      continue;
+    }
+    if (ch == KEY_LEFT || p.x == -1) {
+      cat = (cat + cats.size() - 1) % cats.size();
+      sel = top = 0;
+      last_cat[title] = cat;
+      continue;
+    }
+    if (ch == KEY_DOWN || p.y == 1) sel = std::min((int)shown.size() - 1, sel + 1);
     if (ch == KEY_UP || p.y == -1) sel = std::max(0, sel - 1);
   }
 }
@@ -530,8 +783,45 @@ void Game::crafting_menu()
     add_msg("You don't have what you need to make %s.", RECIPES[i].name.c_str());
     return;
   }
+  if (!fire_lasts(RECIPES[i])) return;
   start_work(WORK_CRAFT, i, player->pos, -1, "", RECIPES[i].minutes,
              "making " + RECIPES[i].name);
+}
+
+// Work beside a fire needs the fire to outlast it: say so before you start,
+// not when it goes out under you
+bool Game::fire_lasts(const Job &job)
+{
+  for (int g = 0; g < job.nears.size(); g++) {
+    bool want_fire = false, forge = false;
+    for (int k = 0; k < job.nears[g].size(); k++) {
+      if (job.nears[g][k] == "fire") want_fire = true;
+      if (job.nears[g][k] == "lit forge") want_fire = forge = true;
+    }
+    if (!want_fire) continue;
+    int best = 0;
+    std::string where = "fire";
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        Tile* t = map->get_tile(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+        if (!t || !t->field.is_valid() || !t->field.type) continue;
+        const std::string &fn = t->field.type->name;
+        if (fn != "hearth fire" && fn != "fire") continue;
+        std::string ter = t->terrain ? t->terrain->name : "";
+        if (forge && ter != "forge") continue;
+        if (t->field.get_full_duration() > best) {
+          best = t->field.get_full_duration();
+          where = ter.empty() || fn == "fire" ? "fire" : ter;
+        }
+      }
+    }
+    if (best < MINUTES(job.minutes)) {
+      add_msg("The %s won't burn long enough for that (%d minutes left, %d needed).",
+              where.c_str(), best / MINUTES(1), job.minutes);
+      return false;
+    }
+  }
+  return true;
 }
 
 void Game::construction_menu()
@@ -549,6 +839,7 @@ void Game::construction_menu()
     add_msg("You don't have what you need for %s.", j.name.c_str());
     return;
   }
+  if (!fire_lasts(j)) return;
   Point dir = ask_direction("Build " + j.name + " where?");
   if (dir.x == -2 || (dir.x == 0 && dir.y == 0 && j.needs != "hole")) {
     return;
@@ -568,9 +859,25 @@ void Game::finish_work()
   ensure_jobs();
   if (work.kind == WORK_CRAFT && work.index >= 0 && work.index < RECIPES.size()) {
     Job &j = RECIPES[work.index];
-    if (!job_ready(j, NULL)) {
-      add_msg("You can't finish %s - something you needed is gone.",
-              j.name.c_str());
+    std::vector<std::string> lines;
+    if (!job_ready(j, &lines)) {
+// Say what's missing: the first line job_ready marked (colour tags stripped)
+      std::string miss;
+      for (int k = 0; k < lines.size() && miss.empty(); k++) {
+        if (lines[k].find("*<c=/>") == std::string::npos &&
+            lines[k].compare(0, 9, "<c=ltred>") != 0) continue;
+        for (size_t c = 0; c < lines[k].size(); c++) {
+          if (lines[k][c] == '<') {
+            size_t e = lines[k].find('>', c);
+            if (e != std::string::npos) { c = e; continue; }
+          }
+          miss += lines[k][c];
+        }
+      }
+      size_t a = miss.find_first_not_of(" *");
+      miss = a == std::string::npos ? "" : miss.substr(a);
+      add_msg("You can't finish %s - %s", j.name.c_str(),
+              miss.empty() ? "something you needed is gone." : ("missing " + miss + ".").c_str());
       return;
     }
     use_job_components(j);
@@ -590,7 +897,7 @@ void Game::finish_work()
     }
     add_msg("<c=ltgreen>You finish %s.%s<c=/>", work.what.c_str(),
             dropped ? " Some of it goes at your feet." : "");
-    player->gain_experience(2 + j.minutes / 10);
+    job_practice(player, j, job_xp(j, 4 + j.minutes / 5));
   } else if (work.kind == WORK_BUILD && work.index >= 0 &&
              work.index < CONSTRUCTIONS.size()) {
     Job &j = CONSTRUCTIONS[work.index];
@@ -624,7 +931,7 @@ void Game::finish_work()
       built_by_you.insert(Point(a.x, a.y));
     }
     add_msg("<c=ltgreen>Done: %s.<c=/>", work.what.c_str());
-    player->gain_experience(3 + j.minutes / 8);
+    job_practice(player, j, job_xp(j, 4 + j.minutes / 5));
   } else if (work.kind == WORK_INSTALL) {
     finish_part_work(true);
   } else if (work.kind == WORK_MEND) {
@@ -721,7 +1028,7 @@ void Game::finish_part_work(bool install)
     boat.deck[work.cell] = pd->id;
     boat.recompute();
     add_msg("<c=ltgreen>You fit the %s.<c=/>", pd->name);
-    player->gain_experience(5 + pd->minutes / 10);
+    player->practice_skill(SKILL_MECHANICS, 6 + pd->minutes / 5);
   } else {
     if (boat.deck[work.cell] != pd->id) return;
     boat.deck[work.cell] = "";
@@ -1205,7 +1512,7 @@ void Game::chop_tree(Tripoint where)
   }
   Job &j = CONSTRUCTIONS[idx];
   if (!job_ready(j, NULL)) {
-    add_msg("A good tree. You'd need a hatchet or an axe to fell it.");
+    add_msg("A good tree. You'd need an axe to fell it.");
     return;
   }
   std::string why;
@@ -1276,7 +1583,7 @@ void Game::finish_mend()
   if (rng(1, 100) <= chance) {
     it->wear--;
     add_msg(reinforce ? "You reinforce your %s." : "You mend your %s.", it->get_name().c_str());
-    player->gain_experience(2);
+    player->practice_skill(SKILL_SURVIVAL, reinforce ? 8 : 5);
   } else if (!reinforce && one_in(6) && it->wear < 4) {
     it->wear++;
     add_msg("<c=yellow>The patch tears loose and takes more of your %s with it.<c=/>",

@@ -5494,3 +5494,608 @@ weapon
   weight: 1
   volume: 3
 done
+
+# Snakeskin: crafting - fibre, handles, smithing stock (workshop.cpp,
+# data/recipes.dat, tool levels in data/qualities.dat)
+
+weapon
+  name: plant fibre
+  plural: plant fibre
+  description:
+    A handful of stringy bark and grass stems, stripped and dried.  Twist
+    enough of it together and it holds.
+  done
+  glyph: , green black
+  weight: 1
+  volume: 2
+  flags: flammable plural
+done
+
+weapon
+  name: cordage
+  plural: lengths of cordage
+  description:
+    A few yards of thin cord twisted from plant fibre.  Good for lashings,
+    bowstrings and nets.
+  done
+  glyph: , brown black
+  weight: 2
+  volume: 4
+  flags: flammable
+done
+
+weapon
+  name: tool handle
+  description:
+    A length of hardwood shaped and smoothed to take an axe head, a hammer
+    head, or a blade's tang.
+  done
+  glyph: / brown black
+  weight: 8
+  volume: 12
+  bash: 5
+  to_hit: 1
+  flags: flammable
+done
+
+weapon
+  name: wooden needle
+  description:
+    A splinter of hard wood whittled to a point, with an eye burned through
+    it.  It will sew, slowly.
+  done
+  glyph: , brown black
+  weight: 1
+  volume: 1
+  flags: flammable
+done
+
+weapon
+  name: charcoal
+  plural: charcoal
+  description:
+    Lumps of black, light charcoal.  It burns far hotter than the wood it
+    came from - hot enough to work iron.
+  done
+  glyph: * dkgray black
+  weight: 3
+  volume: 6
+  flags: flammable plural
+done
+
+weapon
+  name: steel bar
+  description:
+    A short bar of steel, folded and hammered out of scrap at a forge.  The
+    makings of a blade or a tool head.
+  done
+  glyph: / ltgray black
+  weight: 20
+  volume: 6
+  bash: 8
+  to_hit: -1
+done
+
+weapon
+  name: tongs
+  plural: pairs of tongs
+  description:
+    Long iron tongs for holding hot metal on the anvil.
+  done
+  glyph: ; dkgray black
+  weight: 12
+  volume: 10
+  bash: 5
+done
+
+weapon
+  name: hand saw
+  description:
+    A wood saw with a steel blade and a wooden grip.  It cuts a log into
+    more planks than an axe can, with less waste.
+  done
+  glyph: ; ltgray black
+  weight: 14
+  volume: 18
+  cut: 6
+  to_hit: -2
+done
+
+# Snakeskin: stone-age tools - what you can make with nothing but what the
+# island gives you
+
+weapon
+  name: stone knife
+  plural: stone knives
+  description:
+    A flake of knapped stone lashed into a wooden grip.  It holds an edge
+    for a while.
+  done
+  glyph: / ltgray black
+  weight: 6
+  volume: 4
+  cut: 8
+  to_hit: 0
+done
+
+weapon
+  name: stone axe
+  description:
+    A wedge of shaped stone bound to a stout handle.  Slow work on a tree,
+    but it gets there.
+  done
+  glyph: / ltgray black
+  weight: 30
+  volume: 24
+  bash: 11
+  cut: 8
+  to_hit: 0
+done
+
+weapon
+  name: stone hammer
+  description:
+    A heavy rounded stone lashed to a handle.  Drives a nail, breaks a rock.
+  done
+  glyph: / ltgray black
+  weight: 28
+  volume: 16
+  bash: 12
+  to_hit: -1
+done
+
+weapon
+  name: digging stick
+  description:
+    A stout branch with a fire-hardened point.  Loosens earth, slowly.
+  done
+  glyph: / brown black
+  weight: 12
+  volume: 20
+  bash: 6
+  pierce: 4
+  to_hit: 1
+  flags: flammable
+done
+
+weapon
+  name: wooden shovel
+  description:
+    A shovel carved from a single plank.  It digs sand and loose earth.
+  done
+  glyph: / brown black
+  weight: 20
+  volume: 60
+  bash: 8
+  to_hit: 1
+  flags: flammable
+done
+
+weapon
+  name: wooden club
+  description:
+    A knot of heavy wood carved down at one end for a grip.
+  done
+  glyph: / brown black
+  weight: 30
+  volume: 24
+  bash: 13
+  to_hit: 1
+  flags: flammable
+done
+
+weapon
+  name: nail bat
+  description:
+    A baseball bat with a fistful of nails driven through the business end.
+  done
+  glyph: / ltred black
+  weight: 40
+  volume: 44
+  bash: 16
+  pierce: 8
+  to_hit: 2
+done
+
+weapon
+  name: wooden spear
+  description:
+    A straight pole with a fire-hardened point.  Keeps the dead at arm's
+    length and a bit beyond.
+  done
+  glyph: / brown black
+  weight: 20
+  volume: 60
+  bash: 4
+  pierce: 12
+  to_hit: 1
+  flags: flammable
+done
+
+weapon
+  name: stone spear
+  description:
+    A spear tipped with a long flake of knapped stone, bound tight.
+  done
+  glyph: / ltgray black
+  weight: 24
+  volume: 62
+  bash: 4
+  pierce: 16
+  to_hit: 1
+done
+
+weapon
+  name: knife spear
+  description:
+    A steel knife lashed to the end of a pole.  It reaches, and it bites.
+  done
+  glyph: / ltgray black
+  weight: 26
+  volume: 64
+  bash: 4
+  cut: 6
+  pierce: 20
+  to_hit: 1
+done
+
+weapon
+  name: steel spear
+  description:
+    A forged leaf-shaped steel head on a long ash shaft.  A fisherman's
+    weapon as much as a soldier's.
+  done
+  glyph: / white black
+  weight: 30
+  volume: 66
+  bash: 5
+  cut: 8
+  pierce: 26
+  to_hit: 2
+done
+
+weapon
+  name: forged sword
+  description:
+    A broad, plain blade of folded scrap steel with a leather-bound grip.
+    It will never be pretty.  It will take a head off.
+  done
+  glyph: / white black
+  weight: 32
+  volume: 26
+  bash: 6
+  cut: 26
+  pierce: 6
+  to_hit: 2
+done
+
+# Snakeskin: bows and arrows
+
+launcher
+  name: short bow
+  description:
+    A bow of springy wood strung with twisted cord.  Quiet, and the arrows
+    can often be used again.
+  done
+  glyph: ) brown black
+  weight: 18
+  volume: 40
+  bash: 3
+  to_hit: -1
+
+  type: arrow
+  skill: bows
+  accuracy: 4d12 - 4
+  recoil: -8
+  durability: 60
+  capacity: 1
+  reload_ap: 150
+  fire_ap: 110
+  flags: reload_strength
+done
+
+launcher
+  name: long bow
+  description:
+    A tall bow of seasoned wood, hard to draw.  It throws an arrow a long
+    way, and hard.
+  done
+  glyph: ) ltred black
+  weight: 26
+  volume: 60
+  bash: 4
+  to_hit: -2
+
+  type: arrow
+  skill: bows
+  accuracy: 4d10 - 4
+  recoil: -8
+  durability: 70
+  capacity: 1
+  reload_ap: 200
+  fire_ap: 120
+  flags: reload_strength
+done
+
+ammo
+  name: wood arrow
+  description:
+    A straight shaft with a fire-hardened point and fletching of whatever
+    came to hand.
+  done
+  type: arrow
+  glyph: = brown black
+  weight: 3
+  volume: 40
+  damage: 12
+  pierce: 6
+  range: 14
+  accuracy: 1d10 - 1
+  count: 10
+done
+
+ammo
+  name: steel arrow
+  description:
+    An arrow with a forged steel head.  It goes through leather, and most
+    of what's under it.
+  done
+  type: arrow
+  glyph: = ltgray black
+  weight: 4
+  volume: 40
+  damage: 18
+  pierce: 14
+  range: 18
+  accuracy: 1d6 - 1
+  count: 10
+done
+
+# Snakeskin: cooking (data/recipes.dat, category food).  Animals leave meat
+# (monster.cpp); cook over a lit fire, with a pot or a pan for the finer dishes.
+
+weapon
+  name: cooking pot
+  description:
+    A blackened iron pot with a wire bail, for hanging over a fire.
+  done
+  glyph: ; dkgray black
+  weight: 25
+  volume: 30
+  bash: 8
+  to_hit: -1
+done
+
+food
+  name: raw meat
+  plural: raw meat
+  description:
+    A dark, bloody cut of meat.  Cook it before you eat it.
+  done
+  glyph: % red black
+  weight: 3
+  volume: 5
+  food: 8
+  water: 1
+  charges: 1
+  verb: choke down
+  flags: plural
+done
+
+food
+  name: cooked meat
+  plural: cooked meat
+  description:
+    Meat roasted over a fire until the juices run clear.
+  done
+  glyph: % brown black
+  weight: 3
+  volume: 5
+  food: 35
+  charges: 1
+  flags: plural
+done
+
+food
+  name: smoked meat
+  plural: smoked meat
+  description:
+    Strips of meat dried slowly in woodsmoke.  Dark, chewy, and it keeps
+    on a long voyage.
+  done
+  glyph: % brown black
+  weight: 2
+  volume: 3
+  food: 30
+  water: -2
+  charges: 2
+  flags: plural
+done
+
+food
+  name: crab meat
+  plural: crab meat
+  description:
+    Pale meat picked from a cracked crab shell.  Raw, it's a gamble.
+  done
+  glyph: % ltred black
+  weight: 2
+  volume: 4
+  food: 6
+  water: 1
+  charges: 1
+  verb: choke down
+  flags: plural
+done
+
+food
+  name: cooked crab
+  plural: cooked crab
+  description:
+    Crab boiled or roasted in the shell, sweet and white.
+  done
+  glyph: % ltred black
+  weight: 2
+  volume: 4
+  food: 28
+  charges: 1
+  flags: plural
+done
+
+food
+  name: smoked fish
+  plural: smoked fish
+  description:
+    Split fish hung in woodsmoke until golden.  It travels well.
+  done
+  glyph: % brown black
+  weight: 2
+  volume: 4
+  food: 28
+  water: -2
+  charges: 2
+  flags: plural
+done
+
+food
+  name: fried fish
+  plural: fried fish
+  description:
+    Fish dusted in flour and fried crisp in a hot pan.
+  done
+  glyph: % yellow black
+  weight: 3
+  volume: 6
+  food: 40
+  charges: 1
+  flags: plural
+done
+
+food
+  name: fish soup
+  plural: bowls of fish soup
+  description:
+    A thin, salty soup of fish boiled with whatever was to hand.  Hot, and it
+    goes down well on a cold deck.
+  done
+  glyph: ~ ltcyan black
+  weight: 6
+  volume: 10
+  food: 30
+  water: 15
+  charges: 2
+done
+
+food
+  name: meat stew
+  plural: bowls of meat stew
+  description:
+    Meat boiled down with beans or rice into a thick, filling stew.
+  done
+  glyph: ~ brown black
+  weight: 6
+  volume: 10
+  food: 45
+  water: 12
+  charges: 2
+done
+
+food
+  name: cooked rice
+  plural: cooked rice
+  description:
+    A bowl of boiled rice, plain and filling.
+  done
+  glyph: ~ white black
+  weight: 4
+  volume: 6
+  food: 25
+  water: 2
+  charges: 2
+  flags: plural
+done
+
+food
+  name: cooked pasta
+  plural: cooked pasta
+  description:
+    Boiled pasta.  It needs a sauce, but it fills you up.
+  done
+  glyph: ~ yellow black
+  weight: 4
+  volume: 6
+  food: 25
+  water: 2
+  charges: 2
+  flags: plural
+done
+
+food
+  name: flatbread
+  description:
+    A round of unleavened bread cooked on a hot pan or a stone by the fire.
+  done
+  glyph: % yellow black
+  weight: 2
+  volume: 3
+  food: 18
+  water: -1
+  charges: 2
+done
+
+food
+  name: hardtack
+  plural: hardtack
+  description:
+    Ship's biscuit: flour and water baked hard as a plank.  It never spoils,
+    and it nearly never softens.
+  done
+  glyph: % ltgray black
+  weight: 1
+  volume: 2
+  food: 15
+  water: -2
+  charges: 6
+  flags: plural
+done
+
+food
+  name: fruit pie
+  description:
+    A rough pie of whatever fruit was in season, baked in a pan by the fire.
+  done
+  glyph: % ltred black
+  weight: 4
+  volume: 6
+  food: 35
+  water: 2
+  charges: 2
+done
+
+food
+  name: hot tea
+  plural: mugs of hot tea
+  description:
+    A mug of strong tea, steaming.
+  done
+  glyph: ~ brown black
+  weight: 3
+  volume: 5
+  water: 25
+  charges: 1
+  verb: drink
+done
+
+food
+  name: hot coffee
+  plural: mugs of hot coffee
+  description:
+    Black coffee, boiled in the pot.  Bitter, and it wakes you up.
+  done
+  glyph: ~ brown black
+  weight: 3
+  volume: 5
+  water: 20
+  charges: 1
+  verb: drink
+done

@@ -1,6 +1,7 @@
 #include "entity.h"
 #include "rng.h"
 #include "game.h"
+#include <algorithm>
 #include "geometry.h"
 #include "map.h"
 #include <sstream>
@@ -781,6 +782,34 @@ bool Entity::check_mission(Mission_type type, std::string target, int count)
 // Clear out any now-completed missions.
   clean_up_missions();
   return true;
+}
+
+// Snakeskin: doing a thing teaches it.  Practice builds toward the next level
+// at the same cost as spending experience (K); past a mental skill's cap it
+// waits for a book.  Free experience comes from quests and work for others.
+void Entity::practice_skill(Skill_type sk, int points)
+{
+  if (!is_player() || sk == SKILL_NULL || sk >= SKILL_MAX || points <= 0) {
+    return;
+  }
+  int &p = skills.practice[sk];
+  int need = skills.improve_cost(sk);
+  if (skills.maxed_out(sk)) {
+    if (p < need && p + points >= need) {
+      GAME.add_msg("<c=yellow>You've learned all you can of %s by doing; it "
+                   "takes study now.<c=/>", skill_type_user_name(sk).c_str());
+    }
+    p = std::min(need, p + points);
+    return;
+  }
+  p += points;
+  while (p >= need && !skills.maxed_out(sk)) {
+    p -= need;
+    skills.increase_level(sk);
+    GAME.add_msg("<c=ltgreen>Your %s rises to %d.<c=/>",
+                 skill_type_user_name(sk).c_str(), skills.get_level(sk));
+    need = skills.improve_cost(sk);
+  }
 }
 
 void Entity::complete_mission(int index)

@@ -109,13 +109,15 @@ struct Job
   std::string name, category;
   std::string result;
   int result_count, minutes;
-  Skill_type skill;
-  int skill_level;
+  std::vector<std::pair<Skill_type, int> > skills;       // all of them
+  std::vector<std::pair<std::string, int> > qualities;   // tool quality, level
+  std::vector<std::vector<std::string> > nears;          // stand by one of each
   std::vector<std::vector<std::string> > tools;          // groups: any one
   std::vector<std::vector<std::pair<std::string, int> > > comps;
   std::string needs, terrain, furniture;                 // constructions
   std::vector<std::pair<std::string, int> > yields;      // left behind
-  Job() : result_count(1), minutes(10), skill(SKILL_NULL), skill_level(0) { }
+  std::vector<Skill_type> trains;                        // practice: (else by category)
+  Job() : result_count(1), minutes(10) { }
 };
 struct Part_def
 {
@@ -544,6 +546,10 @@ public:
   Work work;
   int sleep_hp;                        // hit points when you lay down
   int have_amount(const std::string &name);
+  int best_quality(const std::string &quality, std::string *which = NULL);
+  bool near_station(const std::string &what);
+  bool fire_lasts(const Job &job);
+  void kill_practice(Monster* mon);
   void use_amount(const std::string &name, int n);
   bool job_ready(const Job &job, std::vector<std::string> *lines);
   void use_job_components(const Job &job);

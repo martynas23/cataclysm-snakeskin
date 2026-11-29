@@ -158,6 +158,7 @@ public:
 
 // Character development functions
   void gain_experience(int amount);
+  void practice_skill(Skill_type sk, int points);   // Snakeskin: learn by doing
 
 // AI
   virtual void take_turn();

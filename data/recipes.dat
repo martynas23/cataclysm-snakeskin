@@ -1,24 +1,56 @@
 # Snakeskin crafting recipes (workshop.cpp).  Press & to craft.
 #
 # recipe: <name shown in the menu>
-#   category: <heading the menu groups it under>
+#   category: <tab the menu groups it under>
 #   result: <item name> <count>
 #   time: <minutes>
-#   skill: <skill data name> <level>     (optional)
-#   tool: a | b | c                      (one of these; several tool lines =
-#                                         all of them)
+#   skill: <skill data name> <level>     (optional; several lines = all)
+#   quality: <tool quality> <level>      (any tool that good: see
+#                                         data/qualities.dat; several = all)
+#   tool: a | b | c                      (one of these exact items)
+#   near: a | b                          (stand beside one: terrain or
+#                                         furniture by name, "fire" for any
+#                                         lit fire, "lit forge")
 #   component: item count | item count   (one of these, used up; several
 #                                         component lines = all of them)
 # done
 #
 # Tools and components can be in your pack or on the ground next to you.
+#
+# Skill tiers: 0-1 anyone, 2 a trained hand (most roles can reach it), 3+
+# needs a book to raise the cap (Simple Structures, The DIY Handbook, Wild
+# Edibles, 23 Camping Tips...).
+
+# ---------------------------------------------------------------- basics
 
 recipe: rags
   category: basics
   result: rag 4
   time: 5
-  tool: pocket knife | hunting knife | combat knife | chef knife | machete
-  component: t shirt 1 | tarp 1 | dress shirt 1 | tank top 1
+  quality: cutting 1
+  component: t shirt 1 | tarp 1 | dress shirt 1 | tank top 1 | linen shirt 1 | jeans 1
+done
+
+recipe: tear rags by hand
+  category: basics
+  result: rag 2
+  time: 10
+  component: t shirt 1 | dress shirt 1 | tank top 1 | linen shirt 1
+done
+
+recipe: strip plant fibre
+  category: basics
+  result: plant fibre 4
+  time: 15
+  quality: cutting 1
+  component: tree branch 2
+done
+
+recipe: cordage
+  category: basics
+  result: cordage 1
+  time: 15
+  component: plant fibre 4
 done
 
 recipe: rope
@@ -26,14 +58,223 @@ recipe: rope
   result: rope 1
   time: 20
   skill: survival 1
-  component: rag 6
+  component: rag 6 | cordage 4
 done
+
+recipe: tool handle
+  category: basics
+  result: tool handle 1
+  time: 20
+  quality: cutting 1
+  component: chunk of wood 1 | tree branch 2
+done
+
+recipe: wooden needle
+  category: basics
+  result: wooden needle 2
+  time: 20
+  quality: cutting 1
+  near: fire
+  component: wood dowel 1 | chunk of wood 1
+done
+
+recipe: sewing kit
+  category: basics
+  result: sewing kit 1
+  time: 40
+  skill: mechanics 1
+  quality: hammering 1
+  quality: cutting 1
+  near: lit forge
+  component: scrap metal 1
+  component: cordage 2 | rag 2
+done
+
+recipe: fire drill
+  category: basics
+  result: fire drill 1
+  time: 15
+  component: tree branch 2 | chunk of wood 2
+  component: rag 2 | rope 1 | cordage 1
+done
+
+recipe: charcoal from a log
+  category: basics
+  result: charcoal 8
+  time: 120
+  skill: survival 1
+  near: fire
+  component: log 1
+done
+
+recipe: charcoal from wood
+  category: basics
+  result: charcoal 2
+  time: 45
+  near: fire
+  component: chunk of wood 2 | tree branch 4
+done
+
+recipe: nails from scrap (a box of 100)
+  category: basics
+  result: nails 1
+  time: 40
+  quality: hammering 2
+  component: scrap metal 3
+done
+
+recipe: ballistic panels from a vest
+  category: basics
+  result: ballistic panel 3
+  time: 30
+  quality: cutting 1
+  component: ballistic vest 1 | combat trousers 1
+done
+
+recipe: ceramic plates from a plate carrier
+  category: basics
+  result: ceramic plate 2
+  time: 15
+  quality: cutting 1
+  component: plate carrier 1
+done
+
+recipe: leather scraps
+  category: basics
+  result: leather scrap 4
+  time: 10
+  quality: cutting 1
+  component: leather jacket 1 | leather pants 1 | leather gloves 2 | boots 1 | oxfords 1 | holster 1
+done
+
+# ---------------------------------------------------------------- primitive
+# Nothing but what the island gives you: rocks, branches, fibre.
+
+recipe: stone knife
+  category: primitive
+  result: stone knife 1
+  time: 25
+  component: rock 2
+  component: tree branch 1 | tool handle 1
+  component: plant fibre 2 | cordage 1 | rag 1
+done
+
+recipe: stone hammer
+  category: primitive
+  result: stone hammer 1
+  time: 25
+  component: rock 1
+  component: tree branch 1 | tool handle 1
+  component: plant fibre 3 | cordage 1 | rag 1
+done
+
+recipe: stone axe
+  category: primitive
+  result: stone axe 1
+  time: 45
+  skill: survival 1
+  quality: cutting 1
+  quality: hammering 1
+  component: rock 2
+  component: tree branch 1 | tool handle 1
+  component: cordage 1 | plant fibre 5 | rope 1 | rag 2
+done
+
+recipe: digging stick
+  category: primitive
+  result: digging stick 1
+  time: 15
+  quality: cutting 1
+  near: fire
+  component: tree branch 1
+done
+
+recipe: wooden shovel
+  category: primitive
+  result: wooden shovel 1
+  time: 60
+  skill: survival 1
+  quality: cutting 1
+  quality: chopping 1
+  component: wood plank 1
+done
+
+recipe: wooden club
+  category: primitive
+  result: wooden club 1
+  time: 20
+  quality: cutting 1
+  component: chunk of wood 1 | log 1
+done
+
+recipe: wooden spear
+  category: primitive
+  result: wooden spear 1
+  time: 25
+  quality: cutting 1
+  component: tree branch 1 | wood dowel 1
+done
+
+recipe: stone spear
+  category: primitive
+  result: stone spear 1
+  time: 30
+  skill: survival 1
+  quality: hammering 1
+  component: wooden spear 1
+  component: rock 1
+  component: cordage 1 | plant fibre 3 | rag 1
+done
+
+recipe: short bow
+  category: primitive
+  result: short bow 1
+  time: 120
+  skill: survival 2
+  quality: cutting 2
+  component: tree branch 2 | wood plank 1
+  component: cordage 2 | rope 1
+done
+
+recipe: long bow
+  category: primitive
+  result: long bow 1
+  time: 240
+  skill: survival 3
+  skill: bows 2
+  quality: cutting 2
+  near: fire
+  component: log 1 | wood plank 2
+  component: cordage 3 | rope 1
+done
+
+recipe: wood arrows (10)
+  category: primitive
+  result: wood arrow 1
+  time: 40
+  skill: survival 1
+  quality: cutting 1
+  near: fire
+  component: wood dowel 2 | tree branch 3
+  component: plant fibre 2 | rag 1 | cordage 1
+done
+
+recipe: wood bolts (10)
+  category: primitive
+  result: wood bolt 1
+  time: 40
+  skill: survival 1
+  quality: cutting 1
+  component: wood dowel 2
+done
+
+# ---------------------------------------------------------------- wood
 
 recipe: chunk of wood
   category: wood
   result: chunk of wood 1
   time: 10
-  tool: hatchet | machete | large axe
+  quality: chopping 1
   component: tree branch 2
 done
 
@@ -41,7 +282,16 @@ recipe: planks from a log
   category: wood
   result: wood plank 4
   time: 40
-  tool: hatchet | large axe
+  quality: chopping 2
+  component: log 1
+done
+
+recipe: saw planks from a log
+  category: wood
+  result: wood plank 6
+  time: 50
+  skill: construction 1
+  quality: sawing 2
   component: log 1
 done
 
@@ -49,7 +299,7 @@ recipe: plank from scrap
   category: wood
   result: wood plank 1
   time: 15
-  tool: hatchet | large axe | machete
+  quality: chopping 1
   component: chunk of wood 2
 done
 
@@ -57,9 +307,407 @@ recipe: wood dowels
   category: wood
   result: wood dowel 2
   time: 15
-  tool: pocket knife | hunting knife | combat knife | chef knife
+  quality: cutting 1
   component: wood plank 1
 done
+
+recipe: baseball bat
+  category: wood
+  result: baseball bat 1
+  time: 60
+  skill: construction 1
+  quality: cutting 2
+  component: chunk of wood 1 | log 1 | table leg 1
+done
+
+recipe: nail bat
+  category: wood
+  result: nail bat 1
+  time: 15
+  quality: hammering 1
+  component: baseball bat 1 | wooden club 1
+  component: nails 12
+done
+
+recipe: crossbow
+  category: wood
+  result: crossbow 1
+  time: 240
+  skill: construction 2
+  skill: mechanics 2
+  quality: cutting 2
+  quality: sawing 2
+  quality: hammering 2
+  near: workbench
+  component: wood plank 2
+  component: rope 1 | cordage 3
+  component: steel bar 1 | scrap metal 4
+  component: nails 10 | wood dowel 4
+done
+
+# ---------------------------------------------------------------- smithing
+# Build a forge (*), feed it fuel (e), and work beside it and an anvil.  A
+# stone anvil does for rough work; fine blades need a real one.
+
+recipe: steel bar
+  category: smithing
+  result: steel bar 1
+  time: 45
+  skill: mechanics 1
+  quality: hammering 2
+  near: lit forge
+  near: anvil | stone anvil
+  component: scrap metal 4 | steel pipe 2 | metal pole 3
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: tongs
+  category: smithing
+  result: tongs 1
+  time: 60
+  skill: mechanics 1
+  quality: hammering 2
+  near: lit forge
+  near: anvil | stone anvil
+  component: scrap metal 3
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: nails (a box of 100)
+  category: smithing
+  result: nails 1
+  time: 60
+  skill: mechanics 1
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: hammer
+  category: smithing
+  result: hammer 1
+  time: 60
+  skill: mechanics 1
+  quality: hammering 1
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: tool handle 1
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: hatchet
+  category: smithing
+  result: hatchet 1
+  time: 90
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: tool handle 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: large axe
+  category: smithing
+  result: large axe 1
+  time: 150
+  skill: mechanics 3
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil
+  component: steel bar 2
+  component: wood plank 1 | tool handle 2
+  component: charcoal 3 | chunk of wood 5
+done
+
+recipe: hunting knife
+  category: smithing
+  result: hunting knife 1
+  time: 90
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: tool handle 1 | leather scrap 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: chef knife
+  category: smithing
+  result: chef knife 1
+  time: 90
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: tool handle 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: pocket knife
+  category: smithing
+  result: pocket knife 1
+  time: 120
+  skill: mechanics 3
+  quality: hammering 2
+  quality: tongs 1
+  quality: screwing 1
+  near: lit forge
+  near: anvil
+  component: steel bar 1
+  component: scrap metal 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: combat knife
+  category: smithing
+  result: combat knife 1
+  time: 180
+  skill: mechanics 4
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil
+  component: steel bar 2
+  component: leather scrap 2
+  component: charcoal 3 | chunk of wood 5
+done
+
+recipe: machete
+  category: smithing
+  result: machete 1
+  time: 150
+  skill: mechanics 3
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil
+  component: steel bar 2
+  component: tool handle 1
+  component: charcoal 3 | chunk of wood 5
+done
+
+recipe: forged sword
+  category: smithing
+  result: forged sword 1
+  time: 300
+  skill: mechanics 5
+  skill: cutting_weapons 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil
+  component: steel bar 4
+  component: leather scrap 2
+  component: tool handle 1
+  component: charcoal 5 | chunk of wood 8
+done
+
+recipe: steel spear
+  category: smithing
+  result: steel spear 1
+  time: 120
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: wooden spear 1 | wood dowel 2 | wood plank 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: sledgehammer
+  category: smithing
+  result: sledgehammer 1
+  time: 120
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 3
+  component: wood plank 1 | tool handle 2
+  component: charcoal 3 | chunk of wood 5
+done
+
+recipe: crowbar
+  category: smithing
+  result: crowbar 1
+  time: 90
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 2 | steel pipe 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: pickaxe
+  category: smithing
+  result: pickaxe 1
+  time: 150
+  skill: mechanics 3
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil
+  component: steel bar 2
+  component: wood plank 1 | tool handle 2
+  component: charcoal 3 | chunk of wood 5
+done
+
+recipe: shovel
+  category: smithing
+  result: shovel 1
+  time: 90
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: wood plank 1 | tool handle 2
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: spade
+  category: smithing
+  result: spade 1
+  time: 75
+  skill: mechanics 1
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: tool handle 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: hoe
+  category: smithing
+  result: hoe 1
+  time: 60
+  skill: mechanics 1
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1
+  component: wood plank 1 | tool handle 2
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: pitchfork
+  category: smithing
+  result: pitchfork 1
+  time: 90
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 2
+  component: wood plank 1 | tool handle 2
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: screwdriver
+  category: smithing
+  result: screwdriver 1
+  time: 60
+  skill: mechanics 2
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: scrap metal 2
+  component: tool handle 1
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: wrench
+  category: smithing
+  result: wrench 1
+  time: 120
+  skill: mechanics 3
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil
+  component: steel bar 1
+  component: scrap metal 2
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: hand saw
+  category: smithing
+  result: hand saw 1
+  time: 120
+  skill: mechanics 3
+  quality: hammering 2
+  quality: tongs 1
+  quality: cutting 2
+  near: lit forge
+  near: anvil
+  component: steel bar 1
+  component: tool handle 1
+  component: charcoal 2 | chunk of wood 3
+done
+
+recipe: steel arrows (10)
+  category: smithing
+  result: steel arrow 1
+  time: 60
+  skill: mechanics 1
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: wood arrow 10
+  component: scrap metal 2
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: steel bolts (10)
+  category: smithing
+  result: steel bolt 1
+  time: 60
+  skill: mechanics 1
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: wood bolt 10
+  component: scrap metal 3
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: knife spear
+  category: primitive
+  result: knife spear 1
+  time: 20
+  skill: survival 1
+  component: hunting knife 1 | combat knife 1 | chef knife 1 | pocket knife 1 | stone knife 1
+  component: wooden spear 1 | wood dowel 1 | steel pipe 1 | metal pole 1
+  component: cordage 2 | rope 1 | rag 3
+done
+
+# ---------------------------------------------------------------- medicine
 
 recipe: bandages
   category: medicine
@@ -78,88 +726,242 @@ recipe: first aid kit
   component: plastic bag 1 | paper box 1
 done
 
+# ---------------------------------------------------------------- food
+
 recipe: cooked fish
   category: food
   result: cooked fish 1
   time: 10
-  tool: lighter
+  quality: fire 1
   component: raw fish 1
 done
+
+recipe: cook fish over a fire
+  category: food
+  result: cooked fish 1
+  time: 15
+  near: fire
+  component: raw fish 1
+done
+
+recipe: cook meat over a fire
+  category: food
+  result: cooked meat 1
+  time: 20
+  near: fire
+  component: raw meat 1
+done
+
+recipe: cook crab
+  category: food
+  result: cooked crab 1
+  time: 15
+  near: fire
+  component: crab meat 1
+done
+
+recipe: smoke fish
+  category: food
+  result: smoked fish 1
+  time: 120
+  skill: cooking 1
+  near: fire
+  component: raw fish 2
+done
+
+recipe: smoke meat
+  category: food
+  result: smoked meat 1
+  time: 120
+  skill: cooking 1
+  near: fire
+  component: raw meat 2
+done
+
+recipe: fried fish
+  category: food
+  result: fried fish 1
+  time: 20
+  skill: cooking 2
+  quality: frying 1
+  near: fire
+  component: raw fish 1
+  component: flour 1
+done
+
+recipe: fish soup
+  category: food
+  result: fish soup 1
+  time: 40
+  skill: cooking 1
+  quality: boiling 1
+  near: fire
+  component: raw fish 2 | crab meat 2
+  component: water 1
+done
+
+recipe: meat stew
+  category: food
+  result: meat stew 1
+  time: 60
+  skill: cooking 2
+  quality: boiling 1
+  near: fire
+  component: raw meat 2 | cooked meat 2
+  component: beans 1 | dry rice 2 | tomatoes 1 | pressed potato 1
+  component: water 1
+done
+
+recipe: cooked rice
+  category: food
+  result: cooked rice 1
+  time: 25
+  quality: boiling 1
+  near: fire
+  component: dry rice 2
+  component: water 1
+done
+
+recipe: cooked pasta
+  category: food
+  result: cooked pasta 1
+  time: 20
+  quality: boiling 1
+  near: fire
+  component: dry pasta 2
+  component: water 1
+done
+
+recipe: flatbread
+  category: food
+  result: flatbread 1
+  time: 25
+  skill: cooking 1
+  near: fire
+  component: flour 2
+  component: water 1
+done
+
+recipe: hardtack
+  category: food
+  result: hardtack 1
+  time: 60
+  skill: cooking 1
+  near: fire
+  component: flour 3
+  component: water 1
+done
+
+recipe: fruit pie
+  category: food
+  result: fruit pie 1
+  time: 60
+  skill: cooking 3
+  quality: frying 1
+  near: fire
+  component: flour 2
+  component: apple 2 | pear 2 | cherries 2 | plums 2 | blueberries 2 | prickly pear 3
+  component: water 1
+done
+
+recipe: hot tea
+  category: food
+  result: hot tea 1
+  time: 10
+  quality: boiling 1
+  near: fire
+  component: dry tea 1
+  component: water 1
+done
+
+recipe: hot coffee
+  category: food
+  result: hot coffee 1
+  time: 10
+  quality: boiling 1
+  near: fire
+  component: dry coffee 1
+  component: water 1
+done
+
+# ---------------------------------------------------------------- boat
 
 recipe: hull patch
   category: boat
   result: hull patch 1
   time: 30
-  tool: hammer
+  quality: hammering 2
   component: wood plank 2
-  component: nails 10
+  component: nails 10 | wood dowel 6
   component: tarp 1 | rag 4
 done
 
 recipe: cargo locker
-  category: boat parts
+  category: boat
   result: cargo locker 1
   time: 60
   skill: construction 1
-  tool: hammer
+  quality: hammering 2
   component: wood plank 6
-  component: nails 20
+  component: nails 20 | wood dowel 10
 done
 
 recipe: armor plate
-  category: boat parts
+  category: boat
   result: armor plate 1
   time: 90
   skill: mechanics 2
-  tool: hammer
+  quality: hammering 2
   tool: wrench | screwdriver
-  component: steel pipe 2 | metal pole 3
+  component: steel bar 2 | steel pipe 2 | metal pole 3
   component: wood plank 2
   component: nails 10
 done
 
 recipe: fishing net
-  category: boat parts
+  category: boat
   result: fishing net 1
   time: 45
   skill: survival 1
-  tool: pocket knife | hunting knife | combat knife | chef knife
-  component: rope 3
-  component: rag 4
+  quality: cutting 1
+  component: rope 3 | cordage 10
+  component: rag 4 | cordage 4
 done
 
 recipe: deck lantern
-  category: boat parts
+  category: boat
   result: deck lantern 1
   time: 20
   skill: electronics 1
-  tool: screwdriver
+  quality: screwing 1
   component: flashlight 1
   component: batteries 1
   component: glass bottle 1 | plastic bottle 1
-  component: rope 1
+  component: rope 1 | cordage 2
 done
 
 recipe: bunk
-  category: boat parts
+  category: boat
   result: bunk 1
   time: 45
-  tool: hammer
+  quality: hammering 2
   component: wood plank 4
-  component: nails 10
-  component: rag 4
+  component: nails 10 | wood dowel 6
+  component: rag 4 | wool blanket 1
 done
 
 recipe: solar still
-  category: boat parts
+  category: boat
   result: solar still 1
   time: 30
   skill: survival 2
-  tool: pocket knife | hunting knife | combat knife | chef knife
+  quality: cutting 1
   component: plastic bottle 2
   component: tarp 1
-  component: rope 1
+  component: rope 1 | cordage 2
 done
+
+# ---------------------------------------------------------------- clothes
 
 recipe: rag wraps
   category: clothes
@@ -179,7 +981,7 @@ recipe: rag hood
   category: clothes
   result: rag hood 1
   time: 20
-  tool: sewing kit
+  quality: sewing 1
   component: rag 4
 done
 
@@ -188,7 +990,7 @@ recipe: patchwork cloak
   result: patchwork cloak 1
   time: 60
   skill: survival 1
-  tool: sewing kit
+  quality: sewing 1
   component: rag 12
 done
 
@@ -196,15 +998,23 @@ recipe: tarp poncho
   category: clothes
   result: tarp poncho 1
   time: 15
-  tool: pocket knife | hunting knife | combat knife | chef knife | machete
+  quality: cutting 1
   component: tarp 1
+done
+
+recipe: work gloves
+  category: clothes
+  result: work gloves 1
+  time: 30
+  quality: sewing 1
+  component: rag 4 | leather scrap 2
 done
 
 recipe: wool socks
   category: clothes
   result: wool socks 2
   time: 45
-  tool: sewing kit
+  quality: sewing 1
   component: wool blanket 1
 done
 
@@ -212,7 +1022,15 @@ recipe: wool hat
   category: clothes
   result: wool hat 1
   time: 40
-  tool: sewing kit
+  quality: sewing 1
+  component: wool blanket 1
+done
+
+recipe: wool mittens
+  category: clothes
+  result: wool mittens 1
+  time: 40
+  quality: sewing 1
   component: wool blanket 1
 done
 
@@ -221,7 +1039,7 @@ recipe: blanket coat
   result: blanket coat 1
   time: 120
   skill: survival 2
-  tool: sewing kit
+  quality: sewing 1
   component: wool blanket 3
 done
 
@@ -230,47 +1048,92 @@ recipe: oilskin coat
   result: oilskin coat 1
   time: 150
   skill: survival 3
-  tool: sewing kit
+  quality: sewing 2
   component: tarp 2
   component: wool blanket 1
 done
 
-recipe: nails from scrap
-  category: basics
-  result: nails 1
+recipe: sou'wester
+  category: clothes
+  result: sou'wester 1
+  time: 60
+  skill: survival 2
+  quality: sewing 2
+  component: tarp 1
+done
+
+# ---------------------------------------------------------------- leather
+
+recipe: holster
+  category: leather
+  result: holster 1
   time: 40
-  tool: hammer
-  component: scrap metal 3
+  skill: survival 1
+  quality: sewing 1
+  quality: cutting 1
+  component: leather scrap 3
 done
 
-recipe: fire drill
-  category: basics
-  result: fire drill 1
-  time: 15
-  component: tree branch 2 | chunk of wood 2
-  component: rag 2 | rope 1
+recipe: leather gloves
+  category: leather
+  result: leather gloves 1
+  time: 60
+  skill: survival 2
+  quality: sewing 1
+  quality: cutting 1
+  component: leather scrap 4
 done
 
-recipe: ballistic panels from a vest
-  category: basics
-  result: ballistic panel 3
-  time: 30
-  tool: pocket knife | hunting knife | combat knife | chef knife | machete
-  component: ballistic vest 1 | combat trousers 1
+recipe: backpack
+  category: leather
+  result: backpack 1
+  time: 120
+  skill: survival 2
+  quality: sewing 2
+  quality: cutting 1
+  component: leather scrap 6 | tarp 2
+  component: cordage 2 | rope 1
 done
 
-recipe: ceramic plates from a plate carrier
-  category: basics
-  result: ceramic plate 2
-  time: 15
-  tool: pocket knife | hunting knife | combat knife | chef knife | machete
-  component: plate carrier 1
+recipe: boots
+  category: leather
+  result: boots 1
+  time: 150
+  skill: survival 3
+  quality: sewing 2
+  quality: cutting 2
+  component: leather scrap 8
 done
 
-recipe: leather scraps
-  category: basics
-  result: leather scrap 4
-  time: 10
-  tool: pocket knife | hunting knife | combat knife | chef knife | machete
-  component: leather jacket 1 | leather pants 1 | leather gloves 2 | boots 1 | oxfords 1 | holster 1
+recipe: leather pants
+  category: leather
+  result: leather pants 1
+  time: 180
+  skill: survival 3
+  quality: sewing 2
+  quality: cutting 2
+  component: leather scrap 10
+done
+
+recipe: leather jacket
+  category: leather
+  result: leather jacket 1
+  time: 240
+  skill: survival 4
+  quality: sewing 2
+  quality: cutting 2
+  component: leather scrap 12
+done
+
+recipe: cooking pot
+  category: smithing
+  result: cooking pot 1
+  time: 75
+  skill: mechanics 1
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1 | scrap metal 5
+  component: charcoal 1 | chunk of wood 2
 done

@@ -892,6 +892,7 @@ void Game::track_goals()
   if (aboard && wt != last_goal_tile) {
     if (last_goal_tile.x >= 0) {
       player->check_mission(MISSION_SAIL, "league");
+      if (at_helm) player->practice_skill(SKILL_DRIVING, 2);   // seamanship
     }
   }
   last_goal_tile = aboard ? wt : Point(-1, -1);

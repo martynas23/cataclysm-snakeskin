@@ -74,6 +74,10 @@ struct Skill_set
   std::string save_data();
   void load_data(std::istream& data);
 
+// Snakeskin: practice from doing things (Entity::practice_skill); a skill goes
+// up when its practice reaches improve_cost.  Saved in its own block.
+  int practice[SKILL_MAX];
+
 private:
   int     level[SKILL_MAX];
   int max_level[SKILL_MAX];

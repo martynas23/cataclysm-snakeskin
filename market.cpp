@@ -360,13 +360,6 @@ const Ware WARES[] = {
   { "tarp",          15, 0 },
   { "plastic bottle", 3, 0 },
   { "batteries",      6, 0 },
-  { "hammer",        25, 0 },
-  { "screwdriver",   12, 0 },
-  { "wrench",        20, 0 },
-  { "shovel",        25, 0 },
-  { "steel pipe",    14, (1 << FACTION_TRADERS) },
-  { "hatchet",       30, 0 },
-  { "machete",       45, 0 },
   { "9mm",           40, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
                          (1 << FACTION_BANDITS) },
   { "Glock 19",     220, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
@@ -414,6 +407,39 @@ int ware_price(const Ware &w, Faction_type ft)
 }
 const int NUM_WARES = sizeof(WARES) / sizeof(WARES[0]);
 
+// Snakeskin: the tools page (Tab): blades, tools and smithing stock
+const Ware TOOLS[] = {
+  { "pocket knife",   12, 0 },
+  { "hunting knife",  35, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) |
+                          (1 << FACTION_MILITARY) },
+  { "hammer",         25, 0 },
+  { "screwdriver",    12, 0 },
+  { "wrench",         20, 0 },
+  { "hand saw",       22, 0 },
+  { "shovel",         25, 0 },
+  { "pickaxe",        40, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) },
+  { "crowbar",        25, 0 },
+  { "hatchet",        30, 0 },
+  { "large axe",      55, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
+  { "machete",        45, 0 },
+  { "sewing kit",     15, 0 },
+  { "cooking pot",    18, 0 },
+  { "steel pipe",     14, (1 << FACTION_TRADERS) },
+  { "scrap metal",     4, 0 },
+  { "steel bar",      12, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) },
+  { "charcoal",        3, 0 },
+  { "leather scrap",   6, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
+  { "wood arrow",     10, (1 << FACTION_NOMADS) | (1 << FACTION_SETTLERS) },
+  { "short bow",      60, (1 << FACTION_NOMADS) },
+  { "Simple Structures", 35, 0 },
+  { "The DIY Handbook",  35, 0 },
+  { "How to Fix Anything", 70, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) },
+  { "23 Camping Tips",   30, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) |
+                             (1 << FACTION_FAITH) },
+  { "Orienteering and You", 60, (1 << FACTION_NOMADS) | (1 << FACTION_TRADERS) },
+};
+const int NUM_TOOLS = sizeof(TOOLS) / sizeof(TOOLS[0]);
+
 // Snakeskin: the outfitter's second page (Tab): clothes for the weather
 const Ware CLOTHES[] = {
   { "t shirt",         5, 0 }, { "wool sweater",   30, 0 },
@@ -428,7 +454,7 @@ const Ware CLOTHES[] = {
   { "fisherman's sweater", 45, 0 }, { "wool socks",      6, 0 },
   { "long johns",     20, 0 }, { "straw hat",       6, 0 },
   { "linen shirt",    10, 0 }, { "wetsuit",       120, (1 << FACTION_TRADERS) | (1 << FACTION_NOMADS) },
-  { "sewing kit",     15, 0 }, { "wool blanket",   20, 0 },
+  { "wool blanket",   20, 0 },
 };
 const int NUM_CLOTHES = sizeof(CLOTHES) / sizeof(CLOTHES[0]);
 
@@ -448,6 +474,11 @@ int Game::item_value(Item &it)
   for (int i = 0; i < NUM_CLOTHES; i++) {
     if (n == CLOTHES[i].item) {
       return std::max(1, CLOTHES[i].price / 2) * each;
+    }
+  }
+  for (int i = 0; i < NUM_TOOLS; i++) {
+    if (n == TOOLS[i].item) {
+      return std::max(1, TOOLS[i].price / 2) * each;
     }
   }
   if (it.get_item_class() == ITEM_CLASS_MISC && it.get_type()) {
@@ -478,11 +509,13 @@ void Game::outfitter_menu(int s)
   Faction_type ft = h.factions[set.faction].type;
   int markup = 100;                     // see ware_price for who's cheap at what
   std::vector<int> stock;
-  bool clothes = false;                 // Tab: provisions <-> clothes
+  int page = 0;                         // Tab: provisions -> tools -> clothes
+  const char* PAGE_NAMES[] = { "provisions", "tools", "clothes" };
   const Ware* WARES = ::WARES;
   while (true) {
-    WARES = clothes ? CLOTHES : ::WARES;
-    int count = clothes ? NUM_CLOTHES : NUM_WARES;
+    bool clothes = (page == 2);
+    WARES = page == 2 ? CLOTHES : page == 1 ? TOOLS : ::WARES;
+    int count = page == 2 ? NUM_CLOTHES : page == 1 ? NUM_TOOLS : NUM_WARES;
     stock.clear();
     for (int i = 0; i < count; i++) {
       if (WARES[i].faction_mask == 0 || (WARES[i].faction_mask & (1 << ft))) {
@@ -494,7 +527,8 @@ void Game::outfitter_menu(int s)
     w.clear();
     put(w, 1, 0, h.factions[set.faction].color, "OUTFITTER - " + set.name);
     put(w, 1, 1, c_yellow, "Cash $" + num(cash));
-    put(w, 1, 3, c_white, clothes ? "FOR SALE - CLOTHES" : "FOR SALE");
+    put(w, 1, 3, c_white, clothes ? "FOR SALE - CLOTHES" :
+                          page == 1 ? "FOR SALE - TOOLS" : "FOR SALE");
 // Two columns of wares (a-z)
     for (int k = 0; k < stock.size() && k < 26; k++) {
       int col = k / 16, row = k % 16;
@@ -518,7 +552,7 @@ void Game::outfitter_menu(int s)
       put(w, 1, 22, note_col, note);
     }
     put(w, 1, 24, c_dkgray, std::string("a-z: buy   A-P: sell from your pack   Tab: ") +
-        (clothes ? "provisions" : "clothes") + "   Esc: back");
+        PAGE_NAMES[(page + 1) % 3] + "   Esc: back");
     w.refresh();
     long ch = input();
     note = "";
@@ -526,7 +560,7 @@ void Game::outfitter_menu(int s)
       return;
     }
     if (ch == '\t') {
-      clothes = !clothes;
+      page = (page + 1) % 3;
       continue;
     }
     if (ch >= 'a' && ch < 'a' + (int)std::min((int)stock.size(), 26)) {
@@ -544,6 +578,7 @@ void Game::outfitter_menu(int s)
         continue;
       }
       cash -= p;
+      player->practice_skill(SKILL_BARTER, 1 + p / 40);
       note = std::string("Bought ") + wr.item + " for $" + num(p) + ".";
       note_col = c_ltgreen;
     } else if (ch >= 'A' && ch < 'A' + (int)inv.size()) {
@@ -552,6 +587,7 @@ void Game::outfitter_menu(int s)
       std::string n = inv[k].get_name_full();
       inv.erase(inv.begin() + k);
       cash += p;
+      player->practice_skill(SKILL_BARTER, 1 + p / 40);
       note = "Sold " + n + " for $" + num(p) + ".";
       note_col = c_ltgreen;
     }

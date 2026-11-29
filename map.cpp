@@ -2199,7 +2199,14 @@ bool Map::add_field(Field field, int x, int y, int z)
   if (tile->has_field()) {
 // We can combine fields of the same type
     tile->field += field;
-    field_points.push_back( Tripoint(x, y, (z == 999 ? posz : z)) );
+// Snakeskin: the tile is listed already - listing it again processed the field
+// once more every turn (a fed hearth burned down twice as fast)
+    Tripoint here(x, y, (z == 999 ? posz : z));
+    bool listed = false;
+    for (int i = 0; i < field_points.size() && !listed; i++) {
+      listed = (field_points[i] == here);
+    }
+    if (!listed) field_points.push_back(here);
     return true;
   }
   if (tile->move_cost() == 0 && !field.has_flag(FIELD_FLAG_SOLID)) {

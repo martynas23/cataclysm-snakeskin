@@ -4,7 +4,9 @@
 # construction: <name>
 #   category: <heading the menu groups it under>
 #   time: <minutes>
-#   skill: <skill data name> <level>   (optional)
+#   skill: <skill data name> <level>   (optional; several lines = all)
+#   quality: <tool quality> <level>    (see data/qualities.dat)
+#   near: a | b                        (stand beside one, as in recipes.dat)
 #   tool: a | b                        (as in recipes.dat)
 #   component: item count | item count
 #   needs: ground | water | shallows | window | window_frame | door_frame |
@@ -24,7 +26,7 @@ construction: plank wall
   category: walls
   time: 60
   skill: construction 1
-  tool: hammer
+  quality: hammering 2
   component: wood plank 6
   component: nails 20 | wood dowel 10
   needs: ground
@@ -34,8 +36,8 @@ done
 construction: log wall
   category: walls
   time: 90
-  skill: construction 1
-  tool: hatchet | large axe
+  skill: construction 2
+  quality: chopping 1
   component: log 3
   component: rope 1
   needs: ground
@@ -45,7 +47,7 @@ done
 construction: half wall of planks
   category: walls
   time: 30
-  tool: hammer
+  quality: hammering 1
   component: wood plank 3
   component: nails 10 | wood dowel 5
   needs: ground
@@ -55,7 +57,7 @@ done
 construction: dry-stone wall
   category: walls
   time: 90
-  skill: construction 1
+  skill: construction 2
   component: rock 12
   needs: ground
   terrain: stone wall
@@ -64,6 +66,7 @@ done
 construction: low stone wall
   category: walls
   time: 45
+  skill: construction 1
   component: rock 6
   needs: ground
   terrain: short stone wall
@@ -72,7 +75,7 @@ done
 construction: door frame
   category: walls
   time: 25
-  tool: hammer
+  quality: hammering 1
   component: wood plank 2
   component: nails 6 | wood dowel 4
   needs: ground
@@ -82,7 +85,7 @@ done
 construction: window frame
   category: walls
   time: 25
-  tool: hammer
+  quality: hammering 1
   component: wood plank 2
   component: nails 6 | wood dowel 4
   needs: ground
@@ -92,7 +95,7 @@ done
 construction: picket fence
   category: walls
   time: 30
-  tool: hammer
+  quality: hammering 1
   component: wood plank 3
   component: nails 6 | wood dowel 4
   needs: ground
@@ -102,7 +105,7 @@ done
 construction: stockade fence
   category: walls
   time: 45
-  tool: hatchet | large axe
+  quality: chopping 1
   component: log 2 | chunk of wood 6
   component: rope 1
   needs: ground
@@ -112,7 +115,7 @@ done
 construction: brushwood fence
   category: walls
   time: 30
-  tool: pocket knife | hunting knife | combat knife | machete | hatchet
+  quality: cutting 1
   component: tree branch 6
   component: rope 1
   needs: ground
@@ -125,7 +128,7 @@ construction: door
   category: doors
   time: 45
   skill: construction 1
-  tool: hammer
+  quality: hammering 2
   component: wood plank 4
   component: nails 12 | wood dowel 6
   needs: ground
@@ -135,7 +138,8 @@ done
 construction: hang a door in a frame
   category: doors
   time: 30
-  tool: hammer
+  skill: construction 1
+  quality: hammering 2
   component: wood plank 4
   component: nails 12 | wood dowel 6
   needs: door_frame
@@ -145,8 +149,8 @@ done
 construction: glaze a window
   category: doors
   time: 30
-  skill: construction 1
-  tool: hammer
+  skill: construction 2
+  quality: hammering 2
   component: pane of glass 1
   component: nails 4 | wood dowel 2
   needs: window_frame
@@ -156,7 +160,7 @@ done
 construction: shutter a window frame
   category: doors
   time: 20
-  tool: hammer
+  quality: hammering 1
   component: wood plank 2
   component: nails 8 | wood dowel 4
   needs: window_frame
@@ -166,7 +170,7 @@ done
 construction: board up a window
   category: doors
   time: 20
-  tool: hammer
+  quality: hammering 1
   component: wood plank 2
   component: nails 8 | wood dowel 4
   needs: window
@@ -178,7 +182,8 @@ done
 construction: plank floor
   category: floors
   time: 30
-  tool: hammer
+  skill: construction 1
+  quality: hammering 2
   component: wood plank 3
   component: nails 10 | wood dowel 5
   needs: ground
@@ -207,8 +212,8 @@ done
 construction: wooden pier
   category: harbor
   time: 60
-  skill: construction 1
-  tool: hammer
+  skill: construction 2
+  quality: hammering 2
   component: wood plank 4
   component: nails 12 | wood dowel 6
   component: rope 1
@@ -219,8 +224,8 @@ done
 construction: log pier
   category: harbor
   time: 90
-  skill: construction 1
-  tool: hatchet | large axe
+  skill: construction 2
+  quality: chopping 1
   component: log 2
   component: rope 2
   needs: water
@@ -230,7 +235,8 @@ done
 construction: fill in the shallows
   category: harbor
   time: 90
-  tool: shovel
+  skill: construction 1
+  quality: digging 2
   component: rock 10
   needs: shallows
   terrain: dirt
@@ -241,7 +247,7 @@ done
 construction: storage crate
   category: furniture
   time: 30
-  tool: hammer
+  quality: hammering 1
   component: wood plank 4
   component: nails 8 | wood dowel 4
   needs: ground
@@ -251,7 +257,8 @@ done
 construction: table
   category: furniture
   time: 40
-  tool: hammer
+  skill: construction 1
+  quality: hammering 2
   component: wood plank 4
   component: nails 10 | wood dowel 5
   needs: ground
@@ -261,7 +268,7 @@ done
 construction: wooden chair
   category: furniture
   time: 25
-  tool: hammer
+  quality: hammering 1
   component: wood plank 2
   component: nails 6 | wood dowel 3
   needs: ground
@@ -271,7 +278,7 @@ done
 construction: bench
   category: furniture
   time: 30
-  tool: hammer
+  quality: hammering 1
   component: wood plank 3
   component: nails 8 | wood dowel 4
   needs: ground
@@ -281,7 +288,8 @@ done
 construction: shelves
   category: furniture
   time: 40
-  tool: hammer
+  skill: construction 1
+  quality: hammering 2
   component: wood plank 4
   component: nails 10 | wood dowel 5
   needs: ground
@@ -291,7 +299,8 @@ done
 construction: counter
   category: furniture
   time: 45
-  tool: hammer
+  skill: construction 2
+  quality: hammering 2
   component: wood plank 5
   component: nails 12 | wood dowel 6
   needs: ground
@@ -301,7 +310,8 @@ done
 construction: makeshift bed
   category: furniture
   time: 40
-  tool: hammer
+  skill: construction 1
+  quality: hammering 2
   component: wood plank 3
   component: rag 6 | wool blanket 1
   component: nails 8 | wood dowel 4
@@ -330,7 +340,9 @@ done
 construction: wood stove
   category: furniture
   time: 90
-  tool: hammer
+  skill: construction 2
+  skill: mechanics 1
+  quality: hammering 2
   component: scrap metal 8
   component: nails 6 | wood dowel 6
   needs: ground
@@ -340,6 +352,7 @@ done
 construction: stone fireplace
   category: furniture
   time: 120
+  skill: construction 2
   component: rock 14
   needs: ground
   terrain: fireplace
@@ -350,7 +363,7 @@ done
 construction: dig a pit
   category: earthworks
   time: 60
-  tool: shovel
+  quality: digging 1
   needs: ground
   terrain: hole
 done
@@ -358,7 +371,7 @@ done
 construction: fill a pit
   category: earthworks
   time: 30
-  tool: shovel
+  quality: digging 1
   needs: hole
   terrain: dirt
 done
@@ -366,7 +379,7 @@ done
 construction: pile up earth
   category: earthworks
   time: 30
-  tool: shovel
+  quality: digging 1
   needs: ground
   terrain: dirt mound
 done
@@ -375,8 +388,9 @@ done
 
 construction: chop down a tree
   category: salvage
+  practice: survival
   time: 45
-  tool: hatchet | large axe
+  quality: chopping 1
   needs: tree
   terrain: dirt
   yields: log 1 | tree branch 3
@@ -384,17 +398,18 @@ done
 
 construction: cut brush
   category: salvage
+  practice: survival
   time: 15
-  tool: pocket knife | hunting knife | combat knife | machete | hatchet
+  quality: cutting 1
   needs: brush
   terrain: grass
-  yields: tree branch 2
+  yields: tree branch 2 | plant fibre 3
 done
 
 construction: break up a boulder
   category: salvage
   time: 60
-  tool: sledgehammer | pickaxe
+  quality: mining 2
   needs: boulder
   terrain: dirt
   yields: rock 8
@@ -403,7 +418,7 @@ done
 construction: clear rubble
   category: salvage
   time: 30
-  tool: shovel
+  quality: digging 1
   needs: rubble
   terrain: dirt
   yields: rock 3
@@ -412,7 +427,7 @@ done
 construction: knock down a stone wall
   category: salvage
   time: 60
-  tool: sledgehammer | pickaxe
+  quality: mining 2
   needs: stone_wall
   terrain: dirt
   yields: rock 8
@@ -421,7 +436,7 @@ done
 construction: tear down a wooden wall
   category: salvage
   time: 40
-  tool: hammer | crowbar
+  quality: prying 1
   needs: wood_wall
   terrain: dirt
   yields: wood plank 3 | nails 10
@@ -430,7 +445,7 @@ done
 construction: take out a window
   category: salvage
   time: 20
-  tool: hammer | screwdriver | crowbar
+  quality: prying 1
   needs: window
   terrain: window frame
   yields: pane of glass 1
@@ -439,7 +454,7 @@ done
 construction: take a door off
   category: salvage
   time: 25
-  tool: hammer | screwdriver | crowbar
+  quality: prying 1
   needs: door
   terrain: door frame
   yields: wood plank 3 | scrap metal 1
@@ -448,7 +463,7 @@ done
 construction: pull up floorboards
   category: salvage
   time: 30
-  tool: hammer | crowbar
+  quality: prying 1
   needs: wood_floor
   terrain: dirt
   yields: wood plank 2 | nails 6
@@ -457,7 +472,82 @@ done
 construction: break up wooden furniture
   category: salvage
   time: 20
-  tool: hammer | crowbar | hatchet
+  quality: hammering 1
   needs: wood_furniture
   yields: wood plank 2 | nails 5
+done
+
+# ---------------------------------------------------------------- workshop
+# Snakeskin: places to make things.  A forge is a hearth: light it and feed
+# it like a stove (e).  Smithing recipes (&) want you beside a lit forge and
+# an anvil.
+
+construction: workbench
+  category: workshop
+  time: 60
+  skill: construction 1
+  quality: hammering 2
+  component: wood plank 6
+  component: nails 16 | wood dowel 8
+  needs: ground
+  terrain: workbench
+done
+
+construction: rough workbench
+  category: workshop
+  time: 45
+  quality: hammering 1
+  quality: chopping 1
+  component: log 1 | wood plank 5
+  component: rope 1 | cordage 3 | wood dowel 6
+  needs: ground
+  terrain: workbench
+done
+
+construction: forge
+  category: workshop
+  time: 120
+  skill: construction 2
+  quality: digging 1
+  component: rock 16
+  component: scrap metal 4 | wood plank 4
+  needs: ground
+  terrain: forge
+done
+
+construction: stone anvil
+  category: workshop
+  time: 60
+  skill: construction 1
+  quality: hammering 1
+  component: rock 10
+  needs: ground
+  terrain: stone anvil
+done
+
+construction: anvil
+  category: workshop
+  time: 180
+  skill: mechanics 2
+  skill: construction 1
+  quality: hammering 2
+  near: lit forge
+  component: scrap metal 24 | steel bar 6
+  component: charcoal 6 | chunk of wood 10
+  needs: ground
+  terrain: anvil
+done
+
+# ---------------------------------------------------------------- walls
+
+construction: log palisade
+  category: walls
+  time: 180
+  skill: construction 3
+  quality: chopping 2
+  quality: digging 1
+  component: log 4
+  component: rope 2 | cordage 6
+  needs: ground
+  terrain: log palisade
 done

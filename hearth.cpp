@@ -17,6 +17,7 @@ namespace {
 struct Fuel { const char* item; int turns; const char* label; };
 const Fuel FUELS[] = {
   { "log",           1800, "a log (three hours)" },
+  { "charcoal",       900, "charcoal (an hour and a half)" },
   { "wood plank",     600, "a plank (an hour)" },
   { "chunk of wood",  400, "a chunk of wood (forty minutes)" },
   { "tree branch",    250, "a branch (twenty-five minutes)" },
@@ -40,7 +41,8 @@ std::string hours_text(int turns)
 
 bool Game::is_hearth(const std::string &terrain)
 {
-  return terrain == "wood stove" || terrain == "fireplace" || terrain == "fire pit";
+  return terrain == "wood stove" || terrain == "fireplace" || terrain == "fire pit" ||
+         terrain == "forge";
 }
 
 // Turns of fire left on a hearth tile, 0 if it's cold
@@ -71,7 +73,7 @@ bool Game::tend_hearth(Tripoint t)
   }
   std::vector<int> have;
   for (int i = 0; i < NFUELS; i++) {
-    if (quest_item_count(player, FUELS[i].item) > 0) have.push_back(i);
+    if (have_amount(FUELS[i].item) > 0) have.push_back(i);   // pack or ground beside you
   }
   if (have.empty()) {
     add_msg(lit ? "You have nothing to feed the fire." : "You have nothing to burn.");
@@ -96,7 +98,7 @@ bool Game::tend_hearth(Tripoint t)
     add_msg("The %s is full; the fire has all it can take.", ter.c_str());
     return true;
   }
-  quest_take_items(player, FUELS[pick].item, 1);
+  use_amount(FUELS[pick].item, 1);
   Field fire(ft, 0, "you");
   fire.set_duration(FUELS[pick].turns);
   map->add_field(fire, t);

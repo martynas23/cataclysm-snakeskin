@@ -1387,7 +1387,9 @@ bool standing_plant(const std::string &ter)
 {
   return is_tree_name(ter) || ter == "underbrush" || ter == "blueberry bush" ||
          ter == "stump" || ter == "tall grass" || ter == "hedge" || ter == "heather" ||
-         ter == "boulder";
+         ter == "boulder" ||
+// Snakeskin: workshop pieces stand on the ground too (their sprites have none)
+         ter == "forge" || ter == "anvil" || ter == "stone anvil" || ter == "workbench";
 }
 
 // The commonest open ground next to (x, y): "grass", "sand", "ash" or "dirt"

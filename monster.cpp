@@ -213,6 +213,19 @@ void Monster::drop_loot()
                          "MRE (meat)" };
   const char* blades[] = { "machete", "combat knife", "hunting knife", "pocket knife" };
   const char* booze[] = { "whisky", "rum", "vodka", "cigarettes" };
+// Snakeskin: animals are meat (cook it over a fire, data/recipes.dat)
+  {
+    bool crab = n.find("crab") != std::string::npos;
+    int lo = 0, hi = 0;
+    if (n.find("rabbit") != std::string::npos) { lo = 1; hi = 2; }
+    else if (n == "dog" || n == "demented dog") { lo = 2; hi = 3; }
+    else if (n == "hermit crab") { lo = 1; hi = 1; }
+    else if (n == "giant crab") { lo = 2; hi = 4; }
+    else if (n == "gargantuan crab") { lo = 5; hi = 8; }
+    const Loot meat = { crab ? "crab meat" : "raw meat", 100 };
+    for (int k = rng(lo, hi); k > 0; k--) drop_from(&meat, 1, pos);
+    if (hi > 0) return;
+  }
 // The dead were people once: what they died in, and what was in their pockets
   std::string genus = (type->genus ? type->genus->name : "");
   if (genus == "zombies" || n.find("drowned") != std::string::npos) {

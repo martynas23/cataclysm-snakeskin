@@ -376,7 +376,7 @@ bool Game::grave_interact(Tripoint t)
   if (ch != 'a' && ch != 'A') {
     return true;
   }
-  if (quest_item_count(player, "shovel") <= 0 && quest_item_count(player, "spade") <= 0) {
+  if (best_quality("digging") < 2) {   // a spade or shovel (data/qualities.dat)
     add_msg("You have nothing to dig with.");
     return true;
   }
@@ -446,5 +446,5 @@ void Game::finish_dig_grave()
             n ? "You break into the coffin. Bones, and what they were buried with." :
                 "You break into the coffin. Only bones.");
   }
-  player->gain_experience(2);
+  player->practice_skill(SKILL_CONSTRUCTION, 3);   // digging
 }

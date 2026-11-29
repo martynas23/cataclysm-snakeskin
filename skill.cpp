@@ -11,6 +11,7 @@ Skill_set::Skill_set()
   for (int i = 0; i < SKILL_MAX; i++) {
     level[i] = 0;
     max_level[i] = 0;
+    practice[i] = 0;
     if (!is_skill_mental( Skill_type(i) )) {
       unlocked[i] = true;
     } else {
@@ -31,6 +32,7 @@ Skill_set& Skill_set::operator=(const Skill_set& rhs)
 
   for (int i = 0; i < SKILL_MAX; i++) {
     level[i] = rhs.get_level( Skill_type(i) );
+    practice[i] = rhs.practice[i];
   }
 
   return (*this);

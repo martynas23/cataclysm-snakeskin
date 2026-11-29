@@ -610,6 +610,56 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   (rags), nails (shops, salvage, recipe "nails from scrap": 3 scrap metal), scrap metal (garages,
   hardware, trash, doors, stripped ships), panes of glass (hardware stores, windows).
 - The menu remembers its selection between openings (scripts: `{up}` x50 to reset).
+- Requirements (2026-11-29, recipes and constructions alike, `Game::job_ready`):
+  `skill:` lines (several = all), `quality: <id> <level>` (tool qualities from
+  `data/qualities.dat`: cutting, chopping, hammering, sawing, prying, digging, mining,
+  screwing, wrenching, sewing, tongs, fire; levels 1 stone/makeshift, 2 proper, 3 best;
+  `Game::best_quality` looks in pack, hands and the 3x3 ground), `near: a | b` (beside
+  terrain/furniture by name; `fire` = any lit hearth or fire field; `lit forge` = forge
+  terrain with a hearth fire), plus the old exact `tool:` lines. No alternatives inside a
+  `quality:` line - use `tool: a | b` for that. XP scales with skill levels asked (`job_xp`).
+- Menus: category tabs along the top (left/right/Tab; "all" first; remembered per menu),
+  `r` shows only what you can do now. Category labels must fit in 120 columns.
+- Recipe tiers (90 recipes): basics, primitive (stone knife/hammer/axe, digging stick,
+  wooden shovel/club/spear, stone/knife spear, short/long bow, wood arrows/bolts), wood
+  (saw planks from a log: 6 vs 4), smithing (steel bar from scrap, tongs, every metal tool
+  and blade: hammer, hatchet, large axe, knives, machete, forged sword, spears, sledge,
+  crowbar, pickaxe, shovel/spade/hoe/pitchfork, screwdriver, wrench, hand saw, steel
+  arrows/bolts), medicine, food, boat, clothes, leather. Mechanics 3+ smithing needs a real
+  `anvil`; rough work takes a `stone anvil`. Skills above the int/5 cap need books.
+- Workshop constructions: workbench / rough workbench, forge (a hearth: `is_hearth`,
+  lit and fed with `e`; charcoal is a fuel), stone anvil, anvil (built beside a lit
+  forge); log palisade (construction 3). Terrain in terrain.dat, tiles f_forge/f_anvil/f_table.
+- Grave digging takes digging 2 (`best_quality`), not a named shovel.
+- `fire_lasts(job)`: a job needing `fire`/`lit forge` won't start unless the adjacent fire
+  outlasts it. Hearths take fuel from the 3x3 ground too (`have_amount`/`use_amount`).
+  Failed finishes name the missing requirement. Crafting takes portions out of bottles and
+  bags and leaves the container (`take_from`).
+- Fixed: `Map::add_field` re-listed a tile in `field_points` when merging, so a fed
+  hearth (and spreading fire) was processed once more per turn per merge.
+- Cooking (category food, 16 recipes): animals drop `raw meat` / `crab meat`
+  (`Monster::drop_loot`); `cooking pot` (boiling) and `frying pan` (frying) qualities;
+  smoked fish/meat, fried fish, fish soup, meat stew, rice, pasta, flatbread, hardtack,
+  fruit pie, tea, coffee. Food items have no `fun:` field (books only - it fails to load).
+
+### 6.17b Learning by doing (practice)
+- Free XP (spent with K) now comes only from quests, contracts, goals, castaway rescues.
+- `Entity::practice_skill(sk, pts)`: `skills.practice[sk]` builds to `improve_cost`, then the
+  level rises ("Your X rises to N."); a capped mental skill holds at the cost and says once
+  that it takes study now (books raise the cap, the next practice levels it).
+- Sources: crafting/construction (`job_practice`: the job's `practice:` line, else its
+  `skill:` lines, else by category - smithing mechanics, medicine first aid, food cooking,
+  basics/primitive/clothes/leather survival, else construction; points `job_xp(j, 4 +
+  minutes/5)`); chop tree / cut brush train survival; fitting boat parts mechanics; mending
+  survival; grave digging construction; kills (`Game::kill_practice`: launcher skill + 1/3
+  launchers, melee weapon's main damage kind + 1/2 melee, unarmed + 1/2 melee; points
+  max_hp/6 clamped 3..30); each league sailed at the helm driving 2; each outfitter
+  purchase/sale barter 1 + price/40.
+- Saved as optional `PRACTICE n v...` after BURIED. Test log has a `skills:` line
+  (level (practice/next)). Test commands: `{give:item=n}` (on the ground, yours),
+  `{skill:name=n}`, `{fire:label}` (fire turns left beside you).
+- Outfitter has three pages (Tab: provisions -> tools -> clothes); `TOOLS[]` in market.cpp
+  (pocket knife, hand saw, charcoal, steel bar, books...). Each page <= 26 per faction.
 
 ### 6.18 Fire, clothes, sinking, arson (2026-11-28)
 - Hearths (`hearth.cpp`): `e` on a wood stove / fireplace / fire pit lights it (lighter, or a crafted

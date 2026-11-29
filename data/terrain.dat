@@ -1499,3 +1499,62 @@ name: fireplace
   flags: opaque
   debris: 2-4 rock
 done
+
+# Snakeskin: the workshop (constructions.dat).  A forge is a hearth (hearth.cpp):
+# light it and feed it, and smithing recipes work beside it.
+name: forge
+  glyph: & red black
+  movecost: 0
+  height: 50
+  hp: 300
+  destroy: rubble
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 12
+  done
+  debris: 6-10 rock / 1-3 scrap metal
+done
+
+name: anvil
+  glyph: n ltgray black
+  movecost: 0
+  height: 30
+  hp: 800
+  destroy: dirt
+  smash:
+    failure_sound: "clang!"
+    success_sound: "crash!"
+    armor: bash 30
+  done
+  debris: 10-18 scrap metal
+done
+
+name: stone anvil
+  glyph: n dkgray black
+  movecost: 0
+  height: 30
+  hp: 400
+  destroy: dirt
+  smash:
+    failure_sound: "thunk."
+    success_sound: "crack!"
+    armor: bash 18
+  done
+  debris: 4-8 rock
+done
+
+name: workbench
+  glyph: = brown black
+  movecost: 180
+  height: 30
+  hp: 100
+  destroy: rubble
+  flags: flammable
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 6
+  done
+  debris: 2-4 wood plank / 0-3 nails
+done

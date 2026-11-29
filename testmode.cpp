@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cctype>
 #include "map.h"
+#include "item_type.h"
+#include "skill.h"
 
 /* Scripted test runs (main.cpp: --keys, --script, --load, --new, --seed).
  * When the key queue runs dry the run ends and this writes <out>/log.txt: the
@@ -51,6 +53,15 @@ void Game::script_report()
     out << " " << HP_part_name(HP_part(i)) << "=" << player->current_hp[i];
   }
   out << "\ncash $" << cash << "  xp " << player->experience << "\n";
+  out << "skills:";                          // level (practice/next) for any in use
+  for (int i = 1; i < SKILL_MAX; i++) {
+    Skill_type sk = Skill_type(i);
+    if (player->skills.get_level(sk) || player->skills.practice[i]) {
+      out << " " << skill_type_name(sk) << " " << player->skills.get_level(sk) << " (" <<
+             player->skills.practice[i] << "/" << player->skills.improve_cost(sk) << ")";
+    }
+  }
+  out << "\n";
   History &h = worldmap->history;
   if (home_settlement >= 0 && home_settlement < h.settlements.size()) {
     out << "home " << h.settlements[home_settlement].name << " of " <<
@@ -312,6 +323,45 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       aboard = at_helm = false;
       player->pos = to;
       add_msg("(test) You're at %d,%d.", to.x, to.y);
+    }
+  }
+// {give:item=n}: n of an item on the ground at your feet, counted as yours
+// (crafting and construction read the ground beside you)
+  if (cmd == "give" && player) {
+    size_t eq = arg.find('=');
+    std::string nm = arg.substr(0, eq);
+    int n = eq == std::string::npos ? 1 : atoi(arg.substr(eq + 1).c_str());
+    Item_type* t = ITEM_TYPES.lookup_name(nm);
+    for (int k = 0; t && k < n; k++) {
+      Item it(t);
+      yours_on_ground.insert(it.get_uid());
+      map->add_item(it, player->pos);
+    }
+    add_msg("(test) %d %s at your feet.", t ? n : 0, nm.c_str());
+  }
+// {fire:label}: turns of fire left on each tile beside you
+  if (cmd == "fire" && player) {
+    std::stringstream ss;
+    ss << "(test) fire " << arg << ":";
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        Tile* t = map->get_tile(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+        if (t && t->field.is_valid() && t->field.type) {
+          ss << " " << (t->terrain ? t->terrain->name : "?") << "=" <<
+                t->field.get_full_duration() << "(" << t->field.type->name << ")";
+        }
+      }
+    }
+    add_msg("%s", ss.str().c_str());
+  }
+// {skill:name=n}: set a skill (data name, as in recipes.dat) to n
+  if (cmd == "skill" && player) {
+    size_t eq = arg.find('=');
+    Skill_type sk = lookup_skill_type(arg.substr(0, eq));
+    int n = eq == std::string::npos ? 1 : atoi(arg.substr(eq + 1).c_str());
+    if (sk != SKILL_NULL) {
+      player->skills.set_level(sk, n);
+      if (player->skills.get_max_level(sk) < n) player->skills.set_max_level(sk, n);
     }
   }
 // {dig:fresh|grave}: start digging up the adjacent grave of that kind

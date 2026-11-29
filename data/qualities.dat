@@ -1,0 +1,100 @@
+# Snakeskin tool qualities (workshop.cpp).  A recipe or construction line
+#   quality: cutting 2
+# asks for any tool you carry, wield, or have on the ground beside you that
+# cuts at level 2 or better.
+#
+# quality: <id> | <name shown in the menus>
+#   <item name> <level>
+# done
+#
+# Levels: 1 makeshift or stone-age, 2 a proper tool, 3 the best of its kind.
+
+quality: cutting | cutting edge
+  stone knife 1
+  pruning shears 1
+  hatchet 1
+  pocket knife 1
+  chef knife 2
+  hunting knife 2
+  machete 2
+  antique sword 2
+  combat knife 3
+done
+
+quality: chopping | chopping
+  stone axe 1
+  machete 1
+  antique halberd 2
+  hatchet 2
+  large axe 3
+done
+
+quality: hammering | hammering
+  rock 1
+  stone hammer 1
+  stone axe 1
+  hatchet 1
+  wrench 1
+  hammer 2
+  sledgehammer 2
+done
+
+quality: sawing | sawing
+  combat knife 1
+  hand saw 2
+done
+
+quality: prying | prying
+  screwdriver 1
+  steel pipe 1
+  hammer 1
+  ice pick 1
+  tire iron 2
+  crowbar 3
+done
+
+quality: digging | digging
+  digging stick 1
+  hoe 1
+  wooden shovel 1
+  pickaxe 1
+  spade 2
+  shovel 2
+done
+
+quality: mining | rock breaking
+  stone hammer 1
+  sledgehammer 2
+  pickaxe 3
+done
+
+quality: screwing | screw driving
+  pocket knife 1
+  screwdriver 2
+done
+
+quality: wrenching | bolt turning
+  wrench 1
+done
+
+quality: sewing | sewing
+  wooden needle 1
+  sewing kit 2
+done
+
+quality: tongs | metal gripping
+  tongs 1
+done
+
+quality: fire | fire starting
+  fire drill 1
+  lighter 2
+done
+
+quality: boiling | boiling
+  cooking pot 1
+done
+
+quality: frying | frying
+  frying pan 1
+done

@@ -484,6 +484,9 @@ bool Game::save_game()
     out << " " << it->first.x << " " << it->first.y << " " << it->second;
   }
   out << "\n";
+  out << "PRACTICE " << SKILL_MAX;                       // optional: learning by doing
+  for (int i = 0; i < SKILL_MAX; i++) out << " " << player->skills.practice[i];
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -973,6 +976,17 @@ bool Game::load_game(std::string world_name)
       int turn;
       in >> p.x >> p.y >> turn;
       grave_buried[p] = turn;
+    }
+  }
+  in >> std::ws;
+  if (in.peek() == 'P') {                    // optional: PRACTICE
+    std::string pt;
+    int n = 0;
+    in >> pt >> n;
+    for (int i = 0; i < n; i++) {
+      int v = 0;
+      in >> v;
+      if (i < SKILL_MAX) player->skills.practice[i] = v;
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

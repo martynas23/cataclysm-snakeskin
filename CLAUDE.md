@@ -658,6 +658,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Saved as optional `PRACTICE n v...` after BURIED. Test log has a `skills:` line
   (level (practice/next)). Test commands: `{give:item=n}` (on the ground, yours),
   `{skill:name=n}`, `{fire:label}` (fire turns left beside you).
+- Hunger/thirst can kill (`Player::natural_healing`, player.cpp): thirst >= 360 (36 h dry)
+  costs 1 torso HP / 30 min, hunger >= 960 (4 days) 1 / hour; torso 0 = "killed by thirst" /
+  "starvation" (~3.5 / ~8 days in all). Healing stops at thirst 240 / hunger 480. Verified by
+  script with `{thirst:n}` / `{hunger:n}` + the wait menu (`|c` = 3 hours).
 - Outfitter has three pages (Tab: provisions -> tools -> clothes); `TOOLS[]` in market.cpp
   (pocket knife, hand saw, charcoal, steel bar, books...). Each page <= 26 per faction.
 

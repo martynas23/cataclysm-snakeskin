@@ -354,6 +354,10 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     }
     add_msg("%s", ss.str().c_str());
   }
+// {hunger:n} / {thirst:n}: set them (60 hungry ... 960 starving; thirst 360 dehydrated)
+  if ((cmd == "hunger" || cmd == "thirst") && player) {
+    (cmd == "hunger" ? player->hunger : player->thirst) = atoi(arg.c_str());
+  }
 // {skill:name=n}: set a skill (data name, as in recipes.dat) to n
   if (cmd == "skill" && player) {
     size_t eq = arg.find('=');

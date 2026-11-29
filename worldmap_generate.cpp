@@ -255,7 +255,7 @@ std::vector<Point> Worldmap::history_changed(const std::vector<int> &sets)
     if (set.state == SETTLEMENT_ALIVE) {
       bool lair = (history.factions[set.faction].type == FACTION_BANDITS);
       sp.genus = lair ? bandits : people;
-      sp.population = lair ? rng(3, 5) : rng(2, 4);
+      sp.population = people_target(s, Point(x, y));
     } else if (set.state != SETTLEMENT_ABANDONED) {
       sp.genus = zombies;
       sp.population = (set.state == SETTLEMENT_OVERRUN) ? rng(3, 7) : rng(0, 2);
@@ -366,6 +366,38 @@ void Worldmap::island_threats()
   }
 }
 
+std::vector<Point> Worldmap::settlement_tiles(int s)
+{
+  std::vector<Point> ret;
+  if (s < 0 || s >= history.settlements.size()) return ret;
+  ret.push_back(history.settlements[s].pos);
+  for (std::map<int, int>::iterator it = footprint.begin(); it != footprint.end(); it++) {
+    Point p(it->first / W, it->first % W);
+    if (it->second == s && p != ret[0]) ret.push_back(p);
+  }
+  return ret;
+}
+
+int Worldmap::people_total(int s)
+{
+  if (s < 0 || s >= history.settlements.size()) return 0;
+  Hist_settlement &set = history.settlements[s];
+  if (set.state != SETTLEMENT_ALIVE) return 0;
+  bool lair = (history.factions[set.faction].type == FACTION_BANDITS);
+  return lair ? std::max(4, std::min(30, set.population / 15)) :
+                std::max(4, std::min(60, set.population / 18));
+}
+
+int Worldmap::people_target(int s, Point tile)
+{
+  std::vector<Point> t = settlement_tiles(s);
+  int total = people_total(s);
+  for (int i = 0; i < t.size(); i++) {
+    if (t[i] == tile) return total / (int)t.size() + (i < total % (int)t.size() ? 1 : 0);
+  }
+  return 0;
+}
+
 void Worldmap::place_people()
 {
   Monster_genus *people  = MONSTER_GENERA.lookup_name("people"),
@@ -391,7 +423,7 @@ void Worldmap::place_people()
       t.monsters.clear();      // the living keep their streets clear
       bool lair = (history.factions[set.faction].type == FACTION_BANDITS);
       spawn.genus = lair ? bandits : people;
-      spawn.population = lair ? rng(3, 5) : rng(2, 4);
+      spawn.population = people_target(it->second, Point(it->first / W, it->first % W));
     } else if (set.state == SETTLEMENT_OVERRUN) {
       spawn.genus = zombies;
       spawn.population = rng(3, 7);

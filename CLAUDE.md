@@ -312,6 +312,14 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 ### 6.5 Settlements, people, property
 - Footprints: villages (1 + pop/150 tiles, <= 9), bandit camps (2), ruins (3, only if not resettled).
   `Worldmap::footprint` maps world tile -> settlement; `footprint_settlement(x,y)` is the public accessor.
+- Islanders shown scale with population (`Worldmap::people_total`: pop/18, 4..60; lairs pop/15,
+  4..30), split over the harbor + village tiles (`settlement_tiles`, `people_target`) - plus gate
+  guards (posts) and ship crews. `Game::settle_people(sets)` (live_world.cpp) keeps them in step
+  after a season (every settlement whose total moved) and in `world_changed`: per tile, those
+  about + the tile's pending spawn vs the target; short -> a spawn is added (they turn up when
+  the area next loads); over -> pending cut, then spare ones out of your 13x13 map removed
+  quietly. Measured (seed 3): Coldpoint 131 people -> 13 on the map, Windcove 762 -> 59; set to
+  200 / 1300 while away -> 22 / 80. Saves from before keep the old 2-4 per tile until changed.
 - People: genus `people` (settler, guard) and `bandits` (bandit, bandit rifleman); stats in
   `monster_genera.dat`/`monsters.dat` (buffed: settler ~59 HP, guard 4d6+70 HP armor 6/8/4, rifle pierce 22
   var 6d10; bandits 4d6+50).

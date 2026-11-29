@@ -96,6 +96,12 @@ public:
   std::set<int>* chart_harbors;
   bool charted(int x, int y);
   int footprint_settlement(int x, int y);  // settlement whose village it is, or -1
+// Snakeskin: how many islanders a living settlement shows - about one for
+// every 18 of its people (a lair: 15), 4 at least, 60 (30) at most - and
+// the share of them on one of its world tiles (its harbor and village tiles)
+  std::vector<Point> settlement_tiles(int s);
+  int  people_total(int s);
+  int  people_target(int s, Point tile);
 // Snakeskin: abandoned places worth exploring (landmarks.cpp)
   struct Landmark {
     int kind, difficulty, island;      // difficulty 1 quiet .. 3 deadly

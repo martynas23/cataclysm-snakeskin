@@ -643,6 +643,7 @@ public:
   bool crime_grave;                  // property_crime: you're robbing a grave
   void world_turn(int year);
   void world_changed(const std::vector<int> &settlements);
+  void settle_people(const std::vector<int> &settlements);
 // story.cpp: your faction's storyline
   int story_chapter;                 // next/current chapter 1..5, 6 = done
   int story_target, story_target2;   // island / settlement / landmark per kind

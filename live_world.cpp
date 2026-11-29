@@ -76,6 +76,8 @@ void Game::world_turn(int year)
       if (story_target >= 0) h.keep_set.insert(story_target);
     }
   }
+  std::vector<int> before_total(h.settlements.size());
+  for (int s = 0; s < h.settlements.size(); s++) before_total[s] = worldmap->people_total(s);
   h.live_season(year, home_settlement, changed);
   h.keep_set.clear();
   h.keep_isl.clear();
@@ -100,6 +102,89 @@ void Game::world_turn(int year)
   }
 
   world_changed(changed);
+// Grown or shrunk: as many islanders about as its people warrant
+  std::vector<int> moved;
+  for (int s = 0; s < before_total.size(); s++) {
+    if (h.settlements[s].state == SETTLEMENT_ALIVE &&
+        worldmap->people_total(s) != before_total[s]) moved.push_back(s);
+  }
+  settle_people(moved);
+}
+
+// Each tile of these settlements gets its share of islanders (people_target):
+// those already about count, the rest wait to turn up when the place is next
+// loaded (the tile's spawns); too many and the spare ones out of your sight
+// go (moved away, or died in the raid).
+void Game::settle_people(const std::vector<int> &sets)
+{
+  if (sets.empty() || !worldmap) return;
+  History &h = worldmap->history;
+  Monster_genus *people = MONSTER_GENERA.lookup_name("people"),
+                *bandits = MONSTER_GENERA.lookup_name("bandits");
+  if (!people || !bandits) return;
+// Who's about, by world tile
+  std::map<int, std::vector<Entity*> > about;
+  std::set<Entity*> drop;
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (!e->is_monster() || e->dead || crew_ship.count(e->uid)) continue;
+    Monster* m = static_cast<Monster*>(e);
+    if (!m->type || !m->type->genus || m->has_post || burials.count(m->uid)) continue;
+    if (m->type->genus != people && m->type->genus != bandits) continue;
+    Tripoint a = to_absolute(e->pos);
+    about[(a.x / SUBMAP_SIZE) * WORLDMAP_SIZE + a.y / SUBMAP_SIZE].push_back(e);
+  }
+  for (int k = 0; k < sets.size(); k++) {
+    int s = sets[k];
+    if (s < 0 || s >= h.settlements.size() || h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+    Monster_genus* g = (h.factions[h.settlements[s].faction].type == FACTION_BANDITS) ?
+                       bandits : people;
+    std::vector<Point> tiles = worldmap->settlement_tiles(s);
+    for (int i = 0; i < tiles.size(); i++) {
+      Point p = tiles[i];
+      int want = worldmap->people_target(s, p);
+      std::vector<Entity*> &here = about[p.x * WORLDMAP_SIZE + p.y];
+      std::vector<Monster_spawn>* sp = worldmap->get_spawns(p.x, p.y);
+      if (!sp) continue;
+      int pending = 0;
+      for (int j = 0; j < sp->size(); j++) {
+        if ((*sp)[j].genus == g) pending += (*sp)[j].population;
+      }
+      int extra = (int)here.size() + pending - want;
+      if (extra < 0) {                       // more to come
+        Monster_spawn add;
+        add.genus = g;
+        add.population = -extra;
+        sp->push_back(add);
+        continue;
+      }
+      for (int j = 0; j < sp->size() && extra > 0; j++) {   // fewer to come
+        if ((*sp)[j].genus != g) continue;
+        int cut = std::min(extra, (*sp)[j].population);
+        (*sp)[j].population -= cut;
+        extra -= cut;
+      }
+      bool in_view = map && p.x >= map->posx && p.x < map->posx + MAP_SIZE &&
+                     p.y >= map->posy && p.y < map->posy + MAP_SIZE;
+      for (int j = 0; j < here.size() && extra > 0 && !in_view; j++) {
+        drop.insert(here[j]);                // gone, out of your sight
+        extra--;
+      }
+    }
+  }
+// The spare ones leave no bodies: take them off quietly
+  std::list<Entity*>::iterator it = entities.instances.begin();
+  while (!drop.empty() && it != entities.instances.end()) {
+    Entity* e = *it;
+    if (drop.count(e)) {
+      drop.erase(e);
+      it = entities.erase(it);
+      delete e;
+    } else {
+      it++;
+    }
+  }
 }
 
 // The world moved on under these settlements: the map follows, and work
@@ -149,6 +234,7 @@ void Game::world_changed(const std::vector<int> &changed)
       }
     }
     clean_up_dead_entities();
+    settle_people(changed);
   }
   std::set<int> told;
   for (int i = 0; i < contracts.size(); i++) {

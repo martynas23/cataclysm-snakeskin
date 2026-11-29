@@ -595,3 +595,12 @@ Build in playable milestones, test each one with drive.ps1 screenshots, show me 
 - Rumours carry recent events; ships of factions at war fight.
 - Role screen `w`: start season (summer easy .. winter brutal).
 - Tests: {season:x}, {fall:name}, history line in log.txt.
+
+## 2026-11-29 - Churchyards, burials, grave robbing; live-history fixes
+
+- Harbors get fenced churchyards with old graves; islanders carry their dead there and bury
+  them (fresh grave with a cross). Headstones can be read (e); graves dug up with a shovel for
+  loot; being seen by a local shuns you (-60) on the spot.
+- Live history spares story targets and never spawns gangs from your home; hit jobs on dead
+  factions are called off. Village growth/shrink verified by script.
+- Test commands: {pop:name=n}, {kill:x|any}, {goto:x,y|grave}.

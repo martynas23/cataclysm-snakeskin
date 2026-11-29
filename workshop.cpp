@@ -629,6 +629,8 @@ void Game::finish_work()
     finish_part_work(true);
   } else if (work.kind == WORK_MEND) {
     finish_mend();
+  } else if (work.kind == WORK_DIG_GRAVE) {
+    finish_dig_grave();
   } else if (work.kind == WORK_REMOVE) {
     finish_part_work(false);
   }

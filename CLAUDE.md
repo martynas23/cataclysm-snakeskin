@@ -82,7 +82,12 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   of an empty ship (`{toship:any}`: any ship) so `l` climbs/swims into her. Commands need the
   `{name:arg}` form. Debug `D l 7` = an empty (derelict) fishing boat.
   `{season:x}` runs a world turn now (live history, 6.19); `{fall:name}` overruns the living
-  settlement whose name starts so and applies it like a world turn (map, people, voided work).
+  settlement whose name starts so and applies it like a world turn (map, people, voided work);
+  `{pop:name=n}` sets a settlement's population (village grows/shrinks); `{kill:x}` the nearest
+  of the people on land dies, not by you (`{kill:any}` includes ship crew); `{goto:x,y}` /
+  `{goto:grave}` steps you ashore onto a tile / beside the nearest grave. log.txt `burials:` line.
+  Local coordinates depend on the map origin (a reload re-centres it) - find things by command
+  or map dump, not by remembered coordinates.
   log.txt's `history:` line: season index, settlements alive, stale tiles, then every event
   since play began.
   `perf:` line: average and worst milliseconds per turn phase (draw, hud, tiles, monsters, fields,
@@ -199,6 +204,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 | `port_gen.cpp` | Local harbor layouts (`randomize_port`), piers that run into the neighbouring sea submap (`pier_plan` hashed from the harbor's world tile + side; `extend_piers` builds the sea part; `SUBMAP_GEN_MAP/POS` globals set in `Submap::generate`), walled settlements (`wall_settlement`), guard posts |
 | `starts.cpp/.h` | Start picker rules: `start_difficulty` (kind base + location reasons), `start_blurb`, roles table (`start_roles`, 3 per kind: stats/skills/kit/cash), `Player::apply_role`, `Game::faction_start` (money, standing, boats, known harbors), `START_CHOICE` |
 | `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
+| `burial.cpp` | Churchyard burials (`burials_tick`, `burial_turn`, `burial_plot`), headstones and grave robbing (`grave_interact`, `finish_dig_grave`) |
 | `live_world.cpp` | History in play: `season_tick`, `world_turn`, `world_changed` (map, people, voided work) |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
@@ -673,8 +679,38 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - News: `islander_rumour` adds a tip from the last 10 events since play (`live_events` index,
   this year or last) - "Have you heard? ..."; the grandmother lines only use events from before
   play. Ships of factions at war fight (`ships_at_war`: bandit vs other, or `war_since` set).
+- Spared during play (`History::keep_set/keep_isl`, `kept(s)`): your home, and while the story
+  is on (chapters 1-5) its targets - settlers/nomads' island and traders' road island can't be
+  colonised (`pick_island`), traders' far harbor and military/bandit target settlements can't
+  fall, be burned, taken or abandoned. New gangs never come out of your home. Gang HIT jobs on a
+  faction that has died out are called off ("Word reaches you: X are no more.").
+- Verified by script: a village grows (40 -> 1300 people: walls 533 -> 1035, people 8 -> 45) and
+  shrinks back; colonies appear with harbor and people; a fallen harbor becomes zombie ruins.
 - Not done: the chart shows the present state of charted harbors (no memory of what you last
   saw); the sea submap of a harbor's pier isn't refreshed, so a stub of pier can outlive it.
+
+### 6.20 Churchyards, burials, grave robbing (burial.cpp, 2026-11-29)
+- Every non-bandit harbor layout (`randomize_port` step 6) gets a churchyard: `churchyard fence`
+  (hand-drawn white picket, `draw_picket`, see-through) round 9x8 .. 6x5, gate facing the office,
+  rows of `grave plot` every other row (walks between), filled from the far row by the place's
+  age (15% + 1%/year, max 85%) with `grave` (hand-drawn headstone, `draw_grave`, impassable).
+- Burials (`burials_tick` every 20 turns by day, `burial_turn` from `Monster::take_turn` before
+  night_turn): a `people` corpse in a living non-bandit settlement (its footprint or within 1 lg of
+  the harbor) gets the nearest free islander (awake, not posted, not angry, not crew, within 30):
+  walk to the body (A*, routing round people within 3, opening doors), lift it ("The settler lifts
+  the dead guard."), carry it to a plot (beside a filled one first; churchyard full: open ground
+  next to a grave), dig 30 turns, `fresh grave` (hand-drawn mound + cross, passable) and an
+  inscription. An enemy within 7 or anger: body set down, retried in 10 minutes; no way there:
+  retried in an hour (`burial_retry`). Max 4 at once. Not saved: `drop_burial_bodies` before a
+  save puts carried bodies down.
+- `e` on a grave: popup with the inscription (`grave_text`, made on first look, saved in
+  `GRAVES`: name, years, epitaph; crosses: name, season, year) and `a) Dig it up` (shovel or
+  spade; 60 min, fresh 25) -> `open grave` (t_pit_shallow) with 1-3 of `items_grave` /
+  `items_grave_fresh` (+ the body for a fresh one). An islander of the place who sees you at it
+  (`property_crime` with `crime_grave`, checked at the start and every turn of the work): standing
+  to -60 at once ("Grave robber!" / "X shun you."), the work stops. Unowned graves (ruins,
+  landmark graveyards) are free to rob. Night doesn't help much at a harbor: gate guards and ship
+  crews don't sleep.
 
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
@@ -711,7 +747,8 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
 `GRUDGE` / `HOME` / `STORY` / `TRIBUTE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
 `CHART` (run-length) / `HARBORS` / `MEMORY` / `PAINT` / `DECK` / `QUESTS` / optional `PICKED` /
 optional `CLIMATE weather until band (heat wet clock) x7` / optional `FLEET` / optional `BUILT` /
-optional `YOURS` / optional `LIVE world_season live_events nstale tiles...` / `END`.
+optional `YOURS` / optional `LIVE world_season live_events nstale tiles...` / optional
+`GRAVES n (x y inscription)...` / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
 - Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
   tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts

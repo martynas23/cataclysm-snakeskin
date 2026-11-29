@@ -20,6 +20,15 @@ name: items_static_shipwreck
   items: c:5 wood plank / c:1 rope / c:4 rag / c:1 MRE (meat) / c:1 MRE (vegetable) / c:2 beef jerky / c:2 water / c:1 rum / c:2 dry rice / c:1 lighter / c:1 bandages
 done
 
+# Snakeskin: what the dead were buried with (burial.cpp, grave robbing)
+name: items_grave
+  items: w:20 rag / w:10 gold ring / w:4 diamond necklace / w:8 bundle of photographs / w:6 bundle of money / w:8 dress shirt / w:6 oxfords / w:4 skirt / w:4 fedora / w:6 glasses / w:6 pocket knife / w:4 whisky / w:2 M1911 / w:2 .45 ACP / w:3 battered logbook
+done
+
+name: items_grave_fresh
+  items: w:10 rag / w:8 gold ring / w:6 bundle of photographs / w:6 bundle of money / w:6 t shirt / w:6 jeans / w:6 boots / w:6 wool sweater / w:6 pocket knife / w:4 cigarettes / w:4 lighter / w:3 hunting knife
+done
+
 ### Wilderness groups ###
 name: items_beach
   items: w:14 rock / w:1 tree branch

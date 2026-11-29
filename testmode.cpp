@@ -66,6 +66,13 @@ void Game::script_report()
       out << "  " << h.events[i].year << " " << h.events[i].text << "\n";
     }
   }
+  out << "burials: " << burials.size();
+  for (std::map<int, Burial>::iterator it = burials.begin(); it != burials.end(); it++) {
+    Tripoint l = to_local(it->second.plot);
+    out << "  [uid " << it->first << " stage " << it->second.stage << " plot " << l.x <<
+           "," << l.y << " stuck " << it->second.stuck << "]";
+  }
+  out << "\n";
   if (boat.exists) {
     out << "boat " << boat.name << " hull " << boat.hull << "/" << boat.hull_max <<
            " pos " << boat.pos.x << "," << boat.pos.y << " heading " <<
@@ -249,6 +256,70 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       std::vector<int> ch(1, s);
       world_changed(ch);
       break;
+    }
+  }
+// {pop:name=n}: set a living settlement's population (its village grows or
+// shrinks: one world tile per 150 people)
+  if (cmd == "pop" && worldmap && arg.find('=') != std::string::npos) {
+    History &h = worldmap->history;
+    std::string nm = arg.substr(0, arg.find('='));
+    int n = atoi(arg.substr(arg.find('=') + 1).c_str());
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state != SETTLEMENT_ALIVE ||
+          h.settlements[s].name.compare(0, nm.size(), nm) != 0) continue;
+      h.settlements[s].population = n;
+      world_changed(std::vector<int>(1, s));
+      break;
+    }
+  }
+// {goto:x,y}: step ashore onto that local tile ({goto:grave}: beside the
+// nearest grave, west of it)
+  if (cmd == "goto" && player) {
+    Tripoint to(-1, -1, player->pos.z);
+    if (arg == "grave") {
+      int best = 9999;
+      for (int dx = -40; dx <= 40; dx++) {
+        for (int dy = -40; dy <= 40; dy++) {
+          Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+          if (map->get_name(p) != "grave" || rl_dist(p, player->pos) >= best) continue;
+          for (int k = 0; k < 8; k++) {
+            const int ox[8] = { 0, 0, -1, 1, -1, 1, -1, 1 }, oy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 };
+            Tripoint s(p.x + ox[k], p.y + oy[k], p.z);
+            if (!player->can_move_to(map, s.x, s.y, s.z) || entities.entity_at(s)) continue;
+            best = rl_dist(p, player->pos);
+            to = s;
+            break;
+          }
+        }
+      }
+    } else if (arg.find(',') != std::string::npos) {
+      to.x = atoi(arg.c_str());
+      to.y = atoi(arg.substr(arg.find(',') + 1).c_str());
+    }
+    if (to.x >= 0 && player->can_move_to(map, to.x, to.y, to.z)) {
+      aboard = at_helm = false;
+      player->pos = to;
+      add_msg("(test) You're at %d,%d.", to.x, to.y);
+    }
+  }
+// {kill:x}: the nearest of the people dies (not by you) and leaves a body
+  if (cmd == "kill" && player) {
+    Entity* best = NULL;
+    int best_d = 9999;
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      Entity* e = *it;
+      if (!e->is_monster() || e->dead || (crew_ship.count(e->uid) && arg != "any")) continue;
+      Monster* m = static_cast<Monster*>(e);
+      if (!m->type || !m->type->genus || m->type->genus->name != "people") continue;
+      if (map->has_flag(TF_WATER, e->pos.x, e->pos.y, e->pos.z)) continue;
+      int d = rl_dist(e->pos, player->pos);
+      if (d < best_d) { best_d = d; best = e; }
+    }
+    if (best) {
+      add_msg("(test) %s dies at %d,%d.", best->get_name().c_str(), best->pos.x, best->pos.y);
+      best->dead = true;
+      clean_up_dead_entities();
     }
   }
   if (cmd == "season") {

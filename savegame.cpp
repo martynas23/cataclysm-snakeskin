@@ -204,6 +204,7 @@ bool Game::save_game()
     popup("Couldn't create %s.", dir.c_str());
     return false;
   }
+  drop_burial_bodies();      // bodies being carried to the churchyard
   SUBMAP_POOL.save_all();    // the local map, as it is now
   if (!mirror_sectors(sector_dir(worldmap->get_name()),
                       snapshot_dir(worldmap->get_name()))) {
@@ -472,6 +473,11 @@ bool Game::save_game()
     out << " " << *it;
   }
   out << "\n";
+  out << "GRAVES " << grave_names.size() << "\n";       // optional: inscriptions
+  for (std::map<Point, std::string, Pointcomp>::iterator it = grave_names.begin();
+       it != grave_names.end(); it++) {
+    out << it->first.x << " " << it->first.y << " " << save_str(it->second) << "\n";
+  }
   out << "END\n";
   out.close();
   return true;
@@ -936,6 +942,18 @@ bool Game::load_game(std::string world_name)
       int t;
       in >> t;
       SUBMAP_POOL.stale.insert(t);
+    }
+  }
+  grave_names.clear();
+  in >> std::ws;
+  if (in.peek() == 'G') {                    // optional: GRAVES
+    std::string gt;
+    int n = 0;
+    in >> gt >> n;
+    for (int i = 0; i < n; i++) {
+      Point p;
+      in >> p.x >> p.y;
+      grave_names[p] = load_str(in);
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

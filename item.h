@@ -32,6 +32,7 @@ public:
   void set_type(Item_type* T);
 
   void set_corpse(Monster_type* type) { corpse = type; }
+  Monster_type* get_corpse() { return corpse; }
 
   Item_class get_item_class();
   Item_action default_action();

@@ -426,6 +426,81 @@ void Submap::randomize_port(World_terrain* terrain[5])
       n--;
     }
   }
+// 6. Snakeskin: the churchyard.  A fenced plot with rows of graves (one row
+// in two; the rows between are for walking), as full as the years the place
+// has stood; the islanders bury their dead in the empty plots (burial.cpp).
+// Bandit lairs keep none.
+  int sid = -1;
+  if (SUBMAP_GEN_MAP) {
+    History &h = SUBMAP_GEN_MAP->history;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state == SETTLEMENT_ALIVE &&
+          h.settlements[s].pos == SUBMAP_GEN_POS) sid = s;
+    }
+    if (sid >= 0 && h.factions[h.settlements[sid].faction].type == FACTION_BANDITS) sid = -1;
+  }
+  Terrain *fence = TERRAIN.lookup_name("churchyard fence"),
+          *plot = TERRAIN.lookup_name("grave plot"),
+          *grave = TERRAIN.lookup_name("grave");
+  if (sid >= 0 && fence && plot && grave && c.path) {
+    History &h = SUBMAP_GEN_MAP->history;
+// Biggest that fits: three rows of plots, then two, then one
+    const int sizes[6][2] = { {9, 8}, {8, 8}, {9, 6}, {7, 6}, {6, 6}, {6, 5} };
+    int gw = 0, gh = 0, gx = -1, gy = -1;
+    bool placed = false;
+    for (int k = 0; k < 6 && !placed; k++) {
+      gw = sizes[k][0];
+      gh = sizes[k][1];
+      placed = place_building(c, gw, gh, S - 1 - root.x, S - 1 - root.y, gx, gy);
+    }
+    if (placed) {
+// The gate: the middle of the side facing the office
+      int cx = gx + gw / 2, cy = gy + gh / 2;
+      int dx = office_door.x - cx, dy = office_door.y - cy;
+      Point gate = (abs(dx) * gh > abs(dy) * gw) ?
+                   Point(dx > 0 ? gx + gw - 1 : gx, cy) :
+                   Point(cx, dy > 0 ? gy + gh - 1 : gy);
+      std::vector<Point> plots;
+      for (int x = gx; x < gx + gw; x++) {
+        for (int y = gy; y < gy + gh; y++) {
+          c.used[x][y] = true;
+          bool edge = (x == gx || y == gy || x == gx + gw - 1 || y == gy + gh - 1);
+          tiles[x][y].furniture = Furniture();
+          if (edge) {
+            set_ter(c, x, y, Point(x, y) == gate ? c.path : fence);
+          } else if ((y - gy) % 2 == 1 && y < gy + gh - 2) {
+            set_ter(c, x, y, plot);
+            plots.push_back(Point(x, y));
+          } else {
+            set_ter(c, x, y, one_in(4) ? c.dirt : c.grass);
+          }
+        }
+      }
+      if (gate.x == gx || gate.x == gx + gw - 1) {
+// A side gate opens on the rows' ends: keep a walk down that side clear
+        int wx = (gate.x == gx) ? gx + 1 : gx + gw - 2;
+        for (int y = gy + 1; y < gy + gh - 1; y++) {
+          set_ter(c, wx, y, c.grass);
+        }
+        for (int i = (int)plots.size() - 1; i >= 0; i--) {
+          if (plots[i].x == wx) plots.erase(plots.begin() + i);
+        }
+      }
+// The dead of the years gone by, filling the rows from the far end
+      int years = h.present_year - h.settlements[sid].founded;
+      int full = (int)plots.size() * std::min(85, 15 + years) / 100;
+      std::vector<Point> order = plots;
+      for (int i = 1; i < order.size(); i++) {   // farthest row from the gate first
+        for (int j = i; j > 0 && rl_dist(order[j], gate) > rl_dist(order[j - 1], gate); j--) {
+          std::swap(order[j], order[j - 1]);
+        }
+      }
+      for (int i = 0; i < full && i < order.size(); i++) {
+        set_ter(c, order[i].x, order[i].y, grave);
+      }
+      lay_path(c, gate, office_door);
+    }
+  }
 }
 
 // Harbors and villages get a stockade along every side that faces open land

@@ -25,6 +25,30 @@ name: grass
   flags: plural floor mutable
 done
 
+# Snakeskin: a churchyard's empty plot, waiting (burial.cpp)
+name: grave plot
+  glyph: . green black
+  movecost: 100
+  flags: plural floor
+done
+
+# Snakeskin: someone buried lately - a mound and a wooden cross
+name: fresh grave
+  glyph: ^ brown black
+  movecost: 150
+  flags: floor
+  signal: dig
+    result: hole
+  done
+done
+
+# Snakeskin: a grave dug open
+name: open grave
+  glyph: 0 brown black
+  movecost: 300
+  flags: mutable
+done
+
 name: tall grass
   glyph: " ltgreen black
   movecost: 150
@@ -317,6 +341,22 @@ name: picket fence
     armor: bash 1d7
   done
   flags: opaque flammable
+  debris: 1-2 wood plank / 0-2 nails
+done
+
+# Snakeskin: a low white picket round a churchyard (drawn by hand)
+name: churchyard fence
+  glyph: { white black
+  movecost: 0
+  height: 40
+  hp: 10
+  destroy: grass
+  smash:
+    failure_sound: "thump!"
+    success_sound: "crunch!"
+    armor: bash 1d6
+  done
+  flags: flammable
   debris: 1-2 wood plank / 0-2 nails
 done
 
@@ -1125,7 +1165,6 @@ name: grave
     ignore_chance: 10
   done
   destroy: rubble
-  flags: opaque
 done
 
 name: wood railing

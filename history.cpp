@@ -546,7 +546,7 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
   bool bandit = (factions[faction].type == FACTION_BANDITS);
   for (int i = 0; i < islands.size(); i++) {
     Hist_island &isl = islands[i];
-    if (isl.size < 6 || i == world->get_mainland_id()) {
+    if (isl.size < 6 || i == world->get_mainland_id() || (live && keep_isl.count(i))) {
       continue;
     }
 // Snakeskin: an island of 110+ tiles (not home) has room for a second
@@ -901,7 +901,7 @@ void History::spawn_bandits()
 {
   std::vector<int> alive;
   for (int i = 0; i < settlements.size(); i++) {
-    if (settlements[i].state == SETTLEMENT_ALIVE) {
+    if (settlements[i].state == SETTLEMENT_ALIVE && !(live && kept(i))) {
       alive.push_back(i);
     }
   }
@@ -962,7 +962,7 @@ void History::tend_settlements()
       set.population += (int)(set.population * rate) + rng(-2, 3);
       set.starving = false;
     }
-    if ((set.island == 0 || s == keep) && set.population < 25) {
+    if ((set.island == 0 || kept(s)) && set.population < 25) {
       set.population = 25;    // the home harbor always hangs on
     }
     if (set.population < 8) {
@@ -1006,7 +1006,7 @@ void History::tend_settlements()
     }
 
 // The dead.  The home island's settlement never falls to them.
-    if (set.island != 0 && s != keep) {
+    if (set.island != 0 && !kept(s)) {
       float d = isl.danger / 100.0f;
       float p = 0.0015f + 0.05f * d * d * (1.0f - set.defense / 100.0f);
       if (set.population < 100) {
@@ -1108,7 +1108,7 @@ void History::faction_affairs()
     if (type == FACTION_NOMADS && year >= 4) {
       for (int k = 0; k < own.size(); k++) {
         if (settlements[own[k]].state != SETTLEMENT_ALIVE || !one_in(9) ||
-            own[k] == keep) continue;
+            kept(own[k])) continue;
         Point at = islands[settlements[own[k]].island].center;
         int island = pick_island(f, at, 80, true);
         if (island == -1) continue;
@@ -1179,7 +1179,7 @@ void History::faction_affairs()
             mainland_city + " with something worse than salvage.");
         kill_figure(leader, "turned, after an expedition to " +
                     mainland_city);
-        if (settlements[s].island != 0 && s != keep) {
+        if (settlements[s].island != 0 && !kept(s)) {
           settlement_falls(s, SETTLEMENT_OVERRUN, "The sickness spreads, and " +
                            settlements[s].name + " on " +
                            island_ref(settlements[s].island) +
@@ -1205,7 +1205,7 @@ void History::faction_affairs()
           farthest = own[k];
         }
       }
-      if (farthest != -1 && settlements[farthest].island != 0 && farthest != keep) {
+      if (farthest != -1 && settlements[farthest].island != 0 && !kept(farthest)) {
         Faction_type nt = type;
         if (one_in(4)) {
           nt = random_civil_type();
@@ -1215,7 +1215,7 @@ void History::faction_affairs()
         settlements[farthest].faction = nf;
         touched.insert(farthest);
         for (int k = 1; k < own.size(); k++) {
-          if (own[k] != farthest && settlements[own[k]].island != 0 && own[k] != keep &&
+          if (own[k] != farthest && settlements[own[k]].island != 0 && !kept(own[k]) &&
               island_distance(settlements[own[k]].island,
                               settlements[farthest].island) <= 12) {
             settlements[own[k]].faction = nf;
@@ -1385,7 +1385,7 @@ void History::raid(int a, int b)
   std::string verb = (A.type == FACTION_BANDITS ? "raid" : "attack");
   std::stringstream ss;
 
-  if (attack > defend * 1.6f && T.island != 0 && target != keep && one_in(2)) {
+  if (attack > defend * 1.6f && T.island != 0 && !kept(target) && one_in(2)) {
     if (A.type == FACTION_BANDITS || one_in(3)) {
       int dead = T.population;
       settlement_falls(target, SETTLEMENT_RAZED, "");

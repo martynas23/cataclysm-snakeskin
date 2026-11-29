@@ -30,6 +30,7 @@ Game::Game()
   aboard    = false;
   world_season = -1;
   live_events = 0;
+  crime_grave = false;
   at_helm = false;
   steer_hx = steer_hy = 0;
   throttle = 0;
@@ -519,7 +520,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); }
   { Perf_timer pt(PERF_SEA); sea_update(); }
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
   {
@@ -1174,6 +1175,11 @@ void Game::handle_player_activity()
 // Snakeskin: work stops when something hostile turns up; sleep ends when
 // you're rested or something comes for you
   if (act->type == PLAYER_ACTIVITY_WORK && work_interrupted()) {
+    player->activity = Player_activity();
+    return;
+  }
+  if (act->type == PLAYER_ACTIVITY_WORK && work.kind == WORK_DIG_GRAVE &&
+      property_crime_grave(work.target)) {     // caught at it
     player->activity = Player_activity();
     return;
   }
@@ -3459,6 +3465,9 @@ void Game::interact_adjacent()
   if (tend_hearth(t)) {
     return;
   }
+  if (!here && grave_interact(t)) {   // Snakeskin: read the headstone, or dig
+    return;
+  }
   int before = map->item_count(t);
   std::map<int, std::pair<int, int> > had = carried_snapshot();
   examine_tile(t);
@@ -3580,6 +3589,13 @@ Entity* Game::property_crime(Tripoint where, int kind)
   add_grudge(fac, kind);
   change_standing(fac, kind == GRUDGE_THEFT ? -12 : crime_by_fire ? -25 : -15, true);
   std::string who = capitalize(witness->get_name_to_player());
+  if (crime_grave) {
+// Robbing the dead: shunned on the spot
+    standing[fac] = std::min(standing[fac], -60);
+    add_msg("<c=ltred>%s sees you digging up the dead. \"Grave robber!\"<c=/>", who.c_str());
+    add_msg("<c=red>%s shun you.<c=/>", capitalize(worldmap->history.factions[fac].name).c_str());
+    return witness;
+  }
   if (crime_by_fire) {
     add_msg("<c=ltred>%s sees you set the fire. \"Fire! Get water - and get that one!\"<c=/>",
             who.c_str());
@@ -3788,6 +3804,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       if (tile->signal_applies("open")) return true;
       std::string ter = map->get_name(t);
       if (is_tree_name(ter) || fruit_season(ter) >= 0 || is_hearth(ter)) return true;
+      if (ter == "grave" || ter == "fresh grave") return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;
       return map->furniture_at(t) != NULL;
     }

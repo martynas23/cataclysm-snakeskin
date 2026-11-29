@@ -130,7 +130,7 @@ struct Part_def
   int price;             // at a shipyard
 };
 enum Work_kind { WORK_NONE = 0, WORK_CRAFT, WORK_BUILD, WORK_INSTALL,
-                 WORK_REMOVE, WORK_MEND };
+                 WORK_REMOVE, WORK_MEND, WORK_DIG_GRAVE };
 struct Work
 {
   int kind, index, cell;
@@ -144,6 +144,20 @@ enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
                   QUEST_SCOUT, QUEST_SALVAGE, QUEST_RETRIEVE,
                   QUEST_RAID, QUEST_EXTORT, QUEST_HIT,
                   QUEST_REACH };   // append only (saved)
+// Snakeskin: an islander seeing a body to its grave (burial.cpp)
+struct Burial
+{
+  int stage;          // 0 going for the body, 1 carrying it, 2 digging
+  Tripoint body;      // absolute: where the body lies (stage 0)
+  int body_uid;
+  Tripoint plot;      // absolute: the grave
+  Item corpse;        // carried (stages 1-2)
+  int work, stuck;
+  Tripoint last;      // absolute: where the bearer was last
+  Path path;          // local, made with the map at path_x, path_y
+  int path_x, path_y;
+};
+
 struct Quest
 {
   int type;
@@ -612,6 +626,20 @@ public:
   int world_season;                  // year*4+season of the last world turn, -1 unset
   int live_events;                   // history events from here on happened in play
   void season_tick();
+// burial.cpp: the islanders bury their dead
+  std::map<int, Burial> burials;     // bearer uid -> (not saved)
+  std::map<int, int> burial_retry;  // body uid -> turn to try again (no way there)
+  void burials_tick();
+  bool burial_turn(Monster* m);
+  bool burial_step(Monster* m, Burial &b, Tripoint target);
+  Tripoint burial_plot(Tripoint spot);
+  void drop_burial_bodies();
+  std::map<Point, std::string, Pointcomp> grave_names;   // abs tile -> inscription (saved)
+  std::string grave_text(Tripoint local, bool fresh);
+  bool grave_interact(Tripoint t);
+  bool property_crime_grave(Tripoint t);
+  void finish_dig_grave();
+  bool crime_grave;                  // property_crime: you're robbing a grave
   void world_turn(int year);
   void world_changed(const std::vector<int> &settlements);
 // story.cpp: your faction's storyline

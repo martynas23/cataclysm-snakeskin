@@ -295,9 +295,160 @@ void draw_stone_wall_tile(int px, int py, int mask, bool half)
   }
 }
 
+// Snakeskin: graves, drawn by hand over the ground (the tileset has none).
+// An old grave: a grey headstone with a rounded top and a grassed-over mound
+// below it.  A fresh one: a long mound of turned earth with a wooden cross.
+void draw_grave_tile(int px, int py, bool fresh)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  float sc = T / 24.0f;
+  auto put = [&](int x, int y, int r, int g, int b) {
+    int xx = px + x, yy = py + y;
+    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
+    buf[yy * bw + xx] = (std::max(0, std::min(255, r)) << 16) |
+                        (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
+  };
+  auto shade = [&](int x, int y, int pct) {   // darken what's there
+    int xx = px + x, yy = py + y;
+    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
+    unsigned int c = buf[yy * bw + xx];
+    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    buf[yy * bw + xx] = ((r * pct / 100) << 16) | ((g * pct / 100) << 8) | (b * pct / 100);
+  };
+// The mound: an oval down the lower part of the tile
+  float mcx = T / 2.0f, mcy = T * 0.66f, mrx = T * 0.34f, mry = T * 0.30f;
+  for (int y = 0; y < T; y++) {
+    for (int x = 0; x < T; x++) {
+      float dx = (x + 0.5f - mcx) / mrx, dy = (y + 0.5f - mcy) / mry;
+      float d = dx * dx + dy * dy;
+      if (d > 1.0f) continue;
+      if (fresh) {
+        int k = ((x * 7 + y * 13) % 5) * 4;           // clods
+        int top = (dy < -0.2f) ? 18 : (dy > 0.55f ? -22 : 0);
+        put(x, y, 104 + top + k, 74 + top + k, 46 + top + k / 2);
+      } else {
+        shade(x, y, dy < -0.3f ? 112 : (dy > 0.5f ? 78 : 92));
+      }
+    }
+  }
+  if (fresh) {
+// A wooden cross at the head of the mound
+    int cx = T / 2, w = std::max(2, (int)(3 * sc));
+    int top = (int)(1 * sc), bot = (int)(T * 0.56f), arm = (int)(T * 0.22f);
+    int ay = top + (int)(4 * sc);
+    for (int y = top; y < bot; y++) {
+      for (int x = cx - w / 2 - (w > 1 ? 0 : 0); x < cx - w / 2 + w; x++) {
+        put(x, y, 182, 142, 92);
+      }
+      put(cx - w / 2 + w, y, 58, 38, 20);
+    }
+    for (int x = cx - arm; x <= cx + arm; x++) {
+      for (int y = ay; y < ay + w; y++) put(x, y, 182, 142, 92);
+      put(x, ay + w, 58, 38, 20);
+    }
+    return;
+  }
+// The headstone: a slab with a rounded top, lit from the upper left
+  int sw = (int)(T * 0.42f), sh = (int)(T * 0.50f);
+  int x0 = (T - sw) / 2, y0 = (int)(2 * sc), rad = sw / 2;
+  for (int y = y0; y < y0 + sh; y++) {
+    for (int x = x0; x < x0 + sw; x++) {
+      int ry = y - (y0 + rad);
+      if (ry < 0) {
+        int rx = x - (x0 + rad);
+        if (rx * rx + ry * ry > rad * rad) continue;
+      }
+      bool edge = (x == x0 || x == x0 + sw - 1 || y == y0 + sh - 1);
+      if (ry < 0) {
+        int rx = x - (x0 + rad);
+        edge = edge || (rx * rx + ry * ry > (rad - 1) * (rad - 1));
+      }
+      int v = 150 - (x - x0) * 30 / std::max(1, sw) - (y - y0) * 20 / std::max(1, sh);
+      if (edge) v = 70;
+      put(x, y, v, v, v - 6);
+    }
+  }
+// A line cut across it
+  int ly = y0 + rad + std::max(1, (int)(2 * sc));
+  for (int x = x0 + 3; x < x0 + sw - 3; x++) put(x, ly, 92, 92, 88);
+// Its shadow on the grass
+  for (int x = x0 + 1; x < x0 + sw + 1; x++) shade(x, y0 + sh, 60);
+}
+
+// Snakeskin: a low picket fence, seen from above: weathered white pickets
+// with pointed tops along two rails, joined to the fence next door; a post
+// where it turns or ends.
+void draw_picket_tile(int px, int py, int mask)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
+  auto put = [&](int x, int y, unsigned int c) {
+    int xx = px + x, yy = py + y;
+    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
+    buf[yy * bw + xx] = c;
+  };
+  const unsigned int WOOD = 0xD8D2C2, LIGHT = 0xF0ECE0, DARK = 0x6A6458, SHADOW = 0x3A4A26;
+  int c = T / 2, step = std::max(3, T / 6), pw = std::max(2, T / 10);
+// East-west: pickets standing up from a rail across the tile
+  if (e || w || (!n && !s)) {
+    int x0 = w ? 0 : c - pw, x1 = e ? T : c + pw + 1;
+    for (int x = x0; x < x1; x++) {                 // rails, and a shadow under them
+      put(x, c - T / 8, DARK);
+      put(x, c + T / 8, DARK);
+      put(x, c + T / 8 + 2, SHADOW);
+    }
+    for (int x = x0 + 1; x < x1; x += step) {
+      for (int k = 0; k < pw; k++) {
+        int top = c - T / 4 + (k == 0 || k == pw - 1 ? 1 : 0);
+        for (int y = top; y <= c + T / 6; y++) {
+          put(x + k, y, k == 0 ? LIGHT : (k == pw - 1 ? DARK : WOOD));
+        }
+        put(x + k, c + T / 6 + 1, SHADOW);
+      }
+    }
+  }
+// North-south: seen end-on, a line of picket tops down the middle
+  if (n || s) {
+    int y0 = n ? 0 : c - pw, y1 = s ? T : c + pw + 1;
+    for (int y = y0; y < y1; y++) {
+      put(c - 1, y, DARK);
+      put(c + 2, y, SHADOW);
+    }
+    for (int y = y0 + 1; y < y1; y += step) {
+      for (int k = 0; k < pw; k++) {
+        put(c, y + k, LIGHT);
+        put(c + 1, y + k, WOOD);
+      }
+    }
+  }
+// A post where it turns or ends
+  int turns = (n || s) && (e || w);
+  int ends = (n + e + s + w) <= 1;
+  if (turns || ends) {
+    int r = std::max(2, T / 8);
+    for (int y = c - r; y <= c + r; y++) {
+      for (int x = c - r; x <= c + r; x++) {
+        put(x, y, (x == c - r || y == c - r) ? LIGHT : (x == c + r || y == c + r) ? DARK : WOOD);
+      }
+    }
+  }
+}
+
 void draw_id(const std::string &id_in, int px, int py, int mask)
 {
   if (id_in.empty()) {
+    return;
+  }
+  if (id_in == "draw_picket") {
+    draw_picket_tile(px, py, mask);
+    return;
+  }
+  if (id_in == "draw_grave" || id_in == "draw_fresh_grave") {
+    draw_grave_tile(px, py, id_in == "draw_fresh_grave");
     return;
   }
   if (id_in == "draw_pier") {

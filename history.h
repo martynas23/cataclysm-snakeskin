@@ -165,6 +165,10 @@ public:
 // worldgen.  `keep` (your home settlement) never falls, moves or changes
 // hands.  Fills `changed` with every settlement founded, fallen or taken.
   void live_season(int year_now, int keep, std::vector<int> &changed);
+// Also spared during play: your story's target settlements and islands
+// (they stay as the chapter needs them until the finale)
+  std::set<int> keep_set, keep_isl;
+  std::vector<int> living_settlements(int faction) { return faction_settlements(faction); }
 
 // Save/load (see savegame.cpp for the string encoding)
   void save_data(std::ostream& out);
@@ -176,6 +180,7 @@ private:
   int year;                  // years since the Fall during simulate()
   bool live;                 // a season of play (live_season), not worldgen
   int keep;                  // live: the settlement that never falls
+  bool kept(int s) { return s == keep || (live && keep_set.count(s)); }
   std::set<int> touched;     // live: settlements founded, fallen or taken
   bool skip_live();          // live: this one sits the season out (3 in 4)
   std::map<int, int> marker; // world tile index -> settlement id

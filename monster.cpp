@@ -502,6 +502,9 @@ void Monster::take_turn()
     }
     return;
   }
+  if (GAME.burial_turn(this)) {       // Snakeskin: seeing a body to its grave
+    return;
+  }
   if (night_turn()) {
     return;
   }

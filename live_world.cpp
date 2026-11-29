@@ -62,7 +62,23 @@ void Game::world_turn(int year)
   std::vector<int> old_type(nfac);
   for (int f = 0; f < nfac; f++) old_type[f] = h.factions[f].type;
   std::vector<int> changed;
+// The story's targets wait for you (story.cpp: story_pick_targets)
+  h.keep_set.clear();
+  h.keep_isl.clear();
+  if (story_chapter >= 1 && story_chapter <= 5) {
+    int kind = home_kind();
+    if (kind == FACTION_SETTLERS || kind == FACTION_NOMADS) {
+      if (story_target >= 0) h.keep_isl.insert(story_target);
+    } else if (kind == FACTION_TRADERS) {
+      if (story_target >= 0) h.keep_set.insert(story_target);
+      if (story_target2 >= 0) h.keep_isl.insert(story_target2);
+    } else if (kind == FACTION_MILITARY || kind == FACTION_BANDITS) {
+      if (story_target >= 0) h.keep_set.insert(story_target);
+    }
+  }
   h.live_season(year, home_settlement, changed);
+  h.keep_set.clear();
+  h.keep_isl.clear();
 
 // Who you are to factions that weren't there before, or turned pirate
   bool bandit = (home_kind() == FACTION_BANDITS);
@@ -160,6 +176,16 @@ void Game::world_changed(const std::vector<int> &changed)
     } else if ((q.type == QUEST_COURIER || q.type == QUEST_EXTORT) &&
                q.target_place >= 0 && !alive(h, q.target_place)) {
       gone = q.target_place;
+    }
+    if (gone < 0 && q.type == QUEST_HIT && q.faction_target >= 0 &&
+        q.faction_target < h.factions.size() &&
+        (h.factions[q.faction_target].ended != -1 ||
+         h.living_settlements(q.faction_target).empty())) {
+      add_msg("<c=yellow>Word reaches you: %s are no more.<c=/>",
+              h.factions[q.faction_target].name.c_str());
+      add_msg("%s's job is off.", q.giver_name.c_str());
+      quests.erase(quests.begin() + i);
+      continue;
     }
     if (gone < 0) continue;
     if (!told.count(gone)) {

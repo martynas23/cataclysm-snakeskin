@@ -751,7 +751,13 @@ public:
   int hull_distance(Tripoint local);
   bool footprint_ok(Tripoint deck, int hx, int hy, bool entities_block,
                     std::string *why);
-  bool berth_near(Tripoint centre, int max_rad);
+  bool berth_near(Tripoint centre, int max_rad, const std::vector<short>* near_sea = NULL);
+  std::vector<short> sea_steps();            // water steps from open ocean, per local tile
+// Snakeskin: where your boat can go without taking a beating (sea.cpp)
+  bool sea_reachable(Point from, Point target, int radius = 1);
+  std::vector<char> sea_reach;               // world tiles, from sea_reach_from
+  Point sea_reach_from;
+  int sea_reach_worth;
   bool relocate_boat();
   bool sail_step(int dx, int dy);
 // The helm and driving (helm.cpp)

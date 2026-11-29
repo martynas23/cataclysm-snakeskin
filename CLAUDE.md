@@ -853,6 +853,21 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   basements); monsters spawn on z 0 only; tile memory is z 0 only; open air upstairs is drawn
   black (no view down). Test: `{goto:stairs}` puts you on the nearest stairs up.
 
+### 6.22b Seas your boat can take (2026-11-29)
+- `Game::sea_reachable(from, target, radius)` (sea.cpp): flood over world tiles that are water +
+  salty whose roughness your boat can take (heavy needs seaworthiness 2, storm 4), from the 5x5
+  round a harbor; cached per (harbor tile, seaworthiness). Quests (`make_quest` harbors, lairs,
+  ruins, landmarks; gang quest targets) and job-board cargo (`make_board`) only use places within
+  2 (landmarks 4) of a reachable sea tile while you have a boat. Seed 3, Coldpoint, skiff: the
+  board offers only Blackgate (before: Ashrock 51 lg, New Dawn 129 lg across heavy seas).
+- `place_boat_near_player` (quest reward skiff etc.): first a berth within 3 water steps of an
+  "ocean" world tile (`Game::sea_steps`: BFS over local water from ocean world tiles, cap 60;
+  `berth_near(..., &near_sea)`), then any berth, then any water. Was putting the Gull in salt
+  marsh pools. Test `{placeboat:1}` logs where it lands.
+- Rough water shows: tiles view pass 2a darkens water by the world tile's roughness, eased
+  bilinearly between tile centres (alpha 62 per level, colour 0x050A1C); chart/minimap
+  `world_pixel` heavy (13,25,72) and storm (6,11,38) made darker.
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

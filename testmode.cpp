@@ -454,6 +454,21 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if (cmd == "season") {
     world_turn(time.get_year());
   }
+// {placeboat}: put a new skiff where a quest reward would go; logs where
+  if (cmd == "placeboat" && player) {
+    boat = Boat();
+    aboard = at_helm = false;
+    bool ok = place_boat_near_player();
+    std::vector<short> ns = sea_steps();
+    Tripoint b = to_local(boat.pos);
+    int E = SUBMAP_SIZE * MAP_SIZE;
+    std::stringstream ss;
+    ss << "placeboat: " << (ok ? "placed" : "failed") << " at " << b.x << "," << b.y <<
+          " (" << rl_dist(b, player->pos) << " from you), " <<
+          ((b.x >= 0 && b.y >= 0 && b.x < E && b.y < E) ? ns[b.x * E + b.y] : -1) <<
+          " water steps from open ocean";
+    script_note(ss.str());
+  }
 // {crate:dx,dy}: a floating crate that far from you
   if (cmd == "crate" && player && arg.find(',') != std::string::npos) {
     Tripoint p(player->pos.x + atoi(arg.c_str()),

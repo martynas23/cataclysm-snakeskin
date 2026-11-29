@@ -1725,6 +1725,35 @@ void Game::draw_tiles_view()
   }
   TILE_SEASON.clear();
 
+// Pass 2a: heavy seas and the storm belt read darker before you sail into
+// them (roughness of the world tile, eased across tile centres)
+  if (worldmap && z == 0) {
+    for (int cx = 0; cx < cols; cx++) {
+      for (int cy = 0; cy < rows; cy++) {
+        if (!seen[cx * rows + cy]) continue;
+        int tx = x0 + cx, ty = y0 + cy;
+        if (!map->has_flag(TF_WATER, tx, ty, z)) continue;
+        Tripoint a = to_absolute(Tripoint(tx, ty, z));
+        float fx = (a.x - SUBMAP_SIZE / 2) / (float)SUBMAP_SIZE;
+        float fy = (a.y - SUBMAP_SIZE / 2) / (float)SUBMAP_SIZE;
+        int wx = (int)floor(fx), wy = (int)floor(fy);
+        float ax = fx - wx, ay = fy - wy;
+        float r = (1 - ax) * (1 - ay) * worldmap->roughness(wx, wy) +
+                  ax * (1 - ay) * worldmap->roughness(wx + 1, wy) +
+                  (1 - ax) * ay * worldmap->roughness(wx, wy + 1) +
+                  ax * ay * worldmap->roughness(wx + 1, wy + 1);
+        if (r < 0.05f) continue;
+        int alpha = (int)(r * 62);          // heavy ~62, storm ~124
+        int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
+        for (int yy = 0; yy < TH_DRAW; yy++) {
+          for (int xx = 0; xx < TW_DRAW; xx++) {
+            cv.blend(px + xx, py + yy, 0x050A1C, alpha);
+          }
+        }
+      }
+    }
+  }
+
 // Pass 2: the sea moving - ripples on open water, foam in the wake
   for (int cx = 0; cx < cols; cx++) {
     for (int cy = 0; cy < rows; cy++) {

@@ -136,8 +136,42 @@ bool Game::footprint_ok(Tripoint deck, int hx, int hy, bool entities_block,
 
 // Moor the boat somewhere she fits, near `centre` (any heading, current
 // heading first).  Moves the player with her if aboard.
-bool Game::berth_near(Tripoint centre, int max_rad)
+// Snakeskin: how many water steps each tile of the local map is from a tile
+// of open ocean (world terrain "ocean"); 9999 = no water way out within 60
+std::vector<short> Game::sea_steps()
 {
+  const int E = SUBMAP_SIZE * MAP_SIZE;
+  std::vector<short> d(E * E, 9999);
+  std::vector<int> q;
+  for (int x = 0; x < E; x++) {
+    for (int y = 0; y < E; y++) {
+      Tripoint p(x, y, player->pos.z);
+      if (!map->has_flag(TF_WATER, p)) continue;
+      Tripoint a = to_absolute(p);
+      Worldmap_tile* wt = worldmap ? worldmap->get_tile(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE) : NULL;
+      if (wt && wt->terrain && wt->terrain->get_data_name() == "ocean") {
+        d[x * E + y] = 0;
+        q.push_back(x * E + y);
+      }
+    }
+  }
+  for (int i = 0; i < q.size(); i++) {
+    int x = q[i] / E, y = q[i] % E, nd = d[q[i]] + 1;
+    if (nd > 60) continue;
+    for (int k = 0; k < 4; k++) {
+      int nx = x + (k == 0) - (k == 1), ny = y + (k == 2) - (k == 3);
+      if (nx < 0 || ny < 0 || nx >= E || ny >= E || d[nx * E + ny] <= nd) continue;
+      if (!map->has_flag(TF_WATER, Tripoint(nx, ny, player->pos.z))) continue;
+      d[nx * E + ny] = nd;
+      q.push_back(nx * E + ny);
+    }
+  }
+  return d;
+}
+
+bool Game::berth_near(Tripoint centre, int max_rad, const std::vector<short>* near_sea)
+{
+  const int E = SUBMAP_SIZE * MAP_SIZE;
   const int hs[8][2] = { {1,0}, {0,1}, {-1,0}, {0,-1}, {1,1}, {-1,1},
                          {-1,-1}, {1,-1} };
 // First look for a berth she can leave (berth_roomy); failing that, any
@@ -147,6 +181,10 @@ bool Game::berth_near(Tripoint centre, int max_rad)
       for (int dy = -rad; dy <= rad; dy++) {
         if (rad > 0 && abs(dx) != rad && abs(dy) != rad) continue;
         Tripoint p(centre.x + dx, centre.y + dy, centre.z);
+        if (near_sea && (p.x < 0 || p.y < 0 || p.x >= E || p.y >= E ||
+                         (*near_sea)[p.x * E + p.y] > 3)) {
+          continue;                        // no short way out to the open sea
+        }
         for (int k = -1; k < 8; k++) {
           int hx = (k < 0) ? boat.headx : hs[k][0];
           int hy = (k < 0) ? boat.heady : hs[k][1];

@@ -36,6 +36,8 @@ Game::Game()
   throttle = 0;
   last_rough = 0;
   heard_shot_turn = -100;
+  sea_reach_from = Point(-1, -1);
+  sea_reach_worth = -1;
   quest_mark_uid = -1;
   heard_shot_dir = -1;
   fog_left  = 0;
@@ -3353,6 +3355,11 @@ bool Game::place_boat_near_player()
 // Snakeskin: somewhere the whole hull fits (boat_shape.cpp)
   boat.exists = true;
   if (boat.headx == 0 && boat.heady == 0) boat.headx = 1;
+// A berth with a short way out to the open sea first (not a marsh pool)
+  std::vector<short> near_sea = sea_steps();
+  if (berth_near(player->pos, SUBMAP_SIZE * 4, &near_sea)) {
+    return true;
+  }
   if (berth_near(player->pos, SUBMAP_SIZE * 4)) {
     return true;
   }

@@ -72,9 +72,9 @@ unsigned int world_pixel(Worldmap* world, int x, int y, bool rough)
     if (shallow) { r = 38; g = 78; b = 150; }
     else if (rough) {
       int ro = world->roughness(x, y);
-      if (ro == 1) { r = 15; g = 31; b = 88; }
+      if (ro == 1) { r = 13; g = 25; b = 72; }
       if (ro >= 2) {
-        r = 10; g = 20; b = 64;
+        r = 6; g = 11; b = 38;
         if ((x * 7 + y * 13) % 11 == 0) { r = 70; g = 90; b = 140; }
       }
     }

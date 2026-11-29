@@ -239,6 +239,9 @@ void Game::generate_board(int s)
         rl_dist(here.pos, d.pos) > 150) {
       continue;
     }
+    if (boat.exists && !sea_reachable(here.pos, d.pos, 2)) {
+      continue;                          // Snakeskin: past seas your boat can't take
+    }
     dests.push_back(t);
   }
   if (dests.empty()) {

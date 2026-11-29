@@ -827,6 +827,54 @@ int Game::seaworthiness()
   return boat.cls + boat.plating;
 }
 
+// Snakeskin: can your boat get from a harbor (world tile) to within radius of
+// a target over sea she's built for?  Heavy seas need 2, the storm belt 4.
+// One flood over the world's sea tiles, kept until you move on or refit.
+bool Game::sea_reachable(Point from, Point target, int radius)
+{
+  if (!worldmap) return true;
+  const int W = WORLDMAP_SIZE;
+  int worth = seaworthiness();
+  if (from != sea_reach_from || worth != sea_reach_worth ||
+      sea_reach.size() != W * W) {
+    sea_reach_from = from;
+    sea_reach_worth = worth;
+    sea_reach.assign(W * W, 0);
+    std::vector<int> q;
+    for (int dx = -2; dx <= 2; dx++) {     // the water off the harbor
+      for (int dy = -2; dy <= 2; dy++) {
+        int x = from.x + dx, y = from.y + dy;
+        if (x < 0 || y < 0 || x >= W || y >= W) continue;
+        q.push_back(x * W + y);
+        sea_reach[x * W + y] = 1;
+      }
+    }
+    for (int i = 0; i < q.size(); i++) {
+      int x = q[i] / W, y = q[i] % W;
+      for (int k = 0; k < 8; k++) {
+        const int ox[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, oy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+        int nx = x + ox[k], ny = y + oy[k];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= W || sea_reach[nx * W + ny]) continue;
+        Worldmap_tile* t = worldmap->get_tile(nx, ny);
+        if (!t || !t->terrain || !t->terrain->has_flag(WTF_WATER) ||
+            !t->terrain->has_flag(WTF_SALTY)) continue;
+        int r = worldmap->roughness(nx, ny);
+        int need = (r == 2) ? 4 : (r == 1) ? 2 : 0;
+        if (need > worth) continue;
+        sea_reach[nx * W + ny] = 1;
+        q.push_back(nx * W + ny);
+      }
+    }
+  }
+  for (int dx = -radius; dx <= radius; dx++) {
+    for (int dy = -radius; dy <= radius; dy++) {
+      int x = target.x + dx, y = target.y + dy;
+      if (x >= 0 && y >= 0 && x < W && y < W && sea_reach[x * W + y]) return true;
+    }
+  }
+  return false;
+}
+
 void Game::rough_water_tick(Point wt)
 {
   if (!aboard || !worldmap) return;

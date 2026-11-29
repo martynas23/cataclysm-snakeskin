@@ -45,6 +45,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   ```
   Get-Process snakeskin -ErrorAction SilentlyContinue | Stop-Process -Force   # exe is locked while running
   mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 snakeskin.exe
+  # check $LASTEXITCODE: grepping output for 'error' misses 'No rule to make target ... Stop.' (builds nothing)
   ```
   `Makefile.Windows` compiles every `*.cpp` except `cuss_editor.cpp`/`cusstest.cpp` (wildcard; new .cpp
   files are picked up automatically). Filter output with `Select-String "error"`.

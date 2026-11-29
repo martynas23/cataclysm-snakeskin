@@ -587,3 +587,426 @@ void Submap::wall_settlement(World_terrain* terrain[5])
     guard_posts.push_back(Point(bx, by));
   }
 }
+
+// ---------------------------------------------------------------------------
+// Snakeskin: village blocks laid out by hand, each one different (the two
+// village.map templates stamped the same block over and over), in the style
+// of the faction that holds the place.  The template's ground stays; on it go
+// lanes that run to the middle of every side with land beyond (so they meet
+// the next block, or the gate wall_settlement makes), a square where they
+// meet, then houses of the kinds the faction builds, paths from their doors to
+// the lane, gardens, and trees in the gaps.
+//   settlers  cottages and gardens everywhere, winding lanes
+//   military  straight lanes, stone barracks and stores, bare ground
+//   faith     a chapel with pews, cottages, gardens, a fountain
+//   traders   stores and warehouses, wide lanes, crates
+//   nomads    small huts scattered round fire pits, no lanes to speak of
+//   medics    a clinic full of beds, cottages, herb gardens
+namespace {
+
+enum House_kind { H_COTTAGE = 0, H_LONGHOUSE, H_STORE, H_WORKSHOP, H_SHED,
+                  H_CHAPEL, H_CLINIC, H_HUT, H_WAREHOUSE, H_KINDS };
+
+struct Village_style
+{
+  bool straight;        // lanes run true
+  int wide;             // 1 in N lanes is two tiles wide (0: never)
+  bool stone;           // stone walls, flagstone floors
+  int houses_lo, houses_hi;
+  int weight[H_KINDS];
+  int garden;           // 1 in N homes has a garden (0: none)
+  int trees_lo, trees_hi;
+  int square;           // 0 fountain, 1 tree, 2 bench, 3 fire pit, -1 any
+  bool lanes;           // nomads hardly bother
+// Snakeskin: the faction's own way of building, from a seed of its id and the
+// world (village_style): every town of one faction alike, two factions of the
+// same kind not
+  int bend;             // 0 lanes run straight, 1 one bend, 2 two bends
+  int lane_kind;        // 0 stone path, 1 pavement, 2 beaten dirt
+  int floor_kind;       // 0 wood, 1 flagstone, 2 concrete, 3 dirt
+  int fence_kind;       // gardens: 0 picket, 1 field fence, 2 stockade, 3 low stone wall
+  int grow;             // added to every house's width and depth (-1..1)
+};
+
+Village_style village_style(int type, unsigned seed)
+{
+  Village_style v;
+  v.straight = false; v.wide = 3; v.stone = false;
+  v.houses_lo = 4; v.houses_hi = 7;
+  for (int i = 0; i < H_KINDS; i++) v.weight[i] = 0;
+  v.garden = 2; v.trees_lo = 4; v.trees_hi = 12; v.square = -1; v.lanes = true;
+  switch (type) {
+    case FACTION_MILITARY:
+      v.straight = true; v.wide = 1; v.stone = true;
+      v.weight[H_LONGHOUSE] = 5; v.weight[H_STORE] = 1; v.weight[H_WORKSHOP] = 2;
+      v.weight[H_SHED] = 2; v.weight[H_WAREHOUSE] = 2;
+      v.garden = 0; v.trees_lo = 0; v.trees_hi = 3; v.square = 2;
+      break;
+    case FACTION_FAITH:
+      v.weight[H_COTTAGE] = 5; v.weight[H_CHAPEL] = 2; v.weight[H_SHED] = 1;
+      v.weight[H_WORKSHOP] = 1;
+      v.garden = 2; v.square = 0;
+      break;
+    case FACTION_TRADERS:
+      v.wide = 1;
+      v.weight[H_STORE] = 4; v.weight[H_WAREHOUSE] = 3; v.weight[H_COTTAGE] = 2;
+      v.weight[H_WORKSHOP] = 1;
+      v.garden = 4; v.trees_lo = 2; v.trees_hi = 6; v.square = 2;
+      break;
+    case FACTION_NOMADS:
+      v.wide = 0; v.lanes = false; v.houses_lo = 6; v.houses_hi = 10;
+      v.weight[H_HUT] = 8; v.weight[H_SHED] = 2;
+      v.garden = 0; v.trees_lo = 6; v.trees_hi = 14; v.square = 3;
+      break;
+    case FACTION_MEDICS:
+      v.weight[H_COTTAGE] = 4; v.weight[H_CLINIC] = 2; v.weight[H_SHED] = 1;
+      v.weight[H_STORE] = 1;
+      v.garden = 1; v.square = 0;
+      break;
+    default:            // settlers, and anyone else
+      v.weight[H_COTTAGE] = 6; v.weight[H_LONGHOUSE] = 2; v.weight[H_SHED] = 2;
+      v.weight[H_WORKSHOP] = 1; v.weight[H_STORE] = 1;
+      v.garden = 1; v.wide = 4;
+      break;
+  }
+// The faction's own touches, the same every time for the same seed
+  unsigned r = seed * 2654435761u + 12345u;
+  auto roll = [&](int n) { r = r * 1103515245u + 12345u; return (int)((r >> 16) % (unsigned)n); };
+  v.bend = v.straight ? 0 : roll(3);
+  v.lane_kind = (type == FACTION_NOMADS) ? 2 : (roll(4) == 0 ? 1 : (roll(5) == 0 ? 2 : 0));
+  v.floor_kind = (type == FACTION_NOMADS) ? 3 : v.stone ? (roll(2) ? 1 : 2) : (roll(4) == 0 ? 1 : 0);
+  if (!v.stone && type != FACTION_NOMADS && roll(4) == 0) v.stone = true;   // a stone-building lot
+  v.fence_kind = roll(4);
+  v.grow = roll(3) - 1;
+  v.houses_lo = std::max(2, v.houses_lo - v.grow);
+  v.houses_hi = std::max(v.houses_lo, v.houses_hi - v.grow);
+  int trees = roll(3);                      // a bare, a leafy or an orchard town
+  v.trees_lo = v.trees_lo * (trees + 1) / 2;
+  v.trees_hi = v.trees_hi * (trees + 1) / 2;
+  if (v.garden > 0) v.garden = std::max(1, v.garden + roll(3) - 1);
+  int fav = roll(H_KINDS);                  // a kind of building they're fond of
+  if (v.weight[fav] > 0) v.weight[fav] += 3;
+  if (type != FACTION_NOMADS && type != FACTION_MILITARY) v.square = roll(3);
+  return v;
+}
+
+int pick_kind(const Village_style &v)
+{
+  int total = 0;
+  for (int i = 0; i < H_KINDS; i++) total += v.weight[i];
+  int r = rng(1, std::max(1, total));
+  for (int i = 0; i < H_KINDS; i++) {
+    r -= v.weight[i];
+    if (r <= 0) return i;
+  }
+  return H_COTTAGE;
+}
+
+void scatter_items(Port_ctx &c, int x, int y, const char* group, int chance)
+{
+  if (rng(1, 100) > chance) return;
+  Item_group* g = ITEM_GROUPS.lookup_name(group);
+  if (!g) return;
+  Item_type* t = g->pick_type();
+  if (t) c.sm->tiles[x][y].items.push_back(Item(t));
+}
+
+} // namespace
+
+void Submap::randomize_village(World_terrain* terrain[5])
+{
+  Port_ctx c;
+  c.sm = this;
+  c.dirt = TERRAIN.lookup_name("dirt");
+  c.grass = TERRAIN.lookup_name("grass");
+  c.wall = TERRAIN.lookup_name("wood wall");
+  c.floor = TERRAIN.lookup_name("wood floor");
+  c.door = TERRAIN.lookup_name("closed door");
+  c.window = TERRAIN.lookup_name("window");
+  c.counter = TERRAIN.lookup_name("counter");
+  c.path = TERRAIN.lookup_name("stone path");
+  c.bed = TERRAIN.lookup_name("bed");
+  c.crate = FURNITURE_TYPES.lookup_name("crate");
+  c.tall_crate = FURNITURE_TYPES.lookup_name("tall crate");
+  c.chair = FURNITURE_TYPES.lookup_name("wood chair");
+  c.table = FURNITURE_TYPES.lookup_name("table");
+  Terrain *rack = TERRAIN.lookup_name("display rack"),
+          *shelves = TERRAIN.lookup_name("shelves"),
+          *mound = TERRAIN.lookup_name("dirt mound"),
+          *fence = TERRAIN.lookup_name("picket fence"),
+          *fountain = TERRAIN.lookup_name("fountain"),
+          *fire_pit = TERRAIN.lookup_name("fire pit"),
+          *tree = TERRAIN.lookup_name("tree"),
+          *small_tree = TERRAIN.lookup_name("small tree"),
+          *stone_wall = TERRAIN.lookup_name("stone wall"),
+          *flagstone = TERRAIN.lookup_name("flagstone floor");
+  Furniture_type* bench = FURNITURE_TYPES.lookup_name("bench");
+  if (!c.dirt || !c.grass || !c.wall || !c.floor || !c.door || !c.path) return;
+// Whose village is this?
+  int type = FACTION_SETTLERS;
+  unsigned seed = 1;
+  if (SUBMAP_GEN_MAP) {
+    int s = SUBMAP_GEN_MAP->footprint_settlement(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y);
+    History &h = SUBMAP_GEN_MAP->history;
+    if (s >= 0 && s < h.settlements.size()) {
+      int f = h.settlements[s].faction;
+      type = h.factions[f].type;
+      seed = (unsigned)f * 7919u + (unsigned)h.fall_year * 104729u + 17u;
+      for (int i = 0; i < h.factions[f].name.size(); i++) seed = seed * 31u + h.factions[f].name[i];
+    }
+  }
+  Village_style v = village_style(type, seed);
+  Terrain *concrete = TERRAIN.lookup_name("concrete floor"),
+          *pavement = TERRAIN.lookup_name("pavement");
+  if (v.stone && stone_wall) c.wall = stone_wall;
+  if (v.floor_kind == 1 && flagstone) c.floor = flagstone;
+  if (v.floor_kind == 2 && concrete) c.floor = concrete;
+  if (v.floor_kind == 3) c.floor = c.dirt;
+  Terrain* lane_ter = (v.lane_kind == 1 && pavement) ? pavement :
+                      (v.lane_kind == 2) ? c.dirt : c.path;
+  if (v.lane_kind != 0 && v.lane_kind != 2 && !pavement) lane_ter = c.path;
+  {
+    const char* fences[4] = { "picket fence", "field fence", "stockade fence", "short stone wall" };
+    Terrain* f = TERRAIN.lookup_name(fences[v.fence_kind]);
+    if (f) fence = f;
+  }
+// 1. Strip the template back to its ground
+  for (int x = 0; x < S; x++) {
+    for (int y = 0; y < S; y++) {
+      Tile &t = tiles[x][y];
+      std::string n = t.terrain ? t.terrain->name : "";
+      c.water[x][y] = t.terrain && t.terrain->has_flag(TF_WATER);
+      c.used[x][y] = c.water[x][y];
+      if (c.water[x][y]) continue;
+      t.furniture = Furniture();
+      t.items.clear();
+      if (n != "grass" && n != "dirt" && n != "tall grass") {
+        set_ter(c, x, y, one_in(5) ? c.dirt : c.grass);
+      }
+      if (v.stone && one_in(2)) set_ter(c, x, y, c.dirt);   // trodden bare
+    }
+  }
+// 2. Lanes: from a square near the middle to the middle of each side with
+// land beyond it
+  Point sq(S / 2 + rng(-3, 3), S / 2 + rng(-3, 3));
+  if (v.straight) sq = Point(S / 2, S / 2);
+  std::vector<Point> lane;
+  const int sdx[5] = { 0, 0, 1, 0, -1 }, sdy[5] = { 0, -1, 0, 1, 0 };
+  int lanes = 0;
+  for (int d = 1; d <= 4; d++) {
+    if (!terrain[d] || terrain[d]->has_flag(WTF_WATER)) continue;
+    Point end(sdx[d] == 0 ? S / 2 : (sdx[d] > 0 ? S - 1 : 0),
+              sdy[d] == 0 ? S / 2 : (sdy[d] > 0 ? S - 1 : 0));
+    bool wide = (terrain[d]->get_data_name() == "port") ||
+                (v.wide > 0 && one_in(v.wide));
+    if (!v.lanes) wide = false;
+// Waypoints: the square, 0-2 bends off the straight line, a point lined up
+// with the side's middle a few tiles in, the edge
+    std::vector<Point> way;
+    way.push_back(sq);
+    Point in(end.x - sdx[d] * 4, end.y - sdy[d] * 4);
+    int bends = v.lanes ? v.bend : 2;
+    for (int k = 1; k <= bends; k++) {
+      Point m(sq.x + (in.x - sq.x) * k / (bends + 1), sq.y + (in.y - sq.y) * k / (bends + 1));
+      if (sdx[d] == 0) m.x += rng(-4, 4); else m.y += rng(-4, 4);
+      m.x = std::max(2, std::min(S - 3, m.x));
+      m.y = std::max(2, std::min(S - 3, m.y));
+      way.push_back(m);
+    }
+    way.push_back(in);
+    way.push_back(end);
+    int x = sq.x, y = sq.y;
+    for (int wp = 1; wp < way.size(); wp++) {
+// Each leg: along one axis, then the other (which first, by chance)
+      bool xfirst = one_in(2);
+      for (int steps = 0; steps < 60 && (x != way[wp].x || y != way[wp].y); steps++) {
+        bool movex = (x != way[wp].x) && (xfirst || y == way[wp].y);
+        if (movex) x += (way[wp].x > x) ? 1 : -1;
+        else y += (way[wp].y > y) ? 1 : -1;
+        if (!inb(x, y) || c.water[x][y]) continue;
+        lane.push_back(Point(x, y));
+        if (wide) {
+          int wx = x + (movex ? 0 : 1), wy = y + (movex ? 1 : 0);
+          if (inb(wx, wy) && !c.water[wx][wy]) lane.push_back(Point(wx, wy));
+        }
+      }
+    }
+    lanes++;
+  }
+  for (int i = 0; i < lane.size(); i++) {
+// Nomads: a beaten dirt track, not paving
+    set_ter(c, lane[i].x, lane[i].y, v.lanes ? lane_ter : c.dirt);
+    c.used[lane[i].x][lane[i].y] = true;
+  }
+// The square
+  if (lanes >= 2 || one_in(2)) {
+    int r = v.lanes ? 1 : 2;
+    for (int x = sq.x - r; x <= sq.x + r; x++) {
+      for (int y = sq.y - r; y <= sq.y + r; y++) {
+        if (!inb(x, y) || c.water[x][y]) continue;
+        set_ter(c, x, y, v.lanes ? lane_ter : c.dirt);
+        c.used[x][y] = true;
+      }
+    }
+    int k = (v.square >= 0) ? v.square : rng(0, 2);
+    if (k == 0 && fountain) set_ter(c, sq.x, sq.y, fountain);
+    else if (k == 1 && tree) set_ter(c, sq.x, sq.y, tree);
+    else if (k == 2 && bench) put_furn(c, sq.x, sq.y, bench);
+    else if (k == 3 && fire_pit) set_ter(c, sq.x, sq.y, fire_pit);
+  }
+// 3. Houses
+  int want = rng(v.houses_lo, v.houses_hi);
+  int chapels = 0, clinics = 0;
+  for (int b = 0, tries = 0; b < want && tries < 24; tries++) {
+    int kind = pick_kind(v);
+    if ((kind == H_CHAPEL && chapels) || (kind == H_CLINIC && clinics)) kind = H_COTTAGE;
+    int w, h;
+    switch (kind) {
+      case H_COTTAGE:   w = rng(5, 7);  h = rng(4, 6); break;
+      case H_LONGHOUSE: w = rng(8, 11); h = rng(4, 5); break;
+      case H_STORE:     w = rng(6, 8);  h = rng(5, 6); break;
+      case H_WORKSHOP:  w = rng(6, 8);  h = rng(5, 7); break;
+      case H_CHAPEL:    w = rng(7, 9);  h = rng(9, 11); break;
+      case H_CLINIC:    w = rng(9, 11); h = rng(6, 7); break;
+      case H_WAREHOUSE: w = rng(8, 10); h = rng(6, 8); break;
+      case H_HUT:       w = rng(3, 4);  h = rng(3, 4); break;
+      default:          w = rng(3, 4);  h = rng(3, 4); break;
+    }
+    if (kind != H_HUT && kind != H_SHED) { w = std::max(4, w + v.grow); h = std::max(4, h + v.grow); }
+    if (kind != H_CHAPEL && one_in(2)) std::swap(w, h);
+    int bx, by;
+    Point near_lane = lane.empty() ? sq : lane[rng(0, lane.size() - 1)];
+    if (!v.lanes) near_lane = Point(sq.x + rng(-8, 8), sq.y + rng(-8, 8));
+    if (!place_building(c, w, h, near_lane.x, near_lane.y, bx, by)) continue;
+    b++;
+    if (kind == H_CHAPEL) chapels++;
+    if (kind == H_CLINIC) clinics++;
+// The door faces the nearest bit of lane (or the fire)
+    Point face = sq;
+    int best = 9999;
+    for (int i = 0; v.lanes && i < lane.size(); i++) {
+      int d = rl_dist(lane[i], Point(bx + w / 2, by + h / 2));
+      if (d < best) { best = d; face = lane[i]; }
+    }
+    bool windows = (kind != H_SHED && kind != H_HUT && kind != H_WAREHOUSE);
+    Point door = building(c, bx, by, w, h, face.x, face.y, windows);
+    if (kind == H_HUT) {               // a hut: a dirt floor, a bedroll's worth
+      for (int x = bx + 1; x < bx + w - 1; x++) {
+        for (int y = by + 1; y < by + h - 1; y++) set_ter(c, x, y, c.dirt);
+      }
+    }
+    std::vector<Point> inside;
+    for (int x = bx + 1; x < bx + w - 1; x++) {
+      for (int y = by + 1; y < by + h - 1; y++) {
+        if (abs(x - door.x) + abs(y - door.y) > 1) inside.push_back(Point(x, y));
+      }
+    }
+    if (kind == H_CHAPEL) {
+// Pews in rows facing the far wall, an aisle down the middle, an altar
+      int ax = bx + w / 2;
+      bool door_low = (door.y == by + h - 1);
+      for (int y = by + 1; y < by + h - 1; y++) {
+        bool altar_row = door_low ? (y == by + 1) : (y == by + h - 2);
+        for (int x = bx + 1; x < bx + w - 1; x++) {
+          if (altar_row) {
+            if (x == ax && c.table) put_furn(c, x, y, c.table);
+          } else if (x != ax && (y - by) % 2 == 0 && bench &&
+                     abs(x - door.x) + abs(y - door.y) > 1) {
+            put_furn(c, x, y, bench);
+          }
+        }
+      }
+      inside.clear();
+    }
+    for (int i = (int)inside.size() - 1; i > 0; i--) {   // shuffle
+      int j = rng(0, i);
+      std::swap(inside[i], inside[j]);
+    }
+    int n = 0;
+    for (int i = 0; i < inside.size(); i++) {
+      Point p = inside[i];
+      switch (kind) {
+        case H_COTTAGE: case H_LONGHOUSE: {
+          int beds = (kind == H_COTTAGE) ? rng(1, 2) : rng(3, 5);
+          if (n < beds && c.bed) set_ter(c, p.x, p.y, c.bed);
+          else if (n == beds && c.table) put_furn(c, p.x, p.y, c.table);
+          else if (n == beds + 1 && c.chair) put_furn(c, p.x, p.y, c.chair);
+          else scatter_items(c, p.x, p.y, "items_misc_housewares", 12);
+        } break;
+        case H_CLINIC:
+          if (n < 5 && c.bed) set_ter(c, p.x, p.y, c.bed);
+          else if (n < 7 && c.counter) set_ter(c, p.x, p.y, c.counter);
+          else if (n < 8 && shelves) set_ter(c, p.x, p.y, shelves);
+          if (n >= 5 && n < 8) scatter_items(c, p.x, p.y, "items_soft_drugs", 40);
+          break;
+        case H_STORE:
+          if (n < 3 && c.counter) set_ter(c, p.x, p.y, c.counter);
+          else if (n < 6 && rack) set_ter(c, p.x, p.y, rack);
+          if (n < 3) scatter_items(c, p.x, p.y, "items_canned_food", 40);
+          else if (n < 6) scatter_items(c, p.x, p.y, "items_dry_food", 50);
+          break;
+        case H_WAREHOUSE:
+          if (n < (int)inside.size() / 2 && c.crate) {
+            put_furn(c, p.x, p.y, one_in(2) ? c.tall_crate : c.crate);
+            scatter_items(c, p.x, p.y, "items_misc_goods", 15);
+          }
+          break;
+        case H_WORKSHOP:
+          if (n == 0 && c.table) put_furn(c, p.x, p.y, c.table);
+          else if (n < 4 && c.crate) put_furn(c, p.x, p.y, one_in(3) ? c.tall_crate : c.crate);
+          scatter_items(c, p.x, p.y, "items_small_tools", 15);
+          break;
+        case H_HUT:
+          if (n == 0) scatter_items(c, p.x, p.y, "items_misc_housewares", 40);
+          break;
+        default:                                // a shed: crates
+          if (n < 2 && c.crate) put_furn(c, p.x, p.y, one_in(2) ? c.tall_crate : c.crate);
+          scatter_items(c, p.x, p.y, "items_garden_tools", 20);
+          break;
+      }
+      n++;
+    }
+    if (v.lanes) lay_path(c, door, face);
+// A fire outside some huts
+    if (kind == H_HUT && fire_pit && one_in(3)) {
+      int fx = door.x + (door.x == bx ? -2 : door.x == bx + w - 1 ? 2 : 0);
+      int fy = door.y + (door.y == by ? -2 : door.y == by + h - 1 ? 2 : 0);
+      if (inb(fx, fy) && !c.water[fx][fy] && !c.used[fx][fy]) {
+        set_ter(c, fx, fy, fire_pit);
+        c.used[fx][fy] = true;
+      }
+    }
+// A garden beside some homes: rows of dug beds behind a fence
+    bool home = (kind == H_COTTAGE || kind == H_LONGHOUSE || kind == H_CLINIC);
+    if (home && v.garden > 0 && one_in(v.garden) && mound && fence) {
+      int gw = rng(5, 7), gh = rng(4, 5), gx, gy;
+      if (place_building(c, gw, gh, bx + w / 2, by + h / 2, gx, gy) &&
+          rl_dist(Point(gx + gw / 2, gy + gh / 2), Point(bx + w / 2, by + h / 2)) <= 9) {
+        Point gate(gx + rng(1, gw - 2), one_in(2) ? gy : gy + gh - 1);
+        for (int x = gx; x < gx + gw; x++) {
+          for (int y = gy; y < gy + gh; y++) {
+            c.used[x][y] = true;
+            bool edge = (x == gx || y == gy || x == gx + gw - 1 || y == gy + gh - 1);
+            if (edge) {
+              set_ter(c, x, y, Point(x, y) == gate ? c.dirt : fence);
+            } else if ((y - gy) % 2 == 1) {
+              set_ter(c, x, y, mound);
+              scatter_items(c, x, y, "items_garden_supplies", 10);
+            } else {
+              set_ter(c, x, y, c.dirt);
+            }
+          }
+        }
+      }
+    }
+  }
+// 4. Trees and bushes in the gaps, more toward the edges
+  for (int k = rng(v.trees_lo, v.trees_hi); k > 0; k--) {
+    int x = rng(0, S - 1), y = rng(0, S - 1);
+    if (c.water[x][y] || c.used[x][y]) continue;
+    bool edge = (x < 3 || y < 3 || x > S - 4 || y > S - 4);
+    if (!edge && !one_in(3)) continue;
+    set_ter(c, x, y, (one_in(3) && small_tree) ? small_tree : tree ? tree : c.grass);
+    c.used[x][y] = true;
+  }
+}

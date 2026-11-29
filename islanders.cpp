@@ -294,16 +294,16 @@ void Game::islander_rumour(Entity* ent, int ship_home)
   }
 // A harbor you haven't heard of
   {
-    std::vector<int> near;
+    std::vector<int> nearby;
     for (int s = 0; s < h.settlements.size(); s++) {
       Hist_settlement &t = h.settlements[s];
       if (t.state != SETTLEMENT_ALIVE || known_harbors.count(s) ||
           h.factions[t.faction].type == FACTION_BANDITS) continue;
       int d = rl_dist(here, t.pos);
-      if (d >= 3 && d <= 50) near.push_back(s);
+      if (d >= 3 && d <= 50) nearby.push_back(s);
     }
-    if (!near.empty()) {
-      int s = near[rng(0, near.size() - 1)];
+    if (!nearby.empty()) {
+      int s = nearby[rng(0, nearby.size() - 1)];
       Hist_settlement &t = h.settlements[s];
       Tip tip;
       tip.line = "\"" + capitalize(h.factions[t.faction].name) + " hold " + t.name +

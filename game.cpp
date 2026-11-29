@@ -36,6 +36,7 @@ Game::Game()
   throttle = 0;
   last_rough = 0;
   heard_shot_turn = -100;
+  quest_mark_uid = -1;
   heard_shot_dir = -1;
   fog_left  = 0;
   weather = WEATHER_CLEAR;
@@ -128,6 +129,7 @@ bool Game::setup_new_game(int world_index)
   chart.clear();
   known_harbors.clear();
   tile_memory.clear();
+  people_known.clear();
   quests.clear();
   quest_taken_day.clear();
   ports_visited.clear();
@@ -1505,6 +1507,22 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       if (path.empty()) { // Lost line of sight at some point
         path = line_to(origin, curtarget);
       }
+// Snakeskin: a round doesn't stop at the tile you aimed at - it flies on
+// along the same line to the weapon's range (thrown things land there)
+      int aim = (int)path.size() - 1;
+      if (attack.type != RANGED_ATT_THROW && !path.empty() && curtarget != origin) {
+        int reach = std::min(60, std::max(attack.range, rl_dist(origin, curtarget)));
+        int dx = curtarget.x - origin.x, dy = curtarget.y - origin.y;
+        int span = std::max(1, std::max(abs(dx), abs(dy)));
+        int m = (reach - span) / span + 1;
+        Tripoint beyond(curtarget.x + dx * m, curtarget.y + dy * m, curtarget.z);
+        std::vector<Tripoint> more = line_to(curtarget, beyond);
+        int edge = SUBMAP_SIZE * MAP_SIZE;
+        for (int k = 0; k < more.size() && (int)path.size() < reach; k++) {
+          if (more[k].x < 0 || more[k].y < 0 || more[k].x >= edge || more[k].y >= edge) break;
+          path.push_back(more[k]);
+        }
+      }
 
 // We track i outside of the function, because we need it to know where the
 // projectile stopped.
@@ -1537,7 +1555,7 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
 // Snakeskin: islanders and bandits shoot around their own people instead of
 // through them (guards were killing settlers who stood in the line of fire)
           if (entity_hit && shooter && shooter != player &&
-              entity_hit != player && i != path.size() - 1 &&
+              entity_hit != player && i != aim &&
               shooter->is_monster() &&
               !static_cast<Monster*>(shooter)->is_enemy(entity_hit)) {
             entity_hit = NULL;
@@ -1545,7 +1563,7 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
           if (entity_hit) {
             bool hit;
             Ranged_hit_type hit_type;
-            if (i == path.size() - 1) {
+            if (i == aim) {
               hit = rng(0, 100) >= fine_distance;
               if (fine_distance <= 10) {
                 hit_type = RANGED_HIT_HEADSHOT;
@@ -1607,12 +1625,21 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
                          attack.damage[DAMAGE_PIERCE]);
               }
               stopped = true;
-            } else if (i == path.size() - 1 && shooter == player) {
+            } else if (i == aim && shooter == player) {
               add_msg("<c=dkgray>%s barely %s %s.<c=/>",
                       shooter_name.c_str(), miss_verb.c_str(),
                       entity_hit->get_name_to_player().c_str());
             }
           } // if (entity hit)
+// Snakeskin: from the aimed tile on, the first ship's hull a round of yours
+// meets takes it in her planking
+          if (!stopped && shooter == player && i >= aim &&
+              ship_covering(Tripoint(path[i].x, path[i].y, player->pos.z)) != -1) {
+            ship_hull_hit(Tripoint(path[i].x, path[i].y, player->pos.z),
+                          attack.damage[DAMAGE_PIERCE] + attack.damage[DAMAGE_BASH]);
+            stopped = true;
+            i--;                                // the round ends in her side
+          }
         } // End of <Didn't hit solid terrain>
         i++;  // Increment which tile in the trajectory we're examining
       } // while (!stopped && i < path.size())
@@ -1623,16 +1650,19 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       } else {
         end_point = Tripoint(path[i].x, path[i].y, 0);
       }
+// Scripted runs: where your rounds went (tests read log.txt)
+      if (SCRIPT_MODE && shooter == player && !path.empty()) {
+        std::stringstream sn;
+        Tripoint e = path[std::min((int)path.size() - 1, i)];
+        sn << "shot: aimed " << curtarget.x << "," << curtarget.y << " (tile " << aim <<
+              "), path " << path.size() << " tiles, ended " << e.x << "," << e.y <<
+              (stopped ? " stopped" : " flew out");
+        script_note(sn.str());
+      }
 // Snakeskin: show the shot flying (one pellet per round is enough)
       if (pellet == 0) {
         bool big = (attack.damage[DAMAGE_BASH] >= 20);
         animate_projectile(path, std::min((int)path.size() - 1, i), origin, big);
-      }
-// Snakeskin: a shot that hits nobody but ends in a ship's hull goes into her
-// planking
-      if (!stopped && shooter == player && i >= path.size()) {   // this round hit nobody
-        ship_hull_hit(Tripoint(path.back().x, path.back().y, player->pos.z),
-                      attack.damage[DAMAGE_PIERCE] + attack.damage[DAMAGE_BASH]);
       }
 // Drop the projectile we threw, if it's "real" and we're throwing it
       if (it.is_real() && attack.type == RANGED_ATT_THROW) {
@@ -2219,6 +2249,11 @@ void Game::update_hud()
       std::string col = hostile ? "ltred" : is_islander(e) ? "ltgreen" : "ltgray";
       ns << "<c=" << col << ">" << e->get_name() << "<c=/> " << seen[i].d <<
             " " << dir;
+      std::string pname = known_name(e);       // Snakeskin: people you know
+      if (!pname.empty()) {
+        ns << (e->uid == quest_mark_uid ? " <c=magenta>" :
+               quest_giver_of(e) >= 0 ? " <c=ltcyan>" : " <c=white>") << pname << "<c=/>";
+      }
       if (e->is_monster()) {
         Monster* m = static_cast<Monster*>(e);
         if (m->max_hp > 0 && m->current_hp * 100 / m->max_hp < 50) {

@@ -738,7 +738,7 @@ void Game::contracts_screen()
   }
   put(w, 1, 24, c_dkgray, std::string(contracts.empty() ? "" :
       "1-9: mark that cargo's harbor on the chart   ") +
-      (quests.empty() ? "" : "a-e: chart a quest   ") +
+      (quests.empty() ? "" : "a-e: a quest   ") +
       "h: all harbors   other keys: back");
   w.refresh();
   long ch = input();
@@ -748,9 +748,69 @@ void Game::contracts_screen()
     }
     return;
   }
-// A quest: chart where it takes you (or back to whoever gave it)
+// A quest: who gave it and where they are; chart it from there
   if (ch >= 'a' && ch <= 'e' && ch - 'a' < (int)quests.size()) {
-    Quest &q = quests[ch - 'a'];
+    quest_details(ch - 'a');
+    return;
+  }
+  if (ch != 'h' && ch != 'H') {
+    return;
+  }
+  harbors_list();
+}
+
+void Game::quest_details(int qi)
+{
+  History &h = worldmap->history;
+  Quest &q = quests[qi];
+  Hist_settlement &gs = h.settlements[q.giver];
+  std::stringstream ss;
+  ss << quest_lines()[qi] << "\n\n";
+  std::string kind = "";
+  Entity* g = quest_giver(q);
+  if (g) kind = ", " + std::string(g->is_monster() ? static_cast<Monster*>(g)->get_name_indefinite() : "");
+  ss << "From " << q.giver_name << kind << " of " << gs.name << " (" <<
+        h.factions[q.faction].name << ").\n";
+  if (q.deadline > 0 && !q.done) {
+    int left = q.deadline - time.get_turn();
+    ss << (left > 0 ? "Due in " + turns_text(left) + "." : std::string("Overdue.")) << "\n";
+  }
+  if (q.cash > 0) ss << "Pays $" << q.cash << ".\n";
+  ss << "\n";
+// Where the giver is: only if they're about here (the loaded map, within
+// two leagues or so); otherwise just where their home lies
+  bool near_here = g && rl_dist(g->pos, player->pos) <= SUBMAP_SIZE * 2;
+  if (near_here) {
+    int d = rl_dist(g->pos, player->pos);
+    int dx = g->pos.x - player->pos.x, dy = g->pos.y - player->pos.y;
+    std::string dir = std::string(dy < 0 ? "north" : dy > 0 ? "south" : "") +
+                      (dx > 0 ? "east" : dx < 0 ? "west" : "");
+    if (dir.empty()) dir = "here";
+    ss << q.giver_name << " is " << d << (d == 1 ? " tile " : " tiles ") << dir;
+    if (g->is_monster() && static_cast<Monster*>(g)->asleep) ss << ", asleep";
+    ss << ".\n";
+  } else {
+    Point here = player_world_tile();
+    int d = rl_dist(here, gs.pos);
+    if (d <= 1) ss << "You don't see " << q.giver_name << " about.\n";
+    else ss << gs.name << " is " << d << " lg " << direction_to(here, gs.pos) << ".\n";
+  }
+  ss << "\n  c) chart it\n";
+  if (near_here) {
+    ss << (quest_mark_uid == q.giver_uid ? "  m) unmark " : "  m) mark ") << q.giver_name << "\n";
+  }
+  ss << "  any other key: back";
+  draw_all();
+  long ch = popup_getkey("%s", ss.str().c_str());
+  if (near_here && (ch == 'm' || ch == 'M')) {
+    quest_mark_uid = (quest_mark_uid == q.giver_uid) ? -1 : q.giver_uid;
+    return;
+  }
+  if (ch != 'c' && ch != 'C') {
+    return;
+  }
+// Chart where it takes you (or back to whoever gave it)
+  {
     if (q.type == QUEST_RETRIEVE && !q.done &&
         quest_item_count(player, q.target) < q.need) {
       int L = (q.target_place <= -10) ? -10 - q.target_place : -1;
@@ -766,9 +826,15 @@ void Game::contracts_screen()
     set_nav_target(dest);
     return;
   }
-  if (ch != 'h' && ch != 'H') {
-    return;
-  }
+}
+
+void Game::harbors_list()
+{
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  extern int TERM_COLS, TERM_ROWS;
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
+  long ch;
 // Every harbor, nearest first; pick one to set a course
   std::vector<int> ports;
   for (int t = 0; t < h.settlements.size(); t++) {

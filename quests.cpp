@@ -506,6 +506,8 @@ void Game::talk_to_islander(Entity* ent)
   History &h = worldmap->history;
   int s = settlement_at(ent->pos);
   std::string who = ent->get_name_to_player();
+  std::string pname = known_name(ent);    // Snakeskin: someone you know
+  if (!pname.empty()) who = pname + ", " + who;
   bool alive = (s >= 0 && h.settlements[s].state == SETTLEMENT_ALIVE);
 // Anything to report here?
   int ready = -1;
@@ -524,6 +526,7 @@ void Game::talk_to_islander(Entity* ent)
     if (ready != -1) menu += "  c) About that job - it's done.\n";
     bool story = alive && story_available(s);
     if (story) menu += "  d) " + leader_name() + " wants a word.\n";
+    menu += "  e) Tell me about yourself.\n";
     menu += "\n  any other key: goodbye";
     draw_all();
     long ch = popup_getkey("%s", menu.c_str());
@@ -542,6 +545,10 @@ void Game::talk_to_islander(Entity* ent)
     }
     if (story && (ch == 'd' || ch == 'D')) {
       story_offer(s);
+      return;
+    }
+    if (ch == 'e' || ch == 'E') {
+      ask_about_self(ent);
       return;
     }
     return;
@@ -622,6 +629,7 @@ void Game::offer_quest(int s, Entity* ent)
     }
     Quest q;
     make_first_boat_quest(s, q);
+    if (ent) q.giver_name = person(ent).name;   // Snakeskin: whoever you asked
     std::stringstream ss;
     ss << q.giver_name << " of " << worldmap->history.settlements[s].name <<
           ":\n\n" << wrap_text("\"" + q.pitch + "\"", 60) <<
@@ -629,8 +637,10 @@ void Game::offer_quest(int s, Entity* ent)
     draw_all();
     long ch = popup_getkey("%s", ss.str().c_str());
     if (ch == 'y' || ch == 'Y') {
+      q.giver_uid = ent ? ent->uid : -1;
+      if (ent) person(ent).known = true;
       quests.push_back(q);
-      add_msg("<c=ltcyan>New quest from %s: %s - for a boat.<c=/>",
+      add_msg("<c=ltcyan>New quest from %s: %s.<c=/>",
               q.giver_name.c_str(), quest_text(q).c_str());
     } else {
       add_msg("\"Suit yourself. You'll not get far swimming.\"");
@@ -674,6 +684,7 @@ void Game::offer_quest(int s, Entity* ent)
   }
   Quest q;
   make_quest(s, q, pref);
+  if (ent) q.giver_name = person(ent).name;     // Snakeskin: whoever you asked
   std::stringstream ss;
   ss << q.giver_name << " of " << set.name << ":\n\n" <<
         wrap_text("\"" + q.pitch + "\"", 60) << "\n\nPays $" << q.cash << ", " <<
@@ -686,6 +697,8 @@ void Game::offer_quest(int s, Entity* ent)
   draw_all();
   long ch = popup_getkey("%s", ss.str().c_str());
   if (ch == 'y' || ch == 'Y') {
+    q.giver_uid = ent ? ent->uid : -1;
+    if (ent) person(ent).known = true;
     quests.push_back(q);
     quest_taken_day[s] = day;
     if (q.target_place >= 0) {
@@ -709,6 +722,7 @@ void Game::finish_quest(int i)
   if (q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) {
     take_items(player, q.target, q.need);
   }
+  if (q.giver_uid >= 0 && q.giver_uid == quest_mark_uid) quest_mark_uid = -1;
   quests.erase(quests.begin() + i);
   pay_quest(q, "\"" + std::string(q.type == QUEST_SCOUT ? "So that's what's "
             "left of it. Thank you." : "That's a weight off. Here.") + "\"");
@@ -847,6 +861,23 @@ void Game::check_quests()
 }
 
 // One line per quest, for the HUD and the J screen
+// Snakeskin: the islander who gave a quest, if they're on the loaded map
+Entity* Game::quest_giver(const Quest &q)
+{
+  if (q.giver_uid < 0) return NULL;
+  Entity* e = entities.lookup_uid(q.giver_uid);
+  return (e && !e->dead) ? e : NULL;
+}
+
+int Game::quest_giver_of(Entity* ent)
+{
+  if (!ent) return -1;
+  for (int i = 0; i < quests.size(); i++) {
+    if (quests[i].giver_uid >= 0 && quests[i].giver_uid == ent->uid) return i;
+  }
+  return -1;
+}
+
 std::vector<std::string> Game::quest_lines()
 {
   std::vector<std::string> ret;

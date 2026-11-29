@@ -174,9 +174,21 @@ struct Quest
   int faction_target;        // QUEST_HIT: whose people
   int story;                 // storyline chapter (story.cpp), 0 = an ordinary job
   std::string pitch;         // what they said (not saved)
+  int giver_uid;             // Snakeskin: the islander who gave it (-1: none known)
   Quest() : type(0), giver(-1), faction(-1), target_place(-1), need(1),
             have(0), cash(0), xp(0), standing(0), deadline(0), done(false),
-            faction_target(-1), story(0) { }
+            faction_target(-1), story(0), giver_uid(-1) { }
+};
+
+// Snakeskin: an islander you've talked to (islanders.cpp, ask_about_self)
+struct Person
+{
+  std::string name;
+  int age;
+  bool known;                // they've told you their name
+  int asked_day, asked;      // questions today
+  int last_topic;            // not the same thing twice running
+  Person() : age(30), known(false), asked_day(-1), asked(0), last_topic(-1) { }
 };
 
 struct Port_board
@@ -368,6 +380,15 @@ public:
   int  port_here();              // settlement whose harbor we're at, or -1
   void port_menu(int settlement);
   void contracts_screen();
+  void quest_details(int i);                 // port.cpp: who gave it, where they are
+  void harbors_list();                       // port.cpp: J then h
+  Entity* quest_giver(const Quest &q);       // the giver, if about on this map
+  int quest_giver_of(Entity* ent);           // index of the quest they gave, or -1
+  int quest_mark_uid;                        // giver marked on the map (-1: none)
+  std::map<int, Person> people_known;        // islander uid -> name, age (islanders.cpp)
+  Person& person(Entity* ent);
+  std::string known_name(Entity* ent);       // "" until they've told you
+  void ask_about_self(Entity* ent);
   void check_contracts();        // deadlines and arrival messages, every turn
   void script_report();          // testmode.cpp: state + messages for test runs
   void script_command(const std::string &cmd, const std::string &arg);

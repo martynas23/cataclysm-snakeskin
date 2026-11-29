@@ -525,3 +525,323 @@ void Game::wake_sleepers(Tripoint pos, int volume)
     }
   }
 }
+
+// Snakeskin: asking islanders about themselves.  Each one you meet gets a
+// name and an age the first time it matters (a quest giver keeps the name
+// they gave); asked, they tell you one thing - their name, their age, what
+// they think of their own people or of some other faction - or tell you to
+// mind your own business.  How they say it depends on who they are: bandits
+// sneer, medics are kind, the faithful preach, soldiers keep it short.
+namespace {
+const char* PERSON_NAMES[] = {
+  "Mara", "Tomas", "Ines", "Bram", "Lio", "Hester", "Owen", "Sade", "Jory",
+  "Petra", "Calum", "Wren", "Isak", "Noor", "Edda", "Rafe", "Tilde", "Moss",
+  "Agnes", "Dov", "Kit", "Rosa", "Ansel", "Yara", "Gideon", "Lark", "Fen",
+  "Orla", "Silas", "Bea", "Corin", "Ada", "Tobin", "Maeve", "Jonah", "Ruth",
+  "Elio", "Signe", "Hal", "Nell", "Arlo", "Vesna", "Cato", "Pim", "Della"
+};
+std::string num_str(int n)
+{
+  std::stringstream ss;
+  ss << n;
+  return ss.str();
+}
+const char* pick_line(const std::vector<std::string> &v, std::string &out)
+{
+  out = v[rng(0, v.size() - 1)];
+  return out.c_str();
+}
+std::string replace_all(std::string s, const std::string &a, const std::string &b)
+{
+  for (size_t p = s.find(a); p != std::string::npos; p = s.find(a, p + b.size())) {
+    s.replace(p, a.size(), b);
+  }
+  return s;
+}
+}
+
+Person& Game::person(Entity* ent)
+{
+  std::map<int, Person>::iterator it = people_known.find(ent->uid);
+  if (it != people_known.end()) {
+    return it->second;
+  }
+  Person p;
+  unsigned int hsh = (unsigned int)ent->uid * 2654435761u + 977u;
+  p.name = PERSON_NAMES[(hsh >> 8) % (sizeof(PERSON_NAMES) / sizeof(PERSON_NAMES[0]))];
+  std::string n = ent->get_name();
+  bool fighter = (n == "guard" || n == "militiaman" || n == "veteran guard" ||
+                  n == "bandit" || n == "bandit rifleman");
+  p.age = fighter ? 18 + (hsh >> 3) % 38 : 15 + (hsh >> 3) % 66;
+  int qg = quest_giver_of(ent);
+  if (qg >= 0) {
+    p.name = quests[qg].giver_name;
+    p.known = true;
+  }
+  people_known[ent->uid] = p;
+  return people_known[ent->uid];
+}
+
+std::string Game::known_name(Entity* ent)
+{
+  if (!ent) return "";
+  int qg = quest_giver_of(ent);
+  if (qg >= 0) return quests[qg].giver_name;
+  std::map<int, Person>::iterator it = people_known.find(ent->uid);
+  return (it != people_known.end() && it->second.known) ? it->second.name : "";
+}
+
+void Game::ask_about_self(Entity* ent)
+{
+  History &h = worldmap->history;
+  int fac = faction_of(ent);
+  if (fac < 0 || fac >= h.factions.size()) {
+    return;
+  }
+  Hist_faction &mine = h.factions[fac];
+  int type = mine.type;
+  Person &p = person(ent);
+  std::string who = p.known ? p.name : capitalize(ent->get_name_to_player());
+  std::string said;
+  int day = time.get_turn() / DAYS(1);
+  if (p.asked_day != day) {
+    p.asked_day = day;
+    p.asked = 0;
+  }
+// Enough questions for one day
+  if (p.asked >= 3) {
+    std::vector<std::string> v;
+    switch (type) {
+      case FACTION_BANDITS:  v.push_back("\"Keep asking and see what happens.\"");
+                             v.push_back("\"I said all I'm saying. Walk.\""); break;
+      case FACTION_MEDICS:   v.push_back("\"I've patients waiting, love. Another time.\""); break;
+      case FACTION_MILITARY: v.push_back("\"That'll do. Move along.\""); break;
+      case FACTION_FAITH:    v.push_back("\"Enough talk. Go with grace.\""); break;
+      default:               v.push_back("\"That's enough about me for one day.\"");
+                             v.push_back("\"You ask a lot of questions.\""); break;
+    }
+    add_msg("%s: %s", who.c_str(), pick_line(v, said));
+    return;
+  }
+  p.asked++;
+// Some won't say: bandits and soldiers most, medics hardly ever; fewer
+// still if they don't like you
+  int refuse = (type == FACTION_BANDITS) ? 40 : (type == FACTION_MILITARY) ? 30 :
+               (type == FACTION_NOMADS) ? 25 : (type == FACTION_FAITH) ? 10 :
+               (type == FACTION_MEDICS) ? 5 : 15;
+  int st = get_standing(fac);
+  if (st < 0) refuse += 20;
+  else if (st >= 40) refuse /= 2;
+  if (rng(1, 100) <= refuse) {
+    std::vector<std::string> v;
+    switch (type) {
+      case FACTION_BANDITS:
+        v.push_back("\"What's it to you? Get out of my face.\"");
+        v.push_back("\"Ask me that again and I'll open you up.\"");
+        v.push_back("\"I don't tell marks my business.\"");
+        break;
+      case FACTION_MILITARY:
+        v.push_back("\"That's not something I discuss with civilians.\"");
+        v.push_back("\"Name and number are for my commander. Not you.\"");
+        break;
+      case FACTION_MEDICS:
+        v.push_back("\"Oh, there's nothing interesting about me, really.\"");
+        break;
+      case FACTION_FAITH:
+        v.push_back("\"Who I was doesn't matter. Only who we serve.\"");
+        break;
+      case FACTION_NOMADS:
+        v.push_back("\"Sea folk don't hand out their stories to strangers.\"");
+        v.push_back("\"Maybe when you've shared a fire with us.\"");
+        break;
+      case FACTION_TRADERS:
+        v.push_back("\"Information's worth money. You're not paying.\"");
+        break;
+      default:
+        v.push_back("\"I'd rather keep myself to myself, if it's all the same.\"");
+        v.push_back("\"Why d'you want to know?\"");
+        break;
+    }
+    add_msg("%s: %s", who.c_str(), pick_line(v, said));
+    return;
+  }
+// What they'll talk about
+  int year = time.get_year();
+  std::vector<int> others;               // factions they have a view on
+  for (int o = 0; o < h.factions.size(); o++) {
+    if (o != fac && h.factions[o].ended == -1 && h.factions[o].founded <= year) {
+      others.push_back(o);
+    }
+  }
+  std::vector<int> topics;
+  if (!p.known) { topics.push_back(0); topics.push_back(0); topics.push_back(0); }
+  topics.push_back(1); topics.push_back(1);
+  topics.push_back(2); topics.push_back(2);
+  if (!others.empty()) { topics.push_back(3); topics.push_back(3); }
+  if (home_faction >= 0 && home_faction != fac &&
+      home_faction < h.factions.size() && h.factions[home_faction].ended == -1) {
+    topics.push_back(4);
+  }
+  int topic = topics[rng(0, topics.size() - 1)];
+  for (int tries = 0; tries < 6 && topic == p.last_topic && topic != 3; tries++) {
+    topic = topics[rng(0, topics.size() - 1)];
+  }
+  p.last_topic = topic;
+  std::vector<std::string> v;
+  std::string them = mine.name;
+  if (topic == 0) {                      // their name
+    switch (type) {
+      case FACTION_BANDITS:  v.push_back("\"%N. Remember it, so you know who to run from.\"");
+                             v.push_back("\"Folk call me %N. Don't wear it out.\""); break;
+      case FACTION_MEDICS:   v.push_back("\"I'm %N. Come and find me if you get hurt.\"");
+                             v.push_back("\"%N. Lovely to meet you.\""); break;
+      case FACTION_MILITARY: v.push_back("\"%N.\"");
+                             v.push_back("\"%N. That's all you need.\""); break;
+      case FACTION_FAITH:    v.push_back("\"I am %N, a servant of %F.\""); break;
+      case FACTION_NOMADS:   v.push_back("\"The water calls me %N.\"");
+                             v.push_back("\"%N, off the hulks.\""); break;
+      case FACTION_TRADERS:  v.push_back("\"%N. If you're buying, I'm your %N.\""); break;
+      default:               v.push_back("\"I'm %N.\"");
+                             v.push_back("\"Name's %N. Pleased to meet you.\""); break;
+    }
+    p.known = true;
+    who = p.name;
+  } else if (topic == 1) {               // their age
+    int born = year - p.age;
+    bool before = born < h.fall_year;
+    std::string s = "\"I'm %A";
+    if (before && h.fall_year - born >= 12) s += ". Old enough to remember the world before the Fall";
+    else if (before) s += ". I was a child when the dead got up";
+    else if (born - h.fall_year <= 2) s += ". Born in the first years after the Fall";
+    else s += ". Never known anything but the islands";
+    s += ".\"";
+    switch (type) {
+      case FACTION_BANDITS:
+        v.push_back(s.substr(0, s.size() - 2) + ", and I've outlived better than you.\"");
+        v.push_back("\"Old enough to have buried a few of your sort. %A, if you must know.\"");
+        break;
+      case FACTION_MEDICS:
+        v.push_back(s);
+        v.push_back("\"%A this winter. My knees are older.\"");
+        break;
+      case FACTION_MILITARY:
+        v.push_back("\"%A. Signed on at %S.\"");
+        break;
+      default:
+        v.push_back(s);
+        break;
+    }
+  } else if (topic == 2) {               // their own people
+    switch (type) {
+      case FACTION_BANDITS:
+        v.push_back("\"%F take what we want. Nobody out here stops us.\"");
+        v.push_back("\"%F look after their own. Everyone else is meat.\"");
+        v.push_back("\"Best crew on the water, %F. The rest are sheep.\"");
+        break;
+      case FACTION_MEDICS:
+        v.push_back("\"%F try to keep people alive. It's not much, but it's something.\"");
+        v.push_back("\"We'll patch up anyone who comes to us - that's what %F are for.\"");
+        break;
+      case FACTION_MILITARY:
+        v.push_back("\"%F hold the line. Somebody has to.\"");
+        v.push_back("\"Discipline kept %F alive when the rest went under.\"");
+        break;
+      case FACTION_FAITH:
+        v.push_back("\"%F were spared for a reason. We burn the dead and keep the faith.\"");
+        v.push_back("\"There is grace in %F. You could find it too.\"");
+        break;
+      case FACTION_TRADERS:
+        v.push_back("\"%F keep the islands fed. Without our hulls, everyone starves.\"");
+        v.push_back("\"Good people, %F, as long as the books balance.\"");
+        break;
+      case FACTION_NOMADS:
+        v.push_back("\"%F don't stay. Staying is how you die.\"");
+        v.push_back("\"We go where the fish go. %F have always been like that.\"");
+        break;
+      default:
+        v.push_back("\"%F are good folk. Hard work, but we get by.\"");
+        v.push_back("\"Can't complain about %F. Well - I can, but I won't.\"");
+        v.push_back("\"There's worse places than with %F.\"");
+        break;
+    }
+  } else {                               // another faction, or yours
+    int o = (topic == 4) ? home_faction : others[rng(0, others.size() - 1)];
+    if (topic == 3) {                    // rather one they feel strongly about
+      for (int tries = 0; tries < 4; tries++) {
+        int c = others[rng(0, others.size() - 1)];
+        if (mine.war_since[c] != -1 || mine.allied[c] || abs(mine.relations[c]) >= 40) {
+          o = c;
+          break;
+        }
+      }
+    }
+    them = h.factions[o].name;
+    bool war = mine.war_since[o] != -1, ally = mine.allied[o];
+    int rel = mine.relations[o];
+    bool bandit_o = h.factions[o].type == FACTION_BANDITS;
+    int mood = war ? -2 : (ally || rel >= 40) ? 2 : (rel <= -40 || bandit_o) ? -1 : 0;
+    if (topic == 4 && get_standing(fac) < -10) mood = std::min(mood, -1);
+    switch (type) {
+      case FACTION_BANDITS:
+        if (mood >= 2) v.push_back("\"%F? We drink with them. Doesn't mean I'd turn my back.\"");
+        else if (mood <= -2) v.push_back("\"%F? I'll hang the lot of them from their own masts.\"");
+        else if (bandit_o) v.push_back("\"%F are pups playing pirate. They'll learn.\"");
+        else {
+          v.push_back("\"%F? Fat and soft. Easy pickings.\"");
+          v.push_back("\"%F pay us or they bleed. Their choice.\"");
+        }
+        break;
+      case FACTION_MEDICS:
+        if (mood <= -2) v.push_back("\"We're at odds with %F, I'm sorry to say. I'd still stitch them up.\"");
+        else if (bandit_o) v.push_back("\"%F hurt so many people. But a wound is a wound.\"");
+        else if (mood >= 1) v.push_back("\"%F are good friends to us. Kind people.\"");
+        else v.push_back("\"%F? I don't judge. Everyone bleeds the same.\"");
+        break;
+      case FACTION_MILITARY:
+        if (mood <= -2) v.push_back("\"%F are the enemy. Shoot on sight.\"");
+        else if (bandit_o) v.push_back("\"%F are vermin. We'll clear them out.\"");
+        else if (mood >= 1) v.push_back("\"%F are reliable. Good allies.\"");
+        else if (mood < 0) v.push_back("\"%F? I don't trust them.\"");
+        else v.push_back("\"%F keep out of our way. That suits me.\"");
+        break;
+      case FACTION_FAITH:
+        if (mood <= -2) v.push_back("\"%F have turned from the light. They'll answer for it.\"");
+        else if (bandit_o) v.push_back("\"%F are lost souls. Pray they find their way before the sea takes them.\"");
+        else if (mood >= 1) v.push_back("\"%F are good people. We pray for them.\"");
+        else v.push_back("\"%F could be saved, if they'd listen.\"");
+        break;
+      case FACTION_TRADERS:
+        if (mood <= -2) v.push_back("\"War with %F is bad for business. Very bad.\"");
+        else if (bandit_o) v.push_back("\"%F cost us three hulls last year. Pirates.\"");
+        else if (mood >= 1) v.push_back("\"%F pay on time. Can't ask more than that.\"");
+        else v.push_back("\"%F? They haggle like misers, but they buy.\"");
+        break;
+      case FACTION_NOMADS:
+        if (mood <= -2) v.push_back("\"%F chase us off every beach. We'll remember.\"");
+        else if (mood >= 1) v.push_back("\"%F let us drop anchor. That's friendship, out here.\"");
+        else v.push_back("\"%F build walls and call it living. Not for us.\"");
+        break;
+      default:
+        if (mood <= -2) v.push_back("\"We're at war with %F. My cousin went out with the boats and didn't come back.\"");
+        else if (bandit_o) v.push_back("\"%F? Pray they never come here.\"");
+        else if (mood >= 1) v.push_back("\"%F are decent sorts. We trade a bit.\"");
+        else if (mood < 0) v.push_back("\"Don't much care for %F, truth be told.\"");
+        else v.push_back("\"%F keep to themselves. Can't say more than that.\"");
+        break;
+    }
+    if (topic == 4 && mood < 0 && type != FACTION_MEDICS) {
+      v.clear();
+      v.push_back(type == FACTION_BANDITS ? "\"Your lot, %F? I'd sell you to the dead for a bottle.\"" :
+                  "\"You're with %F, aren't you? Can't say I'm fond of them.\"");
+    }
+  }
+  pick_line(v, said);
+  said = replace_all(said, "%N", p.name);
+  said = replace_all(said, "%F", them);
+  said = replace_all(said, "%A", num_str(p.age));
+  said = replace_all(said, "%S", num_str(std::max(16, (int)(p.age - rng(2, 12)))));
+  if (said.size() > 1 && said[0] == '"' && said[1] >= 'a' && said[1] <= 'z') {
+    said[1] = said[1] - 'a' + 'A';       // "the Red Sharks..." opens a sentence
+  }
+  add_msg("%s: %s", who.c_str(), said.c_str());
+}

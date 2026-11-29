@@ -505,6 +505,29 @@ bool Game::save_game()
   out << "MENDING " << HP_PART_MAX;                     // optional: broken bones
   for (int i = 0; i < HP_PART_MAX; i++) out << " " << player->mend[i] << " " << (player->splinted[i] ? 1 : 0);
   out << "\n";
+  out << "GIVERS " << quests.size();                    // optional: who gave each quest
+  for (int i = 0; i < quests.size(); i++) {
+    Entity* g = quest_giver(quests[i]);
+    Tripoint a = g ? to_absolute(g->pos) : Tripoint(-1, -1, 0);
+    out << " " << a.x << " " << a.y << " " << (g && g->uid == quest_mark_uid ? 1 : 0);
+  }
+  out << "\n";
+  {                                                     // optional: people you've met
+    std::vector<std::string> lines;
+    for (std::map<int, Person>::iterator it = people_known.begin();
+         it != people_known.end(); it++) {
+      Entity* e = entities.lookup_uid(it->first);
+      if (!e || e->dead) continue;
+      Tripoint a = to_absolute(e->pos);
+      std::stringstream ls;
+      ls << " " << a.x << " " << a.y << " " << (it->second.known ? 1 : 0) << " " <<
+            it->second.age << " " << save_str(it->second.name);
+      lines.push_back(ls.str());
+    }
+    out << "PEOPLE " << lines.size();
+    for (int i = 0; i < lines.size(); i++) out << lines[i];
+    out << "\n";
+  }
   out << "END\n";
   out.close();
   return true;
@@ -1036,6 +1059,42 @@ bool Game::load_game(std::string world_name)
       int m = 0, sp = 0;
       in >> m >> sp;
       if (i < HP_PART_MAX) { player->mend[i] = m; player->splinted[i] = (sp != 0); }
+    }
+  }
+  quest_mark_uid = -1;
+  in >> std::ws;
+  if (in.peek() == 'G') {                    // optional: GIVERS
+    std::string gt;
+    int n = 0;
+    in >> gt >> n;
+    for (int i = 0; i < n; i++) {
+      int ax = -1, ay = -1, marked = 0;
+      in >> ax >> ay >> marked;
+      if (i >= quests.size() || ax < 0) continue;
+      Entity* e = entities.entity_at(to_local(Tripoint(ax, ay, 0)));
+      if (e && e != player) {
+        quests[i].giver_uid = e->uid;
+        if (marked) quest_mark_uid = e->uid;
+      }
+    }
+  }
+  people_known.clear();
+  in >> std::ws;
+  if (in.peek() == 'P') {                    // optional: PEOPLE
+    std::string pt;
+    int n = 0;
+    in >> pt >> n;
+    for (int i = 0; i < n; i++) {
+      int ax, ay, known, age;
+      in >> ax >> ay >> known >> age;
+      std::string name = load_str(in);
+      Entity* e = entities.entity_at(to_local(Tripoint(ax, ay, 0)));
+      if (!e || e == player) continue;
+      Person p;
+      p.name = name;
+      p.age = age;
+      p.known = (known != 0);
+      people_known[e->uid] = p;
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

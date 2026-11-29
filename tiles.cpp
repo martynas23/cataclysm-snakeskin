@@ -2013,6 +2013,16 @@ void Game::draw_tiles_view()
       }
     }
   }
+// Snakeskin: the quest giver you marked (J, a quest, m), when in sight
+  if (quest_mark_uid >= 0) {
+    Entity* g = entities.lookup_uid(quest_mark_uid);
+    if (g && !g->dead) {
+      int cx = g->pos.x - x0, cy = g->pos.y - y0;
+      if (cx >= 0 && cy >= 0 && cx < cols && cy < rows && seen[cx * rows + cy]) {
+        draw_cursor(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, 0xFF60FF);
+      }
+    }
+  }
   if (tile_cursor_on) {
     int cx = tile_cursor.x - x0, cy = tile_cursor.y - y0;
     if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {

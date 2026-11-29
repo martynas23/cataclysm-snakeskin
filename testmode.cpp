@@ -358,6 +358,17 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if ((cmd == "hunger" || cmd == "thirst") && player) {
     (cmd == "hunger" ? player->hunger : player->thirst) = atoi(arg.c_str());
   }
+// {hp:left leg=0}: set a body part's hit points (0 on a limb = broken)
+  if (cmd == "hp" && player) {
+    size_t eq = arg.find('=');
+    std::string part = arg.substr(0, eq);
+    for (int i = 0; i < HP_PART_MAX; i++) {
+      if (HP_part_name(HP_part(i)) == part) {
+        player->current_hp[i] = atoi(arg.substr(eq + 1).c_str());
+        if (player->current_hp[i] <= 0) player->mend[i] = 0;
+      }
+    }
+  }
 // {skill:name=n}: set a skill (data name, as in recipes.dat) to n
   if (cmd == "skill" && player) {
     size_t eq = arg.find('=');

@@ -865,6 +865,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
         mend_clothing();                     // workshop.cpp
         break;
       }
+      if (it.is_real() && it.get_name() == "splint") {
+        apply_splint();
+        break;
+      }
       Item_action act = it.default_action();
 
       switch (act) {
@@ -1129,6 +1133,36 @@ void Game::move_entities()
 // Snakeskin: a kill teaches the weapon that made it - a gun its own skill, a
 // blade or club its kind and Melee, bare hands Unarmed and Melee.  Bigger
 // foes teach more.
+// Snakeskin: set a broken arm or leg in a splint (it comes off when the bone
+// has knit: Player::mend_limbs)
+void Game::apply_splint()
+{
+  std::vector<int> broken;
+  for (int i = HP_PART_TORSO + 1; i < HP_PART_MAX; i++) {
+    if (player->current_hp[i] <= 0 && !player->splinted[i]) broken.push_back(i);
+  }
+  if (broken.empty()) {
+    add_msg("None of your bones needs setting.");
+    return;
+  }
+  int pick = broken[0];
+  if (broken.size() > 1) {
+    std::stringstream ss;
+    ss << "Splint which?\n\n";
+    for (int k = 0; k < broken.size(); k++) {
+      ss << "  " << char('a' + k) << ") your " << no_caps(HP_part_name(HP_part(broken[k]))) << "\n";
+    }
+    long ch = popup_getkey("%s", ss.str().c_str());
+    if (ch < 'a' || ch >= 'a' + (int)broken.size()) return;
+    pick = broken[ch - 'a'];
+  }
+  use_amount("splint", 1);
+  player->splinted[pick] = true;
+  player->use_ap(600);
+  player->practice_skill(SKILL_FIRST_AID, 6);
+  add_msg("You set your %s and bind it in the splint.", no_caps(HP_part_name(HP_part(pick))).c_str());
+}
+
 void Game::kill_practice(Monster* mon)
 {
   if (!mon || (mon->type && mon->type->name == "merchant lugger")) return;

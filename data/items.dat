@@ -6099,3 +6099,15 @@ food
   charges: 1
   verb: drink
 done
+
+weapon
+  name: splint
+  description:
+    Two straight lengths of wood and strips of cloth to bind them, for
+    holding a broken arm or leg still while the bone knits.
+  done
+  glyph: [ brown black
+  weight: 4
+  volume: 10
+  flags: flammable
+done

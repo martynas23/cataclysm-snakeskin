@@ -716,6 +716,15 @@ recipe: bandages
   component: rag 3
 done
 
+recipe: splint
+  category: medicine
+  result: splint 1
+  time: 20
+  quality: cutting 1
+  component: wood dowel 2 | tree branch 2 | wood plank 1
+  component: rag 2 | cordage 2 | rope 1
+done
+
 recipe: first aid kit
   category: medicine
   result: first aid kit 1

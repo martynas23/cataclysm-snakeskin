@@ -456,3 +456,4 @@ item: hardtack = hardtack
 item: fruit pie = porkpie
 item: hot tea = tea
 item: hot coffee = coffee
+item: splint = arm_splint

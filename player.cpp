@@ -4,6 +4,9 @@
 #include "game.h"
 #include "files.h"  // For CUSS_DIR
 #include "rng.h"
+#include "item_type.h"
+#include "globals.h"
+#include <algorithm>
 #include "help.h"   // For help_skill_desc()
 #include <sstream>
 
@@ -26,6 +29,8 @@ Player::Player()
   for (int i = 0; i < HP_PART_MAX; i++) {
     current_hp[i] = 100;
     max_hp[i] = 100;
+    mend[i] = 0;
+    splinted[i] = false;
   }
   killed = false;
 }
@@ -616,6 +621,7 @@ void Player::take_damage_no_armor(Damage_type damtype, int damage,
   if (before > 0 && current_hp[hp] <= 0 && hp != HP_PART_HEAD &&
       hp != HP_PART_TORSO) {
     GAME.add_msg("<c=ltred>Your %s is broken!<c=/>", limb_word(hp).c_str());
+    mend[hp] = 0;
   }
   if (!killed && (current_hp[HP_PART_HEAD] <= 0 ||
                   current_hp[HP_PART_TORSO] <= 0)) {
@@ -696,6 +702,7 @@ void Player::natural_healing()
     killed_by = (thirst >= 360) ? "thirst" : "starvation";
     return;
   }
+  mend_limbs();
   int interval = (GAME.aboard && GAME.boat_part_count("bunk") > 0) ? 25 : 45;
   if (activity.type == PLAYER_ACTIVITY_SLEEP) {
     interval = interval * 2 / 3;            // you mend faster asleep
@@ -705,10 +712,42 @@ void Player::natural_healing()
   }
   for (int i = HP_PART_HEAD; i < HP_PART_MAX; i++) {
     if (current_hp[i] >= max_hp[i]) continue;
-    if (current_hp[i] <= 0 && !GAME.minute_timer(360)) continue;
+    if (current_hp[i] <= 0 && i > HP_PART_TORSO) continue;   // bones: mend_limbs
     current_hp[i]++;
-    if (current_hp[i] == 1 && i > HP_PART_TORSO) {
-      GAME.add_msg("Your %s has knit enough to use again.",
+  }
+}
+
+// Snakeskin: a broken bone knits by the minute - in a splint in about two days
+// (less with first aid, faster asleep), left alone in about ten
+int Player::mend_needed(HP_part part)
+{
+  int need = 2880 - 240 * std::min(5, skills.get_level(SKILL_FIRST_AID));
+  return splinted[part] ? need : need * 5;
+}
+
+void Player::mend_limbs()
+{
+  if (!GAME.minute_timer(1) || thirst >= 240 || hunger >= 480) return;
+  for (int i = HP_PART_TORSO + 1; i < HP_PART_MAX; i++) {
+    if (current_hp[i] > 0) {
+      if (splinted[i]) splinted[i] = false;
+      continue;
+    }
+    mend[i] += (activity.type == PLAYER_ACTIVITY_SLEEP) ? 2 : 1;
+    if (mend[i] < mend_needed(HP_part(i))) continue;
+    mend[i] = 0;
+    current_hp[i] = max_hp[i] / 4;
+    if (splinted[i]) {
+      splinted[i] = false;
+      Item_type* t = ITEM_TYPES.lookup_name("splint");
+      if (t) {
+        Item it(t);
+        if (!add_item(it)) GAME.map->add_item(it, pos);
+      }
+      GAME.add_msg("<c=ltgreen>Your %s has knit. You take off the splint.<c=/>",
+                   limb_word(HP_part(i)).c_str());
+    } else {
+      GAME.add_msg("<c=ltgreen>Your %s has knit, crooked but whole.<c=/>",
                    limb_word(HP_part(i)).c_str());
     }
   }
@@ -716,6 +755,10 @@ void Player::natural_healing()
 
 void Player::heal_damage(int damage, HP_part part)
 {
+  if (part > HP_PART_TORSO && part < HP_PART_MAX && current_hp[part] <= 0) {
+    GAME.add_msg("Bandages won't set a broken bone.");
+    return;
+  }
   current_hp[part] += damage;
   if (current_hp[part] > max_hp[part]) {
     current_hp[part] = max_hp[part];
@@ -839,6 +882,9 @@ std::string Player::hp_text(HP_part part)
     } else {
       ret << "<c=red>";
     }
+  }
+  if (part > HP_PART_TORSO && current_hp[part] <= 0 && splinted[part]) {
+    return "<c=ltred>splint<c=/>";
   }
   ret << current_hp[part] << "<c=/>";
   return ret.str();

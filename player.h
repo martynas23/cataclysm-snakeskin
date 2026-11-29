@@ -84,6 +84,10 @@ public:
 
 // Values
   int current_hp[HP_PART_MAX];
+// Snakeskin: a broken limb knits by minutes of mending (2 days in a splint)
+  int mend[HP_PART_MAX];
+  bool splinted[HP_PART_MAX];
+  int mend_needed(HP_part part);
   int max_hp    [HP_PART_MAX];
 
 // Snakeskin: death and broken limbs.  A head or torso at 0 kills you; a limb
@@ -94,7 +98,8 @@ public:
   bool limb_broken(HP_part part);
   virtual int get_speed();
   virtual int hit_roll(int bonus);
-  void natural_healing();     // call once a game minute
+  void natural_healing();
+  void mend_limbs();          // Snakeskin: broken bones, splints     // call once a game minute
 
 private:
   friend class Game;   // Snakeskin: save/load (savegame.cpp)

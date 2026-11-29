@@ -487,6 +487,9 @@ bool Game::save_game()
   out << "PRACTICE " << SKILL_MAX;                       // optional: learning by doing
   for (int i = 0; i < SKILL_MAX; i++) out << " " << player->skills.practice[i];
   out << "\n";
+  out << "MENDING " << HP_PART_MAX;                     // optional: broken bones
+  for (int i = 0; i < HP_PART_MAX; i++) out << " " << player->mend[i] << " " << (player->splinted[i] ? 1 : 0);
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -987,6 +990,17 @@ bool Game::load_game(std::string world_name)
       int v = 0;
       in >> v;
       if (i < SKILL_MAX) player->skills.practice[i] = v;
+    }
+  }
+  in >> std::ws;
+  if (in.peek() == 'M') {                    // optional: MENDING
+    std::string mt;
+    int n = 0;
+    in >> mt >> n;
+    for (int i = 0; i < n; i++) {
+      int m = 0, sp = 0;
+      in >> m >> sp;
+      if (i < HP_PART_MAX) { player->mend[i] = m; player->splinted[i] = (sp != 0); }
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

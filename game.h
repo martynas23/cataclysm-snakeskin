@@ -550,6 +550,7 @@ public:
   bool near_station(const std::string &what);
   bool fire_lasts(const Job &job);
   void kill_practice(Monster* mon);
+  void apply_splint();
   void use_amount(const std::string &name, int n);
   bool job_ready(const Job &job, std::vector<std::string> *lines);
   void use_job_components(const Job &job);

@@ -459,6 +459,12 @@ bool Game::save_game()
     out << " " << it->x << " " << it->y;
   }
   out << "\n";
+  out << "YOURS " << yours_on_ground.size();        // optional: things you dropped
+  for (std::set<int>::iterator it = yours_on_ground.begin();
+       it != yours_on_ground.end(); it++) {
+    out << " " << *it;
+  }
+  out << "\n";
   out << "END\n";
   out.close();
   return true;
@@ -897,6 +903,18 @@ bool Game::load_game(std::string world_name)
       int x, y;
       in >> x >> y;
       built_by_you.insert(Point(x, y));
+    }
+  }
+  yours_on_ground.clear();
+  in >> std::ws;
+  if (in.peek() == 'Y') {                    // optional: YOURS
+    std::string yt;
+    int n = 0;
+    in >> yt >> n;
+    for (int i = 0; i < n; i++) {
+      int uid;
+      in >> uid;
+      yours_on_ground.insert(uid);
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

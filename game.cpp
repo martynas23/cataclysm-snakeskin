@@ -822,6 +822,9 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_DROP: {
       std::vector<Item> dropped = player->drop_items();
+      for (int i = 0; i < dropped.size(); i++) {
+        yours_on_ground.insert(dropped[i].get_uid());
+      }
       std::stringstream message;
       message << "You drop " << list_items(&dropped);
       for (int i = 0; i < dropped.size(); i++) {
@@ -3593,6 +3596,16 @@ Entity* Game::property_crime(Tripoint where, int kind)
 // Snakeskin: everything you carry, by uid -> (count, charges)
 std::map<int, std::pair<int, int> > Game::carried_snapshot()
 {
+  ground_before.clear();
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      Tripoint t = player->pos + Point(dx, dy);
+      std::vector<Item>* its = map->items_at(t);
+      if (!its) continue;
+      std::vector<int> &v = ground_before[(long long)t.x * 100000 + t.y];
+      for (int i = 0; i < its->size(); i++) v.push_back((*its)[i].get_uid());
+    }
+  }
   std::map<int, std::pair<int, int> > ret;
   for (int i = 0; i < player->inventory.size(); i++) {
     Item &it = player->inventory[i];
@@ -3608,6 +3621,25 @@ std::map<int, std::pair<int, int> > Game::carried_snapshot()
 // You took something and were seen: report it, and hand it back
 void Game::theft_check(const std::map<int, std::pair<int, int> > &before, Tripoint where)
 {
+// What left the ground here?  If it was all yours, there's no theft.
+  std::map<long long, std::vector<int> >::iterator gb =
+    ground_before.find((long long)where.x * 100000 + where.y);
+  if (gb != ground_before.end()) {
+    std::set<int> still;
+    std::vector<Item>* its = map->items_at(where);
+    for (int i = 0; its && i < its->size(); i++) still.insert((*its)[i].get_uid());
+    bool any_theirs = false, any_gone = false;
+    for (int i = 0; i < gb->second.size(); i++) {
+      int uid = gb->second[i];
+      if (still.count(uid)) continue;
+      any_gone = true;
+      if (yours_on_ground.count(uid)) yours_on_ground.erase(uid);
+      else any_theirs = true;
+    }
+    if (any_gone && !any_theirs) {
+      return;
+    }
+  }
   Entity* witness = property_crime(where, GRUDGE_THEFT);
   if (witness) {
     confiscate(before, where, witness);

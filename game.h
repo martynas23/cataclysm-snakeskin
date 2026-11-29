@@ -423,6 +423,11 @@ public:
   Entity* property_crime(Tripoint where, int kind);   // the witness, or NULL
 // What you carry, by uid -> (count, charges), to give back what was stolen
   std::map<int, std::pair<int, int> > carried_snapshot();
+// Things you dropped (item uids): picking them up again is not theft.
+// carried_snapshot() also notes what lay on the ground around you, so a
+// pickup can tell whose things left the ground.
+  std::set<int> yours_on_ground;
+  std::map<long long, std::vector<int> > ground_before;
   void confiscate(const std::map<int, std::pair<int, int> > &before, Tripoint where,
                   Entity* witness);
   void theft_check(const std::map<int, std::pair<int, int> > &before, Tripoint where);

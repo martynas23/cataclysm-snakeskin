@@ -287,6 +287,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Zombie population per landmark tile: 1-3 / 4-8 / 9-15 (`landmark_monsters`).
 - Shown on chart/minimap (diamond green/amber/red + name) when `charted(pos)`. Rumours may name one
   (charts it only if that line is the one spoken).
+- Rumours (`islander_rumour`): "tips" are news you don't have - nearest UNKNOWN bandit nest (<= 70 lg),
+  a random unknown non-bandit harbor (3-50 lg), an uncharted ruin (< 60 lg), an uncharted landmark
+  (<= 50 lg). Each tip is weighted x2 against small talk; only the spoken tip is applied (know_harbor
+  if a harbor + `reveal_chart(spot, 1, true)`).
 
 ### 6.5 Settlements, people, property
 - Footprints: villages (1 + pop/150 tiles, <= 9), bandit camps (2), ruins (3, only if not resettled).
@@ -298,6 +302,13 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Property crime (`property_crime`): taking items (pickup/`e`) or smashing in a living settlement's
   footprint, if an islander of that faction within 15 tiles can see you: theft -12 + GRUDGE_THEFT,
   vandalism -15 + GRUDGE_DAMAGE. Grudges: THEFT=1, BLOOD=2, DAMAGE=4.
+  Pickups go through `carried_snapshot()` (also snapshots ground uids in the 3x3 around you into
+  `ground_before`) then `theft_check(before, where)`: if every item that left that tile is in
+  `yours_on_ground` (uids you dropped; saved as optional `YOURS` block) it's not theft. Witnessed theft
+  -> `confiscate()` hands items back. Tiles you built (`built_by_you`, saved `BUILT`) are never property.
+- NOTE: another Claude session has been committing in parallel (hordes, armour/clothing, abandoned
+  ships, story quest chapters, "Snakeskin" code comments). Re-read files before editing; never assume
+  this document lists every system.
 - Loot on death (`Monster::drop_loot`): settlers (clothes, tools, food), guards (Ruger Mini-14, 5.56,
   baton, clothes), bandits (blades, booze, money; riflemen FN FAL + 7.62), zombies/drowned (clothes ->
   rags, pocket items; brutes work gear).

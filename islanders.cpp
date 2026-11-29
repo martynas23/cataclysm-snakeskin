@@ -266,53 +266,75 @@ void Game::islander_rumour(Entity* ent, int ship_home)
       "\"Don't go past the gate unless you have to. The dead hold most of " +
       isl->name + " - we only keep what's inside the stockade.\"");
   }
-// A warning: the nearest bandit lair
-  int best = -1, best_d = 9999;
-  for (int s = 0; s < h.settlements.size(); s++) {
-    if (h.settlements[s].state == SETTLEMENT_ALIVE &&
-        h.factions[h.settlements[s].faction].type == FACTION_BANDITS) {
-      int d = rl_dist(here, h.settlements[s].pos);
-      if (d < best_d) {
-        best_d = d;
-        best = s;
-      }
+// News you don't have yet.  Each kind prefers what isn't on your chart, so
+// asking around keeps paying off until you know the waters; what's said goes
+// on the chart with a little water round it.
+  struct Tip { std::string line; int harbor; Point spot; };
+  std::vector<Tip> tips;
+// The nearest bandit nest you haven't heard of
+  {
+    int best = -1, best_d = 71;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      Hist_settlement &t = h.settlements[s];
+      if (t.state != SETTLEMENT_ALIVE || known_harbors.count(s) ||
+          h.factions[t.faction].type != FACTION_BANDITS) continue;
+      int d = rl_dist(here, t.pos);
+      if (d < best_d) { best_d = d; best = s; }
+    }
+    if (best != -1) {
+      Hist_settlement &t = h.settlements[best];
+      Tip tip;
+      tip.line = "\"Watch yourself out there. " + h.factions[t.faction].name +
+                 " keep a nest at " + t.name + ", " + num(best_d) + " leagues " +
+                 direction_to(here, t.pos) + " of here.\"";
+      tip.harbor = best;
+      tip.spot = t.pos;
+      tips.push_back(tip);
     }
   }
-  std::string nest_line, place_line;
-  int place_i = -1;
-  if (best != -1) {
-    nest_line = "\"Watch yourself out there. " +
-                h.factions[h.settlements[best].faction].name +
-                " keep a nest at " + h.settlements[best].name + ", " +
-                num(best_d) + " leagues " +
-                direction_to(here, h.settlements[best].pos) + " of here.\"";
-    lines.push_back("\"Watch yourself out there. " +
-                    h.factions[h.settlements[best].faction].name +
-                    " keep a nest at " + h.settlements[best].name + ", " +
-                    num(best_d) + " leagues " +
-                    direction_to(here, h.settlements[best].pos) + " of here.\"");
+// A harbor you haven't heard of
+  {
+    std::vector<int> near;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      Hist_settlement &t = h.settlements[s];
+      if (t.state != SETTLEMENT_ALIVE || known_harbors.count(s) ||
+          h.factions[t.faction].type == FACTION_BANDITS) continue;
+      int d = rl_dist(here, t.pos);
+      if (d >= 3 && d <= 50) near.push_back(s);
+    }
+    if (!near.empty()) {
+      int s = near[rng(0, near.size() - 1)];
+      Hist_settlement &t = h.settlements[s];
+      Tip tip;
+      tip.line = "\"" + capitalize(h.factions[t.faction].name) + " hold " + t.name +
+                 " on " + h.islands[t.island].name + ", " + num(rl_dist(here, t.pos)) +
+                 " leagues " + direction_to(here, t.pos) + ". They'll trade with "
+                 "anyone who pays.\"";
+      tip.harbor = s;
+      tip.spot = t.pos;
+      tips.push_back(tip);
+    }
   }
-// Ruins worth a look
-  for (int tries = 0; tries < 20; tries++) {
+// Ruins you haven't charted
+  for (int tries = 0; tries < 30; tries++) {
     int s = rng(0, h.settlements.size() - 1);
     Hist_settlement &r = h.settlements[s];
     Hist_island* ri = h.get_island(r.island);
     if (r.state != SETTLEMENT_ALIVE && ri && !h.resettled(s) &&
-        rl_dist(here, r.pos) < 60) {
+        rl_dist(here, r.pos) < 60 && !worldmap->charted(r.pos.x, r.pos.y)) {
       std::string how = (r.state == SETTLEMENT_OVERRUN ? "the dead took it" :
                          r.state == SETTLEMENT_RAZED ? "raiders burned it" :
                                                        "the last of them left");
-      lines.push_back("\"There's nothing left of " + r.name + " on " +
-                      ri->name + " - " + how + " in " + num(r.ended) +
-                      ". Scavengers say there's still stuff in the ruins.\"");
+      Tip tip;
+      tip.line = "\"There's nothing left of " + r.name + " on " + ri->name + ", " +
+                 num(rl_dist(here, r.pos)) + " leagues " + direction_to(here, r.pos) +
+                 " - " + how + " in " + num(r.ended) +
+                 ". Scavengers say there's still stuff in the ruins.\"";
+      tip.harbor = -1;
+      tip.spot = r.pos;
+      tips.push_back(tip);
       break;
     }
-  }
-// Trade gossip
-  std::string tip = price_rumour(here);
-  if (!tip.empty()) {
-    lines.push_back(tip);
-    lines.push_back(tip);   // traders love to talk prices
   }
 // An abandoned place you haven't charted
   for (int tries = 0; tries < 12 && !worldmap->landmarks.empty(); tries++) {
@@ -326,14 +348,25 @@ void Game::islander_rumour(Entity* ent, int ship_home)
       "The dead are thick there. Nobody goes alone.",
       "Nobody who's gone in has come back out. If there's anything left in "
       "these islands worth having, it's there." };
-    place_line = "\"There's an old " + worldmap->landmark_name(i) + " on " +
-                 (li ? li->name : std::string("an island")) + ", " + num(d) +
-                 " leagues " + direction_to(here, L.pos) + ". " +
-                 how[std::max(1, std::min(3, L.difficulty))] + "\"";
-    place_i = i;
-    lines.push_back(place_line);
-    lines.push_back(place_line);
+    Tip tip;
+    tip.line = "\"There's an old " + worldmap->landmark_name(i) + " on " +
+               (li ? li->name : std::string("an island")) + ", " + num(d) +
+               " leagues " + direction_to(here, L.pos) + ". " +
+               how[std::max(1, std::min(3, L.difficulty))] + "\"";
+    tip.harbor = -1;
+    tip.spot = L.pos;
+    tips.push_back(tip);
     break;
+  }
+// News outweighs small talk: each tip twice
+  for (int i = 0; i < tips.size(); i++) {
+    lines.push_back(tips[i].line);
+    lines.push_back(tips[i].line);
+  }
+// Trade gossip
+  std::string tip = price_rumour(here);
+  if (!tip.empty()) {
+    lines.push_back(tip);
   }
   if (lines.empty()) {
     lines.push_back("\"...\"");
@@ -341,11 +374,10 @@ void Game::islander_rumour(Entity* ent, int ship_home)
   std::string said = lines[rng(0, lines.size() - 1)];
   add_msg("%s: %s", capitalize(who).c_str(), said.c_str());
 // What you're told goes on your chart
-  if (!nest_line.empty() && said == nest_line) {
-    know_harbor(best);
-  }
-  if (place_i >= 0 && said == place_line) {
-    reveal_chart(worldmap->landmarks[place_i].pos, 1, true);
+  for (int i = 0; i < tips.size(); i++) {
+    if (said != tips[i].line) continue;
+    if (tips[i].harbor >= 0) know_harbor(tips[i].harbor);
+    reveal_chart(tips[i].spot, 1, true);
   }
 }
 

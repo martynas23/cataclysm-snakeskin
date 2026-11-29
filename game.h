@@ -687,10 +687,16 @@ public:
   void clinic(int s);                       // port.cpp: medics heal you
   void know_harbor(int s);
   void buy_charts(int s);              // port.cpp
-// What you've seen of the local map: per submap, a flag per tile
+// What you've seen of the local map: per submap, a flag per tile (1 seen,
+// 2 seen with furniture on it - what turns up later stays unknown till seen)
   std::map<long long, std::vector<char> > tile_memory;
   bool remembers(Tripoint abs);
-  void remember(Tripoint abs);
+  int  memory_at(Tripoint abs);              // 0, 1, 2
+  void remember(Tripoint abs, bool furniture);
+  bool player_sees(Tripoint local);          // in sight now (light, fog)
+  bool wadeable(Tripoint local);             // shallow water you can stand in
+  void hear_gunfire(Tripoint local);         // out of sight: only the sound
+  int heard_shot_turn, heard_shot_dir;
   std::set<int> ruins_searched;
   Point last_goal_tile;
   void track_goals();

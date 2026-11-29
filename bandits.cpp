@@ -189,8 +189,10 @@ void Game::merchant_sunk(Entity* ent)
     map->add_furniture(f, p);
     made++;
   }
-  add_msg("<c=yellow>The lugger goes down by the head. Crates bob up where "
-          "she sank.<c=/>");
+  if (player_sees(ent->pos)) {
+    add_msg("<c=yellow>The lugger goes down by the head. Crates bob up where "
+            "she sank.<c=/>");
+  }
   if (mf >= 0) {
     change_standing(mf, -20, false);
     add_grudge(mf, GRUDGE_BLOOD);

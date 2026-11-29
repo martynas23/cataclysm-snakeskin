@@ -35,6 +35,8 @@ Game::Game()
   steer_hx = steer_hy = 0;
   throttle = 0;
   last_rough = 0;
+  heard_shot_turn = -100;
+  heard_shot_dir = -1;
   fog_left  = 0;
   weather = WEATHER_CLEAR;
   ship_spawn_wait = 0;
@@ -1640,6 +1642,18 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       if (attack.target_field.exists()) {
         attack.target_field.drop(end_point, shooter_name);
       }
+// Snakeskin: a fight out of sight is only heard
+      bool shot_seen = !shooter || shooter == player || player_sees(origin);
+      if (!shot_seen && pellet == 0) {
+        bool gun = attack.type == RANGED_ATT_FIRE ||
+                   attack.verb_third.find("fire") != std::string::npos ||
+                   attack.verb_third.find("shoot") != std::string::npos;
+        bool seen_hit = false;
+        for (int k = 0; k < entities_hit.size(); k++) {
+          if (entities_hit[k]->is_player() || player_sees(entities_hit[k]->pos)) seen_hit = true;
+        }
+        if (gun && !seen_hit) hear_gunfire(origin);
+      }
 // Now, display messages for all entities hit.
 // Sanity check for vector sizes!
       if (entities_hit.size() != total_damage.size() ||
@@ -1669,7 +1683,10 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
             entity_hit->absorb_damage(DAMAGE_PIERCE, dam, part_hit);
             hit_armor_divisor = 10;
           }
-          if (hit_type == RANGED_HIT_HEADSHOT) {
+          bool tell = shooter == player || entity_hit->is_player() || player_sees(entity_hit->pos);
+          if (!tell) {
+            ;                                   // out of sight: nothing to say
+          } else if (hit_type == RANGED_HIT_HEADSHOT) {
             shooter_name = capitalize(shooter_name);
             add_msg("<c=ltred>Headshot!  %s %s %s for %d damage!<c=/>",
                     shooter_name.c_str(), verb.c_str(),
@@ -1788,11 +1805,13 @@ void Game::player_move(int xdif, int ydif)
       on_ship = -1;
       board_boat(target);
       return;
-    } else if (!map->has_flag(TF_WATER, target) && player->can_move_to(map, newx, newy)) {
+    } else if ((!map->has_flag(TF_WATER, target) || wadeable(target)) &&
+               player->can_move_to(map, newx, newy)) {
       on_ship = -1;
       player->pos = target;
       player->use_ap(100);
-      add_msg("You step off her onto dry ground.");
+      add_msg(wadeable(target) ? "You climb down off her into the shallows." :
+                                 "You step off her onto dry ground.");
       return;
     } else if (step_onto_ship(target)) {
       return;
@@ -2074,12 +2093,13 @@ void Game::draw_all()
       Tripoint loc(player->pos.x + x - w_map->sizex() / 2,
                    player->pos.y + y - w_map->sizey() / 2, player->pos.z);
       if (map->senses(player->pos, loc, range, SENSE_SIGHT)) {
-        remember(to_absolute(loc));
+        Tile* t = map->get_tile(loc);
+        remember(to_absolute(loc), t && t->furniture.is_real());
       } else if (remembers(to_absolute(loc))) {
         Tile* t = map->get_tile(loc);
         if (t && t->terrain) {
-          glyph g = t->furniture.is_real() ? t->furniture.get_glyph() :
-                                             t->terrain->sym;
+          bool furn = t->furniture.is_real() && memory_at(to_absolute(loc)) == 2;
+          glyph g = furn ? t->furniture.get_glyph() : t->terrain->sym;
           w_map->putglyph(x, y, glyph(g.symbol, c_dkgray, c_black));
         }
       }
@@ -3424,18 +3444,56 @@ void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
 // Snakeskin: the local map you've seen, per submap
 bool Game::remembers(Tripoint a)
 {
+  return memory_at(a) != 0;
+}
+
+bool Game::player_sees(Tripoint p)
+{
+  return player && map && player->can_see(map, p);
+}
+
+// Snakeskin: a gunfight you can't see is only a sound - at most once in
+// 10 turns from one direction
+void Game::hear_gunfire(Tripoint p)
+{
+  if (!player) {
+    return;
+  }
+  int d = rl_dist(p, player->pos);
+  if (d > 60) {
+    return;
+  }
+  wake_sleepers(p, 50);
+  int dir = (int)get_general_direction(player->pos, p);
+  int now = time.get_turn();
+  if (dir == heard_shot_dir && now - heard_shot_turn < 10) {
+    return;
+  }
+  heard_shot_dir = dir;
+  heard_shot_turn = now;
+  const char* what = d > 35 ? "distant gunfire" : "gunfire";
+  if (dir == DIRFULL_NULL) {
+    add_msg("<c=ltblue>You hear %s.<c=/>", what);
+  } else {
+    add_msg("<c=ltblue>To the <c=ltred>%s<c=ltblue>, you hear %s.<c=/>",
+            Direction_name(Direction_full(dir)).c_str(), what);
+  }
+}
+
+int Game::memory_at(Tripoint a)
+{
   if (a.z != 0 || a.x < 0 || a.y < 0) {
-    return false;
+    return 0;
   }
   long long key = (long long)(a.x / SUBMAP_SIZE) * 100000 + a.y / SUBMAP_SIZE;
   std::map<long long, std::vector<char> >::iterator it = tile_memory.find(key);
   if (it == tile_memory.end()) {
     return false;
   }
-  return it->second[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE] != 0;
+  return it->second[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE];
 }
 
-void Game::remember(Tripoint a)
+void Game::remember(Tripoint a, bool furniture)
 {
   if (a.z != 0 || a.x < 0 || a.y < 0) {
     return;
@@ -3445,7 +3503,7 @@ void Game::remember(Tripoint a)
   if (v.empty()) {
     v.assign(SUBMAP_SIZE * SUBMAP_SIZE, 0);
   }
-  v[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE] = 1;
+  v[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE] = furniture ? 2 : 1;
 }
 
 // Snakeskin: a prompt over the top of the map view - not in the message log,

@@ -275,9 +275,11 @@ void Game::ship_sink(int id, bool by_you)
     map->add_furniture(f, p);
     made++;
   }
-  add_msg("<c=yellow>The %s goes down%s.%s<c=/>", SHIP_NAME[si.kind],
-          si.crew.empty() ? "" : " with all hands",
-          made > 0 ? " Crates bob up where she sank." : "");
+  if (player_sees(c)) {                  // out of sight, you don't know
+    add_msg("<c=yellow>The %s goes down%s.%s<c=/>", SHIP_NAME[si.kind],
+            si.crew.empty() ? "" : " with all hands",
+            made > 0 ? " Crates bob up where she sank." : "");
+  }
   if (by_you && si.faction >= 0 && si.kind != SHIP_BANDIT) {
     change_standing(si.faction, -20, false);
     add_grudge(si.faction, GRUDGE_BLOOD);
@@ -475,7 +477,9 @@ void Game::ships_tick()
     }
     if (si.crew.empty() && !si.derelict) {
       si.derelict = true;
-      add_msg("The %s drifts, nobody left at her helm.", SHIP_NAME[si.kind]);
+      if (player_sees(to_local(si.pos))) {
+        add_msg("The %s drifts, nobody left at her helm.", SHIP_NAME[si.kind]);
+      }
     }
     std::vector<Tripoint> cur = ship_tiles(lp, si, si.hx, si.hy);
     int d = 9999;

@@ -1641,12 +1641,13 @@ void Game::draw_tiles_view()
                      map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
                                  range, SENSE_SIGHT);
       Tripoint abs_pos = to_absolute(Tripoint(tx, ty, z));
+      Tile* t = map->get_tile(tx, ty, z);
+      int mem = 0;
       if (visible) {
-        remember(abs_pos);
-      } else if (!remembers(abs_pos)) {
+        remember(abs_pos, t && t->furniture.is_real());
+      } else if ((mem = memory_at(abs_pos)) == 0) {
         continue;    // never seen: dark
       }
-      Tile* t = map->get_tile(tx, ty, z);
       if (!t || !t->terrain) {
         continue;
       }
@@ -1677,8 +1678,9 @@ void Game::draw_tiles_view()
       TILE_PICKED = false;
       TILE_ON_GROUND = false;
       if (!visible) {
-// Remembered, not seen: the ground and anything fixed, in grey
-        if (t->furniture.is_real()) {
+// Remembered, not seen: the ground and anything fixed, in grey - furniture
+// only where there was some when you saw it
+        if (t->furniture.is_real() && mem == 2) {
           draw_thing("furniture", t->furniture.get_name(),
                      t->furniture.get_glyph(), px, py);
         }

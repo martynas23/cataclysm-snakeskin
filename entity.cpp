@@ -2421,7 +2421,10 @@ void Entity::attack(Entity* target)
 
   use_ap(att.speed);
 
-  bool you_see = GAME.player->can_sense(GAME.map, pos.x, pos.y);
+// Snakeskin: in sight as far as the light and fog allow (either of the two)
+  bool you_see = is_you() || target->is_you() ||
+                 GAME.player->can_see(GAME.map, pos) ||
+                 GAME.player->can_see(GAME.map, target->pos);
   bool attacker_is_you = is_you();
 
   std::string miss_verb = conjugate("miss");

@@ -443,6 +443,27 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if (cmd == "season") {
     world_turn(time.get_year());
   }
+// {crate:dx,dy}: a floating crate that far from you
+  if (cmd == "crate" && player && arg.find(',') != std::string::npos) {
+    Tripoint p(player->pos.x + atoi(arg.c_str()),
+               player->pos.y + atoi(arg.substr(arg.find(',') + 1).c_str()), player->pos.z);
+    Furniture_type* ft = FURNITURE_TYPES.lookup_name("floating crate");
+    if (ft) {
+      Furniture f;
+      f.set_type(ft);
+      f.set_uid(get_furniture_uid());
+      map->add_furniture(f, p);
+    }
+  }
+// {sinkship:x}: the farthest ship (x = near: the nearest) goes down, by you
+  if (cmd == "sinkship" && player) {
+    int best = -1, bd = arg == "near" ? 99999 : -1;
+    for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+      int d = rl_dist(to_local(it->second.pos), player->pos);
+      if (arg == "near" ? d < bd : d > bd) { bd = d; best = it->first; }
+    }
+    if (best >= 0) ship_sink(best, true);
+  }
 // {hull:n}: knock the boat's hull down to n (0 sinks her)
   if (cmd == "hull" && boat.exists) {
     int to = atoi(arg.c_str());

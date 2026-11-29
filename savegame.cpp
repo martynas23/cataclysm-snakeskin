@@ -406,6 +406,21 @@ bool Game::save_game()
       }
       out << "\n";
     }
+// Snakeskin: which remembered tiles had furniture on them
+    out << "MEMFURN " << tile_memory.size() << "\n";
+    for (std::map<long long, std::vector<char> >::iterator it =
+         tile_memory.begin(); it != tile_memory.end(); it++) {
+      out << it->first << " ";
+      const std::vector<char> &v = it->second;
+      for (int i = 0; i < v.size(); i += 4) {
+        int nib = 0;
+        for (int k = 0; k < 4; k++) {
+          if (i + k < v.size() && v[i + k] == 2) nib |= (1 << k);
+        }
+        out << hex[nib];
+      }
+      out << "\n";
+    }
   }
   out << "PAINT " << boat.paint << "\n";
   out << "DECK " << boat.deck.size();
@@ -824,11 +839,31 @@ bool Game::load_game(std::string world_name)
           char c = bits[k];
           int nib = (c >= 'a') ? c - 'a' + 10 : c - '0';
           for (int b = 0; b < 4; b++) {
-            if (k * 4 + b < v.size() && (nib & (1 << b))) v[k * 4 + b] = 1;
+            if (k * 4 + b < v.size() && (nib & (1 << b))) v[k * 4 + b] = 2;
           }
         }
       }
       in >> t;
+// Snakeskin: the furniture flags (an older save keeps everything it showed)
+      if (t == "MEMFURN") {
+        in >> n;
+        for (int i = 0; i < n; i++) {
+          long long key;
+          std::string bits;
+          in >> key >> bits;
+          std::vector<char> &v = tile_memory[key];
+          if (v.empty()) v.assign(SUBMAP_SIZE * SUBMAP_SIZE, 0);
+          for (int k = 0; k < bits.size(); k++) {
+            char c = bits[k];
+            int nib = (c >= 'a') ? c - 'a' + 10 : c - '0';
+            for (int b = 0; b < 4; b++) {
+              int idx = k * 4 + b;
+              if (idx < v.size() && v[idx] != 0) v[idx] = (nib & (1 << b)) ? 2 : 1;
+            }
+          }
+        }
+        in >> t;
+      }
     }
     if (!had_chart) {   // an older save: it keeps the whole chart
       chart.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 1);

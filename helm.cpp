@@ -205,7 +205,8 @@ void Game::walk_deck(int dx, int dy)
   if (throttle == 0 && GAME.step_onto_ship(target)) {   // across to an empty ship
     return;
   }
-  if (!map->has_flag(TF_WATER, target) && player->can_move_to(map, target.x, target.y)) {
+  if ((!map->has_flag(TF_WATER, target) || wadeable(target)) &&
+      player->can_move_to(map, target.x, target.y)) {
     if (throttle != 0) {
       add_msg("She's still under way - stop her first.");
       return;
@@ -215,12 +216,21 @@ void Game::walk_deck(int dx, int dy)
       at_helm = false;
       player->pos = target;
       player->use_ap(100);
-      add_msg("You step ashore. The %s rides at anchor behind you.",
+      add_msg(wadeable(target) ?
+              "You climb over the side into the shallows. The %s rides at anchor behind you." :
+              "You step ashore. The %s rides at anchor behind you.",
               boat.name.c_str());
     }
     return;
   }
   add_msg("That's open water - you'd go over the side.");
+}
+
+// Snakeskin: shallows you can wade (not deep water, not a reef)
+bool Game::wadeable(Tripoint p)
+{
+  Tile* t = map->get_tile(p);
+  return t && t->terrain && map->has_flag(TF_WATER, p) && t->terrain->movecost > 0;
 }
 
 void Game::board_boat(Tripoint target)

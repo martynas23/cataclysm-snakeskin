@@ -409,8 +409,20 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
   if (labels) {
     struct Box { int x0, y0, x1, y1; };
     std::vector<Box> taken;
-    struct Lab { int x, y; std::string s; unsigned int c; int alt_x; };
+// Snakeskin: a name may go right, left, above or below its mark (ax, ay:
+// the mark's centre, ar: how far out; ax < 0: right/left only), and never
+// over another harbor's square
+    struct Lab { int x, y; std::string s; unsigned int c; int alt_x; int ax, ay, ar;
+                 Lab() : ax(-1), ay(0), ar(0) { } };
     std::vector<Lab> ls;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      Hist_settlement &st = h.settlements[s];
+      if (st.state != SETTLEMENT_ALIVE) continue;
+      if (wm->chart_harbors && !wm->chart_harbors->count(s)) continue;
+      int x = (int)(SX(st.pos.x) + ppt / 2.0f), y = (int)(SY(st.pos.y) + ppt / 2.0f);
+      Box b = { x - q / 2 - 1, y - q / 2 - 1, x + q / 2 + 1, y + q / 2 + 1 };
+      taken.push_back(b);
+    }
     if (target.x != -9) {
       Lab l;
       l.s = h.settlements[wm->chart_target].name;
@@ -418,6 +430,9 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       l.alt_x = (int)(SX(target.x) + ppt / 2.0f - q - 10 - fw * (int)l.s.size());
       l.y = (int)(SY(target.y) + ppt / 2.0f - fh / 2.0f);
       l.c = 0xFF8BE6;
+      l.ax = (int)(SX(target.x) + ppt / 2.0f);
+      l.ay = (int)(SY(target.y) + ppt / 2.0f);
+      l.ar = q + 6;
       ls.push_back(l);
     }
     for (int s = 0; s < h.settlements.size(); s++) {
@@ -430,6 +445,9 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       l.y = (int)(SY(st.pos.y) + ppt / 2.0f - fh / 2.0f);
       l.c = (h.factions[st.faction].type == FACTION_BANDITS) ? 0xFF7A6A : 0x8FEAFF;
       l.alt_x = (int)(SX(st.pos.x) + ppt / 2.0f - q / 2.0f - 4 - fw * (int)l.s.size());
+      l.ax = (int)(SX(st.pos.x) + ppt / 2.0f);
+      l.ay = (int)(SY(st.pos.y) + ppt / 2.0f);
+      l.ar = q / 2 + 3;
       ls.push_back(l);
     }
     for (int i = 0; i < wm->landmarks.size(); i++) {
@@ -459,18 +477,20 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       ls.push_back(l);
     }
     for (int i = 0; i < ls.size(); i++) {
-      for (int side = 0; side < 2; side++) {      // right, then left
-        int x = side == 0 ? ls[i].x : ls[i].alt_x;
+      int tw = fw * (int)ls[i].s.size();
+      for (int side = 0; side < 4; side++) {      // right, left, above, below
+        int x = side == 0 ? ls[i].x : side == 1 ? ls[i].alt_x : ls[i].ax - tw / 2;
+        int y = side < 2 ? ls[i].y : side == 2 ? ls[i].ay - ls[i].ar - fh : ls[i].ay + ls[i].ar;
         if (side == 1 && x == ls[i].x) break;
-        Box b = { x - 3, ls[i].y - 1, x + fw * (int)ls[i].s.size() + 3,
-                  ls[i].y + fh + 1 };
+        if (side >= 2 && ls[i].ax < 0) break;
+        Box b = { x - 3, y - 1, x + tw + 3, y + fh + 1 };
         bool clear = true;
         for (int k = 0; k < taken.size() && clear; k++) {
           clear = b.x1 <= taken[k].x0 || b.x0 >= taken[k].x1 ||
                   b.y1 <= taken[k].y0 || b.y0 >= taken[k].y1;
         }
         if (!clear) continue;
-        if (P.text(x, ls[i].y, ls[i].s, ls[i].c)) {
+        if (P.text(x, y, ls[i].s, ls[i].c)) {
           taken.push_back(b);
           break;
         }

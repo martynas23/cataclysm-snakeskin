@@ -995,6 +995,22 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   (nothing), else salvage 40 / food 30 / fuel 15 / liquor 10 / medical 5 (was even odds).
   Measured by script: 3 of 9 hooked crates were worth keeping.
 
+- Fixes 2026-11-30 (playtest): the GDI font path is built with GetFullPathNameA from
+  "data\termfont" (the SDL split had written "data	ermfont" = a tab: "Failed to load default
+  font"); start picker rows show the short kind ("military", "nomads") cut to 9, the highlighted
+  row the full one, scrolled by `input_scrolling` (worldgen_ui.cpp: a 1-line Window, timeout
+  140 ms, pause at each start; plain `input()` in scripted runs) when it doesn't fit; shipyard
+  boat descriptions on the class row (col 76) and the note row padded; chart labels try right,
+  left, above, below and never cover a known harbor's square; storerooms always locked; cargo
+  pay `crates * (value * min(dist, 15)% + 1.5 * dist) + 10` (+25% traders), the fast bonus only
+  for trips of 5+ leagues; sea events announce only what you can see (`spawn_seen`/`player_sees`;
+  unseen castaways are heard shouting, raiders' motors heard, patrols' hails heard with a
+  direction); `e` from the deck hooks bottles/rafts as well as crates within 2 of the hull, `e`
+  off the boat takes one beside you, and `g` on a floating crate/bottle/raft takes it;
+  `sea_reachable` radius 1 for harbors (3 for landmarks). Storm waves ("A wave slams into the
+  hull", `storm_left`) hit any boat - that's not the heavy-seas check. Test command
+  `{reach:from=to}` logs seaworthiness, reachability and roughness between two harbors.
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

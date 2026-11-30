@@ -120,6 +120,21 @@ bool Game::spawn_sea_monster(std::string name, int min_d, int max_d)
   return true;
 }
 
+// Snakeskin: is the last thing spawned at sea where you can see it?
+static bool spawn_seen()
+{
+  Entity* e = GAME.entities.lookup_uid(GAME.last_sea_spawn);
+  return e && GAME.player_sees(e->pos);
+}
+
+// "To the north" for something out of sight
+static std::string toward(Tripoint p)
+{
+  Direction_full d = get_general_direction(GAME.player->pos, p);
+  return d == DIRFULL_NULL ? std::string("close by") :
+         "to the " + Direction_name(d);
+}
+
 void Game::sea_encounter()
 {
   History &h = worldmap->history;
@@ -162,7 +177,7 @@ void Game::sea_encounter()
                     w_trader + w_merchant);
 
   if ((roll -= w_merchant) <= 0) {
-    if (spawn_merchant(owner)) {
+    if (spawn_merchant(owner) && spawn_seen()) {     // out of sight: you don't know
       add_msg("A merchant lugger out of %s is under sail %s.",
               h.factions[owner].name.c_str(), bandit ?
               "- and her crew have seen you" : "nearby");
@@ -178,8 +193,13 @@ void Game::sea_encounter()
       f.set_type(raft);
       f.set_uid(get_furniture_uid());
       map->add_furniture(f, p);
-      add_msg("<c=ltcyan>Someone's waving from a raft lashed out of doors and "
-              "barrels. A castaway!<c=/>");
+      if (player_sees(p)) {
+        add_msg("<c=ltcyan>Someone's waving from a raft lashed out of doors and "
+                "barrels. A castaway!<c=/>");
+      } else {
+        add_msg("<c=ltcyan>Somewhere %s, someone is shouting for help.<c=/>",
+                toward(p).c_str());
+      }
     }
     return;
   }
@@ -191,8 +211,10 @@ void Game::sea_encounter()
       f.set_type(bottle);
       f.set_uid(get_furniture_uid());
       map->add_furniture(f, p);
-      add_msg("Something glints on the swell - a corked bottle with paper "
-              "inside.");
+      if (player_sees(p)) {
+        add_msg("Something glints on the swell - a corked bottle with paper "
+                "inside.");
+      }
     }
     return;
   }
@@ -215,9 +237,11 @@ void Game::sea_encounter()
     if (dead) {
       for (int i = 0; i < rng(1, 2); i++) spawn_sea_monster("drowned", 6, 9);
     }
-    add_msg("<c=yellow>A fishing boat wallows on her side, half sunk, her "
-            "cargo spilled across the water.%s<c=/>",
-            dead ? " Her crew are still aboard - and still moving." : "");
+    if (player_sees(c)) {
+      add_msg("<c=yellow>A fishing boat wallows on her side, half sunk, her "
+              "cargo spilled across the water.%s<c=/>",
+              dead ? " Her crew are still aboard - and still moving." : "");
+    }
     return;
   }
   if ((roll -= w_shoal) <= 0) {
@@ -310,9 +334,9 @@ void Game::sea_encounter()
   if ((roll -= w_dead) <= 0) {
     int n = rng(2, 3) + danger / 30, made = 0;
     for (int i = 0; i < n; i++) {
-      made += spawn_sea_monster("drowned", 4, 7) ? 1 : 0;
+      made += (spawn_sea_monster("drowned", 4, 7) && spawn_seen()) ? 1 : 0;
     }
-    if (made > 0) {
+    if (made > 0) {                      // only if you see one surface
       add_msg("<c=ltred>Grey shapes break the surface around you. The "
               "drowned dead are swimming for the %s.<c=/>", boat.name.c_str());
     }
@@ -322,8 +346,14 @@ void Game::sea_encounter()
   if ((roll -= w_raid) <= 0) {
     if (spawn_sea_monster("raider skiff", 8, 11)) {
       raider_faction = bandit_fac;
-      add_msg("<c=ltred>A low skiff full of armed men comes about and races "
-              "for you - %s.<c=/>", h.factions[bandit_fac].name.c_str());
+      Entity* sk = entities.lookup_uid(last_sea_spawn);
+      if (spawn_seen()) {
+        add_msg("<c=ltred>A low skiff full of armed men comes about and races "
+                "for you - %s.<c=/>", h.factions[bandit_fac].name.c_str());
+      } else if (sk) {
+        add_msg("<c=ltred>Somewhere %s, an outboard motor opens up.<c=/>",
+                toward(sk->pos).c_str());
+      }
     }
     return;
   }
@@ -331,10 +361,16 @@ void Game::sea_encounter()
   if ((roll -= w_patrol) <= 0) {
     if (spawn_sea_monster("patrol cutter", 8, 11)) {
       cutter_faction[last_sea_spawn] = patrol_faction;   // whose cutter it is
-      add_msg("<c=yellow>A cutter flying the colours of %s comes up on your "
-              "quarter. \"Heave to, %s!\"<c=/>",
-              h.factions[patrol_faction].name.c_str(),
-              grudge_text(patrol_faction, 0).c_str());
+      Entity* cu = entities.lookup_uid(last_sea_spawn);
+      if (spawn_seen()) {
+        add_msg("<c=yellow>A cutter flying the colours of %s comes up on your "
+                "quarter. \"Heave to, %s!\"<c=/>",
+                h.factions[patrol_faction].name.c_str(),
+                grudge_text(patrol_faction, 0).c_str());
+      } else if (cu) {
+        add_msg("<c=yellow>A hail comes across the water from %s: \"Heave to, %s!\"<c=/>",
+                toward(cu->pos).c_str(), grudge_text(patrol_faction, 0).c_str());
+      }
     }
     return;
   }
@@ -346,8 +382,10 @@ void Game::sea_encounter()
     f.set_type(crate);
     f.set_uid(get_furniture_uid());
     map->add_furniture(f, p);
-    add_msg("Wreckage drifts past - and something square bobs among it. A "
-            "sealed crate!");
+    if (player_sees(p)) {
+      add_msg("Wreckage drifts past - and something square bobs among it. A "
+              "sealed crate!");
+    }
   }
 }
 

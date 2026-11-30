@@ -239,7 +239,7 @@ void Game::generate_board(int s)
         rl_dist(here.pos, d.pos) > 150) {
       continue;
     }
-    if (boat.exists && !sea_reachable(here.pos, d.pos, 2)) {
+    if (boat.exists && !sea_reachable(here.pos, d.pos, 1)) {
       continue;                          // Snakeskin: past seas your boat can't take
     }
     dests.push_back(t);
@@ -273,7 +273,10 @@ void Game::generate_board(int s)
     c.to = t;
     c.faction = fac;
     int dist = rl_dist(here.pos, h.settlements[t].pos);
-    c.pay = c.crates * c.value * 20 / 100 + dist * c.crates + 15;
+// Snakeskin: the pay is for the voyage - a share of the goods' value that
+// grows with the distance (1% a league, up to 15%) plus 1.5 a league a crate
+// (a hop next door used to pay nearly what a long haul did)
+    c.pay = c.crates * (c.value * std::min(dist, 15) / 100 + dist * 3 / 2) + 10;
     if (h.factions[fac].type == FACTION_TRADERS) c.pay = c.pay * 5 / 4;  // they pay well
     c.deadline = 0;       // set when accepted
     c.overdue = false;
@@ -503,10 +506,10 @@ void Game::port_menu(int s)
         }
         int pay = c.overdue ? c.pay / 2 : c.pay;
 // A quick run - well inside the time allowed - earns a bonus
-        if (!c.overdue && c.from >= 0 && c.to >= 0) {
-          int window = rl_dist(h.settlements[c.from].pos,
-                               h.settlements[c.to].pos) * TURNS_PER_LEAGUE * 2 +
-                       HOURS(1);
+        int trip = (c.from >= 0 && c.to >= 0) ?
+                   rl_dist(h.settlements[c.from].pos, h.settlements[c.to].pos) : 0;
+        if (!c.overdue && c.from >= 0 && c.to >= 0 && trip >= 5) {   // not for a hop
+          int window = trip * TURNS_PER_LEAGUE * 2 + HOURS(1);
           if (c.deadline - time.get_turn() > window * 2 / 5) {
             pay += pay / 5;
             add_msg("<c=ltgreen>\"That was quick!\" A bonus for the fast "

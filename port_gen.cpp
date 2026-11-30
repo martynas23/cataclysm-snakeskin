@@ -491,7 +491,7 @@ void Submap::randomize_port(World_terrain* terrain[5])
     int x, y;
     if (!place_building(c, w, h, rng(0, S - 1), rng(0, S - 1), x, y)) continue;
     Point door = building(c, x, y, w, h, root.x, root.y, kind != 0);
-    bool storeroom = (kind == 0 && !one_in(4));     // a warehouse, usually locked
+    bool storeroom = (kind == 0);                   // a warehouse: locked
     for (int k = 0; k < w * h / 6; k++) {
       int ix = rng(x + 1, x + w - 2), iy = rng(y + 1, y + h - 2);
       if (Point(ix, iy) == door) continue;
@@ -973,7 +973,7 @@ void Submap::randomize_village(World_terrain* terrain[5])
     }
     bool windows = (kind != H_SHED && kind != H_HUT && kind != H_WAREHOUSE);
     Point door = building(c, bx, by, w, h, face.x, face.y, windows);
-    if (kind == H_WAREHOUSE && !one_in(4)) lock_door(c, door);   // Snakeskin: storerooms
+    if (kind == H_WAREHOUSE) lock_door(c, door);   // Snakeskin: storerooms are locked
     if (kind == H_HUT) {               // a hut: a dirt floor, a bedroll's worth
       for (int x = bx + 1; x < bx + w - 1; x++) {
         for (int y = by + 1; y < by + h - 1; y++) set_ter(c, x, y, c.dirt);

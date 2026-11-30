@@ -24,13 +24,13 @@
 const Boat_class BOAT_CLASSES[] = {
 // name       hull hold mounts len move  price  description
   { "skiff",    60,   6,  1,    3,  50,     0,
-    "a small open boat - cheap, nimble, fragile" },
+    "small open boat - cheap, nimble, fragile" },
   { "cutter",   90,   8,  2,    5,  38,  2200,
-    "a narrow, fast patrol boat built for chasing" },
+    "narrow, fast patrol boat built for chasing" },
   { "trawler", 130,  14,  2,    5,  55,  1600,
-    "a sturdy fishing boat with a deep hold" },
+    "sturdy fishing boat with a deep hold" },
   { "coaster", 220,  26,  3,    7,  64,  4200,
-    "a slow little freighter - huge hold, thick hull" }
+    "slow freighter - huge hold, thick hull" }
 };
 const int NUM_BOAT_CLASSES = 4;
 
@@ -207,15 +207,17 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
             num(nc.hull) + ", hold " + num(nc.hold) + ", " + num(nc.mounts) +
             (nc.mounts == 1 ? " mount" : " mounts") + ", speed " +
             num(5000 / nc.move_cost));
-        put(w, 56, y++, price - trade_in > cash ? c_dkgray : c_green,
+        put(w, 56, y, price - trade_in > cash ? c_dkgray : c_green,
             "$" + num(price) + " (net " + (price - trade_in < 0 ? "+$" : "$") +
             num(abs(price - trade_in)) +
             ")");
-        put(w, 6, y++, c_dkgray, nc.desc);
+// Snakeskin: the description on the same row (two rows a boat ran into the
+// message line)
+        put(w, 76, y++, c_dkgray, std::string(nc.desc).substr(0, 43));
       }
     }
     if (!note.empty()) {
-      put(w, 1, 23, note_col, note);
+      put(w, 1, 23, note_col, note + std::string(std::max(0, 110 - (int)note.size()), ' '));
     }
     put(w, 1, 24, c_dkgray, "letter/number: buy   Esc: back");
     w.refresh();

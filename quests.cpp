@@ -267,7 +267,7 @@ bool Game::make_quest(int s, Quest &q, int pref)
     Hist_settlement &t = h.settlements[o];
     int d = rl_dist(here.pos, t.pos);
 // Snakeskin: only places your boat can get to without being pounded apart
-    if (boat.exists && !sea_reachable(here.pos, t.pos, 2)) continue;
+    if (boat.exists && !sea_reachable(here.pos, t.pos, 1)) continue;
     if (t.state == SETTLEMENT_ALIVE && o != s) {
       if (h.factions[t.faction].type == FACTION_BANDITS) {
         if (d < lair_d) { lair_d = d; lair = o; }
@@ -284,7 +284,7 @@ bool Game::make_quest(int s, Quest &q, int pref)
   std::vector<int> places;
   for (int i = 0; i < worldmap->landmarks.size(); i++) {
     int d = rl_dist(here.pos, worldmap->landmarks[i].pos);
-    if (boat.exists && !sea_reachable(here.pos, worldmap->landmarks[i].pos, 4)) continue;
+    if (boat.exists && !sea_reachable(here.pos, worldmap->landmarks[i].pos, 3)) continue;
     if (d >= 6 && d <= 70) places.push_back(i);
   }
 // A bandit at a lair gets gang work
@@ -437,7 +437,7 @@ bool Game::make_gang_quest(int s, Quest &q)
     if (o == s || t.state != SETTLEMENT_ALIVE) continue;
     int d = rl_dist(here.pos, t.pos);
     if (d > 60) continue;
-    if (boat.exists && !sea_reachable(here.pos, t.pos, 2)) continue;
+    if (boat.exists && !sea_reachable(here.pos, t.pos, 1)) continue;
     if (h.factions[t.faction].type == FACTION_BANDITS) {
       if (t.faction != here.faction) rivals.push_back(o);
     } else {

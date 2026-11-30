@@ -544,6 +544,30 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       script_note(std::string("survey: the door is ") + keys[door.x - to.x + 1][door.y - to.y + 1]);
     }
   }
+// {reach:from=to}: can your boat get from harbor `from` to harbor `to` (name prefixes)?
+  if (cmd == "reach" && worldmap && arg.find('=') != std::string::npos) {
+    History &h = worldmap->history;
+    int a = -1, b = -1;
+    std::string fa = arg.substr(0, arg.find('=')), fb = arg.substr(arg.find('=') + 1);
+    for (int i = 0; i < h.settlements.size(); i++) {
+      if (a < 0 && h.settlements[i].name.compare(0, fa.size(), fa) == 0) a = i;
+      if (b < 0 && h.settlements[i].name.compare(0, fb.size(), fb) == 0) b = i;
+    }
+    std::stringstream ss;
+    ss << "reach: worth " << seaworthiness();
+    if (a >= 0 && b >= 0) {
+      Point pa = h.settlements[a].pos, pb = h.settlements[b].pos;
+      ss << " " << h.settlements[a].name << " " << pa.x << "," << pa.y << " -> " <<
+            h.settlements[b].name << " " << pb.x << "," << pb.y << ": r1 " <<
+            sea_reachable(pa, pb, 1) << " r2 " << sea_reachable(pa, pb, 2) <<
+            " rough at dest " << worldmap->roughness(pb.x, pb.y) << " at from " <<
+            worldmap->roughness(pa.x, pa.y);
+      int reach = 0;
+      for (int i = 0; i < sea_reach.size(); i++) reach += sea_reach[i];
+      ss << " reachable tiles " << reach;
+    }
+    script_note(ss.str());
+  }
 // {wear:n}: your wielded item's condition (-1 ++ .. 4 ..)
   if (cmd == "wear" && player && player->weapon.is_real()) {
     player->weapon.wear = std::max(-1, std::min(4, atoi(arg.c_str())));

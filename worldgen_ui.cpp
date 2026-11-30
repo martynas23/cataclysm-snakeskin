@@ -1185,6 +1185,31 @@ bool role_screen(Worldmap* world, int s)
 
 } // namespace
 
+// Snakeskin: wait for a key; meanwhile, if `text` is wider than its space,
+// scroll it along in a one-line window of its own (a pause at each start).
+// Scripted runs just wait (polls never take their keys).
+static long input_scrolling(int x, int y, int width, const std::string &text,
+                            nc_color fg, nc_color bg)
+{
+  if (SCRIPT_MODE || width <= 0 || (int)text.size() <= width) return input();
+  Window row(x, y, width, 1);
+  std::string loop = text + "     ";
+  int off = 0, wait = 0;
+  flushinp();
+  timeout(140);
+  long ch;
+  while ((ch = getch()) == ERR) {
+    if (wait < 8) { wait++; continue; }
+    off = (off + 1) % loop.size();
+    if (off == 0) wait = 0;
+    std::string vis = (loop + loop).substr(off, width);
+    row.putstr_n(0, 0, fg, bg, width, "%s", vis.c_str());
+    row.refresh();
+  }
+  timeout(-1);
+  return ch;
+}
+
 bool start_picker(Worldmap* world)
 {
   History &h = world->history;
@@ -1229,6 +1254,8 @@ bool start_picker(Worldmap* world)
     int X = PANEL_X + 2, PW = PANEL_W - 3;
     put(w, X, 0, c_ltblue, PW, "WHERE DO YOU START?");
     int list_top = 2, details = 14;
+    int sel_row = list_top;             // Snakeskin: the highlighted row, for scrolling
+    std::string sel_text;
     int rows = SCREEN_Y - list_top - details - 1;
     if (sel < top) top = sel;
     if (sel >= top + rows) top = sel - rows + 1;
@@ -1237,12 +1264,19 @@ bool start_picker(Worldmap* world)
       Hist_settlement &cs = h.settlements[c.s];
       Hist_faction &cf = h.factions[cs.faction];
       int y = list_top + i;
+// Snakeskin: the short kind in the list ("military remnant" overran the
+// difficulty); the full one is in the details below
+      std::string kind = faction_type_name(cf.type);
+      if (cf.type == FACTION_MILITARY) kind = "military";
+      if (cf.type == FACTION_NOMADS) kind = "nomads";
       if (top + i == sel) {
-        w.putstr_n(X, y, c_black, c_ltgray, PW, "%-16s %-9s %s", cs.name.c_str(),
-                   faction_type_name(cf.type).c_str(), difficulty_word(c.score).c_str());
+        sel_row = y;
+        sel_text = cs.name.substr(0, 16) + std::string(17 - std::min(16, (int)cs.name.size()), ' ') +
+                   faction_type_name(cf.type) + "  " + difficulty_word(c.score);
+        w.putstr_n(X, y, c_black, c_ltgray, PW, "%s", sel_text.c_str());
       } else {
         put(w, X, y, cf.color, 16, cs.name);
-        put(w, X + 17, y, c_ltgray, 9, faction_type_name(cf.type));
+        put(w, X + 17, y, c_ltgray, 9, kind);
         put(w, X + 27, y, difficulty_color(c.score), PW - 27, difficulty_word(c.score));
       }
     }
@@ -1265,7 +1299,7 @@ bool start_picker(Worldmap* world)
       PICK_RING = -1;
       present_screen();
     }
-    long ch = input();
+    long ch = input_scrolling(X, sel_row, PW, sel_text, c_black, c_ltgray);
     int n = cands.size();
     if (ch == KEY_ESC) {
       if (orig >= 0) world->set_start(orig);

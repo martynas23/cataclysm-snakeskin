@@ -753,7 +753,12 @@ there.<c=/>", map->get_name(player->pos).c_str());
     case IACTION_GRAB: {
       if (player->dragged.empty()) {
         Point dir = pick_adjacent("Grab what?", 4);
-        if (dir.x != -2) {
+        Furniture* ff = (dir.x != -2) ? map->furniture_at(player->pos + dir) : NULL;
+        if (ff && (ff->get_name() == "message bottle" || ff->get_name() == "floating crate" ||
+                   ff->get_name() == "castaway raft")) {
+          check_flotsam(player->pos + dir);      // Snakeskin: take it, don't drag it
+          player->use_ap(100);
+        } else if (dir.x != -2) {
           Tripoint target = player->pos + dir;
           player->dragged = map->grab_furniture(player->pos, target);
           if (player->dragged.empty()) {
@@ -3699,13 +3704,36 @@ void Game::interact_adjacent()
         for (int dy = -2; dy <= 2; dy++) {
           Tripoint p = hull[i] + Point(dx, dy);
           Furniture* f = map->furniture_at(p);
-          if (f && f->get_name() == "floating crate") {
+          if (!f) continue;
+          std::string fn = f->get_name();
+          if (fn == "floating crate") {
             add_msg("You hook the crate with the boathook and pull it alongside.");
-            check_flotsam(p);
-            player->use_ap(100);
-            return;
+          } else if (fn == "message bottle") {
+            add_msg("You fish the bottle out with the boathook.");     // Snakeskin
+          } else if (fn == "castaway raft") {
+            add_msg("You throw a line to the raft and pull it alongside.");
+          } else {
+            continue;
           }
+          check_flotsam(p);
+          player->use_ap(100);
+          return;
         }
+      }
+    }
+  } else {
+// Snakeskin: in the water or on the shore - a bottle, crate or raft beside you
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        Tripoint p = player->pos + Point(dx, dy);
+        Furniture* f = map->furniture_at(p);
+        if (!f) continue;
+        std::string fn = f->get_name();
+        if (fn != "floating crate" && fn != "message bottle" && fn != "castaway raft") continue;
+        if (fn == "message bottle") add_msg("You pick the bottle out of the water.");
+        check_flotsam(p);
+        player->use_ap(100);
+        return;
       }
     }
   }

@@ -266,7 +266,10 @@ unsigned int *plat_init(int w, int h, int font_w, int font_h, const std::string 
     backbit = CreateDIBSection(0, &bmi, DIB_RGB_COLORS, (void**)&bits, NULL, 0);
     DeleteObject(SelectObject(backbuffer, backbit));//load the buffer into DC
 
-    int nResults = AddFontResourceExA("data\termfont",FR_PRIVATE,NULL);
+// Snakeskin: by its full path, so it doesn't matter how the game was started
+    static char fontpath[MAX_PATH];
+    if (!GetFullPathNameA("data\\termfont", MAX_PATH, fontpath, NULL)) strcpy(fontpath, "data\\termfont");
+    int nResults = AddFontResourceExA(fontpath,FR_PRIVATE,NULL);
     if (nResults>0){
         font = CreateFont(font_h, font_w, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                           ANSI_CHARSET, OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,
@@ -286,7 +289,10 @@ void plat_shutdown()
 {
     DeleteObject(font);
     WinDestroy();
-    RemoveFontResourceExA("data\termfont",FR_PRIVATE,NULL);//Unload it
+    char fontpath[MAX_PATH];
+    if (GetFullPathNameA("data\\termfont", MAX_PATH, fontpath, NULL)) {
+        RemoveFontResourceExA(fontpath,FR_PRIVATE,NULL);//Unload it
+    }
 }
 
 // Text: one ExtTextOut, each character in its own cell when cell_w > 0

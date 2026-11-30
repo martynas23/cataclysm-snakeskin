@@ -1,11 +1,27 @@
 #ifndef __CATACURSE__
 #define __CATACURSE__
+// Snakeskin: the curses emulation and the pixel back buffer the game draws
+// into.  Shared code is catacurse_common.cpp; the window, keyboard, font and
+// PNG files come from a backend: catacurse.cpp (Windows GDI, the default on
+// Windows) or catacurse_sdl.cpp (SDL2: Linux, or Windows with SNAKESKIN_SDL).
+#if (defined _WIN32 || defined __MINGW32__) && !defined SNAKESKIN_SDL
+#define CATACURSE_WIN32 1
 #define _WIN32_WINNT 0x0500
 #define WIN32_LEAN_AND_MEAN
 //#define VC_EXTRALEAN
 #include <windows.h>
+#endif
 #include <stdio.h>
 #include <string>
+#include <cstring>
+#include <cstdlib>
+// What windows.h used to bring in for everyone (the SDL2 build doesn't have it)
+#include <cstdarg>
+#include <cmath>
+#include <cctype>
+#include <ctime>
+#include <climits>
+#include <cstdint>
 typedef int	chtype;
 typedef unsigned short	attr_t;
 typedef unsigned int u_int32_t;
@@ -149,11 +165,11 @@ void timeout(int delay);//PORTABILITY, DUMMY FUNCTION
 int flushinp(void);
 
 //Window Functions, Do not call these outside of catacurse.cpp
-void WinDestroy();
-bool WinCreate(bool initgl);
 void CheckMessages();
-int FindWin(WINDOW *wnd);
+#ifdef CATACURSE_WIN32
+void WinDestroy();
 LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,u_int32_t Msg,WPARAM wParam, LPARAM lParam);
+#endif
 // Snakeskin: tile sprites drawn into the back buffer (see catacurse.cpp)
 bool tiles_load_sheet(int which, const char* path);
 void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,

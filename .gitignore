@@ -10,3 +10,6 @@ worldhistory.txt
 worlddump_political.txt
 testout/
 window.cfg
+*.dll
+objsdl/
+/snakeskin

@@ -5,11 +5,7 @@
 #include <vector>
 #include <list>
 
-#if (defined _WIN32 || defined WINDOWS)
-  #include "catacurse.h"
-#else
-  #include <curses.h>
-#endif
+#include "catacurse.h"   // Snakeskin: our own curses on every platform (GDI or SDL2)
 
 //      LINE_NESW  - X for on, O for off
 #define LINE_XOXO 4194424

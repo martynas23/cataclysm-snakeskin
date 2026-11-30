@@ -56,6 +56,29 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - The exe is GUI-subsystem: bash does not wait for it. Use `Start-Process -Wait` in PowerShell when you
   need completion (e.g. `--dump-world`).
 - Terminal: 120x40 cells (from `data/FONTDATA`), font 8x16 => 960x640 back buffer.
+- Two backends for the curses emulation and back buffer (2026-11-30): shared code is
+  `catacurse_common.cpp` (curses windows, DrawWindow, sprite sheets, tiles_*, the scripted-run
+  harness); the backend interface is `catacurse_plat.h` (`plat_init` returns the 32-bit back
+  buffer, `plat_pump/wait/ticks/sleep/present/sync/text/load_png/save_png/mkdir/flush_keys/
+  message`). `catacurse.cpp` = Windows GDI (window, DIB, GDI font, GDI+ PNGs; `CATACURSE_WIN32`,
+  the default on Windows). `catacurse_sdl.cpp` = SDL2 (`SNAKESKIN_SDL`): resizable window scaled
+  like the GDI one (nearest at whole scales, linear otherwise), keys from SDL_TEXTINPUT plus
+  KEYDOWN for Enter/Esc/Tab/Backspace/arrows/keypad-without-NumLock/Ctrl+letter, the font read
+  straight from `data/termfont` (a Windows .fon: NE resource table -> FNT v2/v3 bitmaps, the strike
+  nearest the cell height; no FreeType), PNGs via SDL_image, `window.cfg` like Windows. Scripted
+  runs open no window (headless). `catacurse.h` no longer pulls in windows.h outside the GDI build,
+  so it includes the standard headers code used to get from it (cstdarg, cmath, ...).
+  FONTDATA has CRLF: the typeface line is now trimmed, so GDI really uses Terminus (before, it got
+  "Terminus" and fell back to a lookalike).
+- Linux: `Makefile` (pkg-config sdl2 SDL2_image, `-DSNAKESKIN_SDL -fsigned-char`, objects in
+  `objsdl/`, `make run`). Fedora: `sudo dnf install gcc-c++ make SDL2-devel SDL2_image-devel`.
+  Not yet built on real Linux. Test the SDL build on Windows: unpack the SDL2 and SDL2_image
+  MinGW devel archives (scratchpad), then `mingw32-make -f Makefile.Windows ODIR=objsdl
+  TARGET=snakeskin_sdl.exe CXX=g++ "OTHERS=-O2 -fsigned-char -DSNAKESKIN_SDL -I<sdl>/include/SDL2
+  -I<img>/include/SDL2" "LDFLAGS=-L<sdl>/lib -L<img>/lib -lSDL2_image -lSDL2 -mwindows"
+  snakeskin_sdl.exe`, copy SDL2.dll and SDL2_image.dll beside it (`*.dll` is gitignored), and
+  `toolsun.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Show`
+  exercises the window path without a visible window.
 - The window is resizable and maximisable (2026-11-30): `blit_to_window` (catacurse.cpp) scales the
   960x640 back buffer to the client area, aspect kept, black bars; whole-number scales use
   COLORONCOLOR (crisp), others HALFTONE. WM_PAINT and `present_screen` go through it. The size and

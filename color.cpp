@@ -1,9 +1,5 @@
 #include "color.h"
-#if (defined _WIN32 || defined WINDOWS)
-  #include "catacurse.h"
-#else
-  #include <curses.h>
-#endif
+#include "catacurse.h"   // Snakeskin: our own curses on every platform (GDI or SDL2)
 
 void init_colors()
 {

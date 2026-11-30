@@ -32,7 +32,9 @@ towns.
   snap, aimed or precise shots, crafting tiers from stone tools to smithing, and
   construction.
 
-## Building and running (Windows)
+## Building and running
+
+### Windows
 
 You need a C++ compiler. The free WinLibs GCC works:
 
@@ -45,13 +47,31 @@ Then double-click **`build.bat`**, or run it from a terminal. It builds
 straight away. The first build takes a few minutes; later builds only recompile
 what changed.
 
-Run `snakeskin.exe` from this folder: it loads its data, tiles and font from the
-folders beside it.
-
 To build by hand: `mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 snakeskin.exe`
 
-Snakeskin runs on Windows only, because it draws its own window with the Windows
-graphics API. The window can be resized or maximised.
+### Linux
+
+The Linux build uses SDL2. Install a compiler and the SDL2 libraries:
+
+```
+sudo dnf install gcc-c++ make SDL2-devel SDL2_image-devel             # Fedora
+sudo apt install g++ make libsdl2-dev libsdl2-image-dev               # Debian, Ubuntu
+```
+
+Then, in this folder:
+
+```
+make -j$(nproc)
+./snakeskin
+```
+
+`make run` builds and starts it.
+
+### Either way
+
+Start the game from this folder: it loads its data, tiles and font from the
+folders beside it. The window can be resized or maximised, and it remembers its
+size.
 
 ## Controls
 

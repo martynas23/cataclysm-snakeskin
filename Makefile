@@ -1,62 +1,48 @@
-# comment these to toggle them as one sees fit.
-# WARNINGS will spam hundreds of warnings, mostly safe, if turned on
-# DEBUG is best turned on if you plan to debug in gdb -- please do!
-# PROFILE is for use with gprof or a similar program -- don't bother generally
-WARNINGS = -Wall -Wextra -Wno-switch -Wno-sign-compare -Wno-char-subscripts -Wno-unused-parameter
-DEBUG = -g
-#PROFILE = -pg
-#OTHERS = -O3
+# Snakeskin on Linux (and other Unix-likes): the SDL2 backend.
+#
+# Fedora:         sudo dnf install gcc-c++ make SDL2-devel SDL2_image-devel
+# Debian/Ubuntu:  sudo apt install g++ make libsdl2-dev libsdl2-image-dev
+#
+#   make            build ./snakeskin
+#   make run        build and start it
+#   make clean
+#
+# OTHERS: extra compiler flags (e.g. make OTHERS=-O0 for debugging)
 
-ODIR = obj
-DDIR = .deps
+TARGET = snakeskin
+ODIR = objsdl
+OTHERS = -O2
 
-TARGET = cataclysm2
-CUSSED_TARGET = cussed
-CUSSTEST_TARGET = cusstest
+CXX ?= g++
+SDL_CFLAGS := $(shell pkg-config --cflags sdl2 SDL2_image)
+SDL_LIBS := $(shell pkg-config --libs sdl2 SDL2_image)
 
-OS  = $(shell uname -o)
-CXX = g++
+WARNINGS = -Wno-write-strings -Wno-unused-result
+# -fsigned-char: box-drawing characters are stored as negative chars
+CFLAGS = $(OTHERS) $(WARNINGS) -fsigned-char -DSNAKESKIN_SDL $(SDL_CFLAGS) -MMD -MP
+LDFLAGS = $(SDL_LIBS)
 
-CFLAGS = $(WARNINGS) $(DEBUG) $(PROFILE) $(OTHERS)
+# catacurse.cpp is the Windows backend; cuss_editor/cusstest are side tools
+SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp catacurse.cpp, $(wildcard *.cpp))
+OBJS = $(patsubst %.cpp,$(ODIR)/%.o,$(SOURCES))
 
-ifeq ($(OS), Msys)
-LDFLAGS = -static -lpdcurses
-else 
-LDFLAGS = -lncurses
-endif
+all: $(TARGET)
 
-SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp, $(wildcard *.cpp))
-CUSSED_SOURCES = cuss.cpp cuss_editor.cpp window.cpp glyph.cpp color.cpp stringfunc.cpp files.cpp
-CUSSTEST_SOURCES = cuss.cpp cusstest.cpp window.cpp glyph.cpp color.cpp stringfunc.cpp files.cpp
-_OBJS = $(SOURCES:.cpp=.o)
-_CUSSED_OBJS = $(CUSSED_SOURCES:.cpp=.o)
-_CUSSTEST_OBJS = $(CUSSTEST_SOURCES:.cpp=.o)
-OBJS = $(patsubst %,$(ODIR)/%,$(_OBJS))
-CUSSED_OBJS = $(patsubst %,$(ODIR)/%,$(_CUSSED_OBJS))
-CUSSTEST_OBJS = $(patsubst %,$(ODIR)/%,$(_CUSSTEST_OBJS))
+$(TARGET): $(OBJS)
+	$(CXX) -o $@ $(OBJS) $(LDFLAGS)
 
-all: $(TARGET) $(CUSSED_TARGET) $(CUSSTEST_TARGET)
-	@
-
-$(TARGET): $(ODIR) $(DDIR) $(OBJS)
-	$(CXX) -o $(TARGET) $(CFLAGS) $(OBJS) $(LDFLAGS) 
-
-$(CUSSED_TARGET): $(ODIR) $(DDIR) $(CUSSED_OBJS)
-	$(CXX) -o $(CUSSED_TARGET) $(CFLAGS) $(CUSSED_OBJS) $(LDFLAGS) 
-
-$(CUSSTEST_TARGET): $(ODIR) $(DDIR) $(CUSSTEST_OBJS)
-	$(CXX) -o $(CUSSTEST_TARGET) $(CFLAGS) $(CUSSTEST_OBJS) $(LDFLAGS) 
-
-$(ODIR):
-	mkdir $(ODIR)
-
-$(DDIR):
-	@mkdir $(DDIR)
-
-$(ODIR)/%.o: %.cpp
+$(ODIR)/%.o: %.cpp | $(ODIR)
 	$(CXX) $(CFLAGS) -c $< -o $@
 
-clean:
-	rm -f $(TARGET) $(CUSSED_TARGET) $(CUSSTEST_TARGET) $(ODIR)/*.o
+$(ODIR):
+	mkdir -p $(ODIR)
 
--include $(SOURCES:%.cpp=$(DEPDIR)/%.P)
+run: $(TARGET)
+	./$(TARGET)
+
+clean:
+	rm -rf $(ODIR) $(TARGET)
+
+.PHONY: all run clean
+
+-include $(OBJS:.o=.d)

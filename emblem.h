@@ -21,7 +21,7 @@ void draw_faction_emblem(History &h, int id, int px, int py, int size);
 // "a white fish on blue", for text
 std::string emblem_description(History &h, int id);
 
-// Test runs ({emblems}): every motif twice, k = pixels per grid square
-void draw_emblem_gallery(int px, int py, int k);
+// Test runs ({emblems}): copies of every motif, k = pixels per grid square
+void draw_emblem_gallery(int px, int py, int k, int copies);
 
 #endif

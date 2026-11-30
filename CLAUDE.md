@@ -1072,11 +1072,14 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - **Faction emblems** (emblem.cpp): `draw_faction_emblem(h, id, px, py, size)` draws a 31x31-grid
   medallion scaled by whole numbers: silver bevelled rim, glossy field in a richer shade of the
   faction colour, pattern (plain / ring / 12 studs / darker half / border band), a 15x15 motif from
-  20 hand-drawn ones (pools per faction kind; bandits skull/blades/serpent..., traders key/wheel/sail...)
+  32 hand-drawn ones (pools per faction kind in `pool_for`; bandits skull/blades/serpent/hook/axe...,
+  traders key/scales/wheel/crown..., settlers fish/wheat/hive/stag...; new motifs go at the end of
+  MOTIFS with a matching enum entry - order matters, existing worlds' emblems depend on it)
   in white/cream/gold/black with a drop shadow. All from an FNV hash of name+id; `design_for` walks
   factions in order so motifs aren't reused while any in the pool are free. Shown on legends faction
   and settlement pages (top right; those pages wrap 18 columns narrower), the start picker details,
   the role screen and the load screen. `emblem_description` -> "a white fish on pale teal".
+  Test `{emblems:k,copies}` screenshots every motif (emblems.png) at k pixels per grid square.
 
 ---
 

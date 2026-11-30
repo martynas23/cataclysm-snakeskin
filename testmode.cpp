@@ -488,7 +488,10 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if (cmd == "emblems") {               // every motif, then a screenshot
     erase();
     refresh();
-    draw_emblem_gallery(4, 4, atoi(arg.c_str()) > 0 ? atoi(arg.c_str()) : 3);
+    int gk = atoi(arg.c_str()), gc = 1;          // {emblems:3,2}: size 3, two of each
+    size_t comma = arg.find(',');
+    if (comma != std::string::npos) gc = atoi(arg.substr(comma + 1).c_str());
+    draw_emblem_gallery(4, 4, gk > 0 ? gk : 3, gc);
     script_shot("emblems");
   }
   if (cmd == "ter" && player) {          // {ter:chain-link fence,1,0}

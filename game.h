@@ -188,7 +188,8 @@ struct Person
   bool known;                // they've told you their name
   int asked_day, asked;      // questions today
   int last_topic;            // not the same thing twice running
-  Person() : age(30), known(false), asked_day(-1), asked(0), last_topic(-1) { }
+  bool male;                 // sprite and name agree (Game::islander_male)
+  Person() : age(30), known(false), asked_day(-1), asked(0), last_topic(-1), male(true) { }
 };
 
 struct Port_board
@@ -387,6 +388,7 @@ public:
   int quest_mark_uid;                        // giver marked on the map (-1: none)
   std::map<int, Person> people_known;        // islander uid -> name, age (islanders.cpp)
   Person& person(Entity* ent);
+  bool islander_male(int uid, const std::string &role);   // tiles.cpp
   std::string known_name(Entity* ent);       // "" until they've told you
   void ask_about_self(Entity* ent);
   void check_contracts();        // deadlines and arrival messages, every turn

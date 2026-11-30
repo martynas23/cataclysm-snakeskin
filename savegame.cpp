@@ -521,10 +521,10 @@ bool Game::save_game()
       Tripoint a = to_absolute(e->pos);
       std::stringstream ls;
       ls << " " << a.x << " " << a.y << " " << (it->second.known ? 1 : 0) << " " <<
-            it->second.age << " " << save_str(it->second.name);
+            it->second.age << " " << (it->second.male ? 1 : 0) << " " << save_str(it->second.name);
       lines.push_back(ls.str());
     }
-    out << "PEOPLE " << lines.size();
+    out << "PEOPLE2 " << lines.size();
     for (int i = 0; i < lines.size(); i++) out << lines[i];
     out << "\n";
   }
@@ -1085,8 +1085,9 @@ bool Game::load_game(std::string world_name)
     int n = 0;
     in >> pt >> n;
     for (int i = 0; i < n; i++) {
-      int ax, ay, known, age;
+      int ax, ay, known, age, male = -1;
       in >> ax >> ay >> known >> age;
+      if (pt == "PEOPLE2") in >> male;
       std::string name = load_str(in);
       Entity* e = entities.entity_at(to_local(Tripoint(ax, ay, 0)));
       if (!e || e == player) continue;
@@ -1094,6 +1095,7 @@ bool Game::load_game(std::string world_name)
       p.name = name;
       p.age = age;
       p.known = (known != 0);
+      p.male = (male >= 0) ? (male != 0) : islander_male(e->uid, e->get_name());
       people_known[e->uid] = p;
     }
   }

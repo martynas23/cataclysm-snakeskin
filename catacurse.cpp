@@ -78,16 +78,29 @@ bool WinCreate()
     if ( success== 0){
         return false;
     }
-    WindowStyle = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME) & ~(WS_MAXIMIZEBOX);
-    WindowHandle = CreateWindowExW(WS_EX_APPWINDOW || WS_EX_TOPMOST * 0,
-                                   szWindowClass , szTitle,WindowStyle, WindowX,
-                                   WindowY, WindowWidth + (WinBorderWidth) * 1,
-                                   WindowHeight + (WinBorderHeight +
-                                   WinTitleSize) * 1, 0, 0, WindowINST, NULL);
+// Snakeskin: a window you can resize or maximise; the screen scales to fit
+// (blit_to_window).  The last size is kept in window.cfg.
+    WindowStyle = WS_OVERLAPPEDWINDOW;
+    int cw = WindowWidth, ch = WindowHeight, maxed = 0;
+    {
+        std::ifstream cfg("window.cfg");
+        int w = 0, h = 0, m = 0;
+        if (cfg >> w >> h >> m && w >= 320 && h >= 200) { cw = w; ch = h; maxed = m; }
+    }
+    RECT work;
+    SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
+    RECT r = { 0, 0, cw, ch };
+    AdjustWindowRectEx(&r, WindowStyle, FALSE, WS_EX_APPWINDOW);
+    int ow = std::min((int)(r.right - r.left), (int)(work.right - work.left));
+    int oh = std::min((int)(r.bottom - r.top), (int)(work.bottom - work.top));
+    int ox = work.left + ((work.right - work.left) - ow) / 2;
+    int oy = work.top + ((work.bottom - work.top) - oh) / 2;
+    WindowHandle = CreateWindowExW(WS_EX_APPWINDOW, szWindowClass, szTitle,
+                                   WindowStyle, ox, oy, ow, oh, 0, 0, WindowINST, NULL);
     if (WindowHandle == 0){
         return false;
     }
-    if (!SCRIPT_MODE || SCRIPT_SHOW) ShowWindow(WindowHandle,5);
+    if (!SCRIPT_MODE || SCRIPT_SHOW) ShowWindow(WindowHandle, maxed ? SW_MAXIMIZE : SW_SHOWNORMAL);
     return true;
 };
 
@@ -104,6 +117,52 @@ void WinDestroy()
         WindowINST = 0;
     }
 };
+
+// Snakeskin: the back buffer onto the window, scaled to fit with black bars;
+// whole-number scales stay crisp, others are smoothed
+void blit_to_window()
+{
+    if (!WindowHandle || !WindowDC || !backbuffer) return;
+    RECT rc;
+    GetClientRect(WindowHandle, &rc);
+    int cw = rc.right - rc.left, ch = rc.bottom - rc.top;
+    if (cw <= 0 || ch <= 0) return;
+    if (cw == WindowWidth && ch == WindowHeight) {
+        BitBlt(WindowDC, 0, 0, WindowWidth, WindowHeight, backbuffer, 0, 0, SRCCOPY);
+        return;
+    }
+    double s = std::min((double)cw / WindowWidth, (double)ch / WindowHeight);
+    int dw = (int)(WindowWidth * s + 0.5), dh = (int)(WindowHeight * s + 0.5);
+    int dx = (cw - dw) / 2, dy = (ch - dh) / 2;
+    if (dx > 0) {
+        PatBlt(WindowDC, 0, 0, dx, ch, BLACKNESS);
+        PatBlt(WindowDC, dx + dw, 0, cw - dx - dw, ch, BLACKNESS);
+    }
+    if (dy > 0) {
+        PatBlt(WindowDC, 0, 0, cw, dy, BLACKNESS);
+        PatBlt(WindowDC, 0, dy + dh, cw, ch - dy - dh, BLACKNESS);
+    }
+    bool whole = std::fabs(s - std::floor(s + 0.5)) < 0.001;
+    SetStretchBltMode(WindowDC, whole ? COLORONCOLOR : HALFTONE);
+    if (!whole) SetBrushOrgEx(WindowDC, 0, 0, NULL);
+    StretchBlt(WindowDC, dx, dy, dw, dh, backbuffer, 0, 0, WindowWidth, WindowHeight, SRCCOPY);
+}
+
+// Snakeskin: remember the window's size for next time
+void save_window_size()
+{
+    if (!WindowHandle || SCRIPT_MODE) return;
+    WINDOWPLACEMENT wp;
+    wp.length = sizeof(wp);
+    if (!GetWindowPlacement(WindowHandle, &wp)) return;
+    RECT r = wp.rcNormalPosition, adj = { 0, 0, 0, 0 };
+    AdjustWindowRectEx(&adj, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_APPWINDOW);
+    int w = (r.right - r.left) - (adj.right - adj.left);
+    int h = (r.bottom - r.top) - (adj.bottom - adj.top);
+    if (w < 320 || h < 200) return;
+    std::ofstream cfg("window.cfg");
+    cfg << w << " " << h << " " << (wp.showCmd == SW_SHOWMAXIMIZED ? 1 : 0) << "\n";
+}
 
 //This function processes any Windows messages we get. Keyboard, OnClose, etc
 LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
@@ -141,9 +200,24 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
         case WM_ERASEBKGND:
             return 1;               //We don't want to erase our background
         case WM_PAINT:              //Pull from our backbuffer, onto the screen
-            BitBlt(WindowDC, 0, 0, WindowWidth, WindowHeight, backbuffer, 0, 0,SRCCOPY);
+            blit_to_window();
             ValidateRect(WindowHandle,NULL);
             break;
+        case WM_SIZE:               // Snakeskin: rescale to the new size
+            InvalidateRect(hWnd, NULL, FALSE);
+            if (wParam == SIZE_MAXIMIZED || wParam == SIZE_RESTORED) save_window_size();
+            break;
+        case WM_EXITSIZEMOVE:
+            save_window_size();
+            break;
+        case WM_GETMINMAXINFO: {    // no smaller than half size
+            MINMAXINFO* mm = (MINMAXINFO*)lParam;
+            RECT r = { 0, 0, WindowWidth / 2, WindowHeight / 2 };
+            AdjustWindowRectEx(&r, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_APPWINDOW);
+            mm->ptMinTrackSize.x = r.right - r.left;
+            mm->ptMinTrackSize.y = r.bottom - r.top;
+            return 0;
+        }
         case WM_DESTROY:
             exit(0);//A messy exit, but easy way to escape game loop
         default://If we didnt process a message, return the default value for it
@@ -1174,7 +1248,7 @@ void tiles_sync()
 // Snakeskin: show the back buffer immediately (projectile animation)
 void present_screen()
 {
-    BitBlt(WindowDC, 0, 0, WindowWidth, WindowHeight, backbuffer, 0, 0, SRCCOPY);
+    blit_to_window();
     GdiFlush();
 }
 

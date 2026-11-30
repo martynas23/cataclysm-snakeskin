@@ -1134,15 +1134,15 @@ bool role_screen(Worldmap* world, int s)
     put(w, x, y++, c_ltgray, W, "Kit: " + kit_list(r) +
         (r.cash ? ", $" + num(r.cash) : ""));
     y++;
-    put(w, x, y++, c_white, W, "Name: " + START_CHOICE.name);
-    put(w, x, y++, c_white, W, std::string("Sex: ") + (START_CHOICE.male ? "male" : "female"));
+    put(w, x, y++, c_white, W, "n) Name: " + START_CHOICE.name);
+    put(w, x, y++, c_white, W, std::string("s) Sex: ") + (START_CHOICE.male ? "male" : "female"));
     {
       static const char* sname[4] = { "spring", "summer", "autumn", "winter" };
       static const char* sword[4] = { "Normal", "Easy", "Hard", "Brutal" };
       static const nc_color scol[4] = { c_yellow, c_ltgreen, c_ltred, c_red };
       int se = std::max(0, std::min(3, START_CHOICE.season));
-      put(w, x, y, c_white, W, std::string("Season: ") + sname[se]);
-      put(w, x + 16, y++, scol[se], W - 16, sword[se]);
+      put(w, x, y, c_white, W, std::string("w) Season: ") + sname[se]);
+      put(w, x + 19, y++, scol[se], W - 19, sword[se]);
     }
     put(w, x, SCREEN_Y - 1, c_dkgray, W,
         "a-c, j/k: role   n: name   s: sex   w: season   Enter: start   Esc: back");

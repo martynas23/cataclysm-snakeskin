@@ -56,6 +56,11 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - The exe is GUI-subsystem: bash does not wait for it. Use `Start-Process -Wait` in PowerShell when you
   need completion (e.g. `--dump-world`).
 - Terminal: 120x40 cells (from `data/FONTDATA`), font 8x16 => 960x640 back buffer.
+- The window is resizable and maximisable (2026-11-30): `blit_to_window` (catacurse.cpp) scales the
+  960x640 back buffer to the client area, aspect kept, black bars; whole-number scales use
+  COLORONCOLOR (crisp), others HALFTONE. WM_PAINT and `present_screen` go through it. The size and
+  maximised state are kept in `window.cfg` (cwd, gitignored; not written in script mode). Minimum
+  is half size. Screenshots (`{shot}`) still read the unscaled back buffer.
 
 ---
 
@@ -887,7 +892,10 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   Refusal chance bandits 40, military 30, nomads 25, settlers/traders 15, faith 10, medics 5;
   +20 at negative standing, halved at 40+. Three questions a day each, then "You ask a lot of
   questions." Known names show after the creature in the HUD in-sight list and in the talk
-  header ("Vesna, the settler."). Monsters reload with new uids, so GIVERS / PEOPLE are saved
+  header ("Vesna, the settler."). Sex: `Game::islander_male(uid, role)` (tiles.cpp) drives the
+  sprite (npc_male/npc_female) and the name (`History::random_first_name(male)`); a Person keeps
+  it (`Person::male`, saved), others hash it from the uid (settlers 50/50, others 70% men).
+  Monsters reload with new uids, so GIVERS / PEOPLE (now `PEOPLE2`, with the sex) are saved
   by the islander's absolute position and re-linked after the monsters load.
 
 ### 6.9 UI notes
@@ -927,7 +935,7 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
 optional `CLIMATE weather until band (heat wet clock) x7` / optional `FLEET` / optional `BUILT` /
 optional `YOURS` / optional `LIVE world_season live_events nstale tiles...` / optional
 `GRAVES n (x y inscription)...` / optional `BURIED n (x y turn)...` / optional `PRACTICE` /
-optional `MENDING` / optional `GIVERS n (x y marked)...` / optional `PEOPLE n (x y known age name)...` / `END`.
+optional `MENDING` / optional `GIVERS n (x y marked)...` / optional `PEOPLE2 n (x y known age male name)...` (old `PEOPLE` loads) / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
 - Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
   tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts

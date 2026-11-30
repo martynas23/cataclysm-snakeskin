@@ -1226,7 +1226,7 @@ void draw_islander(const std::string &role, int uid, int fac, int px, int py)
   if (fac >= 0 && GAME.worldmap && fac < GAME.worldmap->history.factions.size()) {
     ftype = GAME.worldmap->history.factions[fac].type;
   }
-  bool male = (role == "settler") ? (h % 2 == 0) : (h % 10 < 7);
+  bool male = GAME.islander_male(uid, role);
   draw_overlay(male ? "npc_male" : "npc_female", px, py);
 // A little variety in faces
   if (male && (h >> 21) % 6 == 0) draw_overlay("overlay_mutation_ALBINO", px, py);
@@ -1270,6 +1270,16 @@ std::string islander_role(const std::string &name)
 }
 
 } // namespace
+
+// Snakeskin: whether an islander is a man or a woman - once you know them
+// (Game::person, saved), from that; otherwise from their uid
+bool Game::islander_male(int uid, const std::string &role)
+{
+  std::map<int, Person>::iterator it = people_known.find(uid);
+  if (it != people_known.end()) return it->second.male;
+  unsigned int h = hash3(uid, uid * 7, 11);
+  return (role == "settler") ? (h % 2 == 0) : (h % 10 < 7);
+}
 
 bool tiles_ready()
 {

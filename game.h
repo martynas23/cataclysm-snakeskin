@@ -132,7 +132,7 @@ struct Part_def
   int price;             // at a shipyard
 };
 enum Work_kind { WORK_NONE = 0, WORK_CRAFT, WORK_BUILD, WORK_INSTALL,
-                 WORK_REMOVE, WORK_MEND, WORK_DIG_GRAVE };
+                 WORK_REMOVE, WORK_MEND, WORK_DIG_GRAVE, WORK_REPAIR };
 struct Work
 {
   int kind, index, cell;
@@ -541,6 +541,13 @@ public:
   int rain_on_fire(Tripoint local);      // extra burn-down for an open fire in the rain
 // mending clothes (workshop.cpp): a sewing kit and rags
   void mend_clothing();
+// Snakeskin: repairing gear (workshop.cpp) and paying a smith (port.cpp)
+  int repair_tool_kind(Item &tool);         // 0 guns, 1 blades, 2 the rest; -1 none
+  void repair_gear(int kind);
+  void finish_repair();
+  void smith_menu(int s);
+  int smith_price(Item &it, int s, bool reinforce);
+  bool smith_reinforces(Item &it, int s);
   void finish_mend();
 // hearth.cpp
   bool is_hearth(const std::string &terrain);  // wood stove, fireplace, fire pit

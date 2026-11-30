@@ -896,6 +896,26 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `s` snap (0.6x time, 1.6x spread), `f`/Enter aimed (1x), `p` precise (2x time, 0.55x spread);
   `aim_mode` is applied in IACTION_FIRE (variance_mult and action_points).
 
+- Repairs (2026-11-30). Yourself (`Game::repair_gear`/`finish_repair`, workshop.cpp, WORK_REPAIR):
+  `a` on a screwing tool (screwdriver, pocket knife) for guns, a `whetstone` (new item: recipe 2
+  rocks, hardware stores, outfitter $8) for blades (cut >= bash), a hammering-2 tool (hammer,
+  sledge) for clubs and tools (`repair_tool_kind`). Materials: guns scrap metal (1 step) or
+  another gun of the same kind stripped for parts (asked; 2 steps, +20%); blades nothing, but at
+  `\.`/`..` an anvil (stone or iron) beside you and scrap metal; others scrap metal or a wood
+  plank. Skill (mechanics; survival for blades) caps the result: < 3 worn `|\`, 3+ good, 5+ at a
+  workbench reinforced. Chance 55 + 8 x skill (+20 donor) - 5 x wear, reinforce 25 + 8 x skill;
+  a failure 1 in 4 makes it a step worse; 30/60/90 min (+30 anvil work); practice 6/10.
+  Paid: harbor menu `s` smith (`smith_menu`, port.cpp): everything you carry with wear > 0 back to
+  `||`; reinforce `++` at military harbors (not clothes) and traders. Price 5 + value x wear x 15%
+  (reinforce value x 60% + 25) x faction (guns: military 60%, traders 90%, others 110%; clothes:
+  settlers/faith 80%; tools/blades: settlers 70%, nomads 80%; bandits 140% for all), 80% at
+  standing 50+. Seed 3 Coldpoint: a `\.` Ruger 10/22 costs $45.
+- Items with a condition never stack (`Item::combines`), and wielding one off a stack gives it its
+  own uid (`Item::new_uid`): two identical guns used to share a uid.
+- Fixed in `Entity::remove_item`: the inventory search returned at the first container with
+  contents (anything packed after a water bottle couldn't be removed by uid), and the wielded
+  check read `(&weapon == it || uid) == uid` (only worked for uid 1).
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

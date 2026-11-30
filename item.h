@@ -46,6 +46,7 @@ public:
   Item_type* get_type() const;
 
   int get_uid();
+  void new_uid();   // Snakeskin: one taken off a stack is an item of its own
 
   glyph top_glyph();
 // The formal, unique data name
@@ -130,7 +131,7 @@ public:
 // Snakeskin: condition for weapons, guns, tools and clothes (wear -1..4),
 // shown as a CDDA bar: ++ || |\ |. \. ..
   bool has_condition();
-  std::string condition_bar();      // coloured, for names
+  std::string condition_bar(bool colour = true);   // for names
   std::string condition_word();     // "reinforced", "good", "worn", ...
   float condition_damage();         // melee and gun damage multiplier
   float condition_spread();         // gun spread multiplier

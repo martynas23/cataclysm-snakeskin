@@ -945,6 +945,8 @@ void Game::finish_work()
     finish_part_work(true);
   } else if (work.kind == WORK_MEND) {
     finish_mend();
+  } else if (work.kind == WORK_REPAIR) {
+    finish_repair();
   } else if (work.kind == WORK_DIG_GRAVE) {
     finish_dig_grave();
   } else if (work.kind == WORK_REMOVE) {
@@ -1570,6 +1572,159 @@ void Game::mend_clothing()
   start_work(WORK_MEND, it.get_uid(), player->pos, -1, "",
              reinforce ? 40 : 20,
              std::string(reinforce ? "reinforcing your " : "mending your ") + it.get_name());
+}
+
+// ---- Repairing gear yourself: a with a screwdriver (guns), a whetstone
+// (blades) or a hammer (clubs, tools).  Guns take scrap metal, or another gun
+// of the same kind stripped for parts (two steps at once, and likelier).  A
+// badly damaged blade has to go on an anvil first, with scrap metal.  Skill
+// sets how far you can get: under 3 to worn (|\), 3+ good (||), 5+ at a
+// workbench reinforced (++).  Mechanics for guns and tools, survival for blades.
+
+namespace {
+int repair_kind_of(Item &it)
+{
+  if (!it.is_real() || !it.has_condition() ||
+      it.get_item_class() == ITEM_CLASS_CLOTHING) return -1;
+  if (it.get_item_class() == ITEM_CLASS_LAUNCHER) return 0;
+  Item_type* t = it.get_type();
+  if (t->damage[DAMAGE_CUT] > 0 && t->damage[DAMAGE_CUT] >= t->damage[DAMAGE_BASH]) return 1;
+  return 2;
+}
+const char* REPAIR_TOOL[3] = { "screwdriver", "whetstone", "hammer" };
+}
+
+int Game::repair_tool_kind(Item &tool)
+{
+  if (!tool.is_real()) return -1;
+  ensure_jobs();
+  if (tool.get_name() == "whetstone") return 1;
+  if (item_quality(tool, "screwing") >= 1) return 0;
+  if (item_quality(tool, "hammering") >= 2) return 2;
+  return -1;
+}
+
+void Game::repair_gear(int kind)
+{
+  Item pick = player->inventory_single(kind == 0 ? "Work on which gun?" :
+                                       kind == 1 ? "Sharpen what?" : "Repair what?");
+  if (!pick.is_real()) return;
+  Item* it = player->ref_item_uid(pick.get_uid());
+  if (!it) return;
+  std::string name = it->get_name();
+  if (repair_kind_of(*it) != kind) {
+    add_msg("You can't fix %s with a %s.", it->get_name_indefinite().c_str(), REPAIR_TOOL[kind]);
+    return;
+  }
+  Skill_type sk = (kind == 1) ? SKILL_SURVIVAL : SKILL_MECHANICS;
+  int lv = player->skills.get_level(sk);
+  bool bench = near_station("workbench") || near_station("rough workbench");
+  if (it->wear == -1) {
+    add_msg("Your %s is in the best shape it can be.", name.c_str());
+    return;
+  }
+  int best = (lv >= 5 && bench) ? -1 : (lv >= 3) ? 0 : 1;
+  if (it->wear <= best) {
+    add_msg(it->wear == 0 ? "Your %s is in good order." :
+                            "You've done all you know how for your %s.", name.c_str());
+    return;
+  }
+  std::string mat;
+  int donor = -1;
+  if (kind == 0) {
+    for (int i = 0; i < player->inventory.size(); i++) {
+      Item &o = player->inventory[i];
+      if (o.get_uid() != it->get_uid() && o.get_type() == it->get_type()) {
+        donor = o.get_uid();
+        break;
+      }
+    }
+    if (donor >= 0 && it->wear > 0 &&
+        query_yn("Strip your other %s for parts?", name.c_str())) {
+      mat = "donor";
+    } else if (quest_item_count(player, "scrap metal") >= 1) {
+      mat = "scrap metal";
+      donor = -1;
+    } else {
+      add_msg("You need scrap metal, or another %s for parts.", name.c_str());
+      return;
+    }
+  } else if (kind == 1) {
+    if (it->wear >= 3) {
+      if (!near_station("anvil") && !near_station("stone anvil")) {
+        add_msg("Your %s is past a whetstone - it needs an anvil.", name.c_str());
+        return;
+      }
+      if (quest_item_count(player, "scrap metal") < 1) {
+        add_msg("You need scrap metal to beat the edge back into your %s.", name.c_str());
+        return;
+      }
+      mat = "scrap metal";
+    }
+  } else {
+    if (quest_item_count(player, "scrap metal") >= 1) mat = "scrap metal";
+    else if (quest_item_count(player, "wood plank") >= 1) mat = "wood plank";
+    else {
+      add_msg("You need scrap metal or a plank to fix your %s.", name.c_str());
+      return;
+    }
+  }
+  bool reinforce = (it->wear == 0);
+  int minutes = reinforce ? 90 : (mat == "donor") ? 60 : 30;
+  if (kind == 1 && it->wear >= 3) minutes += 30;
+  std::string what = std::string(reinforce ? "reinforcing your " :
+                                 kind == 1 ? "sharpening your " : "repairing your ") + name;
+  start_work(WORK_REPAIR, it->get_uid(), player->pos, mat == "donor" ? donor : -1,
+             std::string(1, char('0' + kind)) + ":" + mat, minutes, what);
+}
+
+void Game::finish_repair()
+{
+  Item* it = player->ref_item_uid(work.index);
+  if (!it || work.part.size() < 2) return;
+  int kind = work.part[0] - '0';
+  std::string mat = work.part.substr(2);
+  std::string name = it->get_name();
+  if (mat == "donor") {
+    if (!player->ref_item_uid(work.cell)) {
+      add_msg("The gun you meant to strip for parts is gone.");
+      return;
+    }
+    player->remove_item_uid(work.cell, 1);
+    it = player->ref_item_uid(work.index);     // the pack moved
+    if (!it) return;
+  } else if (!mat.empty()) {
+    if (quest_item_count(player, mat) < 1) {
+      add_msg("You've run out of %s.", mat.c_str());
+      return;
+    }
+    quest_take_items(player, mat, 1);
+    it = player->ref_item_uid(work.index);
+    if (!it) return;
+  }
+  Skill_type sk = (kind == 1) ? SKILL_SURVIVAL : SKILL_MECHANICS;
+  int lv = player->skills.get_level(sk);
+  bool bench = near_station("workbench") || near_station("rough workbench");
+  int best = (lv >= 5 && bench) ? -1 : (lv >= 3) ? 0 : 1;
+  bool reinforce = (it->wear == 0);
+  int chance = reinforce ? 25 + 8 * lv :
+               55 + 8 * lv + (mat == "donor" ? 20 : 0) - 5 * it->wear;
+  chance = std::max(10, std::min(95, chance));
+  player->practice_skill(sk, reinforce ? 10 : 6);
+  if (rng(1, 100) <= chance) {
+    int steps = (mat == "donor" && !reinforce) ? 2 : 1;
+    it->wear = std::max(best, it->wear - steps);
+    add_msg(reinforce ? "<c=ltgreen>You reinforce your %s (%s).<c=/>" :
+            kind == 1 ? "<c=ltgreen>You put the edge back on your %s (%s).<c=/>" :
+                        "<c=ltgreen>You repair your %s (%s).<c=/>",
+            name.c_str(), it->condition_bar(false).c_str());
+  } else if (one_in(4) && it->wear < 4 && !reinforce) {
+    it->wear++;
+    add_msg("<c=yellow>You slip, and your %s is worse for it (%s).<c=/>", name.c_str(),
+            it->condition_bar(false).c_str());
+  } else {
+    add_msg("Your work on the %s doesn't come right.", name.c_str());
+  }
 }
 
 void Game::finish_mend()

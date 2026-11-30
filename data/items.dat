@@ -5294,6 +5294,16 @@ clothing
 done
 
 tool
+  name: whetstone
+  description:
+    A flat, fine-grained stone for putting an edge back on a blade.
+  done
+  glyph: ; ltgray black
+  weight: 2
+  volume: 2
+done
+
+tool
   name: sewing kit
   description:
     Needles, thread and a thimble in a tin.  For making and mending clothes.

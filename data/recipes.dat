@@ -159,6 +159,13 @@ recipe: stone knife
   component: plant fibre 2 | cordage 1 | rag 1
 done
 
+recipe: whetstone
+  category: primitive
+  result: whetstone 1
+  time: 30
+  component: rock 2
+done
+
 recipe: stone hammer
   category: primitive
   result: stone hammer 1

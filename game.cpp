@@ -877,6 +877,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
         apply_splint();
         break;
       }
+      if (it.is_real() && repair_tool_kind(it) >= 0) {   // screwdriver, whetstone, hammer
+        repair_gear(repair_tool_kind(it));
+        break;
+      }
       Item_action act = it.default_action();
 
       switch (act) {

@@ -431,6 +431,7 @@ void Game::port_menu(int s)
       }
       if (boat.hull < boat.hull_max) keys2 += "   r: repair ($" +
                                               num(repair_cost) + "/pt)";
+      keys2 += "   s: smith";
       bool owes = false;
       for (int i = 0; i < contracts.size(); i++) {
         owes = owes || (contracts[i].lost > 0 &&
@@ -460,6 +461,10 @@ void Game::port_menu(int s)
     }
     if (ch == 'h' && fac.type == FACTION_MEDICS) {
       clinic(s);
+      continue;
+    }
+    if (ch == 's') {
+      smith_menu(s);
       continue;
     }
 
@@ -1213,6 +1218,82 @@ void Game::buy_island_chart(int s, int pct)
 }
 
 // Snakeskin: a medics' harbor - the doctor patches you up, for a price
+// Snakeskin: the smith mends your gear back to good order (||) for money;
+// military harbors also reinforce guns and blades (++), traders anything.
+// Soldiers are cheap on guns, settlers and nomads on tools and blades,
+// settlers and the faithful on clothes; bandit fences charge more for all.
+bool Game::smith_reinforces(Item &it, int s)
+{
+  int ft = worldmap->history.factions[worldmap->history.settlements[s].faction].type;
+  if (ft == FACTION_TRADERS) return true;
+  return ft == FACTION_MILITARY && it.get_item_class() != ITEM_CLASS_CLOTHING;
+}
+
+int Game::smith_price(Item &it, int s, bool reinforce)
+{
+  History &h = worldmap->history;
+  int fac = h.settlements[s].faction, ft = h.factions[fac].type;
+  int v = std::max(10, item_value(it));
+  int cost = reinforce ? v * 60 / 100 + 25 : 5 + v * it.wear * 15 / 100;
+  int f = 100;
+  if (it.get_item_class() == ITEM_CLASS_LAUNCHER) {
+    f = ft == FACTION_MILITARY ? 60 : ft == FACTION_TRADERS ? 90 :
+        ft == FACTION_BANDITS ? 140 : 110;
+  } else if (it.get_item_class() == ITEM_CLASS_CLOTHING) {
+    f = (ft == FACTION_SETTLERS || ft == FACTION_FAITH) ? 80 :
+        ft == FACTION_BANDITS ? 140 : 100;
+  } else {
+    f = ft == FACTION_SETTLERS ? 70 : ft == FACTION_NOMADS ? 80 :
+        ft == FACTION_BANDITS ? 140 : 100;
+  }
+  if (get_standing(fac) >= 50) f = f * 80 / 100;
+  return std::max(3, cost * f / 100);
+}
+
+void Game::smith_menu(int s)
+{
+  while (true) {
+    std::vector<Item*> gear;
+    std::vector<bool> reinf;
+    std::vector<Item*> all;
+    if (player->weapon.is_real()) all.push_back(&player->weapon);
+    for (int i = 0; i < player->items_worn.size(); i++) all.push_back(&player->items_worn[i]);
+    for (int i = 0; i < player->inventory.size(); i++) all.push_back(&player->inventory[i]);
+    for (int i = 0; i < all.size() && gear.size() < 20; i++) {
+      Item &it = *all[i];
+      if (!it.has_condition()) continue;
+      if (it.wear > 0) { gear.push_back(&it); reinf.push_back(false); }
+      else if (it.wear == 0 && smith_reinforces(it, s)) { gear.push_back(&it); reinf.push_back(true); }
+    }
+    if (gear.empty()) {
+      popup("The smith looks over your gear. \"Nothing here I can do better.\"");
+      return;
+    }
+    std::stringstream ss;
+    ss << "The smith looks over your gear.  You have $" << cash << ".\n\n";
+    for (int i = 0; i < gear.size(); i++) {
+      ss << "  " << char('a' + i) << ") " << gear[i]->condition_bar(false) << " " <<
+            gear[i]->get_name() << "  -  " << (reinf[i] ? "reinforce, $" : "mend, $") <<
+            smith_price(*gear[i], s, reinf[i]) << "\n";
+    }
+    ss << "\n  any other key: done";
+    long ch = popup_getkey("%s", ss.str().c_str());
+    int k = ch - 'a';
+    if (k < 0 || k >= gear.size()) return;
+    Item &it = *gear[k];
+    int cost = smith_price(it, s, reinf[k]);
+    if (cash < cost) {
+      popup("\"That's $%d. Come back when you have it.\"", cost);
+      continue;
+    }
+    cash -= cost;
+    it.wear = reinf[k] ? -1 : 0;
+    add_msg(reinf[k] ? "<c=ltgreen>The smith reinforces your %s for $%d.<c=/>" :
+                       "<c=ltgreen>The smith puts your %s back in good order for $%d.<c=/>",
+            it.get_name().c_str(), cost);
+  }
+}
+
 void Game::clinic(int s)
 {
   History &h = worldmap->history;

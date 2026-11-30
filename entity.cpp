@@ -1427,7 +1427,7 @@ Item Entity::remove_item(Item* it, int uid, int count)
     return ret;
   }
   int ret_count = count;
-  if (weapon.is_real() && (&weapon == it || weapon.get_uid()) == uid) {
+  if (weapon.is_real() && (&weapon == it || weapon.get_uid() == uid)) {   // Snakeskin: was (.. || uid) == uid
     if (count == 0) {
       ret_count = weapon.count;
     } else if (weapon.count < count) {
@@ -1498,8 +1498,8 @@ Item Entity::remove_item(Item* it, int uid, int count)
         if (count == 0 || content->count <= 0) {
           inventory[i].contents.erase( inventory[i].contents.begin() + n );
         }
-      }
-      return ret;
+        return ret;                 // Snakeskin: was outside the if, so the search
+      }                             // stopped at the first container with contents
     }
   }
   return ret;
@@ -1521,6 +1521,7 @@ void Entity::wield_item_uid(int uid)
     if (inventory[i].get_uid() == uid) {
       weapon = inventory[i];
       weapon.count = 1;
+      if (inventory[i].count > 1) weapon.new_uid();   // Snakeskin: not the stack's uid
       if (inventory[i].count <= 1) {
         inventory.erase(inventory.begin() + i);
       } else {

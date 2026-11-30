@@ -469,6 +469,10 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
           " water steps from open ocean";
     script_note(ss.str());
   }
+// {wear:n}: your wielded item's condition (-1 ++ .. 4 ..)
+  if (cmd == "wear" && player && player->weapon.is_real()) {
+    player->weapon.wear = std::max(-1, std::min(4, atoi(arg.c_str())));
+  }
 // {crate:dx,dy}: a floating crate that far from you
   if (cmd == "crate" && player && arg.find(',') != std::string::npos) {
     Tripoint p(player->pos.x + atoi(arg.c_str()),

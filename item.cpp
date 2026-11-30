@@ -102,6 +102,11 @@ void Item::set_type(Item_type* T)
 // TODO: The rest of the type setup?
 }
 
+void Item::new_uid()
+{
+  uid = GAME.get_item_uid();
+}
+
 Item_class Item::get_item_class()
 {
   if (!type) {
@@ -282,11 +287,12 @@ bool Item::has_condition()
   return m >= 6;                    // anything that's a weapon
 }
 
-std::string Item::condition_bar()
+std::string Item::condition_bar(bool colour)
 {
   static const char* bar[6] = { "++", "||", "|\\", "|.", "\\.", ".." };
   static const char* col[6] = { "ltcyan", "ltgreen", "green", "yellow", "ltred", "red" };
   int k = std::max(-1, std::min(4, wear)) + 1;
+  if (!colour) return bar[k];
   return std::string("<c=") + col[k] + ">" + bar[k] + "<c=/>";
 }
 
@@ -665,6 +671,11 @@ int Item::get_max_charges()
 bool Item::combines()
 {
   if (!is_real()) {
+    return false;
+  }
+// Snakeskin: guns, weapons, tools and clothes keep their own condition and
+// their own uid, so they never stack
+  if (has_condition()) {
     return false;
   }
   return type->always_combines();

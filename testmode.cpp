@@ -469,6 +469,31 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
           " water steps from open ocean";
     script_note(ss.str());
   }
+// {furn:name,dx,dy}: put furniture there; {itemsat:dx,dy}: log what lies there
+  if (cmd == "furn" && player) {
+    std::vector<std::string> a;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    Furniture_type* ft = a.size() == 3 ? FURNITURE_TYPES.lookup_name(a[0]) : NULL;
+    if (ft) {
+      Furniture f;
+      f.set_type(ft);
+      f.set_uid(get_furniture_uid());
+      map->add_furniture(f, Tripoint(player->pos.x + atoi(a[1].c_str()),
+                                     player->pos.y + atoi(a[2].c_str()), player->pos.z));
+    }
+  }
+  if (cmd == "itemsat" && player && arg.find(',') != std::string::npos) {
+    Tripoint p(player->pos.x + atoi(arg.c_str()),
+               player->pos.y + atoi(arg.substr(arg.find(',') + 1).c_str()), player->pos.z);
+    std::stringstream ss;
+    ss << "itemsat " << arg << ":";
+    Tile* t = map->get_tile(p);
+    if (t && t->furniture.is_real()) ss << " [" << t->furniture.get_name() << "]";
+    for (int i = 0; t && i < t->items.size(); i++) ss << " " << t->items[i].get_name() << "x" << t->items[i].count;
+    script_note(ss.str());
+  }
 // {wear:n}: your wielded item's condition (-1 ++ .. 4 ..)
   if (cmd == "wear" && player && player->weapon.is_real()) {
     player->weapon.wear = std::max(-1, std::min(4, atoi(arg.c_str())));

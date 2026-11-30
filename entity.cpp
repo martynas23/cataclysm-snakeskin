@@ -1165,6 +1165,19 @@ void Entity::move_to(Map* map, int x, int y, int z)
     return;
   }
   Tripoint was = pos;
+// Snakeskin: what's in (or under) dragged furniture goes with it, and
+// whatever it's dragged onto is pushed to the tile it leaves - before, a
+// crate's contents stayed behind and a pile it was dragged over vanished
+// into it
+  std::vector<Tripoint> drag_from;
+  std::vector<std::vector<Item> > drag_items;
+  for (int i = 0; i < dragged.size(); i++) {
+    Tripoint o = pos + dragged[i].pos;
+    drag_from.push_back(o);
+    Tile* t = map->get_tile(o);
+    drag_items.push_back(t ? t->items : std::vector<Item>());
+    if (t) t->items.clear();
+  }
 // First, removing the furniture we're dragged from its old position
   for (int i = 0; i < dragged.size(); i++) {
     map->clear_furniture(pos + dragged[i].pos);
@@ -1198,9 +1211,35 @@ void Entity::move_to(Map* map, int x, int y, int z)
     int ap_cost = (base_move_cost * get_movement_cost()) / 100;
     use_ap(ap_cost);
   }
+// Snakeskin: piles in the way go to the nearest tile the furniture left
+  for (int i = 0; i < dragged.size(); i++) {
+    Tripoint n = pos + dragged[i].pos;
+    bool was_ours = false;
+    for (int k = 0; k < drag_from.size(); k++) if (drag_from[k] == n) was_ours = true;
+    Tile* t = map->get_tile(n);
+    if (was_ours || !t || t->items.empty()) continue;
+    int best = -1, bd = 9999;
+    for (int k = 0; k < drag_from.size(); k++) {
+      bool now_ours = false;
+      for (int j = 0; j < dragged.size(); j++) {
+        if (pos + dragged[j].pos == drag_from[k]) now_ours = true;
+      }
+      if (now_ours || rl_dist(drag_from[k], n) >= bd) continue;
+      bd = rl_dist(drag_from[k], n);
+      best = k;
+    }
+    Tile* v = (best >= 0) ? map->get_tile(drag_from[best]) : NULL;
+    if (!v) continue;
+    v->items.insert(v->items.end(), t->items.begin(), t->items.end());
+    t->items.clear();
+  }
 // Now add the furniture we're dragged to its new location
   for (int i = 0; i < dragged.size(); i++) {
     map->add_furniture(dragged[i].furniture, pos + dragged[i].pos);
+    Tile* t = map->get_tile(pos + dragged[i].pos);
+    if (t && i < drag_items.size()) {
+      t->items.insert(t->items.end(), drag_items[i].begin(), drag_items[i].end());
+    }
   }
 }
 

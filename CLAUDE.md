@@ -916,6 +916,11 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   contents (anything packed after a water bottle couldn't be removed by uid), and the wielded
   check read `(&weapon == it || uid) == uid` (only worked for uid 1).
 
+- Dragging furniture (`Entity::move_to`): the items on a dragged piece's tile (a crate's contents
+  are just the tile's items) move with it, and a pile on a tile it's dragged onto goes to the
+  nearest tile it left (before: contents stayed behind, piles vanished into it). Test commands
+  `{furn:name,dx,dy}`, `{itemsat:dx,dy}`.
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

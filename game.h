@@ -386,6 +386,11 @@ public:
   Entity* quest_giver(const Quest &q);       // the giver, if about on this map
   int quest_giver_of(Entity* ent);           // index of the quest they gave, or -1
   int quest_mark_uid;                        // giver marked on the map (-1: none)
+// Snakeskin: aiming a gun (path_selector shows the shot; s/f/p pick how)
+  bool aiming_gun;
+  int aim_mode;                              // 0 snap, 1 aimed, 2 precise
+  int hit_chance(int range, int mode);       // percent, for the shot you'd fire
+  void draw_aim_info(Tripoint target);
   std::map<int, Person> people_known;        // islander uid -> name, age (islanders.cpp)
   Person& person(Entity* ent);
   bool islander_male(int uid, const std::string &role);   // tiles.cpp

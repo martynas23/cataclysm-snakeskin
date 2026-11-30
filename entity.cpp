@@ -2485,6 +2485,12 @@ void Entity::attack(Entity* target)
  */
   target->absorb_damage(best_damtype, dam, bp_hit);
   target->take_damage_no_armor(best_damtype, dam, get_name_to_player(), bp_hit);
+// Snakeskin: weapons wear with use
+  if (attacker_is_you && weapon.is_real() && weapon.has_condition() &&
+      weapon.wear < 4 && one_in(120)) {
+    weapon.wear++;
+    GAME.add_msg("<c=yellow>Your %s takes some damage.<c=/>", weapon.get_name().c_str());
+  }
 
 // Construct a message about the attack, if the player can see it.
   if (you_see) {
@@ -2615,14 +2621,32 @@ Ranged_attack Entity::throw_item(Item it)
   return ret;
 }
 
+// Snakeskin: built before the rounds are spent (the last round of a magazine
+// used to fire an empty attack), and returned with the perception and skill
+// adjustments (they used to be thrown away)
 Ranged_attack Entity::fire_weapon()
 {
   if (!weapon.is_real() || weapon.get_item_class() != ITEM_CLASS_LAUNCHER ||
       !weapon.ammo || weapon.charges == 0) {
     return Ranged_attack();
   }
+  Ranged_attack ret = preview_fire();
   weapon.charges -= weapon.get_shots_fired();
+  if (weapon.charges < 0) weapon.charges = 0;
   use_ap( weapon.time_to_fire() );
+  if (is_player() && weapon.wear < 4 && one_in(250)) {   // guns wear with use
+    weapon.wear++;
+    GAME.add_msg("<c=yellow>Your %s is getting worn.<c=/>", weapon.get_name().c_str());
+  }
+  return ret;
+}
+
+Ranged_attack Entity::preview_fire()
+{
+  if (!weapon.is_real() || weapon.get_item_class() != ITEM_CLASS_LAUNCHER ||
+      !weapon.ammo || weapon.charges == 0) {
+    return Ranged_attack();
+  }
   Ranged_attack ret = weapon.get_fired_attack();
 // Perception applies a flat bonus/penalty to accuracy
   ret.variance -= 3 * (stats.perception - 10);
@@ -2640,7 +2664,7 @@ Ranged_attack Entity::fire_weapon()
   Dice skill_bonus(1, my_skill);
   ret.variance -= skill_bonus;
 
-  return weapon.get_fired_attack();
+  return ret;
 }
 
 bool Entity::can_fire_weapon()

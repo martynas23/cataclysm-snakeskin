@@ -36,6 +36,8 @@ Game::Game()
   throttle = 0;
   last_rough = 0;
   heard_shot_turn = -100;
+  aiming_gun = false;
+  aim_mode = 1;
   sea_reach_from = Point(-1, -1);
   sea_reach_worth = -1;
   quest_mark_uid = -1;
@@ -965,7 +967,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
       if (player->can_fire_weapon()) {
         int x = player->pos.x, y = player->pos.y,
             range = player->weapon.get_fired_attack().range;
+        aiming_gun = true;
+        aim_mode = 1;
         Tripoint target = target_selector(x, y, range, true, true);
+        aiming_gun = false;
         if (target.x == -1) { // We canceled
           add_msg("Never mind.");
 // If we target ourself, confirm that we want to shoot ourselves...
@@ -976,8 +981,15 @@ there.<c=/>", map->get_name(player->pos).c_str());
           if (targeted_entity) {
             last_target = targeted_entity->uid;
           }
-// And do the actual attack!
+// And do the actual attack!  Snap shots are quicker and wilder, precise
+// ones take twice as long and go much closer
+          int base_ap = player->weapon.time_to_fire();
           Ranged_attack att = player->fire_weapon();
+          const float spread[3] = { 1.6f, 1.0f, 0.55f };
+          const float time[3] = { 0.6f, 1.0f, 2.0f };
+          int m = std::max(0, std::min(2, aim_mode));
+          att.variance_mult *= spread[m];
+          player->action_points -= (int)(base_ap * (time[m] - 1.0f));
           launch_projectile(player, player->weapon, att, player->pos, target);
         }
       }
@@ -2835,12 +2847,17 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
 // First draw; we need to draw the path since we might auto-target
   ret = map->line_of_sight(player->pos, target);
   draw_selector(ret, target, show_path, minx, miny, maxx, maxy);
+  if (aiming_gun) draw_aim_info(target);
 
   while (true) {
     long ch = input();
     bool redraw = false;
     if (ch == KEY_ESC || ch == 'q' || ch == 'Q') {
       return std::vector<Tripoint>();
+    } else if (aiming_gun && (ch == 's' || ch == 'f' || ch == 'p')) {
+      aim_mode = (ch == 's') ? 0 : (ch == 'p') ? 2 : 1;   // Snakeskin: how you fire
+      if (ret.empty()) ret.push_back(target);
+      return ret;
 
     } else if ((ch == '<' || ch == '-') && !target_list.empty()) {
       target_index--;
@@ -2887,7 +2904,72 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
     if (redraw) {
       ret = map->line_of_sight(player->pos, target);
       draw_selector(ret, target, show_path, minx, miny, maxx, maxy);
+      if (aiming_gun) draw_aim_info(target);
     }
+  }
+}
+
+// Snakeskin: the chance a shot lands on the tile you aim at, by trying the
+// shot's spread a few hundred times (shot: any pellet)
+int Game::hit_chance(int range, int mode)
+{
+  Ranged_attack att = player->preview_fire();
+  if (att.range <= 0) return 0;
+  const float spread[3] = { 1.6f, 1.0f, 0.55f };
+  att.variance_mult *= spread[std::max(0, std::min(2, mode))];
+  if (range < 1) range = 1;
+  const int N = 400;
+  double total = 0;
+  for (int i = 0; i < N; i++) {
+    double missed = range * tan(att.roll_variance() * PI / 1800);
+    int off = int(missed);
+    if (off >= 1) continue;
+    double fine = 100 * (missed - off);
+    double p = std::max(0.0, std::min(1.0, (101.0 - fine) / 101.0));
+    if (att.pellets > 1) p = 1.0 - pow(1.0 - p, att.pellets);
+    total += p;
+  }
+  int pct = (int)(total * 100 / N + 0.5);
+  return std::max(0, std::min(99, (pct + 2) / 5 * 5));
+}
+
+// The aiming panel over the map: the gun, its condition and damage, the
+// target, and what each way of firing costs and how likely it is to hit
+void Game::draw_aim_info(Tripoint target)
+{
+  Ranged_attack att = player->preview_fire();
+  int d = rl_dist(player->pos, target);
+  Entity* ent = entities.entity_at(target);
+  std::stringstream l1, l2;
+  l1 << player->weapon.get_name() << " (" << player->weapon.condition_word() << ") " <<
+        att.damage[DAMAGE_PIERCE] << "dmg";
+  if (att.pellets > 1) l1 << "x" << att.pellets;
+  l1 << " r" << att.range << " - ";
+  if (ent && ent != player && player->can_sense(ent)) {
+    l1 << ent->get_name() << ", ";
+  }
+  l1 << d;
+  if (d > att.range) l1 << " (out of range)";
+  int ap = player->weapon.time_to_fire();
+  const float time[3] = { 0.6f, 1.0f, 2.0f };
+  const char* key[3] = { "s snap", "f aimed", "p precise" };
+  for (int m = 0; m < 3; m++) {
+    l2 << key[m] << " " << (int)(ap * time[m]) << "ap " << hit_chance(d, m) << "%";
+    if (m < 2) l2 << "  ";
+  }
+  std::string a = l1.str(), b = l2.str();
+  if (TILES_MODE && tiles_ready() && pixel_screen_ok()) {
+    int fw, fh;
+    get_font_size(fw, fh);
+    int wdt = (int)(std::max(a.size(), b.size()) + 2) * fw;
+    tiles_fill(0, 0, wdt, 2 * fh + 6, 0x000000);
+    tiles_text(fw, 2, a.c_str(), 0xE0E0E0, false);
+    tiles_text(fw, fh + 4, b.c_str(), 0xA0FFA0, false);
+    present_screen();
+  } else {
+    w_map->putstr_n(0, 0, c_white, c_black, w_map->sizex(), "%s", a.c_str());
+    w_map->putstr_n(0, 1, c_ltgreen, c_black, w_map->sizex(), "%s", b.c_str());
+    w_map->refresh();
   }
 }
 

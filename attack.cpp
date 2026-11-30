@@ -287,6 +287,7 @@ Ranged_attack::Ranged_attack()
   range = 0;
   rounds = 1;
   pellets = 1;
+  variance_mult = 1.0f;
   for (int i = 0; i < DAMAGE_MAX; i++) {
     damage[i] = 0;
     armor_divisor[i] = 10;
@@ -401,7 +402,9 @@ bool Ranged_attack::load_data(std::istream &data, std::string owner_name)
 
 int Ranged_attack::roll_variance()
 {
-  return variance.roll();
+  int v = variance.roll();
+  if (v < 0) v = 0;
+  return (int)(v * variance_mult + 0.5f);
 }
 
 Damage_set Ranged_attack::roll_damage(Ranged_hit_type hit)

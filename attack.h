@@ -95,6 +95,7 @@ struct Ranged_attack
   int rounds;       // How many rounds are fired?
   int pellets;      // How many pellets included per round?  Mainly for shot.
   Dice variance;    // In 1/10ths of a degree
+  float variance_mult; // Snakeskin: gun condition, how carefully you aim
   int damage       [DAMAGE_MAX];
   int armor_divisor[DAMAGE_MAX];// Times 10; 20 = halve the armor, 5 = double it
 

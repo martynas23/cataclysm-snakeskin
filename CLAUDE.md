@@ -873,6 +873,29 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   bilinearly between tile centres (alpha 62 per level, colour 0x050A1C); chart/minimap
   `world_pixel` heavy (13,25,72) and storm (6,11,38) made darker.
 
+### 6.22c Item condition, aiming (2026-11-30)
+- `Item::wear` (-1..4, saved as `Wear:`) now covers weapons, guns and tools as well as clothes
+  (`Item::has_condition`: clothing, launchers, tools, misc in qualities.dat or with 6+ damage).
+  Names show a CDDA bar before the item (`condition_bar`): ++ reinforced (ltcyan), || good, |  worn, |. damaged, \. badly damaged, .. almost broken (red); `condition_word` for text.
+  Effects: `Item::get_damage` x 1.1/1/.9/.8/.65/.5 (melee, item info, value); guns
+  (`get_fired_attack`) damage x the same and spread (`Ranged_attack::variance_mult`) x
+  .9/1/1.15/1.3/1.5/1.8; tools at wear >= 3 work a quality level lower (`item_quality`, min 1);
+  clothes as before (armour/warmth). Wear from use: your gun 1 in 250 shots, your melee weapon 1
+  in 120 hits ("Your X is getting worn." / "takes some damage."); no repair for weapons yet.
+  Item info (`get_description_full`): Condition line (with % effects) and, for a loaded gun,
+  "Loaded: <ammo> - N damage a round, range R".
+- NPC guns (`drop_from`, monster.cpp): at the table's chance in working order (wear 0, 1 in 5
+  wear 1); otherwise 75% a battered one (wear 2-4), else none. Guards: Mini-14 35% good.
+- Fixed: `Entity::fire_weapon` built the attack after spending the rounds (the last round of a
+  magazine fired an empty attack) and returned it without the perception/skill adjustments.
+  Now `preview_fire()` builds it (also used for the aim panel), fire_weapon spends the rounds.
+- Aiming (`f`): `path_selector` with `aiming_gun` draws `draw_aim_info` over the map: gun,
+  condition, damage per round (x pellets), range, target and distance; then for each way of
+  firing its AP and hit chance (`hit_chance`: 400 rolls of the shot's spread at that distance,
+  same rule as launch_projectile's aimed tile, pellets combined, rounded to 5%). Keys:
+  `s` snap (0.6x time, 1.6x spread), `f`/Enter aimed (1x), `p` precise (2x time, 0.55x spread);
+  `aim_mode` is applied in IACTION_FIRE (variance_mult and action_points).
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

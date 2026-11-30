@@ -184,7 +184,10 @@ int item_quality(Item &it, const std::string &q)
     ITEM_QUALITIES.find(it.get_name());
   if (f == ITEM_QUALITIES.end()) return 0;
   std::map<std::string, int>::iterator g = f->second.find(q);
-  return g == f->second.end() ? 0 : g->second;
+  if (g == f->second.end()) return 0;
+  int lv = g->second;
+  if (it.wear >= 3) lv = std::max(1, lv - 1);     // Snakeskin: badly damaged tools
+  return lv;
 }
 
 // Harder work teaches more: each level of skill asked adds a fifth
@@ -237,6 +240,12 @@ int item_amount(Item &it, const std::string &name)
 }
 
 } // namespace
+
+// Snakeskin: is this a tool with qualities? (item condition, item.cpp)
+bool item_has_qualities(const std::string &name)
+{
+  return ITEM_QUALITIES.count(name) > 0;
+}
 
 int Game::have_amount(const std::string &name)
 {

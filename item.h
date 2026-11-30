@@ -127,6 +127,13 @@ public:
   std::string wear_word();          // "++", "", "scratched", "ripped", "torn", "shredded"
   float wear_armor();               // armour multiplier for the condition
   float wear_warmth();              // warmth multiplier
+// Snakeskin: condition for weapons, guns, tools and clothes (wear -1..4),
+// shown as a CDDA bar: ++ || |\ |. \. ..
+  bool has_condition();
+  std::string condition_bar();      // coloured, for names
+  std::string condition_word();     // "reinforced", "good", "worn", ...
+  float condition_damage();         // melee and gun damage multiplier
+  float condition_spread();         // gun spread multiplier
   int fire_mode;  // Only applies to launchers (for now?) - it's an index for
                   // the type's std::vector<int> modes
 private:

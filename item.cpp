@@ -266,16 +266,57 @@ float Item::wear_warmth()
   return wear > 0 ? 1.0f - 0.1f * wear : 1.0f;
 }
 
+bool item_has_qualities(const std::string &name);   // workshop.cpp
+
+bool Item::has_condition()
+{
+  if (!type) return false;
+  Item_class c = get_item_class();
+  if (c == ITEM_CLASS_CLOTHING || c == ITEM_CLASS_LAUNCHER || c == ITEM_CLASS_TOOL) {
+    return true;
+  }
+  if (c != ITEM_CLASS_MISC) return false;
+  if (item_has_qualities(get_name())) return true;
+  int m = std::max(type->damage[DAMAGE_BASH],
+                   std::max(type->damage[DAMAGE_CUT], type->damage[DAMAGE_PIERCE]));
+  return m >= 6;                    // anything that's a weapon
+}
+
+std::string Item::condition_bar()
+{
+  static const char* bar[6] = { "++", "||", "|\\", "|.", "\\.", ".." };
+  static const char* col[6] = { "ltcyan", "ltgreen", "green", "yellow", "ltred", "red" };
+  int k = std::max(-1, std::min(4, wear)) + 1;
+  return std::string("<c=") + col[k] + ">" + bar[k] + "<c=/>";
+}
+
+std::string Item::condition_word()
+{
+  static const char* w[6] = { "reinforced", "good", "worn", "damaged", "badly damaged",
+                              "almost broken" };
+  return w[std::max(-1, std::min(4, wear)) + 1];
+}
+
+float Item::condition_damage()
+{
+  const float m[6] = { 1.1f, 1.0f, 0.9f, 0.8f, 0.65f, 0.5f };
+  return m[std::max(-1, std::min(4, wear)) + 1];
+}
+
+float Item::condition_spread()
+{
+  const float m[6] = { 0.9f, 1.0f, 1.15f, 1.3f, 1.5f, 1.8f };
+  return m[std::max(-1, std::min(4, wear)) + 1];
+}
+
 std::string Item::get_name_full()
 {
   if (!type) {
     return "typeless item (0)";
   }
   std::stringstream ret;
-  if (wear == -1) {
-    ret << "<c=ltgreen>++<c=/> ";
-  } else if (wear > 0) {
-    ret << "<c=" << (wear >= 3 ? "ltred" : "yellow") << ">" << wear_word() << "<c=/> ";
+  if (has_condition()) {
+    ret << condition_bar() << " ";
   }
   ret << get_name();
   ret << get_contents_suffix();
@@ -333,8 +374,27 @@ std::string Item::get_description_full()
     return "Undefined item - type is NULL (this is a bug)";
   }
   std::stringstream ret;
-  ret << type->description << std::endl << std::endl <<
-         type->get_property_description();
+  ret << type->description << std::endl << std::endl;
+// Snakeskin: condition, and what the gun does as loaded
+  if (has_condition()) {
+    ret << "<c=white>Condition:<c=/> " << condition_bar() << " " << condition_word();
+    if (wear != 0 && get_item_class() != ITEM_CLASS_CLOTHING) {
+      ret << " (damage " << (int)(condition_damage() * 100 + 0.5f) << "%";
+      if (get_item_class() == ITEM_CLASS_LAUNCHER) {
+        ret << ", spread " << (int)(condition_spread() * 100 + 0.5f) << "%";
+      }
+      ret << ")";
+    }
+    ret << std::endl;
+  }
+  if (get_item_class() == ITEM_CLASS_LAUNCHER && ammo && charges > 0) {
+    Ranged_attack ra = get_fired_attack();
+    ret << "<c=ltred>Loaded:<c=/> " << ammo->name << " - " <<
+           ra.damage[DAMAGE_PIERCE] << " damage a round";
+    if (ra.pellets > 1) ret << " (" << ra.pellets << " pellets)";
+    ret << ", range " << ra.range << std::endl;
+  }
+  ret << type->get_property_description();
 
 // If we're a corpse, then we need a special description based on the monster
   if (get_item_class() == ITEM_CLASS_CORPSE && corpse) {
@@ -522,7 +582,9 @@ bool Item::covers(Body_part part)
 int Item::get_damage(Damage_type dtype)
 {
   if (type) {
-    return type->damage[dtype];
+    int d = type->damage[dtype];
+    if (d > 0 && has_condition()) d = std::max(1, (int)(d * condition_damage() + 0.5f));
+    return d;
   }
   return 0;
 }
@@ -706,6 +768,10 @@ Ranged_attack Item::get_fired_attack()
 // TODO: Can fired items ever be non-pierce?
   ret.damage       [DAMAGE_PIERCE] = itammo->damage + launcher->damage;
   ret.armor_divisor[DAMAGE_PIERCE] = itammo->armor_pierce;
+// Snakeskin: a worn gun hits softer and throws its rounds wider
+  ret.damage[DAMAGE_PIERCE] = std::max(1, (int)(ret.damage[DAMAGE_PIERCE] *
+                                                condition_damage() + 0.5f));
+  ret.variance_mult = condition_spread();
 
   return ret;
 }

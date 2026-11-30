@@ -180,10 +180,15 @@ struct Loot { const char* name; int pct; };
 void drop_from(const Loot* table, int n, Tripoint pos)
 {
   for (int i = 0; i < n; i++) {
-    if (rng(1, 100) > table[i].pct) continue;
     Item_type* t = ITEM_TYPES.lookup_name(table[i].name);
     if (!t) continue;
+// Snakeskin: a gun comes through in working order at the table's chance;
+// otherwise, usually, a battered one
+    bool good = rng(1, 100) <= table[i].pct;
+    bool gun = (t->get_class() == ITEM_CLASS_LAUNCHER);
+    if (!good && (!gun || rng(1, 100) > 75)) continue;
     Item it(t);
+    if (gun) it.wear = good ? (one_in(5) ? 1 : 0) : rng(2, 4);
     it.prep_for_generation();
     if (GAME.loot_into_ship >= 0 && GAME.ships.count(GAME.loot_into_ship)) {
       GAME.ships[GAME.loot_into_ship].hold.push_back(it);

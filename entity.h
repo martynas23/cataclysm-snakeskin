@@ -215,6 +215,7 @@ public:
 
   bool has_status_effect(Status_effect_type type);
   void use_ap(int amount);
+  Ranged_attack preview_fire();   // Snakeskin: the shot as you'd fire it (no ammo used)
   void shift(int shiftx, int shifty); // For map shifting
 
 // Inventory functions

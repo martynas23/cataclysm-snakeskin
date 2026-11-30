@@ -612,3 +612,15 @@ Build in playable milestones, test each one with drive.ps1 screenshots, show me 
 - Digging up a fresh grave gives a corpse (< 2 days), a rotting body (< 30 days) or a skeleton;
   old graves give skeletons. Burial times saved (BURIED).
 - Test screenshots: {seeall}, {zoom}, {view}; {dig}, {age}, {goto:fresh}.
+
+## 2026-11-30 - Back to the menu, load screen, fence climbing, faction emblems
+
+- Death, suicide and save-and-quit return to the start menu: main.cpp rebuilds GAME with
+  placement new, so nothing of the old run carries over.
+- Load screen: save list plus a preview read straight from each .sav (world, who and where
+  from, date, charted %, harbors, home emblem, explored chart zoomed to fit). d deletes.
+- e climbs fences, railings and low walls (not log palisades) if the far side is free;
+  tall fences can slip you back. Test command {ter:name,dx,dy}.
+- Opening messages fit your start instead of "the clothes on your back".
+- emblem.cpp: seeded pixel-art medallions per faction (rim, glossy field, pattern, motif by
+  kind), on legends pages, start picker, role screen and load screen.

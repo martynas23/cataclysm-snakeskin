@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <fstream>
 #include <cstdlib>
+#include <new>      // placement new: a fresh Game after a run ends
 
 //#include "stringfunc.h"
 
@@ -79,7 +80,24 @@ int main(int argc, char* argv[])
     return 1;
   }
 
-  do {} while (GAME.main_loop()); // See game.cpp
+// Snakeskin: death, suicide or save-and-quit go back to the start menu.  The
+// Game is rebuilt from scratch so nothing of the last run carries over.
+  while (true) {
+    do {} while (GAME.main_loop()); // See game.cpp
+    script_note("back to the start menu");
+    GAME.~Game();
+    new (&GAME) Game();
+    {
+      int xd, yd;                     // wipe the last game off the screen
+      get_screen_dims(xd, yd);
+      Window blank(0, 0, xd, yd);
+      blank.clear();
+      blank.refresh();
+    }
+    if (!GAME.setup_ui() || !GAME.starting_menu()) {
+      break;
+    }
+  }
 
   if (SCRIPT_MODE) {
     script_finish();

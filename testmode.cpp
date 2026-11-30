@@ -484,6 +484,19 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
                                      player->pos.y + atoi(a[2].c_str()), player->pos.z));
     }
   }
+  if (cmd == "ter" && player) {          // {ter:chain-link fence,1,0}
+    std::vector<std::string> a;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    Terrain* tt = a.size() == 3 ? TERRAIN.lookup_name(a[0]) : NULL;
+    Tile* tl = tt ? map->get_tile(Tripoint(player->pos.x + atoi(a[1].c_str()),
+                                           player->pos.y + atoi(a[2].c_str()),
+                                           player->pos.z)) : NULL;
+    if (tl) {
+      tl->set_terrain(tt);
+    }
+  }
   if (cmd == "itemsat" && player && arg.find(',') != std::string::npos) {
     Tripoint p(player->pos.x + atoi(arg.c_str()),
                player->pos.y + atoi(arg.substr(arg.find(',') + 1).c_str()), player->pos.z);

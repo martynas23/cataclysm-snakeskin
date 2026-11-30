@@ -47,6 +47,7 @@ struct Pix
 // (cx, cy): the world tile under the cursor, drawn at the area's centre.
 // ppt: pixels per world tile.
 void draw_chart_pixels(Worldmap* wm, int px, int py, int pw, int ph,
-                       int cx, int cy, int ppt, bool labels);
+                       int cx, int cy, int ppt, bool labels,
+                       bool cursor = true);
 
 #endif

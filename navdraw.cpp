@@ -291,7 +291,7 @@ bool Pix::text(int x, int y, const std::string &s, unsigned int rgb) const
 // The sea chart
 
 void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
-                       int cx, int cy, int ppt, bool labels)
+                       int cx, int cy, int ppt, bool labels, bool cursor)
 {
   if (!pixel_screen_ok()) return;
   tiles_sync();
@@ -390,7 +390,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
     }
   }
 // The cursor: corner brackets
-  {
+  if (cursor) {
     float x = SX(cx) + ppt / 2.0f, y = SY(cy) + ppt / 2.0f;
     float r = ppt / 2.0f + 5, l = std::max(4.0f, r * 0.6f);
     for (int pass = 0; pass < 2; pass++) {

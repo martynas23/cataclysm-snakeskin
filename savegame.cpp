@@ -4,6 +4,11 @@
 #include "window.h"
 #include "monster.h"
 #include "globals.h"
+#include "navdraw.h"
+#include "emblem.h"
+#include "worldmap.h"
+#include <algorithm>
+#include <set>
 #include <fstream>
 #include <sstream>
 #include <cstdio>
@@ -1135,26 +1140,292 @@ bool Game::load_game(std::string world_name)
   return true;
 }
 
-// The start menu's "Load": pick a save.  Returns true if one was loaded.
+// Snakeskin: what the load screen shows of a save, read from the file
+// itself - the world, who you are, the date, and the chart you've made.
+namespace {
+struct Save_peek
+{
+  std::string name, error, who, date;
+  Worldmap* wm;
+  std::vector<char> chart;
+  std::set<int> harbors;
+  Point pos;              // world tile you're on
+  int charted;            // world tiles on your chart
+  int home_faction;       // whose emblem to show
+  Save_peek() : wm(NULL), pos(-1, -1), charted(0), home_faction(-1) { }
+  ~Save_peek() { delete wm; }
+};
+
+void peek_save(const std::string &world, Save_peek &pk)
+{
+  delete pk.wm;
+  pk.wm = NULL;
+  pk.name = world;
+  pk.error.clear();
+  pk.who.clear();
+  pk.date.clear();
+  pk.chart.clear();
+  pk.harbors.clear();
+  pk.charted = 0;
+  pk.home_faction = -1;
+  pk.pos = Point(-1, -1);
+  std::ifstream in(save_path(world).c_str());
+  if (!in.is_open()) {
+    pk.error = "Couldn't open this save.";
+    return;
+  }
+  std::string tag;
+  int version = -1;
+  in >> tag >> version;
+  std::getline(in, tag);
+  if (version != SAVE_VERSION) {
+    pk.error = "From another version of Snakeskin - it won't load.";
+    return;
+  }
+  Worldmap* wm = new Worldmap;
+  if (!wm->load_data(in) || !wm->history.load_data(in, wm) ||
+      !wm->load_overrides(in)) {
+    delete wm;
+    pk.error = "This save is damaged.";
+    return;
+  }
+  in >> tag >> version;
+  if (tag != "GAME") {
+    delete wm;
+    pk.error = "This save is damaged.";
+    return;
+  }
+  Time t;
+  t.load_data(in);
+  int uid_a, uid_b, male;
+  in >> uid_a >> uid_b;
+  std::string pname = load_str(in);
+  in >> male;
+  std::string prof = load_str(in);
+  Tripoint pa;
+  in >> pa.x >> pa.y >> pa.z;
+  pk.who = pname.empty() ? std::string("Nameless") : pname;
+  if (!prof.empty()) {
+    pk.who += ", " + prof;
+  }
+  pk.date = t.get_text();
+  pk.pos = Point(pa.x / SUBMAP_SIZE, pa.y / SUBMAP_SIZE);
+// The chart is tagged, well after the inventory
+  const int W = WORLDMAP_SIZE;
+  bool found = false;
+  int home_s = -1;
+  while (in >> tag) {
+    if (tag == "HOME") {
+      in >> home_s >> pk.home_faction;
+    } else if (tag == "CHART") {
+      found = true;
+      break;
+    }
+  }
+  History &hh = wm->history;
+  if (pk.home_faction >= 0 && pk.home_faction < hh.factions.size()) {
+    pk.who += " of " + hh.factions[pk.home_faction].name;
+    if (home_s >= 0 && home_s < hh.settlements.size()) {
+      pk.who += ", from " + hh.settlements[home_s].name;
+    }
+  } else {
+    pk.home_faction = -1;
+  }
+  if (found) {
+    int size = 0, nruns = 0;
+    in >> size >> nruns;
+    if (size == W * W) {
+      pk.chart.assign(size, 0);
+      char cur = 0;
+      int at = 0;
+      for (int i = 0; i < nruns && in; i++) {
+        int len;
+        in >> len;
+        for (int k = 0; k < len && at < size; k++) pk.chart[at++] = cur;
+        cur = !cur;
+      }
+    }
+    in >> tag;
+    if (tag == "HARBORS") {
+      int n;
+      in >> n;
+      for (int i = 0; i < n && in; i++) {
+        int h;
+        in >> h;
+        pk.harbors.insert(h);
+      }
+    }
+  }
+  if (pk.chart.empty()) {
+    pk.chart.assign(W * W, 1);         // an older save kept the whole chart
+  }
+  for (int i = 0; i < pk.chart.size(); i++) {
+    if (pk.chart[i]) pk.charted++;
+  }
+  wm->chart_known = &pk.chart;
+  wm->chart_harbors = &pk.harbors;
+  wm->chart_boat = pk.pos;
+  wm->chart_heading = Point(0, 0);
+  wm->chart_target = -1;
+  wm->chart_cargo.clear();
+  wm->chart_fleet.clear();
+  pk.wm = wm;
+}
+
+// The explored part of the chart, zoomed to fit (px, py, pw, ph: cells)
+void draw_save_chart(Window &w, Save_peek &pk, int px, int py, int pw, int ph)
+{
+  const int W = WORLDMAP_SIZE;
+  int x0 = W, y0 = W, x1 = -1, y1 = -1;
+  for (int x = 0; x < W; x++) {
+    for (int y = 0; y < W; y++) {
+      if (pk.chart[x * W + y]) {
+        x0 = std::min(x0, x); x1 = std::max(x1, x);
+        y0 = std::min(y0, y); y1 = std::max(y1, y);
+      }
+    }
+  }
+  if (x1 < 0) {
+    x0 = x1 = pk.pos.x;
+    y0 = y1 = pk.pos.y;
+  }
+  if (pk.pos.x >= 0) {
+    x0 = std::min(x0, pk.pos.x); x1 = std::max(x1, pk.pos.x);
+    y0 = std::min(y0, pk.pos.y); y1 = std::max(y1, pk.pos.y);
+  }
+  int bw = std::max(24, x1 - x0 + 9), bh = std::max(16, y1 - y0 + 9);
+  int cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+  if (pixel_screen_ok()) {
+    int fw, fh;
+    get_font_size(fw, fh);
+    int ppt = std::max(1, std::min(12, std::min(pw * fw / bw, ph * fh / bh)));
+    draw_chart_pixels(pk.wm, px * fw, py * fh, pw * fw, ph * fh, cx, cy, ppt,
+                      ppt >= 3, false);
+    return;
+  }
+// No pixel buffer: one cell per few leagues
+  int step = std::max(1, std::max((bw + pw - 1) / pw, (bh + ph - 1) / ph));
+  for (int i = 0; i < pw; i++) {
+    for (int j = 0; j < ph; j++) {
+      int tx = cx + (i - pw / 2) * step, ty = cy + (j - ph / 2) * step;
+      if (pk.pos.x >= 0 && abs(tx - pk.pos.x) * 2 < step + 1 &&
+          abs(ty - pk.pos.y) * 2 < step + 1) {
+        w.putch(px + i, py + j, c_white, c_blue, '@');
+      } else if (tx >= 0 && ty >= 0 && tx < W && ty < W && pk.chart[tx * W + ty]) {
+        w.putglyph(px + i, py + j, pk.wm->get_glyph(tx, ty));
+      }
+    }
+  }
+}
+} // namespace
+
+// The start menu's "Load": saves on the left, the highlighted one's world,
+// date and chart on the right.  Returns true if one was loaded.
 bool Game::load_menu()
 {
-  std::vector<std::string> files = files_in(SAVE_DIR + "/saves", ".sav");
   std::vector<std::string> names;
-  for (int i = 0; i < files.size(); i++) {
-    if (files[i].size() > 4 && files[i].substr(files[i].size() - 4) == ".sav") {
-      names.push_back(files[i].substr(0, files[i].size() - 4));
+  {
+    std::vector<std::string> files = files_in(SAVE_DIR + "/saves", ".sav");
+    for (int i = 0; i < files.size(); i++) {
+      if (files[i].size() > 4 && files[i].substr(files[i].size() - 4) == ".sav") {
+        names.push_back(files[i].substr(0, files[i].size() - 4));
+      }
     }
   }
   if (names.empty()) {
     popup("No saved games yet.");
     return false;
   }
-  names.push_back("Cancel");
-  int choice = menu_vec("Load which game?", names);
-  if (choice < 0 || choice >= names.size() - 1) {
-    return false;
+  std::sort(names.begin(), names.end());
+  int xdim, ydim;
+  get_screen_dims(xdim, ydim);
+  Window w(0, 0, xdim, ydim);
+  int listw = std::max(20, std::min(32, xdim / 4));
+  int sel = 0, top = 0;
+  Save_peek pk;
+  while (true) {
+    if (names.empty()) {
+      return false;
+    }
+    sel = std::max(0, std::min(sel, (int)names.size() - 1));
+    if (pk.name != names[sel]) {
+      peek_save(names[sel], pk);
+    }
+    w.clear();
+    w.putstr(1, 0, c_white, c_black, "Saved voyages");
+    int rows = ydim - 4;
+    if (sel < top) top = sel;
+    if (sel >= top + rows) top = sel - rows + 1;
+    for (int i = top; i < names.size() && i < top + rows; i++) {
+      bool on = (i == sel);
+      w.putstr_n(1, 2 + i - top, on ? c_black : c_ltgray, on ? c_ltgray : c_black,
+                 listw - 2, " %s ", names[i].c_str());
+    }
+    for (int y = 2; y < ydim - 2; y++) {
+      w.putch(listw, y, c_dkgray, c_black, LINE_XOXO);
+    }
+    int ix = listw + 2, iw = xdim - ix - 1 - 10;     // 10: the emblem
+    w.putstr_n(ix, 2, c_ltcyan, c_black, iw, "%s", names[sel].c_str());
+    int map_y = 7;
+    if (!pk.error.empty()) {
+      w.putstr_n(ix, 4, c_ltred, c_black, iw, "%s", pk.error.c_str());
+    } else {
+      w.putstr_n(ix, 3, c_white, c_black, iw, "%s", pk.who.c_str());
+      w.putstr_n(ix, 4, c_yellow, c_black, iw, "%s", pk.date.c_str());
+      int pct = (pk.charted * 1000 / (WORLDMAP_SIZE * WORLDMAP_SIZE) + 5) / 10;
+      std::stringstream cs;        // putstr_n prints through printf twice: %% -> %
+      cs << "Charted: " << pk.charted << " square leagues (" << pct <<
+            "%% of the world), " << pk.harbors.size() << " harbor" <<
+            (pk.harbors.size() == 1 ? "" : "s") << " known";
+      w.putstr_n(ix, 5, c_ltgray, c_black, iw, "%s", cs.str().c_str());
+    }
+    w.putstr_n(1, ydim - 1, c_dkgray, c_black, xdim - 2,
+               "Up/Down: choose   Enter: load   d: delete save   Esc: back");
+    w.refresh();
+    if (pk.wm) {
+      draw_save_chart(w, pk, ix, map_y, iw + 10, ydim - 2 - map_y);
+      if (pk.home_faction >= 0 && pixel_screen_ok()) {
+        int fw, fh;
+        get_font_size(fw, fh);
+        int size = std::min(9 * fw, 5 * fh);
+        draw_faction_emblem(pk.wm->history, pk.home_faction,
+                            (xdim - 1) * fw - size, 2 * fh - fh / 2, size);
+      }
+      if (!pixel_screen_ok()) {
+        w.refresh();
+      }
+    }
+    long ch = input();
+    if (ch == KEY_UP || ch == 'k' || ch == '8') {
+      sel = (sel + names.size() - 1) % names.size();
+    } else if (ch == KEY_DOWN || ch == 'j' || ch == '2') {
+      sel = (sel + 1) % names.size();
+    } else if (ch == '\n' || ch == 'l') {
+      if (!pk.error.empty()) {
+        popup("%s", pk.error.c_str());
+      } else {
+        std::string chosen = names[sel];
+        delete pk.wm;              // free the preview before the real load
+        pk.wm = NULL;
+        pk.name.clear();
+        return load_game(chosen);
+      }
+    } else if (ch == 'd' || ch == 'D') {
+      if (query_yn("Delete the save for %s? It can't be undone.", names[sel].c_str())) {
+        std::string snap = snapshot_dir(names[sel]);
+        std::vector<std::string> files = sector_files(snap);
+        for (int i = 0; i < files.size(); i++) {
+          std::remove((snap + "/" + files[i]).c_str());
+        }
+        rmdir(snap.c_str());
+        std::remove(save_path(names[sel]).c_str());
+        names.erase(names.begin() + sel);
+        pk.name.clear();
+      }
+    } else if (ch == KEY_ESC || ch == 'q' || ch == 'Q') {
+      return false;
+    }
   }
-  return load_game(names[choice]);
 }
 
 // Snakeskin: death.  A head or torso at zero (or thirst, or hunger) ends the

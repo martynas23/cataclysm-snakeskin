@@ -3,6 +3,7 @@
 #include "history.h"
 #include "catacurse.h"
 #include "navdraw.h"
+#include "emblem.h"
 #include "starts.h"
 #include "rng.h"
 #include "skill.h"
@@ -210,8 +211,11 @@ int list_menu(const std::string &title, const std::string &subtitle,
   }
 }
 
+// Snakeskin: eh / eid - a faction whose emblem goes in the top right corner
+const int EMBLEM_COLS = 18;      // room the emblem takes on a page (columns)
+
 void text_page(const std::string &title, nc_color title_color,
-               const std::vector<Line> &lines)
+               const std::vector<Line> &lines, History* eh = NULL, int eid = -1)
 {
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
@@ -232,6 +236,12 @@ void text_page(const std::string &title, nc_color title_color,
     }
     put(w, 1, SCREEN_Y - 1, c_dkgray, SCREEN_X - 2, hint);
     w.refresh();
+    if (eh && eid >= 0) {
+      int fw, fh;
+      get_font_size(fw, fh);
+      int size = EMBLEM_COLS * fw - fw;
+      draw_faction_emblem(*eh, eid, (SCREEN_X - EMBLEM_COLS) * fw, fh, size);
+    }
     long ch = input();
     if (ch == KEY_ESC || ch == 'q' || ch == 'h' || ch == KEY_LEFT) {
       return;
@@ -266,8 +276,9 @@ void faction_page(History &h, int id)
 {
   Hist_faction &f = h.factions[id];
   std::vector<Line> lines;
-  int W = SCREEN_X - 2;
+  int W = SCREEN_X - 2 - EMBLEM_COLS;          // the emblem sits top right
   lines.push_back(Line(faction_type_name(f.type), c_ltgray));
+  lines.push_back(Line("Their emblem: " + emblem_description(h, id) + ".", c_ltgray));
   std::string founded = "Founded in " + num(f.founded);
   if (f.parent != -1) {
     founded += ", breaking away from " + h.factions[f.parent].name;
@@ -332,7 +343,7 @@ void faction_page(History &h, int id)
     add_wrapped(lines, t, p.died == -1 ? c_white : c_ltgray, W, 0);
   }
   add_events_about(lines, h, f.name, W);
-  text_page(f.name, f.ended == -1 ? f.color : c_dkgray, lines);
+  text_page(f.name, f.ended == -1 ? f.color : c_dkgray, lines, &h, id);
 }
 
 void settlement_page(History &h, int id)
@@ -340,7 +351,7 @@ void settlement_page(History &h, int id)
   Hist_settlement &s = h.settlements[id];
   Hist_faction &f = h.factions[s.faction];
   std::vector<Line> lines;
-  int W = SCREEN_X - 2;
+  int W = SCREEN_X - 2 - EMBLEM_COLS;
   lines.push_back(Line("On " + h.islands[s.island].name + ", founded in " +
                        num(s.founded) + ".", c_ltgray));
   if (s.state == SETTLEMENT_ALIVE) {
@@ -355,7 +366,8 @@ void settlement_page(History &h, int id)
                          num(s.ended) + ".", c_ltred));
   }
   add_events_about(lines, h, s.name, W);
-  text_page(s.name, s.state == SETTLEMENT_ALIVE ? f.color : c_dkgray, lines);
+  text_page(s.name, s.state == SETTLEMENT_ALIVE ? f.color : c_dkgray, lines,
+            s.state == SETTLEMENT_ALIVE ? &h : NULL, s.faction);
 }
 
 void island_page(History &h, int id)
@@ -1147,6 +1159,13 @@ bool role_screen(Worldmap* world, int s)
     put(w, x, SCREEN_Y - 1, c_dkgray, W,
         "a-c, j/k: role   n: name   s: sex   w: season   Enter: start   Esc: back");
     w.refresh();
+    {                                   // Snakeskin: your faction's emblem
+      int fw, fh;
+      get_font_size(fw, fh);
+      int size = 16 * fw;
+      draw_faction_emblem(h, st.faction, SCREEN_X * fw - size - 2 * fw,
+                          (SCREEN_Y - 2) * fh - size, size);
+    }
     long ch = input();
     if (ch == KEY_ESC) {
       return false;
@@ -1281,11 +1300,13 @@ bool start_picker(Worldmap* world)
       }
     }
     int y = SCREEN_Y - details;
-    put(w, X, y++, fac.color, PW, fac.name);
-    put(w, X, y++, c_white, PW, st.name + ", " + h.islands[st.island].name);
-    put(w, X, y++, c_ltgray, PW, faction_type_name(fac.type) + ", " +
+    int emblem_y = y;
+    const int EC = 9;                   // Snakeskin: the faction's emblem, right
+    put(w, X, y++, fac.color, PW - EC, fac.name);
+    put(w, X, y++, c_white, PW - EC, st.name + ", " + h.islands[st.island].name);
+    put(w, X, y++, c_ltgray, PW - EC, faction_type_name(fac.type) + ", " +
         num(st.population) + " people");
-    std::vector<std::string> l = wrap(start_blurb(fac.type), PW);
+    std::vector<std::string> l = wrap(start_blurb(fac.type), PW - EC);
     for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_ltgray, PW, l[i]);
     put(w, X, y++, difficulty_color(cands[sel].score), PW,
         difficulty_word(cands[sel].score));
@@ -1293,6 +1314,11 @@ bool start_picker(Worldmap* world)
     for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_dkgray, PW, l[i]);
     put(w, X, SCREEN_Y - 1, c_dkgray, PW, "j/k: move   Enter: choose   Esc: back");
     w.refresh();
+    {
+      int fw, fh;
+      get_font_size(fw, fh);
+      draw_faction_emblem(h, st.faction, (X + PW - EC + 1) * fw, emblem_y * fh, (EC - 1) * fw);
+    }
     if (PIX_ON) {
       PICK_RING = s;
       draw_world_pixels(world, false, true);

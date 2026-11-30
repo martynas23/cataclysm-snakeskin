@@ -107,7 +107,7 @@ bool Game::setup_ui()
   int win_size = xdim - hud_w;
   w_map = new Window(0, 0, win_size, ydim);
   w_hud = new Window(win_size, 0, hud_w, ydim);
-  TILES_MODE = tiles_init();   // ChestHole tiles if gfx/ is there
+  TILES_MODE = tiles_ready() ? TILES_MODE : tiles_init();   // ChestHole tiles if gfx/ is there (loaded once; a later run keeps your tiles toggle)
 // Attempt to resize the messages box to be as tall as the window allows
   cuss::element* messages = i_hud.select("text_messages");
   if (!messages) {
@@ -126,6 +126,64 @@ bool Game::setup_ui()
     }
   }
   return true;
+}
+
+// Snakeskin: the first lines of a new game, written for the start you chose
+void Game::opening_lines()
+{
+  History &h = worldmap->history;
+  if (home_settlement < 0 || home_settlement >= h.settlements.size() ||
+      home_faction < 0 || home_faction >= h.factions.size()) {
+    add_msg("<c=yellow>You wash up on a strange shore with nothing but the clothes on your back.<c=/>");
+    return;
+  }
+  std::string place = h.settlements[home_settlement].name;
+  std::string fac = h.factions[home_faction].name;
+  std::string Fac = fac;                      // starting a sentence
+  if (!Fac.empty()) Fac[0] = toupper(Fac[0]);
+  int nroles = 0;
+  const Start_role* roles = start_roles(home_kind(), nroles);
+  std::string role = (home_role >= 0 && home_role < nroles) ? roles[home_role].name : "hand";
+  for (int i = 0; i < role.size(); i++) role[i] = tolower(role[i]);
+  std::string a_role = (std::string("aeiou").find(role[0]) != std::string::npos ? "an " : "a ") + role;
+  std::string line;
+  switch (home_kind()) {
+    case FACTION_SETTLERS:
+      line = "Dawn over " + place + ". You've worked as " + a_role + " for " + fac +
+             " since you could walk.";
+      break;
+    case FACTION_MILITARY:
+      line = "Reveille at " + place + ". You serve " + fac + " as " + a_role +
+             ", and the garrison needs hands more than mouths.";
+      break;
+    case FACTION_FAITH:
+      line = "Morning bells at " + place + ". " + Fac + " raised you as " + a_role +
+             "; now they send you out among the islands.";
+      break;
+    case FACTION_TRADERS:
+      line = "The counting-house at " + place + " opens early. You're " + a_role +
+             " with " + fac + ", and there's always cargo that needs carrying.";
+      break;
+    case FACTION_MEDICS:
+      line = "The clinic at " + place + " is quiet for once. You're " + a_role +
+             " for " + fac + ", and the islands are short of everything you know.";
+      break;
+    case FACTION_NOMADS:
+      line = "Your skiff rides at anchor off " + place + ". " + Fac +
+             " never stay anywhere long, and neither does " + a_role + ".";
+      break;
+    case FACTION_BANDITS:
+      line = "The skiff is fuelled and the rifle loaded. At " + place + ", " + fac +
+             " expect their " + role + " to come back with something.";
+      break;
+    default:
+      line = "You start out from " + place + ", " + a_role + " of " + fac + ".";
+  }
+  add_msg("<c=yellow>%s<c=/>", line.c_str());
+  if (!boat.exists) {
+    add_msg("<c=yellow>Without a boat you're going nowhere. Someone in %s may have work.<c=/>",
+            place.c_str());
+  }
 }
 
 bool Game::setup_new_game(int world_index)
@@ -287,10 +345,7 @@ bool Game::setup_new_game(int world_index)
     at_helm = true;
     deck_uv = Point(0, 0);
   }
-  if (!boat.exists)
-  add_msg("<c=yellow>You wash up with nothing but the clothes on your back.<c=/>");
-  if (!boat.exists)
-  add_msg("<c=yellow>Talk to the islanders (<c=white>c<c=yellow>).<c=/>");
+  opening_lines();         // where you are and who you are, from your start
 /*
   if (TESTING_MODE) {
     debugmsg("Pool covers %s, map covers %s.",
@@ -3693,6 +3748,58 @@ Point Game::ask_direction(const std::string &what)
 
 // e: the tile next to you - talk to whoever's there, open a door, look in a
 // crate or locker and take what you want, or see what it is
+// Snakeskin: fences, railings and low walls can be climbed (e) - not a
+// town's log palisade or a full wall.  You land on the far side, so that
+// square has to be free.
+static bool climbable_terrain(const std::string &n)
+{
+  if (n == "log palisade") return false;
+  return n.find("fence") != std::string::npos || n == "wood railing" ||
+         n == "short stone wall" || n == "short wood wall";
+}
+
+bool Game::climb_target(Tripoint t, Point dir)
+{
+  Tile* tile = map->get_tile(t);
+  if (aboard || swimming() || !tile || !tile->terrain ||
+      !climbable_terrain(tile->terrain->name)) {
+    return false;
+  }
+  Tripoint land = t + dir;
+  Tile* lt = map->get_tile(land);
+  return lt && lt->terrain && map->move_cost(land) > 0 &&
+         !climbable_terrain(lt->terrain->name) && !entities.entity_at(land);
+}
+
+bool Game::climb_over(Tripoint t, Point dir)
+{
+  Tile* tile = map->get_tile(t);
+  if (!tile || !tile->terrain || !climbable_terrain(tile->terrain->name)) {
+    return false;
+  }
+  if (aboard || swimming()) {
+    return false;
+  }
+  std::string what = tile->terrain->name;
+  if (!climb_target(t, dir)) {
+    add_msg("There's no room to land on the other side of the %s.", what.c_str());
+    return true;
+  }
+  int h = tile->get_height();
+  int ap = 100 + h * 3;                // a picket fence 280, chain-link 340
+// Tall fences can beat you; a nimble climber rarely slips
+  int slip = h >= 60 ? std::max(0, 40 - player->stats.dexterity * 3) : 0;
+  if (rng(1, 100) <= slip) {
+    add_msg("You get a hand on the top of the %s but slip back down.", what.c_str());
+    player->use_ap(ap / 2);
+    return true;
+  }
+  player->pos = t + dir;
+  player->use_ap(ap);
+  add_msg("You climb over the %s.", what.c_str());
+  return true;
+}
+
 void Game::interact_adjacent()
 {
 // Snakeskin, aboard: hook a floating crate within reach of the hull, or
@@ -3764,6 +3871,9 @@ void Game::interact_adjacent()
   }
   if (!here && map->apply_signal("open", t, player)) {
     player->use_ap(100);
+    return;
+  }
+  if (!here && climb_over(t, dir)) {        // Snakeskin: over a fence
     return;
   }
 // Fruit in season; then a tree: chop it down for a log and branches (the
@@ -4126,6 +4236,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       std::string ter = map->get_name(t);
       if (is_tree_name(ter) || fruit_season(ter) >= 0 || is_hearth(ter)) return true;
       if (ter == "grave" || ter == "fresh grave") return true;
+      if (t != player->pos && climb_target(t, Point(t.x - player->pos.x, t.y - player->pos.y))) return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;
       return map->furniture_at(t) != NULL;
     }

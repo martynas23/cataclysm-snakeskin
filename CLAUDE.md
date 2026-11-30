@@ -1048,6 +1048,36 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   hand-drawn tiles: `draw_pier`, `draw_stone_wall`, `draw_stone_wall_half`). Windows use
   `t_window_enhanced` (plain `t_window` reads as a door in ChestHole).
 
+### 6.24 Runs, load screen, fences, emblems (2026-11-30)
+
+- **Back to the start menu**: death, suicide (`Q`) and save-and-quit (`S`) end `main_loop`; `main.cpp`
+  then destroys and placement-news `GAME` (`GAME.~Game(); new (&GAME) Game();`), wipes the screen,
+  re-runs `setup_ui()` and `starting_menu()`. Nothing of the old run survives except globals:
+  `TILES_MODE` keeps the player's toggle (`tiles_init` runs once; `tiles_ready()`), `SUBMAP_POOL` is
+  reset by both new game and load. New per-game state belongs in `Game`, never in a function static.
+- **Load screen** (`Game::load_menu`, savegame.cpp): saves on the left; the highlighted one is read
+  straight from its .sav by `peek_save` (Worldmap + history + overrides, time, name, then scans tokens
+  for `HOME` and `CHART`/`HARBORS`) - nothing extra is saved. Right side: world, "name of faction,
+  from settlement", date, charted leagues/% and harbors, home faction emblem, and the chart zoomed to
+  what's explored via `draw_chart_pixels(..., cursor=false)`. `d` deletes a save (asks). Text note:
+  `Window::putstr_n` goes through printf twice - a literal % in an argument must be written `%%`.
+- **Climbing** (`e`): `climbable_terrain` = any "fence" except "log palisade", "wood railing",
+  "short stone/wood wall". `climb_target` needs the square beyond free (passable, not another fence,
+  no one there); not aboard or swimming. Cost 100 + 3*height AP; fences of height >= 60 can slip
+  you back (40 - 3*Dex %, half the time spent). `adjacent_fits` kind 3 counts climbable fences, so a
+  lone fence is climbed at once and several ask for a direction. Test command `{ter:name,dx,dy}`.
+- **Opening lines** (`Game::opening_lines`): built from your start - place, faction, role, kind;
+  a boatless start adds "Without a boat you're going nowhere...". The old "wash up with nothing but
+  the clothes on your back" only shows if there's no home settlement.
+- **Faction emblems** (emblem.cpp): `draw_faction_emblem(h, id, px, py, size)` draws a 31x31-grid
+  medallion scaled by whole numbers: silver bevelled rim, glossy field in a richer shade of the
+  faction colour, pattern (plain / ring / 12 studs / darker half / border band), a 15x15 motif from
+  20 hand-drawn ones (pools per faction kind; bandits skull/blades/serpent..., traders key/wheel/sail...)
+  in white/cream/gold/black with a drop shadow. All from an FNV hash of name+id; `design_for` walks
+  factions in order so motifs aren't reused while any in the pool are free. Shown on legends faction
+  and settlement pages (top right; those pages wrap 18 columns narrower), the start picker details,
+  the role screen and the load screen. `emblem_description` -> "a white fish on pale teal".
+
 ---
 
 ## 7. Keybindings (data/keybindings.txt)

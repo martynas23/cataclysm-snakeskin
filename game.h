@@ -279,6 +279,7 @@ public:
  * Worldmap.
  */
   bool setup_new_game(int world_index = -1);
+  void opening_lines();      // Snakeskin: the first messages, from your start
   int  world_screen(); // Returns a new world_index
   void create_world();
 
@@ -454,6 +455,8 @@ public:
   void examine_tile(Tripoint pos);         // what x did next to you
 // Snakeskin: e - interact with the tile next to you (CDDA's examine)
   void interact_adjacent();
+  bool climb_target(Tripoint t, Point dir);   // a fence you can climb, with room beyond
+  bool climb_over(Tripoint t, Point dir);
   void list_around();                     // V: everything you can see
   void chop_tree(Tripoint where);         // workshop.cpp
   Point ask_direction(const std::string &what);  // prompt over the map

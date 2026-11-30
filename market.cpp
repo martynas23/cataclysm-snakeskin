@@ -441,6 +441,7 @@ const Ware TOOLS[] = {
   { "7.62 NATO incendiary", 95, (1 << FACTION_BANDITS) },
   { "5.56 NATO hollow point", 60, (1 << FACTION_BANDITS) },
   { "dragon's breath",      70, (1 << FACTION_BANDITS) },
+  { "lock pick",            35, (1 << FACTION_BANDITS) },
   { "Simple Structures", 35, 0 },
   { "The DIY Handbook",  35, 0 },
   { "How to Fix Anything", 70, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) },

@@ -31,6 +31,7 @@ Game::Game()
   world_season = -1;
   live_events = 0;
   crime_grave = false;
+  crime_lock = false;
   at_helm = false;
   steer_hx = steer_hy = 0;
   throttle = 0;
@@ -1273,6 +1274,15 @@ void Game::handle_player_activity()
       property_crime_grave(work.target)) {     // caught at it
     player->activity = Player_activity();
     return;
+  }
+  if (act->type == PLAYER_ACTIVITY_WORK && work.kind == WORK_LOCKPICK) {
+    crime_lock = true;                         // Snakeskin: caught at their lock
+    Entity* w = property_crime(work.target, GRUDGE_THEFT);
+    crime_lock = false;
+    if (w) {
+      player->activity = Player_activity();
+      return;
+    }
   }
   if (act->type == PLAYER_ACTIVITY_WAIT && danger_near(12, "waiting")) {
     player->activity = Player_activity();
@@ -3719,6 +3729,11 @@ void Game::interact_adjacent()
     }
     return;
   }
+  if (!here && map->get_tile(t) && map->get_tile(t)->terrain &&
+      map->get_tile(t)->terrain->name == "locked door" &&
+      !map->has_flag(TF_INDOORS, player->pos) && pick_lock(t)) {   // Snakeskin
+    return;
+  }
   if (!here && map->apply_signal("open", t, player)) {
     player->use_ap(100);
     return;
@@ -3865,6 +3880,13 @@ Entity* Game::property_crime(Tripoint where, int kind)
     standing[fac] = std::min(standing[fac], -60);
     add_msg("<c=ltred>%s sees you digging up the dead. \"Grave robber!\"<c=/>", who.c_str());
     add_msg("<c=red>%s shun you.<c=/>", capitalize(worldmap->history.factions[fac].name).c_str());
+    return witness;
+  }
+  if (crime_lock) {
+// Breaking in: worse than lifting something off a table
+    change_standing(fac, -8, true);
+    add_msg("<c=ltred>%s catches you at the lock. \"Thief! Guards!\"<c=/>", who.c_str());
+    provoke_islanders(witness->pos);
     return witness;
   }
   if (crime_by_fire) {

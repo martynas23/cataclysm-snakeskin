@@ -947,6 +947,8 @@ void Game::finish_work()
     finish_mend();
   } else if (work.kind == WORK_REPAIR) {
     finish_repair();
+  } else if (work.kind == WORK_LOCKPICK) {
+    finish_pick_lock();
   } else if (work.kind == WORK_DIG_GRAVE) {
     finish_dig_grave();
   } else if (work.kind == WORK_REMOVE) {
@@ -1749,6 +1751,54 @@ void Game::name_item()
     add_msg("You write \"%s\" on your %s.", nn.c_str(), was.c_str());
   }
   player->use_ap(100);
+}
+
+// ---- Picking a lock: e on a locked door with lock picks (or, badly, a
+// screwdriver).  Ten minutes or so of quiet work; anyone of theirs who sees
+// you at it calls the guards.  Mechanics and a steady hand help.
+bool Game::pick_lock(Tripoint door)
+{
+  int tool = 0;                              // 2 lock pick, 1 screwdriver
+  if (quest_item_count(player, "lock pick") > 0) tool = 2;
+  else {
+    for (int i = 0; i < player->inventory.size() && !tool; i++) {
+      if (item_quality(player->inventory[i], "screwing") >= 1) tool = 1;
+    }
+    if (!tool && item_quality(player->weapon, "screwing") >= 1) tool = 1;
+  }
+  if (!tool) {
+    add_msg("The door is locked.");
+    return true;
+  }
+  if (!query_yn(tool == 2 ? "The door is locked. Pick the lock?" :
+                            "The door is locked. Try the lock with your screwdriver?")) {
+    return true;
+  }
+  start_work(WORK_LOCKPICK, tool, door, -1, "", tool == 2 ? 8 : 15, "picking the lock");
+  return true;
+}
+
+void Game::finish_pick_lock()
+{
+  Tripoint door = work.target;
+  Tile* dt = map->get_tile(door);
+  if (!dt || !dt->terrain || dt->terrain->name != "locked door") return;
+  int tool = work.index;
+  int lv = player->skills.get_level(SKILL_MECHANICS);
+  int chance = (tool == 2 ? 55 : 20) + 8 * lv + 3 * (player->stats.dexterity - 10);
+  chance = std::max(5, std::min(95, chance));
+  player->practice_skill(SKILL_MECHANICS, 4);
+  if (rng(1, 100) <= chance) {
+    Terrain* closed = TERRAIN.lookup_name("closed door");
+    Tile* t = map->get_tile(door);
+    if (closed && t) t->set_terrain(closed);
+    add_msg("<c=ltgreen>The lock gives.<c=/>");
+  } else if (tool == 2 && one_in(8)) {
+    quest_take_items(player, "lock pick", 1);
+    add_msg("<c=yellow>Your lock pick snaps in the lock.<c=/>");
+  } else {
+    add_msg("The lock won't give.");
+  }
 }
 
 void Game::finish_mend()

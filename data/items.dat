@@ -5484,6 +5484,16 @@ tool
 done
 
 tool
+  name: lock pick
+  description:
+    A set of thin steel picks and a tension wrench in a leather roll.
+  done
+  glyph: ; ltcyan black
+  weight: 0
+  volume: 1
+done
+
+tool
   name: whetstone
   description:
     A flat, fine-grained stone for putting an edge back on a blade.

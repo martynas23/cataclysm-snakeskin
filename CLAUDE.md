@@ -946,6 +946,23 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   bandit riflemen 7.62 incendiary 10%; a gun store group carries AP and hollow points.
   Loot tables now pass `sizeof` lengths (they were hard-coded counts).
 
+- Settlement crates are stocked when their submap is generated (`stock_crates`, port_gen.cpp,
+  end of randomize_port / randomize_village): 70% of crates / tall crates get 1-3 (tall 1-4)
+  items from `crate_<kind>` item groups (settlers food/tools, military rations/ammo incl. AP,
+  faith grain/rags/aspirin, traders goods, bandits ammo/incendiary/lock picks, nomads rope/tarp,
+  medics medicine). The contents are the tile's items, so `e` on a crate lists them and taking
+  them is theft if seen (`theft_check`). Areas generated before this keep empty crates.
+- Storerooms: harbor warehouses (3 in 4) and village warehouses (3 in 4) get a `locked door`
+  (`lock_door`). `e` on one from outside (`pick_lock`, workshop.cpp; from an indoors tile the
+  door's own signal unlocks it): with a `lock pick` (new tool: bandit outfitter $35, bandit and
+  settler crates, house drawers) 8 min, base 55%; with a screwing tool 15 min, base 20%; +8 per
+  mechanics, +3 per dex over 10; a lock pick snaps 1 in 8 on failure; success -> closed door.
+  WORK_LOCKPICK is witness-checked every turn (`crime_lock` in `property_crime`: theft grudge,
+  -20, "X catches you at the lock. "Thief! Guards!"", islanders nearby turn on you). Locked doors
+  display as "door": compare `terrain->name`, not `map->get_name`. Test `{survey:r}` counts
+  crates/goods/locked doors and puts you outside the nearest locked door (logs its direction);
+  wait a turn after it before working (the map re-centres).
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

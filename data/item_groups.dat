@@ -26,7 +26,7 @@ name: items_grave
 done
 
 name: items_grave_fresh
-  items: w:10 rag / w:3 permanent marker / w:8 gold ring / w:6 bundle of photographs / w:6 bundle of money / w:6 t shirt / w:6 jeans / w:6 boots / w:6 wool sweater / w:6 pocket knife / w:4 cigarettes / w:4 lighter / w:3 hunting knife
+  items: w:10 rag / w:3 permanent marker / w:2 lock pick / w:8 gold ring / w:6 bundle of photographs / w:6 bundle of money / w:6 t shirt / w:6 jeans / w:6 boots / w:6 wool sweater / w:6 pocket knife / w:4 cigarettes / w:4 lighter / w:3 hunting knife
 done
 
 ### Wilderness groups ###
@@ -454,4 +454,33 @@ done
 
 name: items_burnt
   items: w:6 tree branch / w:3 rock
+done
+
+### Snakeskin: what a settlement keeps in its crates, by kind of people
+name: crate_settlers
+  items: w:20 dry rice / w:15 beef jerky / w:10 water / w:10 rope / w:10 nails / w:8 rag / w:6 wood plank / w:5 hammer / w:4 sewing kit / w:4 cooking pot / w:3 lighter / w:3 .22 LR / w:2 hatchet / w:1 lock pick
+done
+
+name: crate_military
+  items: w:20 MRE (meat) / w:12 bandages / w:10 9mm / w:8 7.62 NATO / w:8 00 shot / w:5 first aid kit / w:4 flashlight / w:4 batteries / w:3 9mm AP / w:2 7.62 NATO AP / w:3 rope / w:2 wrench / w:2 shotgun slug
+done
+
+name: crate_faith
+  items: w:20 dry rice / w:12 water / w:10 rag / w:8 aspirin / w:8 bandages / w:6 lighter / w:4 wool blanket / w:4 rope
+done
+
+name: crate_traders
+  items: w:12 batteries / w:10 rope / w:10 tarp / w:10 nails / w:8 scrap metal / w:6 steel bar / w:6 flashlight / w:6 lighter / w:5 MRE (meat) / w:5 tin of red paint / w:4 sewing kit / w:4 5.56 NATO / w:3 hand saw / w:3 whetstone / w:2 permanent marker
+done
+
+name: crate_bandits
+  items: w:15 beef jerky / w:10 9mm / w:8 00 shot / w:6 7.62 NATO / w:6 rag / w:5 lighter / w:4 7.62 NATO incendiary / w:4 lock pick / w:3 bandages / w:2 machete / w:2 dragon's breath
+done
+
+name: crate_nomads
+  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap
+done
+
+name: crate_medics
+  items: w:15 bandages / w:10 aspirin / w:8 codeine / w:6 first aid kit / w:10 water / w:6 rag / w:5 dry rice / w:3 sewing kit
 done

@@ -310,6 +310,8 @@ bool churchyard(Port_ctx &c, Point face, int years, bool ruined)
   return true;
 }
 
+void stock_crates(Port_ctx &c);            // Snakeskin: below
+void lock_door(Port_ctx &c, Point door);
 } // namespace
 
 void Submap::randomize_port(World_terrain* terrain[5])
@@ -489,6 +491,7 @@ void Submap::randomize_port(World_terrain* terrain[5])
     int x, y;
     if (!place_building(c, w, h, rng(0, S - 1), rng(0, S - 1), x, y)) continue;
     Point door = building(c, x, y, w, h, root.x, root.y, kind != 0);
+    bool storeroom = (kind == 0 && !one_in(4));     // a warehouse, usually locked
     for (int k = 0; k < w * h / 6; k++) {
       int ix = rng(x + 1, x + w - 2), iy = rng(y + 1, y + h - 2);
       if (Point(ix, iy) == door) continue;
@@ -501,6 +504,7 @@ void Submap::randomize_port(World_terrain* terrain[5])
       }
     }
     lay_path(c, door, office_door);
+    if (storeroom) lock_door(c, door);
   }
 // 5. Crates stacked on the shore by the piers
   for (int r = 0; r < roots.size(); r++) {
@@ -514,6 +518,7 @@ void Submap::randomize_port(World_terrain* terrain[5])
       n--;
     }
   }
+  stock_crates(c);
 }
 
 // Snakeskin: the ruins where a harbor stood keep its churchyard - the graves
@@ -739,6 +744,56 @@ void scatter_items(Port_ctx &c, int x, int y, const char* group, int chance)
   if (t) c.sm->tiles[x][y].items.push_back(Item(t));
 }
 
+// Snakeskin: the faction kind of the living settlement this submap belongs
+// to (harbor or village block), or -1
+int gen_faction_type()
+{
+  if (!SUBMAP_GEN_MAP) return -1;
+  History &h = SUBMAP_GEN_MAP->history;
+  int s = SUBMAP_GEN_MAP->footprint_settlement(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y);
+  for (int i = 0; s < 0 && i < h.settlements.size(); i++) {
+    if (h.settlements[i].state == SETTLEMENT_ALIVE && h.settlements[i].pos == SUBMAP_GEN_POS) s = i;
+  }
+  if (s < 0 || s >= h.settlements.size() || h.settlements[s].state != SETTLEMENT_ALIVE) return -1;
+  return h.factions[h.settlements[s].faction].type;
+}
+
+// Snakeskin: a settlement's crates hold its goods - what that kind of people
+// keep (crate_<kind> item groups); most have something in them
+void stock_crates(Port_ctx &c)
+{
+  static const char* groups[FACTION_MAX] = { "crate_settlers", "crate_military",
+    "crate_faith", "crate_traders", "crate_bandits", "crate_nomads", "crate_medics" };
+  int ft = gen_faction_type();
+  if (ft < 0 || ft >= FACTION_MAX) return;
+  Item_group* g = ITEM_GROUPS.lookup_name(groups[ft]);
+  if (!g) return;
+  for (int x = 0; x < S; x++) {
+    for (int y = 0; y < S; y++) {
+      Tile &t = c.sm->tiles[x][y];
+      if (!t.furniture.is_real()) continue;
+      std::string fn = t.furniture.get_name();
+      if (fn != "crate" && fn != "tall crate") continue;
+      if (rng(1, 100) > 70) continue;
+      int n = rng(1, fn == "tall crate" ? 4 : 3);
+      for (int k = 0; k < n; k++) {
+        Item_type* it = g->pick_type();
+        if (!it) continue;
+        Item item(it);
+        item.prep_for_generation();
+        t.items.push_back(item);
+      }
+    }
+  }
+}
+
+// Snakeskin: a storeroom's door is kept locked
+void lock_door(Port_ctx &c, Point door)
+{
+  Terrain* locked = TERRAIN.lookup_name("locked door");
+  if (locked && inb(door.x, door.y)) set_ter(c, door.x, door.y, locked);
+}
+
 } // namespace
 
 void Submap::randomize_village(World_terrain* terrain[5])
@@ -918,6 +973,7 @@ void Submap::randomize_village(World_terrain* terrain[5])
     }
     bool windows = (kind != H_SHED && kind != H_HUT && kind != H_WAREHOUSE);
     Point door = building(c, bx, by, w, h, face.x, face.y, windows);
+    if (kind == H_WAREHOUSE && !one_in(4)) lock_door(c, door);   // Snakeskin: storerooms
     if (kind == H_HUT) {               // a hut: a dirt floor, a bedroll's worth
       for (int x = bx + 1; x < bx + w - 1; x++) {
         for (int y = by + 1; y < by + h - 1; y++) set_ter(c, x, y, c.dirt);
@@ -1037,4 +1093,5 @@ void Submap::randomize_village(World_terrain* terrain[5])
     set_ter(c, x, y, (one_in(3) && small_tree) ? small_tree : tree ? tree : c.grass);
     c.used[x][y] = true;
   }
+  stock_crates(c);
 }

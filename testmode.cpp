@@ -495,6 +495,55 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     for (int i = 0; t && i < t->items.size(); i++) ss << " " << t->items[i].get_name() << "x" << t->items[i].count;
     script_note(ss.str());
   }
+// {survey:r}: crates (and what's in them) and locked doors within r tiles;
+// steps you ashore beside the nearest locked door
+  if (cmd == "survey" && player) {
+    int r = std::max(5, atoi(arg.c_str()));
+    int crates = 0, full = 0, locked = 0, best = 99999;
+    Tripoint to(-1, -1, player->pos.z), door(-1, -1, player->pos.z);
+    std::stringstream eg;
+    for (int dx = -r; dx <= r; dx++) {
+      for (int dy = -r; dy <= r; dy++) {
+        Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+        Tile* t = map->get_tile(p);
+        if (!t) continue;
+        if (t->furniture.is_real() && t->furniture.get_name().find("crate") != std::string::npos &&
+            t->furniture.get_name() != "floating crate") {
+          crates++;
+          if (!t->items.empty()) {
+            full++;
+            if (full <= 3) {
+              eg << " [";
+              for (int i = 0; i < t->items.size(); i++) eg << (i ? ", " : "") << t->items[i].get_name();
+              eg << "]";
+            }
+          }
+        }
+        if (t->terrain && t->terrain->name == "locked door") {
+          locked++;
+          for (int k = 0; k < 4; k++) {
+            Tripoint s(p.x + (k == 0) - (k == 1), p.y + (k == 2) - (k == 3), p.z);
+            if (!player->can_move_to(map, s.x, s.y, s.z) || rl_dist(s, player->pos) >= best ||
+                map->has_flag(TF_INDOORS, s)) continue;           // stand outside it
+            best = rl_dist(s, player->pos);
+            to = s;
+            door = p;
+          }
+        }
+      }
+    }
+    std::stringstream ss;
+    ss << "survey: " << crates << " crates, " << full << " with goods," << eg.str() << "; " <<
+          locked << " locked doors";
+    script_note(ss.str());
+    if (to.x >= 0) {
+      aboard = at_helm = false;
+      player->pos = to;
+      add_msg("(test) You're at %d,%d.", to.x, to.y);
+      const char* keys[3][3] = { { "y", "h", "b" }, { "k", ".", "j" }, { "u", "l", "n" } };
+      script_note(std::string("survey: the door is ") + keys[door.x - to.x + 1][door.y - to.y + 1]);
+    }
+  }
 // {wear:n}: your wielded item's condition (-1 ++ .. 4 ..)
   if (cmd == "wear" && player && player->weapon.is_real()) {
     player->weapon.wear = std::max(-1, std::min(4, atoi(arg.c_str())));

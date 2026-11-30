@@ -12,8 +12,11 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - Snakeskin (renamed from "Deadwater" on 2026-11-28; the repo folder is still `Deadwater`, the exe is
   `snakeskin.exe`, save tags are `SNAKESKIN_SAVE` / `SNAKESKIN_HISTORY`, old `DEADWATER_HISTORY` world
   files still load): single-player roguelike (sailing, boat-building, zombies, island factions) forked from
-  Whales/Cataclysm2 (C++, GPLv3, upstream dead since 2016). Repo: `C:\Users\disco\Desktop\Deadwater`,
-  branch `master`. Windows-only build (GDI renderer in `catacurse.cpp`).
+  Whales/Cataclysm2 (C++, GPLv3, upstream dead since 2016). Repo:
+  `C:\Users\disco\Desktop\Deadwater\snakeskin\Deadwater` (moved there 2026-11-29; the outer
+  `Deadwater\.git` is a stale old copy - run git inside `snakeskin\Deadwater`), branch `master`,
+  remote `origin` = https://github.com/martynas23/cataclysm-snakeskin (public). Builds on Windows
+  (GDI, `Makefile.Windows`, `build.bat`) and Linux (SDL2, `Makefile`; see 1).
 - Design target: "OSRS sailing + Feudalism" archipelago sandbox with Dwarf-Fortress-style worldgen/history,
   CDDA-style controls and feel.
 - User directives (treat as hard constraints unless the user reverses them):
@@ -32,7 +35,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   - Visual fidelity matters: use real tileset sprites where they exist; hand-draw (pixel code) where the
     tileset lacks a good sprite (pier, stone wall, boats are tileset-based with procedural shaping).
 - Work style the user expects: implement, build, verify in game with screenshots, commit with
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Keep `HANDOFF.md` changelog appended
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. One folder: work and commit in
+  `snakeskin\Deadwater`, and push to GitHub (`git push`) only when the user asks. Keep `HANDOFF.md` changelog appended
   (optional now that this file exists; update THIS file when architecture changes).
 
 ---

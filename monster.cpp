@@ -248,15 +248,15 @@ void Monster::drop_loot()
     if (n.find("drowned") != std::string::npos) {
       const Loot sea[] = { { "oilskin coat", 12 }, { "sea boots", 15 }, { "sou'wester", 10 },
                            { "fisherman's sweater", 15 }, { "wool socks", 15 } };
-      drop_from(sea, 5, pos);
+      drop_from(sea, sizeof(sea) / sizeof(sea[0]), pos);
     }
     const Loot l[] = { { "rag", 30 }, { "rag", 15 } };
-    drop_from(l, 2, pos);
+    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
     drop_one(pockets, 8, 20, pos);
     if (n == "zombie brute" || n == "horde brute") {
       const Loot b[] = { { "work gloves", 30 }, { "hard hat", 20 },
                          { "steel-toed boots", 20 } };
-      drop_from(b, 3, pos);
+      drop_from(b, sizeof(b) / sizeof(b[0]), pos);
     }
     return;
   }
@@ -267,7 +267,7 @@ void Monster::drop_loot()
                        { "bundle of money", 10 }, { "work gloves", 15 },
                        { "wool socks", 25 }, { "fisherman's sweater", 12 },
                        { "wool hat", 15 }, { "sewing kit", 8 } };
-    drop_from(l, 9, pos);
+    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
     drop_one(tools, 9, 50, pos);
     drop_one(food, 6, 40, pos);
   } else if (n == "guard") {
@@ -275,30 +275,30 @@ void Monster::drop_loot()
                        { "baton", 50 }, { "boots", 70 }, { "cargo pants", 50 },
                        { "jean jacket", 40 }, { "bandages", 40 }, { "water", 40 },
                        { "cap", 30 }, { "ballistic vest", 6 }, { "combat helmet", 5 } };
-    drop_from(l, 11, pos);
+    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
   } else if (n == "militiaman") {
     const Loot l[] = { { "Remington 870", 18 }, { "2-barreled shotgun", 15 }, { "00 shot", 50 },
                        { "jeans", 60 }, { "work gloves", 25 }, { "boots", 50 },
                        { "jean jacket", 30 }, { "wool hat", 20 }, { "bandages", 25 } };
-    drop_from(l, 9, pos);
+    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
   } else if (n == "veteran guard") {
-    const Loot l[] = { { "FN FAL", 22 }, { "Ruger Mini-14", 25 }, { "7.62 NATO", 50 },
+    const Loot l[] = { { "FN FAL", 22 }, { "Ruger Mini-14", 25 }, { "7.62 NATO", 50 }, { "7.62 NATO AP", 12 },
                        { "5.56 NATO", 30 }, { "baton", 40 }, { "combat boots", 30 },
                        { "combat trousers", 25 }, { "ballistic vest", 25 },
                        { "combat helmet", 18 }, { "tactical gloves", 15 }, { "bandages", 50 },
                        { "first aid kit", 10 } };
-    drop_from(l, 12, pos);
+    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
   } else if (n == "bandit" || n == "bandit rifleman") {
     drop_one(blades, 4, 70, pos);
     drop_one(booze, 4, 50, pos);
     const Loot l[] = { { "leather jacket", 40 }, { "bandana", 50 },
                        { "boots", 40 }, { "cargo pants", 40 },
                        { "bundle of money", 30 }, { "bandages", 20 } };
-    drop_from(l, 6, pos);
+    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
     if (n == "bandit rifleman") {
-      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO", 50 }, { "plate carrier", 3 },
+      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO", 50 }, { "7.62 NATO incendiary", 10 }, { "plate carrier", 3 },
                          { "combat boots", 8 } };
-      drop_from(r, 4, pos);
+      drop_from(r, sizeof(r) / sizeof(r[0]), pos);
     }
   }
 }
@@ -732,7 +732,8 @@ int Monster::dodge_roll()
 void Monster::take_damage(Damage_type damtype, int damage, std::string reason,
                           Body_part part)
 {
-  damage -= rng(0, get_armor(damtype));
+// Snakeskin: a bullet's penetration (GAME.hit_armor_divisor, x10) cuts armour
+  damage -= rng(0, get_armor(damtype) * 10 / std::max(1, GAME.hit_armor_divisor));
   take_damage_no_armor(damtype, damage, reason, part);
 }
 

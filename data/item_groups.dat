@@ -208,7 +208,7 @@ done
 # "Civilian" ammo - omit armor-piercing variants.  This is a crazy gun-toting
 # future so other rounds that might be illegal can appear here.
 name: items_ammo_civilian
-  items: w:50 .22 LR / w:50 9mm / w:40 .45 ACP / w:20 .45 JHP / w:15 5.7x28mm / w:40 00 shot / w:20 shotgun slug / w:30 5.56 NATO / w:30 7.62 NATO / w:10 .50 BMG
+  items: w:50 .22 LR / w:50 9mm / w:40 .45 ACP / w:20 .45 JHP / w:15 5.7x28mm / w:40 00 shot / w:20 shotgun slug / w:30 5.56 NATO / w:30 7.62 NATO / w:3 7.62 NATO AP / w:3 5.56 NATO AP / w:2 shotgun slug / w:2 9mm hollow point / w:10 .50 BMG
 done
 
 name: items_handguns

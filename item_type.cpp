@@ -535,6 +535,10 @@ bool Item_type_ammo::handle_data(std::string ident, std::istream &data)
     data >> pellets;
     std::getline(data, junk);
 
+  } else if (ident == "effect:") {
+    std::getline(data, effect);
+    while (!effect.empty() && effect[0] == ' ') effect.erase(0, 1);
+
   } else if (ident != "done") {
     return false;
   }

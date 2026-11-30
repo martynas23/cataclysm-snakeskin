@@ -789,6 +789,17 @@ Ranged_attack Item::get_fired_attack()
 // TODO: Can fired items ever be non-pierce?
   ret.damage       [DAMAGE_PIERCE] = itammo->damage + launcher->damage;
   ret.armor_divisor[DAMAGE_PIERCE] = itammo->armor_pierce;
+// Snakeskin: incendiary rounds burn what they hit and start a fire where
+// they land
+  if (itammo->effect == "incendiary") {
+    ret.damage[DAMAGE_FIRE] = (itammo->pellets > 1) ? 3 : 8;
+    Field_type* fire = FIELDS.lookup_name("fire");
+    if (fire) {
+      ret.target_field.type = fire;
+      ret.target_field.duration = Dice(2, 10, 10);
+      ret.target_field.tiles = Dice(0, 0, 1);
+    }
+  }
 // Snakeskin: a worn gun hits softer and throws its rounds wider
   ret.damage[DAMAGE_PIERCE] = std::max(1, (int)(ret.damage[DAMAGE_PIERCE] *
                                                 condition_damage() + 0.5f));

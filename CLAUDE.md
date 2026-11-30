@@ -933,6 +933,19 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `display_name()`, `get_name_full`, `get_name_definite/indefinite/plural` (so "You wield Old
   Bessie."); `get_name()` stays the item kind for every lookup (qualities, counting, shops).
 
+- Special ammo (items.dat, cloned from the base rounds): `5.56 NATO AP/incendiary/hollow point/
+  match`, `7.62 NATO AP/incendiary/match`, `9mm AP/hollow point`, `.22 LR hollow point`,
+  `dragon's breath` (8 incendiary pellets), plus the old `shotgun slug`. AP: damage x.85, pierce
+  x2; hollow point: damage x1.3, pierce 3-5; match: tighter accuracy dice; incendiary
+  (`Item_type_ammo::effect`): +8 fire damage on a hit (3 a pellet, armour ignored, folded into the
+  hit message) and a fire field where the round stops (`Ranged_attack::target_field`, 2d10+10;
+  water puts it out). Ammo pierce now counts against monsters' armour too
+  (`Monster::take_damage` divides by `GAME.hit_armor_divisor`, set around the projectile hit).
+  Sold on the outfitter tools page: military AP 9mm/5.56/7.62, 7.62 match, slugs; bandits 9mm AP,
+  incendiary 5.56/7.62, 5.56 hollow point, dragon's breath, slugs. Veterans drop 7.62 AP 12%,
+  bandit riflemen 7.62 incendiary 10%; a gun store group carries AP and hollow points.
+  Loot tables now pass `sizeof` lengths (they were hard-coded counts).
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

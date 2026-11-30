@@ -1445,6 +1445,186 @@ ammo
   accuracy: 5d30 - 5
   count: 25
 done
+ammo
+  name: 5.56 NATO AP
+  description:
+    Steel-cored armour-piercing 5.56.  It punches through vests and plate, at some cost to the wound it leaves.
+  done
+  type: 5.56
+  glyph: = white black
+  weight:  9
+  volume: 36
+  damage: 22
+  pierce: 30
+  range: 32
+  accuracy: 1d5 - 1
+  count: 50
+done
+
+ammo
+  name: 5.56 NATO incendiary
+  description:
+    Incendiary 5.56: each round carries a pellet that bursts into flame on impact.
+  done
+  type: 5.56
+  glyph: = ltred black
+  weight:  9
+  volume: 36
+  damage: 23
+  pierce: 15
+  range: 32
+  accuracy: 1d5 - 1
+  count: 50
+  effect: incendiary
+done
+
+ammo
+  name: 5.56 NATO hollow point
+  description:
+    Hollow-point 5.56.  Opens up in flesh for a terrible wound; armour stops it cold.
+  done
+  type: 5.56
+  glyph: = yellow black
+  weight:  9
+  volume: 36
+  damage: 33
+  pierce: 5
+  range: 32
+  accuracy: 1d5 - 1
+  count: 50
+done
+
+ammo
+  name: 5.56 NATO match
+  description:
+    Match-grade 5.56, loaded with care for a marksman: every round flies the same.
+  done
+  type: 5.56
+  glyph: = ltgreen black
+  weight:  9
+  volume: 36
+  damage: 26
+  pierce: 15
+  range: 32
+  accuracy: 1d3 - 1
+  count: 50
+done
+
+ammo
+  name: 7.62 NATO AP
+  description:
+    Armour-piercing 7.62 with a tungsten core.  Little short of a wall stops it.
+  done
+  type: 7.62
+  glyph: = white black
+  weight: 21
+  volume: 40
+  damage: 25
+  pierce: 36
+  range:  32
+  accuracy: 1d8 - 1
+  count: 50
+done
+
+ammo
+  name: 7.62 NATO incendiary
+  description:
+    Incendiary 7.62.  Whatever it hits, it sets alight.
+  done
+  type: 7.62
+  glyph: = ltred black
+  weight: 21
+  volume: 40
+  damage: 27
+  pierce: 18
+  range:  32
+  accuracy: 1d8 - 1
+  count: 50
+  effect: incendiary
+done
+
+ammo
+  name: 7.62 NATO match
+  description:
+    Match-grade 7.62 for long, careful shots.
+  done
+  type: 7.62
+  glyph: = ltgreen black
+  weight: 21
+  volume: 40
+  damage: 30
+  pierce: 18
+  range:  32
+  accuracy: 1d4 - 1
+  count: 50
+done
+
+ammo
+  name: 9mm AP
+  description:
+    Armour-piercing 9mm with a hardened core.
+  done
+  glyph: = white black
+  weight: 16
+  volume: 16
+  type: 9mm
+  damage: 15
+  pierce: 16
+  range:    20
+  accuracy: 2d7 - 2
+  count:   100
+done
+
+ammo
+  name: 9mm hollow point
+  description:
+    Hollow-point 9mm.  Brutal on the unarmoured, useless against a vest.
+  done
+  glyph: = yellow black
+  weight: 16
+  volume: 16
+  type: 9mm
+  damage: 23
+  pierce: 4
+  range:    20
+  accuracy: 2d7 - 2
+  count:   100
+done
+
+ammo
+  name: .22 LR hollow point
+  description:
+    Hollow-point .22 for small game - or people without armour.
+  done
+  glyph: = yellow black
+  weight:  6
+  volume: 12
+  type: .22
+  damage: 13
+  pierce: 3
+  range:  18
+  accuracy: 2d6 - 2
+  count: 100
+done
+
+ammo
+  name: dragon's breath
+  description:
+    A shell of magnesium pellets that leaves the barrel as a gout of fire.
+  done
+  glyph: = ltred black
+  weight: 70
+  volume: 30
+  type: shotgun
+  damage: 3
+  pellets: 8
+  pierce:   5
+  range: 5
+  accuracy: 5d30 - 5
+  count: 25
+  effect: incendiary
+done
+
 
 ammo
   name: shotgun slug

@@ -491,6 +491,7 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     ss << "itemsat " << arg << ":";
     Tile* t = map->get_tile(p);
     if (t && t->furniture.is_real()) ss << " [" << t->furniture.get_name() << "]";
+    if (t && t->field.is_valid()) ss << " {" << t->field.get_name() << "}";
     for (int i = 0; t && i < t->items.size(); i++) ss << " " << t->items[i].get_name() << "x" << t->items[i].count;
     script_note(ss.str());
   }

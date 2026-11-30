@@ -1738,6 +1738,12 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
             entity_hit->absorb_damage(DAMAGE_PIERCE, dam, part_hit);
             hit_armor_divisor = 10;
           }
+// Snakeskin: incendiary rounds burn as well (armour doesn't help)
+          int burn = 0;
+          if (attack.damage[DAMAGE_FIRE] > 0) {
+            burn = rng(attack.damage[DAMAGE_FIRE] / 2, attack.damage[DAMAGE_FIRE]);
+            dam += burn;
+          }
           bool tell = shooter == player || entity_hit->is_player() || player_sees(entity_hit->pos);
           if (!tell) {
             ;                                   // out of sight: nothing to say
@@ -1765,9 +1771,15 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
                     dam);
           }
           if (entity_hit->is_player()) {
-            entity_hit->take_damage_no_armor(DAMAGE_PIERCE, dam, shooter_name, part_hit);
+            entity_hit->take_damage_no_armor(DAMAGE_PIERCE, dam - burn, shooter_name, part_hit);
           } else {
-            entity_hit->take_damage(DAMAGE_PIERCE, dam, shooter_name, part_hit);
+// Snakeskin: the round's penetration counts against their armour too
+            hit_armor_divisor = std::max(1, attack.armor_divisor[DAMAGE_PIERCE]);
+            entity_hit->take_damage(DAMAGE_PIERCE, dam - burn, shooter_name, part_hit);
+            hit_armor_divisor = 10;
+          }
+          if (burn > 0 && !entity_hit->dead) {
+            entity_hit->take_damage_no_armor(DAMAGE_FIRE, burn, shooter_name, part_hit);
           }
         } //for (int i = 0; i < entities_hit.size(); i++)
       } // Sanity check passed

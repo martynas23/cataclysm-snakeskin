@@ -544,6 +544,7 @@ public:
 // Snakeskin: repairing gear (workshop.cpp) and paying a smith (port.cpp)
   int repair_tool_kind(Item &tool);         // 0 guns, 1 blades, 2 the rest; -1 none
   void repair_gear(int kind);
+  void name_item();                          // a with a permanent marker
   void finish_repair();
   void smith_menu(int s);
   int smith_price(Item &it, int s, bool reinforce);

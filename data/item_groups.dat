@@ -26,7 +26,7 @@ name: items_grave
 done
 
 name: items_grave_fresh
-  items: w:10 rag / w:8 gold ring / w:6 bundle of photographs / w:6 bundle of money / w:6 t shirt / w:6 jeans / w:6 boots / w:6 wool sweater / w:6 pocket knife / w:4 cigarettes / w:4 lighter / w:3 hunting knife
+  items: w:10 rag / w:3 permanent marker / w:8 gold ring / w:6 bundle of photographs / w:6 bundle of money / w:6 t shirt / w:6 jeans / w:6 boots / w:6 wool sweater / w:6 pocket knife / w:4 cigarettes / w:4 lighter / w:3 hunting knife
 done
 
 ### Wilderness groups ###
@@ -100,7 +100,7 @@ name: items_cleaning
 done
 
 name: items_factory_tools
-  items: w:1 rope / w:20 hammer / w:30 wrench / w:1 sledgehammer / w:5 steel pipe / w:25 screwdriver / w:5 rag / w:5 dust mask / w:5 work gloves / w:3 nails / w:3 batteries / w:8 crowbar / w:3 bandages / w:2 first aid kit / w:10 flashlight
+  items: w:1 rope / w:4 permanent marker / w:20 hammer / w:30 wrench / w:1 sledgehammer / w:5 steel pipe / w:25 screwdriver / w:5 rag / w:5 dust mask / w:5 work gloves / w:3 nails / w:3 batteries / w:8 crowbar / w:3 bandages / w:2 first aid kit / w:10 flashlight
 done
 
 name: items_hiking_tools
@@ -113,11 +113,11 @@ done
 
 # From the weird consumer items aisle at pharmacies!
 name: items_misc_goods
-  items: w:20 broom / w:4 showerhead / w:4 wrench / w:3 screwdriver / w:16 batteries / w:14 lighter / w:3 cotton gloves / w:6 cotton hat / w:3 dumbbell / w:5 Get What You Need / w:5 Think of England / w:5 Dirty Little Secret / w:8 50 Weeks to Live
+  items: w:20 broom / w:8 permanent marker / w:4 showerhead / w:4 wrench / w:3 screwdriver / w:16 batteries / w:14 lighter / w:3 cotton gloves / w:6 cotton hat / w:3 dumbbell / w:5 Get What You Need / w:5 Think of England / w:5 Dirty Little Secret / w:8 50 Weeks to Live
 done
 
 name: items_behind_counter
-  items: w:5 aspirin / w:20 cigarettes / w:10 batteries / w:15 lighter
+  items: w:5 aspirin / w:6 permanent marker / w:20 cigarettes / w:10 batteries / w:15 lighter
 done
 
 name: items_hard_drugs

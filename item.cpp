@@ -54,6 +54,7 @@ Item::Item(const Item &rhs)
   corpse      = rhs.corpse;
   hp          = rhs.hp;
   wear        = rhs.wear;
+  custom_name = rhs.custom_name;
 // Note lack of UID copy - is this correct?
 
   if (!rhs.contents.empty()) {
@@ -80,6 +81,7 @@ Item& Item::operator=(const Item& rhs)
   corpse      = rhs.corpse;
   hp          = rhs.hp;
   wear        = rhs.wear;
+  custom_name = rhs.custom_name;
 
   contents.clear();
   if (!rhs.contents.empty()) {
@@ -203,12 +205,18 @@ std::string Item::get_name()
   return type->get_name();
 }
 
+std::string Item::display_name()
+{
+  return custom_name.empty() ? get_name() : custom_name;
+}
+
 std::string Item::get_name_indefinite()
 {
 // TODO: Unique items?
   if (!type) {
     return "<c=red>a typeless item<c=/>";
   }
+  if (!custom_name.empty()) return custom_name;
   std::string article = (has_flag(ITEM_FLAG_PLURAL) ? "some" : "a");
   std::stringstream ret;
   ret << article << " ";
@@ -226,6 +234,7 @@ std::string Item::get_name_definite()
   if (!type) {
     return "the typeless items";
   }
+  if (!custom_name.empty()) return custom_name;
   std::stringstream ret;
   ret << "the ";
   if (get_item_class() == ITEM_CLASS_CORPSE && corpse) {
@@ -240,6 +249,7 @@ std::string Item::get_name_plural()
   if (!type) {
     return "typeless items";
   }
+  if (!custom_name.empty()) return custom_name;
   std::stringstream ret;
   if (get_item_class() == ITEM_CLASS_CORPSE && corpse) {
     ret << corpse->get_name() << " ";
@@ -324,7 +334,7 @@ std::string Item::get_name_full()
   if (has_condition()) {
     ret << condition_bar() << " ";
   }
-  ret << get_name();
+  ret << display_name();
   ret << get_contents_suffix();
 
 // Display the number of charges for items that use them
@@ -796,6 +806,9 @@ bool Item::combine_with(const Item& rhs)
   if (type != rhs.get_type()) {
     return false;
   }
+  if (custom_name != rhs.custom_name) {   // Snakeskin: named things stay apart
+    return false;
+  }
   if (contents.size() != rhs.contents.size()) {
     return false;
   }
@@ -1205,6 +1218,9 @@ std::string Item::save_data()
   if (wear != 0) {
     ret << "Wear: " << wear << std::endl;
   }
+  if (!custom_name.empty()) {
+    ret << "Named: " << custom_name << std::endl;
+  }
   ret << "Fire_mode: " << fire_mode << std::endl;
   ret << "UID: " << uid << std::endl;
   if (active != ITEM_ACTIVE_OFF) {
@@ -1285,6 +1301,14 @@ bool Item::load_data(std::istream& data)
     } else if (ident == "wear:") {
       data >> wear;
       std::getline(data, junk);
+
+    } else if (ident == "named:") {
+      std::getline(data, custom_name);
+      while (!custom_name.empty() && custom_name[0] == ' ') custom_name.erase(0, 1);
+      while (!custom_name.empty() && (custom_name[custom_name.size() - 1] == '\r' ||
+                                      custom_name[custom_name.size() - 1] == ' ')) {
+        custom_name.erase(custom_name.size() - 1);
+      }
 
     } else if (ident == "fire_mode:") {
       data >> fire_mode;

@@ -5294,6 +5294,16 @@ clothing
 done
 
 tool
+  name: permanent marker
+  description:
+    A fat black marker that writes on anything and won't wash off.
+  done
+  glyph: , white black
+  weight: 0
+  volume: 1
+done
+
+tool
   name: whetstone
   description:
     A flat, fine-grained stone for putting an edge back on a blade.

@@ -1273,7 +1273,7 @@ void Game::smith_menu(int s)
     ss << "The smith looks over your gear.  You have $" << cash << ".\n\n";
     for (int i = 0; i < gear.size(); i++) {
       ss << "  " << char('a' + i) << ") " << gear[i]->condition_bar(false) << " " <<
-            gear[i]->get_name() << "  -  " << (reinf[i] ? "reinforce, $" : "mend, $") <<
+            gear[i]->display_name() << "  -  " << (reinf[i] ? "reinforce, $" : "mend, $") <<
             smith_price(*gear[i], s, reinf[i]) << "\n";
     }
     ss << "\n  any other key: done";
@@ -1290,7 +1290,7 @@ void Game::smith_menu(int s)
     it.wear = reinf[k] ? -1 : 0;
     add_msg(reinf[k] ? "<c=ltgreen>The smith reinforces your %s for $%d.<c=/>" :
                        "<c=ltgreen>The smith puts your %s back in good order for $%d.<c=/>",
-            it.get_name().c_str(), cost);
+            it.display_name().c_str(), cost);
   }
 }
 

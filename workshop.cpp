@@ -1555,7 +1555,7 @@ void Game::mend_clothing()
     return;
   }
   if (it.wear == -1) {
-    add_msg("Your %s is as good as needle and thread can make it.", it.get_name().c_str());
+    add_msg("Your %s is as good as needle and thread can make it.", it.display_name().c_str());
     return;
   }
   Item_type_clothing* ct = static_cast<Item_type_clothing*>(it.get_type());
@@ -1571,7 +1571,7 @@ void Game::mend_clothing()
   bool reinforce = (it.wear == 0);
   start_work(WORK_MEND, it.get_uid(), player->pos, -1, "",
              reinforce ? 40 : 20,
-             std::string(reinforce ? "reinforcing your " : "mending your ") + it.get_name());
+             std::string(reinforce ? "reinforcing your " : "mending your ") + it.display_name());
 }
 
 // ---- Repairing gear yourself: a with a screwdriver (guns), a whetstone
@@ -1611,7 +1611,7 @@ void Game::repair_gear(int kind)
   if (!pick.is_real()) return;
   Item* it = player->ref_item_uid(pick.get_uid());
   if (!it) return;
-  std::string name = it->get_name();
+  std::string name = it->display_name();
   if (repair_kind_of(*it) != kind) {
     add_msg("You can't fix %s with a %s.", it->get_name_indefinite().c_str(), REPAIR_TOOL[kind]);
     return;
@@ -1684,7 +1684,7 @@ void Game::finish_repair()
   if (!it || work.part.size() < 2) return;
   int kind = work.part[0] - '0';
   std::string mat = work.part.substr(2);
-  std::string name = it->get_name();
+  std::string name = it->display_name();
   if (mat == "donor") {
     if (!player->ref_item_uid(work.cell)) {
       add_msg("The gun you meant to strip for parts is gone.");
@@ -1727,6 +1727,30 @@ void Game::finish_repair()
   }
 }
 
+// ---- A permanent marker: write a name on anything you carry.  It's called
+// that in your lists and in what happens to it.  Write nothing to rub it off.
+void Game::name_item()
+{
+  Item pick = player->inventory_single("Write a name on what?");
+  if (!pick.is_real()) return;
+  Item* it = player->ref_item_uid(pick.get_uid());
+  if (!it) return;
+  std::string was = it->display_name();
+  std::string nn = string_edit_popup(it->custom_name, "Name your %s:", it->get_name().c_str());
+  while (!nn.empty() && nn[0] == ' ') nn.erase(0, 1);
+  while (!nn.empty() && nn[nn.size() - 1] == ' ') nn.erase(nn.size() - 1);
+  if (nn.size() > 40) nn = nn.substr(0, 40);
+  if (nn == it->custom_name) return;
+  if (nn.empty()) {
+    it->custom_name.clear();
+    add_msg("You scrub the name off your %s.", it->get_name().c_str());
+  } else {
+    it->custom_name = nn;
+    add_msg("You write \"%s\" on your %s.", nn.c_str(), was.c_str());
+  }
+  player->use_ap(100);
+}
+
 void Game::finish_mend()
 {
   Item* it = player->ref_item_uid(work.index);
@@ -1746,12 +1770,12 @@ void Game::finish_mend()
   chance = std::max(5, chance);
   if (rng(1, 100) <= chance) {
     it->wear--;
-    add_msg(reinforce ? "You reinforce your %s." : "You mend your %s.", it->get_name().c_str());
+    add_msg(reinforce ? "You reinforce your %s." : "You mend your %s.", it->display_name().c_str());
     player->practice_skill(SKILL_SURVIVAL, reinforce ? 8 : 5);
   } else if (!reinforce && one_in(6) && it->wear < 4) {
     it->wear++;
     add_msg("<c=yellow>The patch tears loose and takes more of your %s with it.<c=/>",
-            it->get_name().c_str());
+            it->display_name().c_str());
   } else {
     add_msg("The patch on your %s won't hold.", it->get_name().c_str());
   }

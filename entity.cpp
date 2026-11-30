@@ -1673,7 +1673,7 @@ void Entity::apply_item_uid(int uid)
   if (powered->real) {
     if (it->charges == 0 && it->subcharges == 0) {
       if (is_you()) {
-        GAME.add_msg("Your %s has no charges.", it->get_name().c_str());
+        GAME.add_msg("Your %s has no charges.", it->display_name().c_str());
       }
       return;
     }
@@ -2529,7 +2529,7 @@ void Entity::attack(Entity* target)
   if (attacker_is_you && weapon.is_real() && weapon.has_condition() &&
       weapon.wear < 4 && one_in(120)) {
     weapon.wear++;
-    GAME.add_msg("<c=yellow>Your %s takes some damage.<c=/>", weapon.get_name().c_str());
+    GAME.add_msg("<c=yellow>Your %s takes some damage.<c=/>", weapon.display_name().c_str());
   }
 
 // Construct a message about the attack, if the player can see it.
@@ -2676,7 +2676,7 @@ Ranged_attack Entity::fire_weapon()
   use_ap( weapon.time_to_fire() );
   if (is_player() && weapon.wear < 4 && one_in(250)) {   // guns wear with use
     weapon.wear++;
-    GAME.add_msg("<c=yellow>Your %s is getting worn.<c=/>", weapon.get_name().c_str());
+    GAME.add_msg("<c=yellow>Your %s is getting worn.<c=/>", weapon.display_name().c_str());
   }
   return ret;
 }

@@ -46,7 +46,12 @@ public:
   Item_type* get_type() const;
 
   int get_uid();
-  void new_uid();   // Snakeskin: one taken off a stack is an item of its own
+  void new_uid();
+// Snakeskin: a name you wrote on it with a marker; shown in lists and
+// messages (get_name_full / definite / indefinite / plural, display_name).
+// get_name() stays the kind of thing, for everything the game looks up.
+  std::string custom_name;
+  std::string display_name();   // Snakeskin: one taken off a stack is an item of its own
 
   glyph top_glyph();
 // The formal, unique data name

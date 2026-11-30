@@ -674,7 +674,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
           add_msg("Nothing to smash there.");
         } else {
           std::string was = map->get_name(sm);
-          map->smash(sm, player->std_attack().roll_damage());
+// Snakeskin: your strength counts as well as your weapon (trees, boulders)
+          Attack satt = player->std_attack();
+          satt.adjust_with_stats(player->stats);
+          map->smash(sm, satt.roll_damage());
           if (map->get_name(sm) != was) {
             add_msg("You smash the %s to pieces.", was.c_str());
           } else {
@@ -875,6 +878,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
       }
       if (it.is_real() && it.get_name() == "splint") {
         apply_splint();
+        break;
+      }
+      if (it.is_real() && it.get_name() == "permanent marker") {
+        name_item();
         break;
       }
       if (it.is_real() && repair_tool_kind(it) >= 0) {   // screwdriver, whetstone, hammer
@@ -1304,7 +1311,7 @@ void Game::complete_player_activity()
         debugmsg("Completed reload, but the item wasn't there!");
         return;
       }
-      add_msg("You reload your %s.", reloaded->get_name().c_str());
+      add_msg("You reload your %s.", reloaded->display_name().c_str());
       reloaded->reload(player, act->secondary_item_uid);
     } break;
 

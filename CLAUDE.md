@@ -921,6 +921,18 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   nearest tile it left (before: contents stayed behind, piles vanished into it). Test commands
   `{furn:name,dx,dy}`, `{itemsat:dx,dy}`.
 
+- Smashing (`s`) uses your weapon and strength (`std_attack` + `adjust_with_stats`). Trees
+  (tree/pine 80 hp, old oak 150, fruit trees 70; armour bash 2d6+10..14, cut 1d6+4..7, pierce 60)
+  fall to a `stump` and drop a log or two and branches; stumps (60) to dirt; boulders (300, bash
+  2d6+16, cut/pierce 60: a sledgehammer) to rubble and rocks; heather and fungal trees too. Fists
+  do nothing to a tree; a large axe takes ~15 blows, a hatchet many more. `e` still fells trees
+  properly (the chop job).
+- Naming things: a `permanent marker` (tool; misc goods, behind counters, factory tools, house
+  drawers) - `a` with it, pick an item, write a name (empty scrubs it off; 40 chars).
+  `Item::custom_name` (saved as `Named:`, copied with the item, keeps it from stacking) is shown by
+  `display_name()`, `get_name_full`, `get_name_definite/indefinite/plural` (so "You wield Old
+  Bessie."); `get_name()` stays the item kind for every lookup (qualities, counting, shops).
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

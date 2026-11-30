@@ -833,13 +833,13 @@ void Player::absorb_damage(Damage_type damtype, int &damage, Body_part part)
   Item &it = items_worn[pick];
   if (it.wear == -1) {
     it.wear = 0;                              // the reinforcing takes it first
-    GAME.add_msg("<c=yellow>The reinforcing on your %s gives way.<c=/>", it.get_name().c_str());
+    GAME.add_msg("<c=yellow>The reinforcing on your %s gives way.<c=/>", it.display_name().c_str());
   } else if (it.wear >= 4) {
-    GAME.add_msg("<c=ltred>Your %s falls apart.<c=/>", it.get_name().c_str());
+    GAME.add_msg("<c=ltred>Your %s falls apart.<c=/>", it.display_name().c_str());
     items_worn.erase(items_worn.begin() + pick);
   } else {
     it.wear++;
-    GAME.add_msg("<c=yellow>Your %s %s %s.<c=/>", it.get_name().c_str(),
+    GAME.add_msg("<c=yellow>Your %s %s %s.<c=/>", it.display_name().c_str(),
                  it.has_flag(ITEM_FLAG_PLURAL) ? "are" : "is", it.wear_word().c_str());
   }
 }

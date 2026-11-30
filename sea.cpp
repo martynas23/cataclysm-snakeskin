@@ -152,7 +152,7 @@ void Game::sea_encounter()
   int owner = merchant_owner(here);
   int w_merchant = (owner == -1) ? 0 : bandit ? 30 : 10;
   int w_patrol = (patrol_faction == -1) ? 0 : 35;
-  int w_flot = 16;
+  int w_flot = 5;                     // Snakeskin: a lone crate is a rare find
 // Snakeskin: the quieter things that happen at sea
   int w_castaway = 8, w_bottle = 7, w_derelict = 8, w_shoal = 8,
       w_fog = (fog_left > 0 ? 0 : 8), w_beast = 5, w_trader = 7;
@@ -200,8 +200,8 @@ void Game::sea_encounter()
     Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
     Tripoint c = find_sea_spot(6, 9);
     if (c.x == -1 || !crate) return;
-    int made = 0;
-    for (int i = 0; i < rng(2, 4) * 3 && made < 4; i++) {
+    int made = 0, want = rng(1, 2);      // Snakeskin: was 2-4
+    for (int i = 0; i < 12 && made < want; i++) {
       Tripoint p(c.x + rng(-2, 2), c.y + rng(-2, 2), c.z);
       if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) ||
           entities.entity_at(p) || boat_occupies(p)) continue;
@@ -477,15 +477,26 @@ void Game::haul_flotsam()
             "away.");
     return;
   }
-  if (one_in(7)) {
+  if (one_in(5)) {
     add_msg("It isn't a crate. It's the swollen body of whoever was on the "
             "raft. You push it away with the boathook.");
+    return;
+  }
+// Snakeskin: most of what floats is worthless by the time you reach it, and
+// what's left is mostly cheap
+  if (rng(1, 100) <= 40) {
+    const char* junk[] = { "It's stove in and full of seawater - nothing worth keeping.",
+                           "Waterlogged rubbish. You let it drift.",
+                           "Rotten fish and broken glass. You push it off with the boathook." };
+    add_msg("%s", junk[rng(0, 2)]);
     return;
   }
   const char* goods[] = { "salvage", "food", "fuel", "medical supplies",
                           "liquor" };
   int values[] = { 60, 40, 80, 120, 90 };
-  int k = rng(0, 4);
+  const int weight[] = { 40, 30, 15, 5, 10 };
+  int k = 0, r = rng(1, 100);
+  while (k < 4 && (r -= weight[k]) > 0) k++;
   Contract c;
   c.cargo = goods[k];
   c.crates = 1;

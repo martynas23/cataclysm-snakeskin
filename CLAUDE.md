@@ -963,6 +963,11 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   crates/goods/locked doors and puts you outside the nearest locked door (logs its direction);
   wait a turn after it before working (the map re-centres).
 
+- Flotsam (2026-11-30, sea.cpp): a lone floating crate is sea-encounter weight 5 (was 16); a
+  wreck leaves 1-2 crates (was 2-4). Hauling one (`haul_flotsam`): 1 in 5 a body, then 40% junk
+  (nothing), else salvage 40 / food 30 / fuel 15 / liquor 10 / medical 5 (was even odds).
+  Measured by script: 3 of 9 hooked crates were worth keeping.
+
 ### 6.23 People you know, quest givers (2026-11-29)
 - `Quest::giver_uid`: the islander you took it from (offer_quest/first-boat quest); the quest's
   `giver_name` is that person's own name (`Game::person`). Not tied to hand-in: anyone of the

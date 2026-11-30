@@ -284,7 +284,10 @@ void Game::body_tick()
                   season_offset(time) * 0.6f - 2.0f;
   bool fire = near_fire();       // hearth.cpp: an open fire, or a stove heating the room
   int rain = 0;
-  if (!indoors) {
+// Snakeskin: a canvas canopy on deck keeps the rain off you aboard (not the
+// spray in rough water)
+  bool canopy = aboard && boat.exists && boat_part_count("canopy") > 0;
+  if (!indoors && !canopy) {
     switch (w) {
       case WEATHER_DRIZZLE:  rain = 1; break;
       case WEATHER_RAIN:     rain = 3; break;
@@ -310,7 +313,7 @@ void Game::body_tick()
     } else if (wet_in > 0) {
       body_wet[p] = std::min(100, body_wet[p] + wet_in);
     } else if (body_wet[p] > 0) {
-      int d = 1 + (air > 22 ? 1 : 0) + (indoors ? 1 : 0) + (fire ? 3 : 0);
+      int d = 1 + (air > 22 ? 1 : 0) + ((indoors || canopy) ? 1 : 0) + (fire ? 3 : 0);
       body_wet[p] = std::max(0, body_wet[p] - d);
     }
 // What this part feels

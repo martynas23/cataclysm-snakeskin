@@ -451,6 +451,22 @@ const Ware TOOLS[] = {
 };
 const int NUM_TOOLS = sizeof(TOOLS) / sizeof(TOOLS[0]);
 
+// Snakeskin: what an outfitter of this kind of faction asks for one of
+// `item` (either page), or -1 if they don't stock it
+int outfitter_price(const std::string &item, int faction_type)
+{
+  for (int pass = 0; pass < 2; pass++) {
+    const Ware* list = pass == 0 ? WARES : TOOLS;
+    int n = pass == 0 ? NUM_WARES : NUM_TOOLS;
+    for (int i = 0; i < n; i++) {
+      if (item != list[i].item) continue;
+      if (list[i].faction_mask && !(list[i].faction_mask & (1 << faction_type))) return -1;
+      return ware_price(list[i], Faction_type(faction_type));
+    }
+  }
+  return -1;
+}
+
 // Snakeskin: the outfitter's second page (Tab): clothes for the weather
 const Ware CLOTHES[] = {
   { "t shirt",         5, 0 }, { "wool sweater",   30, 0 },

@@ -485,6 +485,9 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
                                      player->pos.y + atoi(a[2].c_str()), player->pos.z));
     }
   }
+  if (cmd == "raid" && player) {           // {raid}: the nearest gang sends a boat
+    script_note(send_raiders(-1) ? "raid: sent" : "raid: none");
+  }
   if (cmd == "emblems") {               // every motif, then a screenshot
     erase();
     refresh();

@@ -5,6 +5,7 @@
 #include "rng.h"
 #include "item_type.h"
 #include <sstream>
+#include <list>
 
 /* Snakeskin: quests from islanders.
  *
@@ -196,7 +197,7 @@ static std::string fetch_noun(const std::string &t, int n)
 {
   if (n <= 1) return t;
   if (t == "tree branch") return "tree branches";
-  if (t == "wood plank" || t == "rope" || t == "rag" || t == "lighter") return t + "s";
+  if (t == "wood plank" || t == "rope" || t == "rag" || t == "lighter" || t == "rock") return t + "s";
   return t;
 }
 
@@ -292,7 +293,7 @@ bool Game::make_quest(int s, Quest &q, int pref)
     return make_gang_quest(s, q);
   }
 // pref: 0 anything, 1 a job at sea, 2 a job on this island
-  int threat = h.island_threat(here.island);
+  int threat = island_zombies(here.island) >= 8 ? 1 : 0;   // Snakeskin: real dead, not lore
   std::vector<int> kinds;
   if (pref != 2) {
     if (lair != -1 && lair_d <= 60) kinds.push_back(QUEST_BOUNTY);
@@ -559,8 +560,54 @@ void Game::talk_to_islander(Entity* ent)
   }
 }
 
+int outfitter_price(const std::string &item, int faction_type);   // market.cpp
+
+// Snakeskin: the dead on an island - those still waiting in its spawns and
+// those walking the loaded map
+int Game::island_zombies(int island)
+{
+  if (!worldmap || island < 0) return 0;
+  int n = 0;
+  std::vector<Point> pts = worldmap->get_island_points(island);
+  for (int i = 0; i < pts.size(); i++) {
+    std::vector<Monster_spawn>* sp = worldmap->get_spawns(pts[i].x, pts[i].y);
+    for (int k = 0; sp && k < sp->size(); k++) {
+      if ((*sp)[k].genus && (*sp)[k].genus->name == "zombies") n += (*sp)[k].population;
+    }
+  }
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (!e->is_monster() || e->dead) continue;
+    Monster* m = static_cast<Monster*>(e);
+    if (!m->type || !m->type->genus || m->type->genus->name != "zombies") continue;
+    Tripoint a = to_absolute(e->pos);
+    if (worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE) == island) n++;
+  }
+  return n;
+}
+
+// Woods or mangroves somewhere on it: branches lying about, trees to fell
+bool Game::island_wooded(int island)
+{
+  if (!worldmap || island < 0) return false;
+  std::vector<Point> pts = worldmap->get_island_points(island);
+  int woods = 0;
+  for (int i = 0; i < pts.size(); i++) {
+    Worldmap_tile* t = worldmap->get_tile(pts[i].x, pts[i].y);
+    if (!t || !t->terrain) continue;
+    const std::string &n = t->terrain->name;
+    if (n == "forest" || n == "deep forest" || n == "pine woods" || n == "wild orchard" ||
+        n == "mangrove" || n == "burnt woods" || n == "mushroom forest") {
+      woods++;
+    }
+  }
+  return woods >= 2;
+}
+
 // Snakeskin: your first boat.  Whoever you ask has an old skiff going
-// spare, and a job on this island they'll trade it for.
+// spare, and a job on this island they'll trade it for - one you can
+// actually do here, with what the island has and what you can afford.
 bool Game::make_first_boat_quest(int s, Quest &q)
 {
   History &h = worldmap->history;
@@ -574,11 +621,25 @@ bool Game::make_first_boat_quest(int s, Quest &q)
   q.xp = 60;
   q.standing = 10;
   q.deadline = 0;
-  int threat = h.island_threat(here.island);
+  int ft = h.factions[here.faction].type;
+  int dead = island_zombies(here.island);
+  bool wooded = island_wooded(here.island);
+  struct Afford {
+    int ft, cash;
+    bool operator()(const char* item, int n) const {
+      int p = outfitter_price(item, ft);
+      return p > 0 && cash >= p * n;
+    }
+  } afford = { ft, cash };
+  bool axe = best_quality("chopping") >= 2 || afford("hatchet", 1);
   std::vector<int> kinds;
-  kinds.push_back(0); kinds.push_back(1); kinds.push_back(2); kinds.push_back(3);
-  kinds.push_back(4);
-  if (threat > 0) { kinds.push_back(5); kinds.push_back(5); }
+  if (afford("wood plank", 6) || (wooded && axe)) kinds.push_back(0);
+  if (afford("rope", 3) || afford("rag", 18) || wooded) kinds.push_back(1);
+  if (afford("bandages", 10) || afford("rag", 15)) kinds.push_back(2);
+  if (afford("beef jerky", 14)) kinds.push_back(3);
+  if (wooded) kinds.push_back(4);
+  if (dead >= 6) { kinds.push_back(5); kinds.push_back(5); }
+  kinds.push_back(6);                      // stones off the beach: always
   int k = kinds[rng(0, kinds.size() - 1)];
   switch (k) {
     case 0:
@@ -610,8 +671,14 @@ bool Game::make_first_boat_quest(int s, Quest &q)
                 "Bring me 8 tree branches - there's timber all over the "
                 "island - and the skiff on the beach is yours.";
       break;
+    case 6:
+      q.type = QUEST_FETCH; q.target = "rock"; q.need = 10;
+      q.pitch = "My nets keep lifting off the bottom. Bring me 10 rocks for "
+                "sinkers - the beach is covered in them - and the old skiff's "
+                "yours.";
+      break;
     default:
-      q.type = QUEST_CULL; q.target = "zombie"; q.need = rng(2, 3);
+      q.type = QUEST_CULL; q.target = "zombie"; q.need = std::min(3, std::max(1, dead / 2));
       q.pitch = "The dead keep coming over the fence at night. Put down " +
                 num(q.need) + " of them and you can have my old skiff - I'm "
                 "too old to row her anyway.";

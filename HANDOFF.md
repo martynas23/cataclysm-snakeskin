@@ -624,3 +624,12 @@ Build in playable milestones, test each one with drive.ps1 screenshots, show me 
 - Opening messages fit your start instead of "the clothes on your back".
 - emblem.cpp: seeded pixel-art medallions per faction (rim, glossy field, pattern, motif by
   kind), on legends pages, start picker, role screen and load screen.
+
+## 2026-11-30 - Playtest fixes (second round)
+
+- Gate guards scale with population; starter quests only offer what the island and your
+  purse allow (rocks off the beach always work); real zombie counts drive culls.
+- Villages are laid out after the coast is shaped, so the sea no longer floods streets.
+- Canvas canopy deck part keeps rain off; part keys never clash with movement.
+- Held keys can't dismiss prompts; raiders come as a real bandit boat from off-screen,
+  luggers and cutters sail in; x looks past the zoomed view; charts/port text fixed.

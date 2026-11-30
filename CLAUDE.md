@@ -1082,6 +1082,46 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   the role screen and the load screen. `emblem_description` -> "a white fish on pale teal".
   Test `{emblems:k,copies}` screenshots every motif (emblems.png) at k pixels per grid square.
 
+### 6.25 Playtest fixes, 2026-11-30 (second round)
+
+- **Gate guards scale with population** (port_gen.cpp `wall_settlement`): 2 per gate from 150
+  people, 1 below that, and under 40 only every other gate has one. Each walled side of every
+  village/port submap has a gate, so a hamlet used to get a crowd of guards.
+- **Starter (skiff) quests are always doable** (`make_first_boat_quest`): each kind is offered only
+  if it can be done here - planks: afford 6 or (island wooded and an axe/afford a hatchet); rope:
+  afford 3 or 18 rags, or wooded; bandages: afford 10 or 15 rags; jerky: afford 14; branches:
+  wooded; zombies: >= 6 actually on the island. "10 rocks from the beach" is always possible and
+  always in the pool. Helpers `Game::island_zombies(island)` (spawns on its tiles + loaded live
+  zombies) and `island_wooded(island)` (>= 2 forest/woods/orchard/mangrove tiles);
+  `outfitter_price(item, faction_type)` in market.cpp (-1 if not stocked). Regular quests and the
+  harbor header ("quiet / troubled by the dead / half overrun") use real zombie counts too.
+- **Villages laid out after the coast**: `Submap::generate` now runs the adjacency maps (a sea
+  neighbour reshaping the shore) *before* randomize_port/randomize_village/ruin_churchyard/
+  wall_settlement, so layouts work around the water instead of having pools carved into finished
+  streets and churchyards. Sectors already cached on disk keep the old shapes.
+- **Boat gallery removed** (the G "all hulls" screen in the deck editor and `boat_gallery()`).
+- **Canvas canopy** deck part (`canopy`, item "canvas canopy", recipe tarp + 3 planks + nails or
+  rope, sprite vp_roof, yard $60): aboard, rain/snow don't wet you (spray in rough water still
+  does) and you dry as if indoors (climate.cpp). Part keys are `PART_KEYS` = "acdefgimoprstvwz" -
+  never a move key (the bunk used to be on h, which moved the cursor instead).
+- **Held keys don't answer prompts** (window.cpp `deliberate_key`, used by popup_getkey and
+  query_yn): flushes, drops keys in the first 0.4 s and any key still auto-repeating (< 200 ms
+  apart). SCRIPT_MODE skips it.
+- **Moving encounters sail in from off-screen**: `find_sea_spot_offscreen()` picks water 2-10 cells
+  past the view's edge (view_cells, so zoom counts) and out of sight; patrol cutters and merchant
+  luggers spawn there (`spawn_sea_monster_offscreen`), luggers steer for you until they've hailed
+  (within 40), vanish only past 50. Raiders are now a real bandit ship (`send_raiders(fac)`:
+  `spawn_ship(SHIP_BANDIT, nearest lair)` - a skiff hull, rifleman + bandit, boards you via the
+  ships code) instead of the 1-tile "raider skiff" monster (still defined; nothing spawns it).
+  `spawn_ship` itself now spawns past max(sight, half the view). Drowned still surface close.
+  Test `{raid:1}`.
+- **Look (x) beyond the zoomed view**: the cursor roams as far as the view would show at the
+  smallest zoom (12 px) and the tiles view pans to follow it (`SCRIPT_VIEW` set while looking,
+  restored by a guard). Text mode doesn't pan (Map::draw computes sight from its centre).
+- **Port screen `put()` uses the window width** (was 80 columns: "117 l", cut-off header). Charts
+  menu prices line up after the longest offer.
+- **Start menu wipes the screen** each time it's drawn (leaving the load screen left its chart).
+
 ---
 
 ## 7. Keybindings (data/keybindings.txt)

@@ -568,6 +568,7 @@ void Submap::wall_settlement(World_terrain* terrain[5])
 // people, stone (and a second pair of guards at each gate) at defense 40+
 // or 500 people
   bool towers = false;
+  int pop = 1000;                        // unknown: guard it fully
   if (SUBMAP_GEN_MAP) {
     History &h = SUBMAP_GEN_MAP->history;
     int s = SUBMAP_GEN_MAP->footprint_settlement(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y);
@@ -576,6 +577,7 @@ void Submap::wall_settlement(World_terrain* terrain[5])
     }
     if (s >= 0 && s < h.settlements.size()) {
       Hist_settlement &set = h.settlements[s];
+      pop = set.population;
       Terrain* palisade = TERRAIN.lookup_name("log palisade");
       Terrain* stone = TERRAIN.lookup_name("stone wall");
       if ((set.defense >= 40 || set.population >= 500) && stone) {
@@ -605,14 +607,17 @@ void Submap::wall_settlement(World_terrain* terrain[5])
       t.set_terrain(fence);
       t.furniture = Furniture();
     }
-// Posts just inside the gate, one each side
+// Posts just inside the gate, one each side.  Snakeskin: a hamlet can't
+// spare that many - under 150 people one guard a gate, under 40 only every
+// other gate has one
+    if (pop < 40 && (dir + SUBMAP_GEN_POS.x + SUBMAP_GEN_POS.y) % 2 == 1) continue;
     int in = 2;
     int ax = (dir == 2) ? S - 1 - in : (dir == 4) ? in : S / 2 - 2;
     int ay = (dir == 1) ? in : (dir == 3) ? S - 1 - in : S / 2 - 2;
     int bx = (dir == 2 || dir == 4) ? ax : S / 2 + 2;
     int by = (dir == 1 || dir == 3) ? ay : S / 2 + 2;
     guard_posts.push_back(Point(ax, ay));
-    guard_posts.push_back(Point(bx, by));
+    if (pop >= 150) guard_posts.push_back(Point(bx, by));
     if (towers) {                          // a second pair, further in
       int ix = (dir == 2) ? -2 : (dir == 4) ? 2 : 0, iy = (dir == 1) ? 2 : (dir == 3) ? -2 : 0;
       guard_posts.push_back(Point(ax + ix, ay + iy));

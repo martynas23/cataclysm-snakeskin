@@ -5059,6 +5059,18 @@ weapon
   bash: 2
 done
 
+weapon
+  name: canvas canopy
+  description:
+    A tarp stretched over a frame of planks, to rig over a square of deck.
+    Under it you stay dry when it rains.  Fit it with B.
+  done
+  glyph: ^ ltgray black
+  weight: 40
+  volume: 80
+  bash: 2
+done
+
 # Snakeskin: hull paint (apply at your boat)
 tool
   name: tin of red paint

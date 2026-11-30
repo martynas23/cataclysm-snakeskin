@@ -66,7 +66,7 @@ int Game::merchant_owner(Point here)
 
 bool Game::spawn_merchant(int faction)
 {
-  if (!spawn_sea_monster("merchant lugger", 7, 10)) return false;
+  if (!spawn_sea_monster_offscreen("merchant lugger")) return false;   // she sails in
   merchant_faction[last_sea_spawn] = faction;
   return true;
 }
@@ -79,7 +79,7 @@ void Game::merchant_tick(Entity* ent, int d, bool &gone)
   int mf = merchant_faction.count(ent->uid) ? merchant_faction[ent->uid] : -1;
   bool flee = (home_kind() == FACTION_BANDITS) ||
               (ent->is_monster() && static_cast<Monster*>(ent)->angry);
-  if (d > 30 && one_in(30)) {
+  if (d > 50 && one_in(30)) {
     gone = true;               // hull down over the horizon
     return;
   }
@@ -94,7 +94,7 @@ void Game::merchant_tick(Entity* ent, int d, bool &gone)
                            boat_occupies(p) || map->get_name(p) == "reef")) {
           continue;
         }
-        bool hail = !flee && aboard && !merchant_met.count(ent->uid) && d <= 12;
+        bool hail = !flee && aboard && !merchant_met.count(ent->uid) && d <= 40;   // she comes to you
         int score = flee && d <= 14 ? rl_dist(p, player->pos) * 10 :
                     hail ? -hull_distance(p) * 10 : rng(0, 10);
         if (score > best_score) { best_score = score; best = p; }

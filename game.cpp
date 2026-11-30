@@ -379,6 +379,13 @@ bool Game::starting_menu()
   int current_world = -1;
 
   while (true) {
+    {                         // Snakeskin: wipe whatever screen we came back from
+      int xd, yd;
+      get_screen_dims(xd, yd);
+      Window blank(0, 0, xd, yd);
+      blank.clear();
+      blank.refresh();
+    }
     i_menu.draw(&w_menu);
     w_menu.refresh();
     long ch = input();
@@ -3204,11 +3211,34 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
 
 // x / X / ;: move a cursor over anything in view and see what it is.  With
 // x, Enter on a tile next to you does what examining always did.
+extern Tripoint SCRIPT_VIEW;         // tiles.cpp: absolute view centre, or x < 0
+
+// Snakeskin: while looking, the view follows the cursor; put it back after
+struct Look_view_guard
+{
+  Tripoint old;
+  Look_view_guard() : old(SCRIPT_VIEW) { }
+  ~Look_view_guard() { SCRIPT_VIEW = old; }
+};
+
 void Game::look_around(bool examine, bool talk)
 {
   if (!player || !map || !w_map) {
     return;
   }
+  Look_view_guard view_guard;
+// Snakeskin: the cursor goes as far as the view would show zoomed all the
+// way out, and the view pans to follow it
+  int far_cols, far_rows;
+  view_cells(far_cols, far_rows);
+  if (TILES_MODE && tiles_ready()) {
+    int fw, fh;
+    get_font_size(fw, fh);
+    far_cols = std::max(far_cols, w_map->sizex() * fw / 12);
+    far_rows = std::max(far_rows, w_map->sizey() * fh / 12);
+  }
+  Tripoint vc = player->pos;           // the view's centre
+  bool panned = false;
   Tripoint cur = player->pos;
   int range = player->sight_range(get_light_level());
   int target_index = -1;
@@ -3249,11 +3279,23 @@ void Game::look_around(bool examine, bool talk)
   while (true) {
     int cols, rows;
     view_cells(cols, rows);
-    int minx = player->pos.x - cols / 2, miny = player->pos.y - rows / 2;
+    int minx = player->pos.x - far_cols / 2, miny = player->pos.y - far_rows / 2;
     if (cur.x < minx) cur.x = minx;
     if (cur.y < miny) cur.y = miny;
-    if (cur.x >= minx + cols) cur.x = minx + cols - 1;
-    if (cur.y >= miny + rows) cur.y = miny + rows - 1;
+    if (cur.x >= minx + far_cols) cur.x = minx + far_cols - 1;
+    if (cur.y >= miny + far_rows) cur.y = miny + far_rows - 1;
+// Pan just enough to keep the cursor a couple of cells inside the view
+// (tiles only: the text map works out what you see from its centre)
+    int mx = std::min(2, cols / 4), my = std::min(2, rows / 4);
+    if (!(TILES_MODE && tiles_ready())) mx = my = -10000;
+    if (cur.x < vc.x - cols / 2 + mx) vc.x = cur.x + cols / 2 - mx;
+    if (cur.x > vc.x + (cols - 1) / 2 - mx) vc.x = cur.x - (cols - 1) / 2 + mx;
+    if (cur.y < vc.y - rows / 2 + my) vc.y = cur.y + rows / 2 - my;
+    if (cur.y > vc.y + (rows - 1) / 2 - my) vc.y = cur.y - (rows - 1) / 2 + my;
+    panned = panned || !(vc == player->pos);
+    if (panned) {
+      SCRIPT_VIEW = to_absolute(vc);
+    }
 
     bool tiles = (TILES_MODE && tiles_ready());
     if (tiles) {
@@ -3289,7 +3331,7 @@ void Game::look_around(bool examine, bool talk)
     keys += "  Esc: done<c=/>";
     lines.push_back(keys);
     int h = lines.size() + 1;
-    int top = (cur.y >= player->pos.y) ? 0 : w_map->sizey() - h;
+    int top = (cur.y >= vc.y) ? 0 : w_map->sizey() - h;
     w_map->clear_area(0, top, w_map->sizex() - 1, top + h - 1);
     for (int i = 0; i < lines.size(); i++) {
       w_map->putstr_n(1, top + i + (top == 0 ? 0 : 1), c_ltgray, c_black,
@@ -3306,8 +3348,9 @@ void Game::look_around(bool examine, bool talk)
       for (std::list<Entity*>::iterator it = entities.instances.begin();
            it != entities.instances.end(); it++) {
         Entity* e = *it;
-        if (e != player && e->pos.z == player->pos.z && in_view(e->pos) &&
-            player->can_sense(e)) {
+        if (e != player && e->pos.z == player->pos.z && player->can_sense(e) &&
+            abs(e->pos.x - player->pos.x) <= far_cols / 2 &&
+            abs(e->pos.y - player->pos.y) <= far_rows / 2) {
           int d = rl_dist(player->pos, e->pos);
           int k = 0;
           while (k < seen.size() && rl_dist(player->pos, seen[k]->pos) <= d) k++;

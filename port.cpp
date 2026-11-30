@@ -77,7 +77,7 @@ std::string num(int n)
 
 void put(Window &w, int x, int y, nc_color fg, const std::string &s)
 {
-  w.putstr_n(x, y, fg, c_black, 80 - x, "%s", s.c_str());
+  w.putstr_n(x, y, fg, c_black, std::max(1, w.sizex() - x - 1), "%s", s.c_str());   // Snakeskin: the window's width, not 80
 }
 
 std::string crates_of(int crates, const std::string &cargo)
@@ -310,11 +310,11 @@ void Game::port_menu(int s)
 
     w.clear();
     put(w, 1, 0, fac.color, set.name + (lair ? ", a bandit lair" : " harbor"));
-    int threat = h.island_threat(set.island);
+    int dead = island_zombies(set.island);    // Snakeskin: the dead really there
     put(w, 1, 1, c_ltgray, "Held by " + fac.name + " (" +
         faction_type_name(fac.type) + "), on " +
         h.islands[set.island].name + " - " +
-        (threat == 0 ? "quiet." : threat == 1 ? "troubled by the dead." :
+        (dead == 0 ? "quiet." : dead < 40 ? "troubled by the dead." :
          "half overrun."));
     if (lair) {
       put(w, 1, 2, c_ltred, "Nobody here asks where cargo came from.");
@@ -1051,23 +1051,30 @@ void Game::buy_charts(int s)
       p_lairs = 90 * pct / 100;
   bool traders = (fac.type == FACTION_TRADERS),
        military = (fac.type == FACTION_MILITARY);
-  std::stringstream menu;
-  menu << "CHARTS - " << set.name << "    You have $" << cash << "\n\n" <<
-          "  a) These waters (15 leagues around)          $" << p_local << "\n" <<
-          "  b) The wider sea (35 leagues around)         $" << p_region << "\n" <<
-          "  c) Every harbor of " << fac.name << " and friends  $" << p_faction << "\n" <<
-          "  i) One island and its waters...              (by distance)\n";
-  if (traders) {
-    menu << "  d) Every harbor in the islands                $" << p_all << "\n";
-  }
-  if (military || traders) {
-    menu << "  e) Where the bandits nest (50 leagues)        $" << p_lairs << "\n";
-  }
+// Snakeskin: the prices line up in a column after the longest offer, so a
+// long faction name can't push them out of line
   bool nomads = (fac.type == FACTION_NOMADS);
   int p_routes = 110 * pct / 100;
+  std::vector<std::pair<std::string, std::string> > rows;
+  rows.push_back(std::make_pair(std::string("a) These waters (15 leagues around)"), "$" + num(p_local)));
+  rows.push_back(std::make_pair(std::string("b) The wider sea (35 leagues around)"), "$" + num(p_region)));
+  rows.push_back(std::make_pair("c) Every harbor of " + fac.name + " and friends", "$" + num(p_faction)));
+  rows.push_back(std::make_pair(std::string("i) One island and its waters..."), std::string("(by distance)")));
+  if (traders) rows.push_back(std::make_pair(std::string("d) Every harbor in the islands"), "$" + num(p_all)));
+  if (military || traders) {
+    rows.push_back(std::make_pair(std::string("e) Where the bandits nest (50 leagues)"), "$" + num(p_lairs)));
+  }
   if (nomads) {
-    menu << "  r) Nomad sea-roads: every harbor and abandoned\n"
-            "     place within 70 leagues                    $" << p_routes << "\n";
+    rows.push_back(std::make_pair(std::string("r) Nomad sea-roads: harbors and abandoned places, 70 lg"),
+                                  "$" + num(p_routes)));
+  }
+  int col = 0;
+  for (int i = 0; i < rows.size(); i++) col = std::max(col, (int)rows[i].first.size());
+  std::stringstream menu;
+  menu << "CHARTS - " << set.name << "    You have $" << cash << "\n\n";
+  for (int i = 0; i < rows.size(); i++) {
+    menu << "  " << rows[i].first << std::string(col + 3 - rows[i].first.size(), ' ') <<
+            rows[i].second << "\n";
   }
   menu << "\n  any other key: back";
   draw_all();

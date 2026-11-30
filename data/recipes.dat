@@ -977,6 +977,17 @@ recipe: solar still
   component: rope 1 | cordage 2
 done
 
+recipe: canvas canopy
+  category: boat
+  result: canvas canopy 1
+  time: 40
+  skill: construction 1
+  quality: hammering 1
+  component: tarp 1
+  component: wood plank 3
+  component: nails 6 | rope 1
+done
+
 # ---------------------------------------------------------------- clothes
 
 recipe: rag wraps

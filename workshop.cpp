@@ -994,8 +994,20 @@ const Part_def PART_DEFS[] = {
   { "bunk",    "bunk",               "bunk",             40, 0, false,
     "wounds mend faster aboard",             'b', c_white,  50 },
   { "still",   "solar still",        "solar still",      30, 0, false,
-    "a bottle of fresh water every 3 hours", '~', c_ltblue, 70 }
+    "a bottle of fresh water every 3 hours", '~', c_ltblue, 70 },
+  { "canopy",  "canvas canopy",      "canvas canopy",    25, 0, false,
+    "keeps the rain and snow off you aboard", '^', c_ltgray, 60 }
 };
+// Snakeskin: the keys that pick a part - none of them a move key (hjklyubn)
+// or one the editor already uses (x, q)
+const char* PART_KEYS = "acdefgimoprstvwz";
+int part_key_index(long ch)
+{
+  for (int i = 0; PART_KEYS[i]; i++) {
+    if (PART_KEYS[i] == ch) return i;
+  }
+  return -1;
+}
 const int NUM_PART_DEFS = sizeof(PART_DEFS) / sizeof(PART_DEFS[0]);
 
 const Part_def* part_def(const std::string &id)
@@ -1145,7 +1157,7 @@ void Game::boat_editor(bool yard, int price_pct)
       if (!yard && have == 0) continue;
       offer.push_back(i);
       const Part_def &pd = PART_DEFS[i];
-      std::string line = std::string(1, char('a' + offer.size() - 1)) + ") " +
+      std::string line = std::string(1, PART_KEYS[offer.size() - 1]) + ") " +
                          pd.name + " - " + pd.effect;
       if (yard) {
         line += "  $" + num(pd.price * price_pct / 100) +
@@ -1165,10 +1177,10 @@ void Game::boat_editor(bool yard, int price_pct)
                  note.c_str());
     }
     w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
-               yard ? "arrows: pick a square   a-i: fit a part there   "
-                      "x: take the part out   G: all hulls   Esc: done" :
-                      "arrows: pick a square   a-i: fit a part there   "
-                      "x: take out   G: all hulls   Esc: done   (hammer or wrench)");
+               yard ? "arrows: pick a square   letter: fit that part there   "
+                      "x: take the part out   Esc: done" :
+                      "arrows: pick a square   letter: fit that part there   "
+                      "x: take out   Esc: done   (hammer or wrench)");
     w.refresh();
     long ch = input();
     note = "";
@@ -1177,12 +1189,8 @@ void Game::boat_editor(bool yard, int price_pct)
       erase();
       return;
     }
-    if (ch == 'G') {
-      boat_gallery();
-      continue;
-    }
     Point p = input_direction(ch);
-    if (p.x != -2 && !(ch >= 'a' && ch <= 'i' && ch != 'h')) {
+    if (p.x != -2 && part_key_index(ch) < 0) {
       int to = deck_slot_index(boat.cls, Point(slots[cur].x + p.x,
                                                slots[cur].y + p.y));
       if (to >= 0 && to < cells) {
@@ -1196,7 +1204,7 @@ void Game::boat_editor(bool yard, int price_pct)
       }
       continue;
     }
-    if (boat.deck[cur] == "helm" && (ch == 'x' || (ch >= 'a' && ch <= 'i'))) {
+    if (boat.deck[cur] == "helm" && (ch == 'x' || part_key_index(ch) >= 0)) {
       note = "That's the wheel - it stays where it is.";
       continue;
     }
@@ -1229,8 +1237,9 @@ void Game::boat_editor(bool yard, int price_pct)
                  std::string("taking out the ") + here->name);
       return;
     }
-    if (ch >= 'a' && ch < 'a' + (int)offer.size()) {
-      const Part_def &pd = PART_DEFS[offer[ch - 'a']];
+    int pk = part_key_index(ch);
+    if (pk >= 0 && pk < (int)offer.size()) {
+      const Part_def &pd = PART_DEFS[offer[pk]];
       if (here) {
         note = std::string("The ") + here->name + " is in the way - take it "
                "out first (x).";

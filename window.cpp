@@ -3,6 +3,7 @@
 #include <list>
 #include <cstring>
 #include <sstream>
+#include <chrono>
 #include "window.h"
 #include "cuss.h"
 
@@ -367,6 +368,34 @@ long input()
  return getch();
 }
 
+// Snakeskin: a key the player meant for this prompt.  Someone holding . to
+// sail on would otherwise answer (and dismiss) a prompt the moment it
+// opened: keys in the first 0.4 s are dropped, and so is a key that keeps
+// auto-repeating from being held down.  Test scripts feed keys instantly,
+// so they skip this.
+long deliberate_key()
+{
+ flushinp();
+ if (SCRIPT_MODE) return getch();
+ typedef std::chrono::steady_clock clk;
+ clk::time_point shown = clk::now(), last = shown;
+ long held = -1;
+ while (true) {
+  long ch = getch();
+  if (ch == ERR) continue;                          // a timed-out wait
+  clk::time_point t = clk::now();
+  long since_shown = std::chrono::duration_cast<std::chrono::milliseconds>(t - shown).count();
+  long since_last = std::chrono::duration_cast<std::chrono::milliseconds>(t - last).count();
+  last = t;
+  if (since_shown < 400) {
+   held = ch;
+   continue;
+  }
+  if (ch == held && since_last < 200) continue;     // still held down
+  return ch;
+ }
+}
+
 void debugmsg(const char *mes, ...)
 {
  va_list ap;
@@ -597,8 +626,7 @@ long popup_getkey(const char *mes, ...)
  w.putstr(1, line_num, c_white, c_black, std::string(tmp));
  
  w.refresh();
- long ch = getch();
- return ch;
+ return deliberate_key();
 }
 
 bool query_yn(const char *mes, ...)
@@ -641,7 +669,7 @@ bool query_yn(const char *mes, ...)
  w.putstr(1, line_num, c_ltgray, c_black, std::string(tmp));
  
  w.refresh();
- long ch = getch();
+ long ch = deliberate_key();
  return (ch == 'y' || ch == 'Y');
 }
 

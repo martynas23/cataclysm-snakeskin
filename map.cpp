@@ -867,21 +867,6 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     if (posz == 0 && terrain[0]->get_data_name() == "ocean") {
       add_reefs(terrain);
     }
-// Snakeskin: every harbor laid out differently (port_gen.cpp)
-    if (posz == 0 && terrain[0]->get_data_name() == "port") {
-      randomize_port(terrain);
-    }
-    if (posz == 0 && terrain[0]->get_data_name() == "village") {
-      randomize_village(terrain);   // every block different, in its faction's style
-    }
-    if (posz == 0 && terrain[0]->get_data_name() == "ruins") {
-      ruin_churchyard();        // a fallen harbor's graves stay
-    }
-// Snakeskin: harbors and villages are walled where they face the wild
-    if (posz == 0 && (terrain[0]->get_data_name() == "port" ||
-                      terrain[0]->get_data_name() == "village")) {
-      wall_settlement(terrain);
-    }
   }
 
 // If we're above ground, DON'T do adjacency maps!
@@ -898,6 +883,27 @@ void Submap::generate(World_terrain* terrain[5], int posz)
         adj->rotate( Direction(i) );
         generate_adjacent( adj );
       }
+    }
+  }
+// Snakeskin: every harbor laid out differently (port_gen.cpp).  This comes
+// after the adjacency maps: a coast next door reshapes the ground first, and
+// the streets, houses and churchyard are laid out around the water it
+// leaves (done the other way round, the sea carved pools into finished
+// streets and drowned the graves).
+  if (posz == 0 && terrain[0]) {
+    std::string tn = terrain[0]->get_data_name();
+    if (tn == "port") {
+      randomize_port(terrain);
+    }
+    if (tn == "village") {
+      randomize_village(terrain);   // every block different, in its faction's style
+    }
+    if (tn == "ruins") {
+      ruin_churchyard();        // a fallen harbor's graves stay
+    }
+// Harbors and villages are walled where they face the wild
+    if (tn == "port" || tn == "village") {
+      wall_settlement(terrain);
     }
   }
 // Snakeskin: harbor piers run on out into the sea next door

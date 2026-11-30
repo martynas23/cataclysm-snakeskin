@@ -683,6 +683,7 @@ const char* part_sprite(const std::string &id)
   if (id == "lantern") return "vp_floodlight";
   if (id == "bunk")    return "vp_bed";
   if (id == "still")   return "vp_water_tank";
+  if (id == "canopy")  return "vp_roof";
   return "";
 }
 
@@ -2092,88 +2093,3 @@ void Game::refresh_map_view()
   }
 }
 
-// Every boat class at every plating level, side by side (B, then g)
-void Game::boat_gallery()
-{
-  extern int TERM_COLS, TERM_ROWS;
-  if (!TS.loaded) {
-    popup("The boat gallery needs tiles (` to switch).");
-    return;
-  }
-  int fw, fh;
-  get_font_size(fw, fh);
-  Window w(0, 0, TERM_COLS, TERM_ROWS);
-  w.clear();
-  const char* plates[] = { "bare timber", "tarred (plate 1)",
-                           "painted plate (2)", "armoured (3)" };
-  int colw = TERM_COLS / 4;
-  int rowh = (TERM_ROWS - 3) / (NUM_BOAT_CLASSES + 1);   // + a row of paints
-  w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s",
-             "THE BOATS - each class at each level of hull plating (the yard "
-             "sells plating; deck parts are drawn on top)");
-  for (int c = 0; c < NUM_BOAT_CLASSES; c++) {
-    for (int p = 0; p < 4; p++) {
-      w.putstr_n(p * colw + 1, 2 + c * rowh, p == 0 ? c_white : c_ltgray,
-                 c_black, colw - 2, "%s%s",
-                 p == 0 ? BOAT_CLASSES[c].name : "",
-                 p == 0 ? "" : plates[p]);
-      if (p == 0) {
-        w.putstr_n(1, 3 + c * rowh, c_dkgray, c_black, colw - 2, "%s",
-                   plates[0]);
-      }
-    }
-  }
-  const char* paint_names[] = { "red", "blue", "green", "yellow", "white",
-                                "purple", "black" };
-  int pcolw = TERM_COLS / 7;
-  for (int k = 0; k < 7; k++) {
-    w.putstr_n(k * pcolw + 1, 2 + NUM_BOAT_CLASSES * rowh, c_ltgray, c_black,
-               pcolw - 2, "%s paint", paint_names[k]);
-  }
-  w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
-             "any key: back");
-  w.refresh();
-// Water behind the boats, then the hulls
-  int pw = TERM_COLS * fw, ph = TERM_ROWS * fh;
-  int T = 26;
-  TW_DRAW = TH_DRAW = T;
-  int cols = pw / T + 1, rows = ph / T + 1;
-  std::vector<char> seen(cols * rows, 1);
-  Canvas cv;
-  cv.px = tiles_buffer(cv.w, cv.h);
-  cv.clip_w = pw;
-  cv.clip_h = ph;
-  cv.seen = &seen;
-  cv.cols = cols;
-  cv.rows = rows;
-  cv.ox = 0;
-  cv.oy = 0;
-  std::vector<std::string> nodeck;
-  for (int c = 0; c < NUM_BOAT_CLASSES; c++) {
-    int y0 = (3 + c * rowh) * fh + fh / 2, y1 = (2 + (c + 1) * rowh) * fh;
-    int cy = (y0 + y1) / 2 + fh / 2;
-    for (int p = 0; p < 4; p++) {
-      int x0 = p * colw * fw + fw, x1 = (p + 1) * colw * fw - fw;
-      tiles_fill(x0, y0 + fh, x1 - x0, y1 - y0 - fh, 0x2A5470);
-      std::vector<std::string> d(deck_slots(c).size(), "");
-      if (helm_slot(c) >= 0) d[helm_slot(c)] = "helm";
-      draw_vessel(cv, (x0 + x1) / 2.0f, cy, 1, 0, c, p, 0, &d, 0);
-    }
-  }
-// The paints, on a cutter
-  {
-    int r = NUM_BOAT_CLASSES;
-    int y0 = (3 + r * rowh) * fh + fh / 2, y1 = (2 + (r + 1) * rowh) * fh;
-    int cy = (y0 + y1) / 2 + fh / 2;
-    for (int k = 0; k < 7; k++) {
-      int x0 = k * pcolw * fw + fw, x1 = (k + 1) * pcolw * fw - fw;
-      tiles_fill(x0, y0 + fh, x1 - x0, y1 - y0 - fh, 0x2A5470);
-      std::vector<std::string> d(deck_slots(1).size(), "");
-      if (helm_slot(1) >= 0) d[helm_slot(1)] = "helm";
-      draw_vessel(cv, (x0 + x1) / 2.0f, cy, 1, 0, 1, 0, k + 1, &d, 0);
-    }
-  }
-  present_screen();
-  input();
-  erase();
-}

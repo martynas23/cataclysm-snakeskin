@@ -355,7 +355,10 @@ bool Game::spawn_ship(int kind, int s, bool close)
       if (p.x == -1) continue;
     } else {
       float ang = rng(0, 359) * 3.14159265f / 180.0f;
-      int r = rng(sight + 4, sight + 16);
+      int vc, vr;                               // Snakeskin: past the view's edge too
+      view_cells(vc, vr);
+      int far_r = std::max(sight, std::max(vc, vr) / 2 + 2);
+      int r = rng(far_r + 4, far_r + 16);
       p = Tripoint(player->pos.x + (int)(cosf(ang) * r), player->pos.y + (int)(sinf(ang) * r),
                    player->pos.z);
       if (p.x < 12 || p.y < 12 || p.x >= N - 12 || p.y >= N - 12) continue;

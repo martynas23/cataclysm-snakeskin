@@ -120,6 +120,42 @@ bool Game::spawn_sea_monster(std::string name, int min_d, int max_d)
   return true;
 }
 
+// Snakeskin: a spot on the water just past the edge of the view (and out of
+// sight), for things that sail in rather than pop up in front of you
+Tripoint Game::find_sea_spot_offscreen()
+{
+  const int N = MAP_SIZE * SUBMAP_SIZE;
+  int cols, rows;
+  view_cells(cols, rows);
+  int hx = cols / 2 + 1, hy = rows / 2 + 1;
+  for (int tries = 0; tries < 400; tries++) {
+    int dx = rng(-(hx + 10), hx + 10), dy = rng(-(hy + 10), hy + 10);
+    int past = std::max(abs(dx) - hx, abs(dy) - hy);
+    if (past < 2) continue;                    // still on screen
+    Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+    if (p.x < 2 || p.y < 2 || p.x >= N - 2 || p.y >= N - 2) continue;
+    if (!map->has_flag(TF_WATER, p) || entities.entity_at(p) ||
+        map->get_name(p) == "reef" || boat_occupies(p)) continue;
+    if (tries < 300 && player_sees(p)) continue;
+    return p;
+  }
+  return Tripoint(-1, -1, -1);
+}
+
+bool Game::spawn_sea_monster_offscreen(std::string name)
+{
+  Monster_type* type = MONSTER_TYPES.lookup_name(name);
+  Tripoint p = type ? find_sea_spot_offscreen() : Tripoint(-1, -1, -1);
+  if (p.x == -1) {
+    return false;
+  }
+  Monster* mon = new Monster(type);
+  mon->pos = p;
+  entities.add_entity(mon);
+  last_sea_spawn = mon->uid;
+  return true;
+}
+
 // Snakeskin: is the last thing spawned at sea where you can see it?
 static bool spawn_seen()
 {
@@ -133,6 +169,34 @@ static std::string toward(Tripoint p)
   Direction_full d = get_general_direction(GAME.player->pos, p);
   return d == DIRFULL_NULL ? std::string("close by") :
          "to the " + Direction_name(d);
+}
+
+// Snakeskin: raiders - a real boat out of the gang's nearest lair (a hull
+// you can see, crewed by the gang), coming in from over the horizon.
+// bandit_fac < 0: the nearest gang.
+bool Game::send_raiders(int bandit_fac)
+{
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  int lair = -1, lair_d = 9999;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    if (h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+    int f = h.settlements[s].faction;
+    if (bandit_fac >= 0 ? f != bandit_fac : h.factions[f].type != FACTION_BANDITS) continue;
+    int d = rl_dist(here, h.settlements[s].pos);
+    if (d < lair_d) { lair_d = d; lair = s; }
+  }
+  int before = next_ship_id;
+  if (lair < 0 || !spawn_ship(SHIP_BANDIT, lair, false) || !ships.count(before)) {
+    return false;
+  }
+  raider_faction = h.settlements[lair].faction;
+  Ship_info &si = ships[before];
+  si.dest = Point(to_absolute(player->pos).x, to_absolute(player->pos).y);
+  si.goal = Point(-1, -1);
+  add_msg("<c=ltred>Somewhere %s, an outboard motor opens up.<c=/>",
+          toward(to_local(si.pos)).c_str());
+  return true;
 }
 
 void Game::sea_encounter()
@@ -344,22 +408,12 @@ void Game::sea_encounter()
   }
 
   if ((roll -= w_raid) <= 0) {
-    if (spawn_sea_monster("raider skiff", 8, 11)) {
-      raider_faction = bandit_fac;
-      Entity* sk = entities.lookup_uid(last_sea_spawn);
-      if (spawn_seen()) {
-        add_msg("<c=ltred>A low skiff full of armed men comes about and races "
-                "for you - %s.<c=/>", h.factions[bandit_fac].name.c_str());
-      } else if (sk) {
-        add_msg("<c=ltred>Somewhere %s, an outboard motor opens up.<c=/>",
-                toward(sk->pos).c_str());
-      }
-    }
+    send_raiders(bandit_fac);
     return;
   }
 
   if ((roll -= w_patrol) <= 0) {
-    if (spawn_sea_monster("patrol cutter", 8, 11)) {
+    if (spawn_sea_monster_offscreen("patrol cutter")) {
       cutter_faction[last_sea_spawn] = patrol_faction;   // whose cutter it is
       Entity* cu = entities.lookup_uid(last_sea_spawn);
       if (spawn_seen()) {

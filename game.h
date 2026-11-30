@@ -612,7 +612,6 @@ public:
   bool near_boat();
   void finish_part_work(bool install);
   void boat_editor(bool yard, int price_pct = 100);
-  void boat_gallery();                 // tiles.cpp
   bool use_paint(Item it);             // workshop.cpp
   void boat_part_effects();
   void boat_part_light();
@@ -626,6 +625,8 @@ public:
   bool make_gang_quest(int s, Quest &q);
   bool make_quest(int s, Quest &q, int pref = 0);
   bool make_first_boat_quest(int s, Quest &q);
+  int  island_zombies(int island);   // Snakeskin: the dead on it, loaded or not
+  bool island_wooded(int island);    // woods or mangroves: branches, logs
   void offer_quest(int s, Entity* ent);
   void finish_quest(int i);
   void pay_quest(const Quest &q, const std::string &line);
@@ -638,6 +639,9 @@ public:
   void sea_update();               // every turn: storms, raiders, flotsam
   Tripoint find_sea_spot(int min_d, int max_d);
   bool spawn_sea_monster(std::string name, int min_d, int max_d);
+  Tripoint find_sea_spot_offscreen();   // Snakeskin: past the view's edge, out of sight
+  bool spawn_sea_monster_offscreen(std::string name);   // things that sail in
+  bool send_raiders(int bandit_fac);    // a gang's boat from over the horizon
   void haul_flotsam();
   void check_flotsam(Tripoint local);  // haul a floating crate if one's here
   void draw_sea_overlay();             // water ripples and the boat's wake

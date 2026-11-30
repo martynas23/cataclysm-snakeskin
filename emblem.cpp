@@ -509,13 +509,10 @@ void motif_mask(int m, bool mirror, bool mask[15][15])
 
 } // namespace
 
-void draw_faction_emblem(History &h, int id, int px, int py, int size)
+namespace {
+void draw_design(const Design &d, nc_color colour, int px, int py, int k)
 {
-  if (id < 0 || id >= h.factions.size() || !pixel_screen_ok()) return;
-  int k = std::max(1, size / G);
-  Hist_faction &fac = h.factions[id];
-  Design d = design_for(h, id);
-  Rgb base = field_colour(fac.color);
+  Rgb base = field_colour(colour);
   Rgb ink = ink_colour(d.ink);
   bool mask[15][15];
   motif_mask(d.motif, d.mirror, mask);
@@ -581,6 +578,39 @@ void draw_faction_emblem(History &h, int id, int px, int py, int size)
     for (int x = 0; x < G; x++) {
       if (solid[y][x]) P.rect(px + x * k, py + y * k, k, k, px_out[y][x]);
     }
+  }
+}
+} // namespace
+
+void draw_faction_emblem(History &h, int id, int px, int py, int size)
+{
+  if (id < 0 || id >= h.factions.size() || !pixel_screen_ok()) return;
+  draw_design(design_for(h, id), h.factions[id].color, px, py, std::max(1, size / G));
+}
+
+// Test runs only ({emblems}): every motif, twice, in assorted colours and fields
+void draw_emblem_gallery(int px, int py, int k)
+{
+  if (!pixel_screen_ok()) return;
+  static const nc_color COLS[] = { c_red, c_blue, c_green, c_yellow, c_magenta, c_cyan,
+                                   c_ltred, c_ltblue, c_brown, c_ltgreen, c_pink, c_ltcyan,
+                                   c_dkgray, c_white, c_ltgray };
+  const int NC = sizeof(COLS) / sizeof(COLS[0]);
+  int cell = G * k + 3 * k;
+  int bw = 0, bh = 0;
+  tiles_buffer(bw, bh);
+  int cols = std::max(1, (bw - px) / cell);
+  for (int i = 0; i < MOTIF_COUNT * 2; i++) {
+    Design d;
+    d.motif = i % MOTIF_COUNT;
+    d.pattern = (i * 3 + i / MOTIF_COUNT) % 5;
+    d.mirror = false;
+    nc_color c = COLS[(i * 7 + i / MOTIF_COUNT * 4) % NC];
+    Rgb b = field_colour(c);
+    int lum = (b.r * 30 + b.g * 59 + b.b * 11) / 100;
+    d.ink = lum > 150 ? 3 : (i + i / MOTIF_COUNT) % 3;
+    if ((c == c_yellow || c == c_brown) && i % 2 == 0) d.ink = 3;
+    draw_design(d, c, px + (i % cols) * cell, py + (i / cols) * cell, k);
   }
 }
 

@@ -1,4 +1,5 @@
 #include "game.h"
+#include "emblem.h"
 #include "globals.h"
 #include "worldmap.h"
 #include "catacurse.h"
@@ -483,6 +484,12 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       map->add_furniture(f, Tripoint(player->pos.x + atoi(a[1].c_str()),
                                      player->pos.y + atoi(a[2].c_str()), player->pos.z));
     }
+  }
+  if (cmd == "emblems") {               // every motif, then a screenshot
+    erase();
+    refresh();
+    draw_emblem_gallery(4, 4, atoi(arg.c_str()) > 0 ? atoi(arg.c_str()) : 3);
+    script_shot("emblems");
   }
   if (cmd == "ter" && player) {          // {ter:chain-link fence,1,0}
     std::vector<std::string> a;

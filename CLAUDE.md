@@ -1078,7 +1078,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   border band), a 17x17 motif (`X` ink, `o` accent for discs, eyes, gems) with a drop shadow.
   40 motifs (anchor, chevron, crested helm, double axe, eagle, two-headed eagle, wolf, laurel,
   cross, dagger, lion, bow, star, ankh, eye, disc between horns, sunburst, figure with raised
-  arms, crescent, winged staff, diamond, owl, crown, peacock, octopus, palm, three rings,
+  arms, crescent, winged staff, diamond, owl, crown, peacock, octopus, palm, wheel,
   serpent, trident, thunderbolt, boar, stag, stag's head, running horse, horse's head, hound,
   thunderbird, swallow, ram, serpent staff). Each has 2-3 colour schemes (field/ink/accent from
   `PALETTE`); `nearest_scheme` takes the one whose field is closest to the faction's map colour.

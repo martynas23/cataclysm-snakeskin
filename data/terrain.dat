@@ -416,6 +416,22 @@ name: log palisade
   debris: 2-4 log
 done
 
+name: faction banner
+  glyph: ! ltred black
+  movecost: 0
+  height: 100
+  hp: 40
+  destroy: dirt
+  smash:
+    failure_sound: "Thud!"
+    success_sound: "Crack!"
+    armor: bash 8
+    armor: cut 4
+  done
+  flags: flammable
+  debris: 1-2 log / 1-2 rag
+done
+
 name: chain-link fence
   glyph: { ltgray black
   movecost: 0

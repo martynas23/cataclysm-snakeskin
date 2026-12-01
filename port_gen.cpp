@@ -697,6 +697,7 @@ void Submap::wall_settlement(World_terrain* terrain[5])
 {
   Terrain* fence = TERRAIN.lookup_name("stockade fence");
   Terrain* path = TERRAIN.lookup_name("stone path");
+  Terrain* banner = TERRAIN.lookup_name("faction banner");
   if (!fence) {
     return;
   }
@@ -743,6 +744,8 @@ void Submap::wall_settlement(World_terrain* terrain[5])
       }
       t.set_terrain(fence);
       t.furniture = Furniture();
+// Snakeskin: the faction's banners stand in the wall either side of the gate
+      if (banner && (k == S / 2 - 2 || k == S / 2 + 2)) t.set_terrain(banner);
     }
 // Posts just inside the gate, one each side.  Snakeskin: a hamlet can't
 // spare that many - under 150 people one guard a gate, under 40 only every

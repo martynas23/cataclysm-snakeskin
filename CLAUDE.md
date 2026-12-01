@@ -1090,6 +1090,15 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   while any in the pool are free. Shown on legends faction and settlement pages, the start
   picker, the role screen and the Worlds screen. `emblem_description` -> "a gold owl on blue".
   Test `{emblems:k,copies}` screenshots every motif in every scheme (copies > 1: patterns too).
+- **Gate banners**: terrain `faction banner` (solid, see-through, smashable: logs and rags)
+  replaces the wall tile either side of every gate in `wall_settlement`. tiles_map gives it
+  plain ground; the tiles view lists banner tiles in pass 1 and draws them in pass 3b (after the
+  season tint): a post with a gold knob and crossbar, the cloth in the faction's scheme colour
+  with a swallowtail, rising half a tile above the post, the motif scaled onto it
+  (`faction_banner_design`, emblem.cpp; shrinking keeps any ink in a block). The faction is
+  looked up when drawn (footprint, else the living settlement within 1 lg), so a town that
+  changes hands flies its new owner's banner; a dead one a torn grey rag. Areas generated
+  before this have no banners.
 
 ### 6.25 Playtest fixes, 2026-11-30 (second round)
 

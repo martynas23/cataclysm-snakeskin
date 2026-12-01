@@ -943,6 +943,17 @@ void draw_faction_emblem(History &h, int id, int px, int py, int size)
   draw_design(design_for(h, id), px, py, std::max(1, size / G));
 }
 
+void faction_banner_design(History &h, int id, unsigned int &field, unsigned int &ink,
+                           unsigned int &accent, unsigned char mask[17][17])
+{
+  Design d = design_for(h, id);
+  const unsigned char* sc = MOTIFS[d.motif].schemes[d.scheme];
+  field = pack(pal(sc[0]));
+  ink = pack(pal(sc[1]));
+  accent = pack(pal(sc[2]));
+  motif_mask(d.motif, d.mirror, mask);
+}
+
 // Test runs only ({emblems:k,copies}): every motif in each of its schemes;
 // copies > 1 runs through the field patterns as well
 void draw_emblem_gallery(int px, int py, int k, int copies)

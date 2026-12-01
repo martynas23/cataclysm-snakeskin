@@ -2,6 +2,8 @@
 #include "monster.h"
 #include "files.h"
 #include "catacurse.h"
+#include "emblem.h"
+#include "history.h"
 #include <fstream>
 #include <sstream>
 #include <map>
@@ -636,6 +638,94 @@ struct Canvas
     blend(x, y, 0x0A1620, a);
   }
 };
+
+unsigned int rgb(int r, int g, int b);
+
+// Snakeskin: a faction banner standing in a settlement's wall by the gate
+struct Banner_spot
+{
+  int px, py;      // the tile's top-left pixel
+  int wx, wy;      // its world tile
+  Banner_spot(int x, int y, int a, int b) : px(x), py(y), wx(a), wy(b) {}
+};
+
+unsigned int shade_rgb(unsigned int c, int pct)
+{
+  return rgb(((c >> 16) & 255) * pct / 100, ((c >> 8) & 255) * pct / 100, (c & 255) * pct / 100);
+}
+
+// A post with a crossbar and a gold knob, the cloth hanging from it to a
+// swallowtail, the motif sewn on it.  The cloth rises half a tile above the
+// post's own square.  fac -1: a grey rag, torn
+void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist)
+{
+  const int T = TW_DRAW;
+  auto put = [&](int x, int y, unsigned int c) {
+    if (x < 0 || y < 0 || x >= cv.clip_w || y >= cv.clip_h || x < cv.ox || y < cv.oy) return;
+    cv.px[y * cv.w + x] = c;
+  };
+  unsigned int field = 0x8A8478, ink = 0xE8E4D8, accent = ink;
+  unsigned char mask[17][17];
+  bool have = (fac >= 0 && hist && fac < hist->factions.size());
+  if (have) faction_banner_design(*hist, fac, field, ink, accent, mask);
+  int pw = std::max(1, T / 12);                 // the post
+  int pcx = px + T / 2 - pw / 2;
+  int top = py - T / 2, base = py + T - std::max(1, T / 8);
+  const unsigned int WOOD = 0x5A3E26, WOOD_LIT = 0x8A6440, GOLD = 0xE8C050;
+// Its shadow on the ground, down and to the right
+  for (int k = 0; k < T / 3; k++) cv.blend(pcx + pw + k / 2, base - k / 3, 0x101810, 90);
+  for (int y = top; y <= base; y++) {
+    for (int k = 0; k < pw; k++) put(pcx + k, y, k == 0 ? WOOD_LIT : WOOD);
+  }
+  for (int y = top - pw; y < top; y++) {                   // the knob
+    for (int k = -1; k <= pw; k++) put(pcx + k, y, GOLD);
+  }
+// The crossbar and the cloth
+  int W = std::max(5, T - T / 4);
+  int cx0 = px + (T - W) / 2;
+  int bar = top + std::max(1, T / 12);
+  for (int x = cx0 - 1; x <= cx0 + W; x++) put(x, bar, WOOD);
+  int ct = bar + 1;
+  int H = W + W / 3, notch = std::max(1, W / 4);
+  for (int y = 0; y < H; y++) {
+    for (int x = 0; x < W; x++) {
+      int mid = abs(2 * x - (W - 1));                       // 0 at the middle
+      int d = y - (H - notch) + 1;                          // rows into the swallowtail
+      if (d > 0 && mid < d * W / (2 * notch)) continue;
+      unsigned int c = field;
+      if (!have) {
+        unsigned int hsh = (unsigned int)((x * 7 + y * 13 + px * 3 + py) * 2654435761u) >> 24;
+        if (y > H / 2 && hsh % 5 == 0) continue;           // holes and a ragged hem
+        if (y >= H - notch - 2 && hsh % 3 == 0) continue;
+        c = shade_rgb(field, 80 + (int)(hsh % 30));
+      }
+      int pct = (x == 0) ? 118 : (x == W - 1 || y == H - 1) ? 70 : 100;
+      if (y == 0) pct = 80;
+      put(cx0 + x, ct + y, shade_rgb(c, pct));
+    }
+  }
+  if (!have) return;
+// The motif, scaled to the cloth: shrunk by keeping any ink in each block (so
+// thin lines survive), enlarged by whole pixels
+  int margin = std::max(1, W / 10);
+  int M = W - 2 * margin;
+  if (M < 3) return;
+  for (int j = 0; j < M; j++) {
+    for (int i = 0; i < M; i++) {
+      int sx0 = i * 17 / M, sx1 = std::max(sx0 + 1, (i + 1) * 17 / M);
+      int sy0 = j * 17 / M, sy1 = std::max(sy0 + 1, (j + 1) * 17 / M);
+      int v = 0;
+      for (int sy = sy0; sy < sy1 && sy < 17; sy++) {
+        for (int sx = sx0; sx < sx1 && sx < 17; sx++) {
+          if (mask[sy][sx] == 2) v = 2;
+          else if (mask[sy][sx] == 1 && v == 0) v = 1;
+        }
+      }
+      if (!v) continue;
+      put(cx0 + margin + i, ct + margin + j, v == 2 ? accent : shade_rgb(ink, j < M / 2 ? 100 : 92));
+    }
+  }
+}
 
 unsigned int rgb(int r, int g, int b)
 {
@@ -1784,6 +1874,7 @@ void Game::draw_tiles_view()
   cv.oy = oy;
 
 // Pass 1: ground, furniture, items, fields
+  std::vector<Banner_spot> banners;
   switch (time.get_season()) {
     case SEASON_SUMMER: TILE_SEASON = "_season_summer"; break;
     case SEASON_AUTUMN: TILE_SEASON = "_season_autumn"; break;
@@ -1843,6 +1934,9 @@ void Game::draw_tiles_view()
           season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ug,
                       abs_pos.x, abs_pos.y);
         }
+      }
+      if (ter == "faction banner") {     // drawn tall, after the season (below)
+        banners.push_back(Banner_spot(px, py, abs_pos.x / SUBMAP_SIZE, abs_pos.y / SUBMAP_SIZE));
       }
       TILE_PICKED = fruit_season(ter) >= 0 && plant_picked(abs_pos);
       draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
@@ -2022,6 +2116,27 @@ void Game::draw_tiles_view()
         if (k == -6 || k == 6) cv.blend((int)bx, (int)by, 0xE04030, 255);
       }
     }
+  }
+
+// Pass 3b: faction banners at the gates, a post with the cloth hanging half a
+// tile above it - whoever holds the place now, a rag if nobody does
+  for (int i = 0; i < banners.size(); i++) {
+    const Banner_spot &b = banners[i];
+    int fac = -1;
+    if (worldmap) {
+      History &h = worldmap->history;
+      int s = worldmap->footprint_settlement(b.wx, b.wy);
+      int best_d = 2;
+      for (int k = 0; s < 0 && k < h.settlements.size(); k++) {
+        if (h.settlements[k].state != SETTLEMENT_ALIVE) continue;
+        int d = rl_dist(h.settlements[k].pos, Point(b.wx, b.wy));
+        if (d < best_d) { best_d = d; s = k; }
+      }
+      if (s >= 0 && s < h.settlements.size() && h.settlements[s].state == SETTLEMENT_ALIVE) {
+        fac = h.settlements[s].faction;
+      }
+    }
+    draw_banner(cv, b.px, b.py, fac, worldmap ? &worldmap->history : NULL);
   }
 
 // Pass 4: whoever's standing where

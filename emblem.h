@@ -21,6 +21,11 @@ void draw_faction_emblem(History &h, int id, int px, int py, int size);
 // "a white fish on blue", for text
 std::string emblem_description(History &h, int id);
 
+// What faction `id`'s banner shows: its scheme's colours (0xRRGGBB) and the
+// motif as a 17 x 17 grid (0 nothing, 1 ink, 2 accent), facing as on its emblem
+void faction_banner_design(History &h, int id, unsigned int &field, unsigned int &ink,
+                           unsigned int &accent, unsigned char mask[17][17]);
+
 // Test runs ({emblems}): copies of every motif, k = pixels per grid square
 void draw_emblem_gallery(int px, int py, int k, int copies);
 

@@ -514,21 +514,34 @@ void Game::talk_to_islander(Entity* ent)
   std::string pname = known_name(ent);    // Snakeskin: someone you know
   if (!pname.empty()) who = pname + ", " + who;
   bool alive = (s >= 0 && h.settlements[s].state == SETTLEMENT_ALIVE);
-// Anything to report here?
+// Anything to report here?  Snakeskin: every finished job of this place,
+// named by whose it is (anyone here takes the report)
   int ready = -1;
+  std::string ready_line;
+  int nready = 0;
   for (int i = 0; alive && i < quests.size(); i++) {
     Quest &q = quests[i];
     if (q.giver != s) continue;
     if (q.done || ((q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) &&
                    count_items(player, q.target) >= q.need)) {
-      ready = i;
-      break;
+      if (ready == -1) ready = i;
+      nready++;
+      if (nready == 1) {
+        if (q.story) {
+          ready_line = "Tell " + leader_name() + " it's done";
+        } else if (q.giver_uid >= 0 && q.giver_uid == ent->uid) {
+          ready_line = "About that job - it's done";
+        } else {
+          ready_line = "About " + q.giver_name + "'s job - it's done";
+        }
+      }
     }
   }
+  if (nready > 1) ready_line = "About those jobs - they're done";
   while (true) {
     std::string menu = capitalize(who) + ".\n\n  a) What's the news?\n";
     if (alive) menu += "  b) Any work going?\n";
-    if (ready != -1) menu += "  c) About that job - it's done.\n";
+    if (ready != -1) menu += "  c) " + ready_line + ".\n";
     bool story = alive && story_available(s);
     if (story) menu += "  d) " + leader_name() + " wants a word.\n";
     menu += "  e) Tell me about yourself.\n";
@@ -545,7 +558,14 @@ void Game::talk_to_islander(Entity* ent)
       return;
     }
     if (ready != -1 && (ch == 'c' || ch == 'C')) {
-      finish_quest(ready);
+      for (int i = quests.size() - 1; i >= 0; i--) {     // every one that's done
+        Quest &q = quests[i];
+        if (q.giver != s) continue;
+        if (q.done || ((q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) &&
+                       count_items(player, q.target) >= q.need)) {
+          finish_quest(i);
+        }
+      }
       return;
     }
     if (story && (ch == 'd' || ch == 'D')) {
@@ -724,19 +744,33 @@ void Game::offer_quest(int s, Entity* ent)
     add_msg("\"Work? Not for the likes of you.\"");
     return;
   }
+// Snakeskin: a storyline chapter doesn't count; whoever gave you a job wants
+// it done first, and a place has work for two of your jobs at once
+  int open_here = 0;
   for (int i = 0; i < quests.size(); i++) {
-    if (quests[i].giver == s) {
+    if (quests[i].giver != s || quests[i].story || quests[i].target_place == -2) continue;
+    if (ent && quests[i].giver_uid >= 0 && quests[i].giver_uid == ent->uid) {
       add_msg("\"You've still got my last job: %s.\"",
               quest_text(quests[i]).c_str());
       return;
     }
+    open_here++;
   }
-  if (quests.size() >= 5) {
+  if (open_here >= 2) {
+    add_msg("\"You've enough of our work on already.\"");
+    return;
+  }
+  int regular = 0;
+  for (int i = 0; i < quests.size(); i++) {
+    if (!quests[i].story) regular++;
+  }
+  if (regular >= 5) {
     add_msg("\"You look like you've enough on your plate.\"");
     return;
   }
   int day = time.get_turn() / DAYS(1);
-  if (quest_taken_day.count(s) && quest_taken_day[s] == day) {
+  if (quest_taken_day.count(s) && quest_taken_day[s] / 4 == day &&
+      quest_taken_day[s] % 4 >= 2) {
     add_msg("\"Nothing more today. Come back tomorrow.\"");
     return;
   }
@@ -771,7 +805,11 @@ void Game::offer_quest(int s, Entity* ent)
     q.giver_uid = ent ? ent->uid : -1;
     if (ent) person(ent).known = true;
     quests.push_back(q);
-    quest_taken_day[s] = day;
+    if (quest_taken_day.count(s) && quest_taken_day[s] / 4 == day) {
+      quest_taken_day[s]++;                // jobs taken here today (2 a day)
+    } else {
+      quest_taken_day[s] = day * 4 + 1;
+    }
     if (q.target_place >= 0) {
       know_harbor(q.target_place);
       reveal_chart(h.settlements[q.target_place].pos, 2, true);

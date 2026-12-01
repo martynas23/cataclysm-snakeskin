@@ -193,7 +193,9 @@ bool Player::add_item(Item item)
       }
     } // End of non-clothing handling block
   } // End of "too much volume" block
-  GAME.add_msg("You pick up %s.", item.get_name_indefinite().c_str());
+  if (!(weapon.is_real() && item.get_uid() == weapon.get_uid())) {   // not sheathing it
+    GAME.add_msg("You pick up %s.", item.get_name_indefinite().c_str());
+  }
   if (item.combines()) {
     Item* added = ref_item_of_type(item.get_type());
     if (added) {

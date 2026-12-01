@@ -1180,6 +1180,13 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Women: ChestHole has one body (short blond crop). `draw_bob_hair` adds a chin bob after the
   clothes, before hats and wielded items (`headwear_tile`); every woman, the player too, gets
   `overlay_female_mutation_PRETTY` (lashes, lips).
+- Jobs belong to people, not places (`offer_quest`): only the islander who gave you a job says
+  "You've still got my last job"; storyline chapters and the skiff job never block work; a
+  settlement has at most 2 of your jobs open and gives 2 a day (`quest_taken_day` = day*4 +
+  count); the 5-job cap counts regular jobs only. Talk `c` hands in every finished job of the
+  place at once, labelled by whose it is ("About Ezra's job", "Tell <leader> it's done").
+- `f` with no gun in hand: draws one from the pack (a loaded one first; asks), else "You've no
+  gun to fire." Sheathing no longer says "You pick up ...".
 - Nails weigh 5 per 100 (were 25: more than a plank). Opening lines say you're new here (why you
   don't know anyone). Start picker key hint shortens to fit the panel.
 

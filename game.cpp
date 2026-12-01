@@ -976,6 +976,33 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_FIRE:
+// Snakeskin: no gun in hand but one in the pack - draw it (a loaded one first)
+      if (player->weapon.get_item_class() != ITEM_CLASS_LAUNCHER) {
+        int pick = -1;
+        for (int i = 0; i < player->inventory.size(); i++) {
+          Item &it = player->inventory[i];
+          if (it.get_item_class() != ITEM_CLASS_LAUNCHER) continue;
+          bool loaded = it.charges > 0 && it.ammo;
+          if (pick == -1 || (loaded && !(player->inventory[pick].charges > 0 &&
+                                         player->inventory[pick].ammo))) {
+            pick = i;
+          }
+        }
+        if (pick == -1) {
+          add_msg("You've no gun to fire.");
+          break;
+        }
+        Item gun = player->inventory[pick];
+        if (!msg_query_yn("Draw %s?", gun.get_name_definite().c_str())) break;
+        if (player->weapon.is_real()) {
+          add_msg( player->sheath_weapon_message() );
+          player->sheath_weapon();
+        }
+        add_msg( player->wield_item_message(gun) );
+        player->wield_item_uid(gun.get_uid());
+        player->action_points -= 100;
+        break;
+      }
       if (player->can_fire_weapon()) {
         int x = player->pos.x, y = player->pos.y,
             range = player->weapon.get_fired_attack().range;

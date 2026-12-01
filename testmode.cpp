@@ -504,6 +504,17 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       }
     }
     ss << " | river harbors: " << river_ports;
+    if (arg.compare(0, 7, "island=") == 0) {   // {rivers:island=N}: that island's river tiles
+      int want = atoi(arg.c_str() + 7);
+      ss << " | island " << want << ":";
+      for (int x = 0; x < WORLDMAP_SIZE; x++) {
+        for (int y = 0; y < WORLDMAP_SIZE; y++) {
+          if (worldmap->get_island_id(x, y) == want && worldmap->river_depth(x, y) > 0) {
+            ss << " " << x << "," << y << "=" << worldmap->river_depth(x, y);
+          }
+        }
+      }
+    }
     if (arg == "near" && player) {          // {rivers:near}: the river tiles round you, with depth
       Point here = player_world_tile();
       ss << " | near:";
@@ -511,6 +522,11 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
         for (int y = here.y - 8; y <= here.y + 8; y++) {
           int dp = worldmap->river_depth(x, y);
           if (dp > 0) ss << " " << x << "," << y << "=" << dp;
+          Worldmap_tile* wt = worldmap->get_tile(x, y);
+          if (!dp && wt && wt->terrain && wt->terrain->has_flag(WTF_WATER) &&
+              abs(x - here.x) <= 3 && abs(y - here.y) <= 3) {
+            ss << " [" << x << "," << y << " " << wt->terrain->get_data_name() << "]";
+          }
         }
       }
     }

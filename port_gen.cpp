@@ -211,7 +211,7 @@ static bool harbor_water(World_terrain* t, int wx, int wy)
 
 // Snakeskin: a river tile - a winding channel, not a league-wide lake.  It
 // runs from the middle to the middle of every side that has water next door
-// (river, sea, lake, a bridge) or the harbor it serves; ~9 tiles of deep
+// (river, sea, lake, pond, a bridge) or the harbor it serves; ~9 tiles of deep
 // water with shallows and mud at the banks, flaring into an estuary at the
 // sea and a basin at a harbor.  Every channel meets its side at the middle
 // with the same width, so neighbouring river tiles join up.
@@ -244,7 +244,7 @@ void Submap::randomize_river(World_terrain* terrain[5])
   int nconn = 0;
   for (int d = 1; d <= 4; d++) {
     std::string n = terrain[d] ? terrain[d]->get_data_name() : "";
-    if (n == "river" || n == "fresh water" || n == "bridge") kind[d] = 1;
+    if (n == "river" || n == "fresh water" || n == "pond" || n == "bridge") kind[d] = 1;
     else if (n == "ocean") kind[d] = 2;
     else if (n == "port") kind[d] = 3;
     if (kind[d]) nconn++;

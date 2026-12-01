@@ -10,504 +10,691 @@
  * scaled up a whole number of times, so it stays pixel art at any size:
  *
  *   rim     a bevelled silver ring, lit from the top left
- *   field   the faction's colour in a few glossy bands, maybe with a ring,
- *           a circle of studs or a darker half
- *   motif   one of the 15 x 15 pictures below, in white, cream, gold or
- *           black, with a drop shadow
+ *   field   a few glossy bands of the scheme's field colour, maybe with a
+ *           ring, a circle of studs, a darker half or a border band
+ *   motif   one of the 17 x 17 pictures below in the scheme's ink, with an
+ *           accent colour for discs, eyes and gems, and a drop shadow
  *
- * The choices come from a hash of the faction's name, so a faction keeps its
- * emblem for good without anything being saved.
+ * Every motif has two or three colour schemes; a faction gets the one whose
+ * field is nearest its map colour.  The choices come from a hash of the
+ * faction's name, so a faction keeps its emblem for good without anything
+ * being saved.
  */
 
 namespace {
 
 const int G = 31;              // the grid
 const float C = 15.0f;         // its centre
+const int MS = 17;             // a motif's size
+const int MO = 7;              // the motif's corner on the grid
+
+struct Pal_colour
+{
+  int r, g, b;
+  const char* word;
+};
 
 struct Motif
 {
   const char* name;
-  const char* rows[15];        // 'X' is ink; NULL ends a short picture
+  bool mirror_ok;              // may be drawn facing the other way
+  int nschemes;
+  unsigned char schemes[3][3]; // field, ink, accent (PALETTE indices)
+  const char* rows[MS];        // 'X' ink, 'o' accent; NULL ends a short picture
 };
 
+enum { P_RED, P_CRIMSON, P_ORANGE, P_OCHRE, P_GOLD, P_CREAM, P_WHITE, P_BLACK, P_BROWN, P_GREEN, P_OLIVE, P_TEAL, P_SKY, P_BLUE, P_NAVY, P_PURPLE, P_PINK, P_GREY, P_SILVER, P_JADE, P_TAN };
+const Pal_colour PALETTE[] = {
+  { 176,  40,  32, "red" },
+  { 124,  22,  30, "crimson" },
+  { 206, 104,  36, "orange" },
+  { 204, 158,  48, "ochre" },
+  { 236, 192,  70, "gold" },
+  { 232, 216, 170, "cream" },
+  { 244, 242, 232, "white" },
+  {  22,  20,  24, "black" },
+  { 120,  70,  34, "brown" },
+  {  44, 110,  56, "green" },
+  { 100, 112,  46, "olive" },
+  {  28, 118, 124, "teal" },
+  {  70, 140, 200, "sky" },
+  {  36,  70, 156, "blue" },
+  {  26,  36,  92, "navy" },
+  { 110,  40, 130, "purple" },
+  { 196,  92, 150, "pink" },
+  { 128, 128, 126, "grey" },
+  { 200, 200, 206, "silver" },
+  {  64, 170, 120, "jade" },
+  { 214, 190, 150, "tan" },
+};
+
+// Generated from scratch drawings (17 x 17; X ink, o accent).  Order matters only for
+// the M_ enum below; a world's emblems come from the hash, not from saved data.
 const Motif MOTIFS[] = {
-  { "anchor", {
-    "......XXX......",
-    "......X.X......",
-    "......XXX......",
-    ".......X.......",
-    "....XXXXXXX....",
-    ".......X.......",
-    ".......X.......",
-    ".......X.......",
-    ".......X.......",
-    "X......X......X",
-    "XX.....X.....XX",
-    "X.X....X....X.X",
-    "...X...X...X...",
-    "....XX.X.XX....",
-    "......XXX......" } },
-  { "fish", {
-    "....XXXXX......",
-    "..XX.....XX...X",
-    ".X.X.......X.XX",
-    "X...........X.X",
-    ".X.........X.XX",
-    "..XX.....XX...X",
-    "....XXXXX......", NULL } },
-  { "pair of crossed blades", {
-    "X.............X",
-    ".X...........X.",
-    "..X.........X..",
-    "...X.......X...",
-    "....X.....X....",
-    ".....X...X.....",
-    "......X.X......",
-    ".......X.......",
-    "......X.X......",
-    ".X...X...X...X.",
-    "..X.X.....X.X..",
-    "...X.......X...",
-    "..X.X.....X.X..",
-    ".X...X...X...X.",
-    "X.............X" } },
-  { "star", {
-    ".......X.......",
-    "......X.X......",
-    "......X.X......",
-    ".....X...X.....",
-    "XXXXXX...XXXXXX",
-    ".X...........X.",
-    "..X.........X..",
-    "...X.......X...",
-    "....X.....X....",
-    "...X.......X...",
-    "...X...X...X...",
-    "..X...X.X...X..",
-    "..X..X...X..X..",
-    ".X.XX.....XX.X.",
-    ".XX.........XX." } },
-  { "sun", {
-    ".......X.......",
-    ".......X.......",
-    "..X....X....X..",
-    "...X.......X...",
-    "......XXX......",
-    ".....X...X.....",
-    "....X.....X....",
-    "XXX.X.....X.XXX",
-    "....X.....X....",
-    ".....X...X.....",
-    "......XXX......",
-    "...X.......X...",
-    "..X....X....X..",
-    ".......X.......",
-    ".......X......." } },
-  { "crescent", {
-    "X.............X",
-    "XX...........XX",
-    "X.X.........X.X",
-    "X..X.......X..X",
-    "X...XX...XX...X",
-    ".X....XXX....X.",
-    ".X...........X.",
-    "..X.........X..",
-    "...XX.....XX...",
-    ".....XXXXX.....", NULL } },
-  { "skull", {
-    "....XXXXXXX....",
-    "..XX.......XX..",
-    ".X...........X.",
-    "X.............X",
-    "X..XXX...XXX..X",
-    "X..X.X...X.X..X",
-    "X..XXX...XXX..X",
-    ".X.....X.....X.",
-    "..X...X.X...X..",
-    "...X.......X...",
-    "...X.X.X.X.X...",
-    "...X.X.X.X.X...",
-    "....XXXXXXX....", NULL } },
-  { "key", {
-    ".....XXXXX.....",
-    "....X.....X....",
-    "....X..X..X....",
-    "....X.....X....",
-    ".....XXXXX.....",
-    ".......X.......",
-    ".......X.......",
-    ".......X.......",
-    ".......X.......",
-    ".......XXXX....",
-    ".......X.......",
-    ".......XXX.....",
-    ".......X.......",
-    ".......XXXX....", NULL } },
-  { "gull", {
-    "XX...........XX",
-    "..XX.......XX..",
-    "....X.....X....",
-    ".....X...X.....",
-    "......XXX......",
-    ".......X.......",
-    "...............",
-    "...............",
-    "......XX...XX..",
-    "........X.X....",
-    ".........X.....", NULL } },
-  { "lighthouse", {
-    ".......X.......",
-    "X.....XXX.....X",
-    ".XX..X...X..XX.",
-    ".....XXXXX.....",
-    "......X.X......",
-    "......X.X......",
-    "......XXX......",
-    "......X.X......",
-    ".....X...X.....",
-    ".....XXXXX.....",
-    ".....X...X.....",
-    "....X.....X....",
-    "....X..X..X....",
-    "....X.X.X.X....",
-    "XXXXXXXXXXXXXXX" } },
-  { "flame", {
-    ".......X.......",
-    "......X.X......",
-    ".....X...X.....",
-    "....X.....X....",
-    "...X...X...X...",
-    "..X...X.X...X..",
-    "..X..X...X..X..",
-    ".X...X...X...X.",
-    ".X...X...X...X.",
-    ".X....X.X....X.",
-    "..X....X....X..",
-    "...X.......X...",
-    "....XXXXXXX....", NULL } },
-  { "set of waves", {
-    "..XX.....XX....",
-    ".X..X...X..X...",
-    "X....XXX....XXX",
-    "...............",
-    "..XX.....XX....",
-    ".X..X...X..X...",
-    "X....XXX....XXX",
-    "...............",
-    "..XX.....XX....",
-    ".X..X...X..X...",
-    "X....XXX....XXX", NULL } },
-  { "serpent", {
-    "........XXX....",
-    ".......X.X.X...",
-    ".......X...X...",
-    "........X.X....",
-    ".....XXXX......",
-    "...XX..........",
-    "..X............",
-    "..X............",
-    "...XX..........",
-    ".....XXXXX.....",
-    "..........X....",
-    "...........X...",
-    "...........X...",
-    "..........X....",
-    "..XXXXXXXX....." } },
-  { "ship's wheel", {
-    ".......X.......",
-    ".X.....X.....X.",
-    "..X..XXXXX..X..",
-    "...XX..X..XX...",
-    "...XX..X..XX...",
-    "..X..X.X.X..X..",
-    "..X...XXX...X..",
-    "XXXXXXX.XXXXXXX",
-    "..X...XXX...X..",
-    "..X..X.X.X..X..",
-    "...XX..X..XX...",
-    "...XX..X..XX...",
-    "..X..XXXXX..X..",
-    ".X.....X.....X.",
-    ".......X......." } },
-  { "heart", {
-    "..XXX.....XXX..",
-    ".X...X...X...X.",
-    "X.....X.X.....X",
-    "X......X......X",
-    "X.............X",
-    ".X...........X.",
-    "..X.........X..",
-    "...X.......X...",
-    "....X.....X....",
-    ".....X...X.....",
-    "......X.X......",
-    ".......X.......", NULL } },
-  { "mortar and pestle", {
-    "...........X...",
-    "..........X.X..",
-    ".........X.X...",
-    "........X.X....",
-    ".......X.X.....",
-    "XXXXXXXXXXXXXXX",
-    ".X...........X.",
-    ".X...........X.",
-    "..X.........X..",
-    "...X.......X...",
-    "....XX...XX....",
-    ".....X...X.....",
-    "....XXXXXXX....", NULL } },
-  { "sail", {
-    ".......X.......",
-    ".......XX......",
-    ".......X.X.....",
-    "......XX..X....",
-    ".....X.X...X...",
-    "....X..X....X..",
-    "...X...X.....X.",
-    "..XXXXXX.XXXXXX",
-    ".......X.......",
-    "XXXXXXXXXXXXXXX",
-    ".X...........X.",
-    "..XXXXXXXXXXX..", NULL } },
-  { "trident", {
-    "X.....X.....X",
-    "XX...XXX...XX",
-    "X.X...X...X.X",
-    "X.....X.....X",
-    "X.....X.....X",
-    "XX....X....XX",
-    ".XXXXXXXXXXX.",
-    "......X......",
-    "......X......",
-    "......X......",
-    ".....XXX.....",
-    "......X......",
-    "......X......",
-    "......X......",
-    "......X......" } },
-  { "ear of wheat", {
-    ".......X.......",
-    "......XXX......",
-    ".....XX.XX.....",
-    "......XXX......",
-    ".....XX.XX.....",
-    "......XXX......",
-    ".....XX.XX.....",
-    "......XXX......",
-    ".......X.......",
-    "..XX...X...XX..",
-    "...XX..X..XX...",
-    "....XXXXXXX....",
-    ".......X.......",
-    ".......X.......",
-    ".......X......." } },
-  { "eye", {
-    ".....XXXXX.....",
-    "...XX.....XX...",
-    "..X...XXX...X..",
-    ".X...X...X...X.",
-    "X....X.X.X....X",
-    ".X...X...X...X.",
-    "..X...XXX...X..",
-    "...XX.....XX...",
-    ".....XXXXX.....", NULL } },
-  { "tower", {
-    "XXX..XXXXX..XXX",
-    "X.X..X...X..X.X",
-    "X.XXXX...XXXX.X",
-    "X.............X",
-    ".XXXXXXXXXXXXX.",
-    "..X.........X..",
-    "..X...XXX...X..",
-    "..X...X.X...X..",
-    "..X.........X..",
-    "..X.........X..",
-    "..X...XXX...X..",
-    "..X..X...X..X..",
-    "..X..X...X..X..",
-    ".XX..X...X..XX.",
-    "XXXXXXXXXXXXXXX" } },
-  { "crown", {
-    "X......X......X",
-    "XX....X.X....XX",
-    "X.X..X...X..X.X",
-    "X..XX.....XX..X",
-    "X.............X",
-    "X.............X",
-    "XXXXXXXXXXXXXXX",
-    "X..X...X...X..X",
-    "XXXXXXXXXXXXXXX", NULL } },
-  { "hook", {
-    ".......XXX.....",
-    ".......X.X.....",
-    ".......XXX.....",
-    "........X......",
-    "........X......",
-    "........X......",
-    "........X......",
-    "........X......",
-    "X.......X......",
-    "XX......X......",
-    "X.X.....X......",
-    ".X.....X.......",
-    "..X...X........",
-    "...XXX.........", NULL } },
-  { "pair of crossed oars", {
-    "XX...........XX",
-    "X.X.........X.X",
-    ".X.X.......X.X.",
-    "..XX.......XX..",
-    "....X.....X....",
-    ".....X...X.....",
-    "......X.X......",
-    ".......X.......",
-    "......X.X......",
-    ".....X...X.....",
-    "....X.....X....",
-    "...X.......X...",
-    "..X.........X..",
-    ".XX.........XX.",
-    "XX...........XX" } },
-  { "stag", {
-    "X.X.X.....X.X.X",
-    "XXXXX.....XXXXX",
-    "..X.X.....X.X..",
-    "..XXX.....XXX..",
-    "....X.....X....",
-    "....XX...XX....",
-    ".....XX.XX.....",
-    "...XX.XXX.XX...",
-    "....X.....X....",
-    ".....X...X.....",
-    ".....X.X.X.....",
-    ".....X...X.....",
-    "......X.X......",
-    "......X.X......",
-    ".......X......." } },
-  { "whale's tail", {
-    "XX...........XX",
-    "X.XX.......XX.X",
-    ".X..XX...XX..X.",
-    "..XX..X.X..XX..",
-    "....XX.X.XX....",
-    "......X.X......",
-    "......X.X......",
-    "......X.X......",
-    "......X.X......",
-    ".....X...X.....",
-    "...............",
-    "XX..XX...XX..XX",
-    "..XX..XXX..XX..", NULL } },
-  { "double axe", {
-    ".......X.......",
-    "X.....XXX.....X",
-    "XX....X.X....XX",
-    "X.X...X.X...X.X",
-    "X..X..X.X..X..X",
-    "X...XXX.XXX...X",
-    "X..X..X.X..X..X",
-    "X.X...X.X...X.X",
-    "XX....X.X....XX",
-    "X.....X.X.....X",
-    "......X.X......",
-    "......X.X......",
-    "......X.X......",
-    "......X.X......",
-    "......XXX......" } },
-  { "bell", {
-    ".......X.......",
-    "......X.X......",
-    ".....XXXXX.....",
-    "....X.....X....",
-    "....X.....X....",
-    "....X.....X....",
-    "...X.......X...",
-    "...X.......X...",
-    "..X.........X..",
-    ".X...........X.",
-    "XXXXXXXXXXXXXXX",
-    "......X.X......",
-    ".......X.......", NULL } },
-  { "pair of scales", {
-    ".......X.......",
-    ".XXXXXXXXXXXXX.",
-    ".X.....X.....X.",
-    "X.X....X....X.X",
-    "X..X...X...X..X",
-    "XXXXX..X..XXXXX",
-    ".XXX...X...XXX.",
-    ".......X.......",
-    ".......X.......",
-    ".......X.......",
-    ".......X.......",
-    ".....XXXXX.....", NULL } },
-  { "compass rose", {
-    ".......X.......",
-    ".......X.......",
-    "......XXX......",
-    "...X..X.X..X...",
-    ".....X.X.X.....",
-    "....XX.X.XX....",
-    "..XX...X...XX..",
-    "XX..XXXXXXX..XX",
-    "..XX...X...XX..",
-    "....XX.X.XX....",
-    ".....X.X.X.....",
-    "...X..X.X..X...",
-    "......XXX......",
-    ".......X.......",
-    ".......X......." } },
-  { "scallop shell", {
-    ".....XXXXX.....",
-    "...XX.X.X.XX...",
-    "..X..X.X.X..X..",
-    ".X..X..X..X..X.",
-    ".X.X...X...X.X.",
-    "X..X...X...X..X",
-    "X.X....X....X.X",
-    "X.X....X....X.X",
-    ".XX....X....XX.",
-    "..XXXXXXXXXXX..",
-    "....XXX.XXX....",
-    "...X.......X...",
-    "...XXXXXXXXX...", NULL } },
-  { "beehive", {
-    "......XXX......",
-    "....XX...XX....",
-    "...X.......X...",
-    "...XXXXXXXXX...",
-    "..X.........X..",
-    "..XXXXXXXXXXX..",
-    ".X...........X.",
-    ".XXXXXXXXXXXXX.",
-    "X.............X",
-    "X.....XXX.....X",
-    "X.....X.X.....X",
-    "XXXXXXXXXXXXXXX", NULL } },
+  { "anchor", true, 3, { { P_BLUE, P_GOLD, P_WHITE }, { P_TEAL, P_WHITE, P_GOLD }, { P_CRIMSON, P_CREAM, P_GOLD } }, {
+    ".......XXX.......",
+    ".......X.X.......",
+    ".......XXX.......",
+    "........X........",
+    "....XXXXXXXXX....",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    ".X......X......X.",
+    "XXX.....X.....XXX",
+    ".X......X......X.",
+    "..X.....X.....X..",
+    "...XX...X...XX...",
+    ".....XXXXXXX.....", NULL } },
+  { "chevron", true, 3, { { P_CRIMSON, P_SILVER, P_WHITE }, { P_BLACK, P_ORANGE, P_WHITE }, { P_NAVY, P_GOLD, P_WHITE } }, {
+    "........X........",
+    ".......XXX.......",
+    ".......XXX.......",
+    "......XXXXX......",
+    "......XX.XX......",
+    ".....XXX.XXX.....",
+    ".....XX...XX.....",
+    "....XXX...XXX....",
+    "....XX.....XX....",
+    "...XXX.....XXX...",
+    "...XX.......XX...",
+    "..XXX.......XXX..",
+    "..XX.........XX..",
+    ".XXX.........XXX.",
+    ".XX...........XX.",
+    "XXX...........XXX", NULL } },
+  { "crested helm", true, 3, { { P_SILVER, P_BLACK, P_WHITE }, { P_BLACK, P_SILVER, P_WHITE }, { P_CRIMSON, P_SILVER, P_WHITE } }, {
+    ".....XXXXXXX.....",
+    "...XXXXXXXXXXX...",
+    "..XXXXXXXXXXXXX..",
+    ".XXXXXXXXXXXXXXX.",
+    ".XXXXXXXXXXXXXXX.",
+    "XXXXXXXXXXXXXXXXX",
+    "XXX...........XXX",
+    "XXX...........XXX",
+    "XXXXXXX...XXXXXXX",
+    "XXXXXXX...XXXXXXX",
+    "XXXXXXX...XXXXXXX",
+    "XXXXXXX...XXXXXXX",
+    ".XXXXXX...XXXXXX.",
+    "..XXXXX...XXXXX..",
+    "...XXXX...XXXX...", NULL } },
+  { "double axe", true, 3, { { P_CRIMSON, P_WHITE, P_GOLD }, { P_BLACK, P_SILVER, P_RED }, { P_BROWN, P_CREAM, P_GOLD } }, {
+    "........X........",
+    ".X......X......X.",
+    ".XX.....X.....XX.",
+    "XXXX....X....XXXX",
+    "XXXXX..XXX..XXXXX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXXXX..XXX..XXXXX",
+    "XXXX....X....XXXX",
+    ".XX.....X.....XX.",
+    ".X......X......X.",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    ".......XXX......." } },
+  { "eagle", true, 3, { { P_PURPLE, P_WHITE, P_GOLD }, { P_CRIMSON, P_GOLD, P_WHITE }, { P_SKY, P_WHITE, P_GOLD } }, {
+    ".........XXX.....",
+    "........X..oX....",
+    "........X...XX...",
+    "XX......X..X...XX",
+    "X.XX....XXX..XX.X",
+    ".X..XX..XXX.X..X.",
+    ".X....XXXXXX..X..",
+    "..XX...XXXXX.X...",
+    "....XX..XXX.X....",
+    "......X.XXX......",
+    "........XXX......",
+    ".......X.X.X.....",
+    "......X.X.X.X....",
+    ".......X...X.....",
+    "......XX...XX....", NULL } },
+  { "two-headed eagle", true, 3, { { P_SKY, P_WHITE, P_GOLD }, { P_CRIMSON, P_GOLD, P_WHITE }, { P_BLACK, P_SILVER, P_GOLD } }, {
+    "...XX.......XX...",
+    "..XoX.......XoX..",
+    ".XX.X.......X.XX.",
+    "....XX.....XX....",
+    "XXXX.XXXXXXX.XXXX",
+    "......XXXXX......",
+    ".XXXX.XXXXX.XXXX.",
+    "......XXXXX......",
+    "..XXX.XXXXX.XXX..",
+    "......XXXXX......",
+    "......XXXXX......",
+    ".....X.XXX.X.....",
+    "....XX.XXX.XX....",
+    "....X.......X....",
+    "...X.X.....X.X...", NULL } },
+  { "wolf", true, 3, { { P_BLUE, P_WHITE, P_RED }, { P_GREY, P_BLACK, P_RED }, { P_NAVY, P_SILVER, P_RED } }, {
+    ".........X...X...",
+    "........XX..XX...",
+    ".......XXXXXXX...",
+    "......XXXXXXXXX..",
+    ".....XXoXXXXXXX..",
+    "...XXXXXXXXXXXXX.",
+    ".XXXXXXXXXXXXXXX.",
+    "XXXXXXXXXXXXXXXX.",
+    "X.......XXXXXXXX.",
+    ".XXX.X..XXXXXXX..",
+    "..XXXXX.XXXXXX...",
+    ".......XXXXXX....",
+    "........XXXXX....",
+    "........X.X.X....", NULL } },
+  { "laurel wreath", true, 3, { { P_CRIMSON, P_GOLD, P_WHITE }, { P_GREEN, P_GOLD, P_RED }, { P_BLACK, P_GOLD, P_RED } }, {
+    "....X.......X....",
+    "...XX.......XX...",
+    "..X.X.......X.X..",
+    ".XXX.........XXX.",
+    ".X.X.........X.X.",
+    "XXX...........XXX",
+    "X.X...........X.X",
+    "XXX...........XXX",
+    "X.X...........X.X",
+    "XXX...........XXX",
+    ".X.X.........X.X.",
+    ".XXX.........XXX.",
+    "..X.X.......X.X..",
+    "...XXX.....XXX...",
+    ".....XXX.XXX.....",
+    "......o.o.o......", NULL } },
+  { "cross", true, 3, { { P_BLACK, P_WHITE, P_RED }, { P_CRIMSON, P_WHITE, P_GOLD }, { P_NAVY, P_WHITE, P_GOLD } }, {
+    ".....XXXXXXX.....",
+    ".....XXXXXXX.....",
+    ".....XXXXXXX.....",
+    "......XXXXX......",
+    "......XXXXX......",
+    "XXX....XXX....XXX",
+    "XXXXX..XXX..XXXXX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXXXX..XXX..XXXXX",
+    "XXX....XXX....XXX",
+    "......XXXXX......",
+    "......XXXXX......",
+    ".....XXXXXXX.....",
+    ".....XXXXXXX.....",
+    ".....XXXXXXX....." } },
+  { "dagger", true, 3, { { P_GREEN, P_WHITE, P_GOLD }, { P_BLACK, P_SILVER, P_GOLD }, { P_NAVY, P_SILVER, P_GOLD } }, {
+    "........X........",
+    ".......X.X.......",
+    ".X.....X.X.....X.",
+    "X.X....X.X....X.X",
+    "...X...X.X...X...",
+    "..X....X.X....X..",
+    ".X.X...X.X...X.X.",
+    "X...X..X.X..X...X",
+    "....X..X.X..X....",
+    "...X..XXXXX..X...",
+    "..X......X....X..",
+    "........XXX......",
+    "........XXX......",
+    "........XXX......",
+    ".........o.......", NULL } },
+  { "lion", true, 3, { { P_BROWN, P_GOLD, P_WHITE }, { P_CRIMSON, P_GOLD, P_WHITE }, { P_OCHRE, P_BROWN, P_WHITE } }, {
+    "........XXXXX....",
+    "......XX.XXXXX...",
+    ".....X..XX.X.XX..",
+    "....XXXX..XXX.XX.",
+    "...XXoXXX.X.XX.X.",
+    "..XXXXXXX..XX.XX.",
+    ".XXXXXXXXX.X.XX.X",
+    "XXXXXXXXXX..XX.X.",
+    "X..XXXXXXX.XX.XX.",
+    ".XX...XXX..X.XX..",
+    "..XXXXXXX.XX.X...",
+    "....XXXXX.X.XX...",
+    "......XX.XX.X....", NULL } },
+  { "bow", true, 3, { { P_GREY, P_BLACK, P_WHITE }, { P_OLIVE, P_CREAM, P_WHITE }, { P_CRIMSON, P_GOLD, P_WHITE } }, {
+    "....X.XX.........",
+    ".....XX..........",
+    ".....XX..........",
+    "....XXX..........",
+    "....X..X.........",
+    "....X..XX.....X..",
+    "....X...XX.....X.",
+    "....X....XXXXXXXX",
+    "....X...XX.....X.",
+    "....X..XX.....X..",
+    "....X..X.........",
+    "....XXX..........",
+    ".....XX..........",
+    ".....XX..........",
+    "....X.XX.........", NULL } },
+  { "star", true, 3, { { P_NAVY, P_WHITE, P_GOLD }, { P_TEAL, P_WHITE, P_GOLD }, { P_CRIMSON, P_GOLD, P_WHITE } }, {
+    "........X........",
+    "........X........",
+    "..X....X.X....X..",
+    "...XX..X.X..XX...",
+    "...X.XXX.XXX.X...",
+    "....X.XX.XX.X....",
+    "....XX.....XX....",
+    "..XXXX.ooo.XXXX..",
+    "XX.....ooo.....XX",
+    "..XXXX.ooo.XXXX..",
+    "....XX.....XX....",
+    "....X.XX.XX.X....",
+    "...X.XXX.XXX.X...",
+    "...XX..X.X..XX...",
+    "..X....X.X....X..",
+    "........X........",
+    "........X........" } },
+  { "ankh", true, 3, { { P_OCHRE, P_BLACK, P_WHITE }, { P_TEAL, P_GOLD, P_WHITE }, { P_CRIMSON, P_GOLD, P_WHITE } }, {
+    "......XXXXX......",
+    ".....X.....X.....",
+    "....X.......X....",
+    "....X.......X....",
+    "....X.......X....",
+    ".....X.....X.....",
+    "......X...X......",
+    "..XXXXXXXXXXXXX..",
+    "..XXXXXXXXXXXXX..",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    "......XXXXX......",
+    ".....XXXXXXX.....", NULL } },
+  { "eye", true, 3, { { P_GREY, P_BLACK, P_WHITE }, { P_SKY, P_NAVY, P_WHITE }, { P_OCHRE, P_BLACK, P_WHITE } }, {
+    "...XXXXXXXXXXX...",
+    ".................",
+    ".....XXXXXXX.....",
+    "...XX..XXX..XX...",
+    ".XX...XXXXX...XXX",
+    "XXXXXX.XXX.XXXXX.",
+    "......X....X.....",
+    "......X.....X....",
+    "......X......X...",
+    "......X...X..X...",
+    ".....XX....XX....", NULL } },
+  { "disc between horns", true, 3, { { P_PURPLE, P_GOLD, P_JADE }, { P_NAVY, P_GOLD, P_RED }, { P_CRIMSON, P_GOLD, P_SKY } }, {
+    ".X.............X.",
+    "X...............X",
+    "X...XXXXXXXXX...X",
+    "X..X.ooooooo.X..X",
+    "X.X.ooooooooo.X.X",
+    ".XX.ooooooooo.XX.",
+    ".XX.ooooooooo.XX.",
+    "..XX.ooooooo.XX..",
+    "...XXXXXXXXXXX...",
+    ".....XXXXXXX.....",
+    "......XXXXX......",
+    "....XXXXXXXXX....",
+    "....X.......X....",
+    "....XXXXXXXXX....", NULL } },
+  { "sunburst", true, 3, { { P_NAVY, P_GOLD, P_ORANGE }, { P_CRIMSON, P_GOLD, P_ORANGE }, { P_PURPLE, P_GOLD, P_ORANGE } }, {
+    "........X........",
+    "........X........",
+    "..X...X.X.X...X..",
+    "...X..X.X.X..X...",
+    "....X.X.X.X.X....",
+    ".....X.X.X.X.....",
+    "..XXX..ooo..XXX..",
+    ".....XoooooX.....",
+    "XXXXX.ooooo.XXXXX",
+    ".....XoooooX.....",
+    "..XXX..ooo..XXX..",
+    ".....X.X.X.X.....",
+    "....X.X.X.X.X....",
+    "...X..X.X.X..X...",
+    "..X...X.X.X...X..",
+    "........X........",
+    "........X........" } },
+  { "figure with raised arms", true, 3, { { P_TAN, P_CRIMSON, P_BLACK }, { P_SKY, P_CRIMSON, P_WHITE }, { P_BLACK, P_GOLD, P_RED } }, {
+    ".......XXX.......",
+    "......X...X......",
+    "......X...X......",
+    ".......XXX.......",
+    "........X........",
+    "X.......X.......X",
+    "XXXXXXXXXXXXXXXXX",
+    ".......XXX.......",
+    "......X...X......",
+    "......X...X......",
+    ".....X.....X.....",
+    ".....X.....X.....",
+    "....X.......X....",
+    "....X.......X....",
+    "...XXXXXXXXXXX...", NULL } },
+  { "crescent", true, 3, { { P_WHITE, P_NAVY, P_BLUE }, { P_NAVY, P_WHITE, P_SILVER }, { P_BLACK, P_SILVER, P_WHITE } }, {
+    "X...............X",
+    "XX.............XX",
+    "XXX...........XXX",
+    ".XXX.........XXX.",
+    ".XXXX.......XXXX.",
+    "..XXXXX...XXXXX..",
+    "...XXXXXXXXXXX...",
+    ".....XXXXXXX.....", NULL } },
+  { "winged staff", true, 3, { { P_SKY, P_CRIMSON, P_WHITE }, { P_BLACK, P_GOLD, P_RED }, { P_TEAL, P_WHITE, P_GOLD } }, {
+    "........o........",
+    ".......oXo.......",
+    "........X........",
+    ".XX.....X.....XX.",
+    "X..XX...X...XX..X",
+    ".XX..XX.X.XX..XX.",
+    "...XX..XXX..XX...",
+    ".....XX.X.XX.....",
+    "...XX..XXX..XX...",
+    ".....XX.X.XX.....",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    ".......XXX.......", NULL } },
+  { "diamond", true, 3, { { P_OCHRE, P_BLACK, P_RED }, { P_CRIMSON, P_GOLD, P_BLACK }, { P_TEAL, P_WHITE, P_RED } }, {
+    "........X........",
+    ".......X.X.......",
+    "......X...X......",
+    ".....X..X..X.....",
+    "....X..X.X..X....",
+    "...X..X.o.X..X...",
+    "..X..X.ooo.X..X..",
+    ".X..X.ooooo.X..X.",
+    "X..X.ooooooo.X..X",
+    ".X..X.ooooo.X..X.",
+    "..X..X.ooo.X..X..",
+    "...X..X.o.X..X...",
+    "....X..X.X..X....",
+    ".....X..X..X.....",
+    "......X...X......",
+    ".......X.X.......",
+    "........X........" } },
+  { "owl", true, 3, { { P_BLUE, P_GOLD, P_WHITE }, { P_OCHRE, P_BLACK, P_WHITE }, { P_SKY, P_WHITE, P_GOLD } }, {
+    "..X...........X..",
+    "..XX.........XX..",
+    "..X.XXXXXXXXX.X..",
+    ".X.............X.",
+    ".X..ooo...ooo..X.",
+    ".X.o.X.oXo.X.o.X.",
+    ".X..ooo.X.ooo..X.",
+    ".X.............X.",
+    "..X.X...X...X.X..",
+    "..X..X.X.X.X..X..",
+    "..X.X...X...X.X..",
+    "...X.X.X.X.X.X...",
+    "....X.......X....",
+    "....X.X.X.X.X....",
+    "XXXXXXXXXXXXXXXXX", NULL } },
+  { "crown", true, 3, { { P_PURPLE, P_BLACK, P_GOLD }, { P_CRIMSON, P_GOLD, P_WHITE }, { P_NAVY, P_GOLD, P_RED } }, {
+    "o...o...o...o...o",
+    "X...X...X...X...X",
+    "XX.XXX.XXX.XXX.XX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXX",
+    "XXoXXXoXXXoXXXoXX",
+    "XXXXXXXXXXXXXXXXX",
+    ".................",
+    "XXXXXXXXXXXXXXXXX", NULL } },
+  { "peacock", true, 3, { { P_GREEN, P_GOLD, P_TEAL }, { P_NAVY, P_GOLD, P_JADE }, { P_PURPLE, P_GOLD, P_TEAL } }, {
+    "....o...o...o....",
+    ".o..X...X...X..o.",
+    "..X.X...X...X.X..",
+    "o..X.X..X..X.X..o",
+    ".X.X.X..X..X.X.X.",
+    "..XX..X.X.X..XX..",
+    "...XX.X.X.X.XX...",
+    "....XX.XXX.XX....",
+    ".....XXXXXXX.....",
+    "......XXXXX......",
+    ".....XXXXXXX.....",
+    ".....XXXXXXX.....",
+    "......XXXXX......",
+    ".......XXX.......",
+    "......X.X.X......", NULL } },
+  { "octopus", true, 3, { { P_OCHRE, P_NAVY, P_WHITE }, { P_SKY, P_NAVY, P_WHITE }, { P_CRIMSON, P_GOLD, P_WHITE } }, {
+    ".....XXXXXXX.....",
+    "....X.......X....",
+    "...X.........X...",
+    "...X.o.....o.X...",
+    "...X.........X...",
+    "....X.......X....",
+    "..XX.X.X.X.X.XX..",
+    ".X..X.X.X.X.X..X.",
+    "X..X..X.X.X..X..X",
+    "X.X..X..X..X..X.X",
+    ".X..X...X...X..X.", NULL } },
+  { "palm", true, 3, { { P_OCHRE, P_GREEN, P_BROWN }, { P_TEAL, P_WHITE, P_GOLD }, { P_BROWN, P_CREAM, P_GOLD } }, {
+    "....XXX...XXX....",
+    "..XX...XXX...XX..",
+    ".X..XXX.X.XXX..X.",
+    "X..X...XXX...X..X",
+    "X.X.....X.....X.X",
+    ".X......X......X.",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".......XXX.......",
+    ".....XXXXXXX.....", NULL } },
+  { "three rings", true, 3, { { P_BROWN, P_BLACK, P_GOLD }, { P_OCHRE, P_BLACK, P_RED }, { P_GREEN, P_GOLD, P_WHITE } }, {
+    ".......XXX.......",
+    "......XX.XX......",
+    ".....X.....X.....",
+    ".....X..o..X.....",
+    ".....X.....X.....",
+    "......X...X......",
+    "......XXXXX......",
+    "...XXXX...XXXX...",
+    "..X...XX.XX...X..",
+    ".X.....X.X.....X.",
+    ".X..o..X.X..o..X.",
+    ".XX....X.X....XX.",
+    "..XX..X...X..XX..",
+    "...XXX.....XXX...", NULL } },
+  { "serpent", false, 3, { { P_TEAL, P_BLACK, P_WHITE }, { P_SKY, P_NAVY, P_WHITE }, { P_GREEN, P_GOLD, P_RED } }, {
+    ".....XXXXXXX.....",
+    "....XX.....XXX...",
+    "...XX......XoXX..",
+    "...XX.......XXX..",
+    "...XX............",
+    "....XX...........",
+    ".....XXXX........",
+    ".......XXXXX.....",
+    "...........XX....",
+    "............XX...",
+    "............XX...",
+    "............XX...",
+    "..X........XX....",
+    "..XX......XX.....",
+    "...XXXXXXXX......",
+    ".....XXXX........", NULL } },
+  { "trident", true, 3, { { P_TEAL, P_WHITE, P_GOLD }, { P_NAVY, P_GOLD, P_WHITE }, { P_BLACK, P_SILVER, P_GOLD } }, {
+    "X.......X.......X",
+    "XX.....XXX.....XX",
+    "X.......X.......X",
+    "X.......X.......X",
+    "X.......X.......X",
+    ".X......X......X.",
+    "..XXXXXXXXXXXXX..",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    "........X........",
+    ".......XXX.......", NULL } },
+  { "thunderbolt", true, 3, { { P_WHITE, P_RED, P_GOLD }, { P_NAVY, P_GOLD, P_WHITE }, { P_BLACK, P_GOLD, P_RED } }, {
+    "..........XXXX...",
+    ".........XXXX....",
+    "........XXXX.....",
+    ".......XXXX......",
+    "......XXXX.......",
+    ".....XXXXXXXXX...",
+    "..........XXX....",
+    ".........XXX.....",
+    "........XXX......",
+    ".......XXX.......",
+    "......XX.........",
+    ".....X...........", NULL } },
+  { "boar", true, 3, { { P_GREEN, P_CRIMSON, P_WHITE }, { P_OCHRE, P_BLACK, P_WHITE }, { P_BROWN, P_CREAM, P_WHITE } }, {
+    "....X.X.X.X......",
+    "...XXXXXXXXX.....",
+    "..X.........XX...",
+    ".X............X..",
+    "X...........o..X.",
+    "X...............X",
+    "X.............XXX",
+    ".X..........o.X..",
+    "..XXX.XXXXX.XX...",
+    "..X.X.X...X.X....",
+    "..X.X.X...X.X....",
+    ".XX.XX...XX.XX...", NULL } },
+  { "stag", true, 3, { { P_BLUE, P_WHITE, P_GOLD }, { P_ORANGE, P_BLACK, P_WHITE }, { P_GREEN, P_CREAM, P_GOLD } }, {
+    "........X...X....",
+    "........X.X.X.X..",
+    ".........XXXX.X..",
+    "..........XX.X...",
+    "..........XXX....",
+    "..........X.XXX..",
+    ".........X..XX...",
+    "..XXXXXXX...X....",
+    ".X.........X.....",
+    ".X.........X.....",
+    "..XXXXXXXXX......",
+    "..X.X....X.X.....",
+    "..X.X....X.X.....",
+    "..X.X....X.X.....",
+    ".X..X...X..X.....", NULL } },
+  { "stag's head", true, 3, { { P_ORANGE, P_WHITE, P_BLACK }, { P_NAVY, P_GOLD, P_WHITE }, { P_GREEN, P_CREAM, P_GOLD } }, {
+    "X..X.........X..X",
+    "X..X..X...X..X..X",
+    ".X.X.X.....X.X.X.",
+    "..XXX.......XXX..",
+    "...X.........X...",
+    "...X.X.....X.X...",
+    ".XXX.XXXXXXX.XXX.",
+    "..XX.X.....X.XX..",
+    ".....Xo...oX.....",
+    "......X...X......",
+    "......X...X......",
+    ".......X.X.......",
+    ".......XXX.......", NULL } },
+  { "running horse", true, 3, { { P_BROWN, P_CREAM, P_BLACK }, { P_CRIMSON, P_GOLD, P_BLACK }, { P_OLIVE, P_CREAM, P_BLACK } }, {
+    "...........XX....",
+    "..........XXXX...",
+    ".........XXXXXX..",
+    "........XXX..XXX.",
+    ".......XXX....XX.",
+    "XXXXXXXXXX.......",
+    ".XXXXXXXXX.......",
+    "..XXXXXXXX.......",
+    "..XX....XX.......",
+    ".X.X....X.X......",
+    "X..X...X...X.....", NULL } },
+  { "horse's head", true, 3, { { P_GREEN, P_WHITE, P_BLACK }, { P_PINK, P_WHITE, P_BLACK }, { P_BROWN, P_CREAM, P_BLACK } }, {
+    ".......X.X.......",
+    "......XXXXX......",
+    ".....XXXXXXX.....",
+    "....XXoXXXXXX....",
+    "...XXXXXXXXXXX...",
+    "..XXXXXXXXXXX.X..",
+    ".XXXXXXXXXXXXX...",
+    "X.XXX..XXXXXXX.X.",
+    ".XXX....XXXXXX...",
+    "........XXXXXX.X.",
+    ".......XXXXXXX...",
+    "......XXXXXXX.X..",
+    "......XXXXXXX....",
+    ".....XXXXXXXXX...", NULL } },
+  { "hound", true, 3, { { P_OCHRE, P_WHITE, P_BLACK }, { P_ORANGE, P_WHITE, P_BLACK }, { P_SKY, P_WHITE, P_NAVY } }, {
+    "............XX...",
+    "...........XXXXX.",
+    "X..........XXXX..",
+    ".X........XXX....",
+    "..XXXXXXXXXXX....",
+    "..XXXXXXXXXXX....",
+    "...XXXXXXXXX.....",
+    "..XX......XXX....",
+    ".X..........XX...",
+    "X.............X..", NULL } },
+  { "thunderbird", true, 3, { { P_PINK, P_WHITE, P_GOLD }, { P_TEAL, P_WHITE, P_GOLD }, { P_BLACK, P_GOLD, P_RED } }, {
+    ".......XXX.......",
+    "......XoXoX......",
+    ".......XXX.......",
+    "XXXXX..XXX..XXXXX",
+    ".XXXXXXXXXXXXXXX.",
+    "..XXXXXXXXXXXXX..",
+    ".X.X.X.XXX.X.X.X.",
+    "......XXXXX......",
+    ".....XXXXXXX.....",
+    "....X.X.X.X.X....", NULL } },
+  { "swallow", true, 3, { { P_BLUE, P_WHITE, P_RED }, { P_NAVY, P_WHITE, P_RED }, { P_SKY, P_NAVY, P_RED } }, {
+    "........X........",
+    ".......XXX.......",
+    ".......XXX.......",
+    "......XXXXX......",
+    "....XXXXXXXXX....",
+    "..XXX.XXXXX.XXX..",
+    ".XX...XXXXX...XX.",
+    "X......XXX......X",
+    ".......XXX.......",
+    "......XX.XX......",
+    ".....XX...XX.....",
+    ".....X.....X.....",
+    "....XX.....XX....", NULL } },
+  { "ram", true, 3, { { P_TAN, P_BLACK, P_WHITE }, { P_OCHRE, P_BROWN, P_WHITE }, { P_CRIMSON, P_GOLD, P_WHITE } }, {
+    "..XXX.......XXX..",
+    ".X...XXXXXXX...X.",
+    "X.XX.........XX.X",
+    "X.X.X.......X.X.X",
+    "X.X.X.o...o.X.X.X",
+    ".X.X..X...X..X.X.",
+    "..X...X...X...X..",
+    ".....X.....X.....",
+    ".....X.....X.....",
+    "......X...X......",
+    "......X.X.X......",
+    ".......XXX.......", NULL } },
+  { "serpent staff", true, 3, { { P_CRIMSON, P_WHITE, P_GOLD }, { P_TEAL, P_WHITE, P_GOLD }, { P_NAVY, P_GOLD, P_WHITE } }, {
+    "........X........",
+    "........X.XX.....",
+    "........XXoX.....",
+    ".......XXX.......",
+    ".....XX.X........",
+    "....X...X........",
+    ".....XX.X........",
+    ".......XXX.......",
+    "........X.XX.....",
+    "........X...X....",
+    "........X.XX.....",
+    ".......XXX.......",
+    ".....XX.X........",
+    "......X.X........",
+    "........X........",
+    ".......XXX.......", NULL } },
 };
+enum { M_ANCHOR, M_CHEVRON, M_HELM, M_DOUBLE_AXE, M_EAGLE, M_DOUBLE_EAGLE, M_WOLF, M_LAUREL, M_CROSS, M_DAGGER, M_LION, M_BOW, M_STAR, M_ANKH, M_EYE, M_HORNED_DISC, M_SUNBURST, M_FIGURE, M_CRESCENT, M_WINGED_STAFF, M_DIAMOND, M_OWL, M_CROWN, M_PEACOCK, M_OCTOPUS, M_PALM, M_THREE_RINGS, M_SERPENT, M_TRIDENT, M_THUNDERBOLT, M_BOAR, M_STAG, M_STAG_HEAD, M_RUNNING_HORSE, M_HORSE_HEAD, M_HOUND, M_THUNDERBIRD, M_SWALLOW, M_RAM, M_ROD };
 const int MOTIF_COUNT = sizeof(MOTIFS) / sizeof(MOTIFS[0]);
-
-enum { M_ANCHOR, M_FISH, M_BLADES, M_STAR, M_SUN, M_CRESCENT, M_SKULL, M_KEY,
-       M_GULL, M_LIGHTHOUSE, M_FLAME, M_WAVES, M_SERPENT, M_WHEEL, M_HEART,
-       M_STAFF /* mortar and pestle */, M_SAIL, M_TRIDENT, M_WHEAT, M_EYE, M_TOWER, M_CROWN, M_HOOK,
-       M_OARS, M_STAG, M_WHALE, M_AXE, M_BELL, M_SCALES, M_COMPASS, M_SHELL, M_HIVE };
 
 // The motifs that suit each kind of faction, best first
 std::vector<int> pool_for(int type)
 {
-  static const int SETTLERS[] = { M_FISH, M_WHEAT, M_ANCHOR, M_GULL, M_SAIL, M_SUN, M_LIGHTHOUSE,
-                                  M_STAG, M_HIVE, M_SHELL, M_OARS, M_BELL, -1 };
-  static const int MILITARY[] = { M_BLADES, M_STAR, M_TOWER, M_ANCHOR, M_TRIDENT, M_AXE,
-                                  M_LIGHTHOUSE, M_CROWN, M_COMPASS, -1 };
-  static const int FAITH[]    = { M_SUN, M_EYE, M_CRESCENT, M_BELL, M_FLAME, M_STAR, M_KEY,
-                                  M_GULL, M_SHELL, -1 };
-  static const int TRADERS[]  = { M_KEY, M_SCALES, M_WHEEL, M_SAIL, M_CROWN, M_LIGHTHOUSE,
-                                  M_ANCHOR, M_COMPASS, M_STAR, M_WHALE, -1 };
-  static const int BANDITS[]  = { M_SKULL, M_BLADES, M_SERPENT, M_HOOK, M_AXE, M_FLAME,
-                                  M_TRIDENT, M_CRESCENT, -1 };
-  static const int NOMADS[]   = { M_WAVES, M_SAIL, M_WHALE, M_CRESCENT, M_FISH, M_OARS,
-                                  M_SERPENT, M_COMPASS, M_SHELL, M_STAR, M_GULL, -1 };
-  static const int MEDICS[]   = { M_HEART, M_STAFF, M_SUN, M_BELL, M_GULL, M_EYE, M_SHELL, -1 };
+  static const int SETTLERS[] = { M_BOAR, M_STAG, M_PALM, M_PEACOCK, M_OWL, M_SWALLOW,
+                                  M_RUNNING_HORSE, M_SUNBURST, M_THREE_RINGS, M_RAM, M_ANCHOR,
+                                  M_HOUND, -1 };
+  static const int MILITARY[] = { M_CHEVRON, M_HELM, M_DOUBLE_AXE, M_EAGLE, M_WOLF, M_LAUREL,
+                                  M_CROSS, M_DAGGER, M_LION, M_DOUBLE_EAGLE, M_BOW, M_STAR, -1 };
+  static const int FAITH[]    = { M_ANKH, M_EYE, M_HORNED_DISC, M_SUNBURST, M_FIGURE, M_CRESCENT,
+                                  M_WINGED_STAFF, M_STAR, M_DIAMOND, M_OWL, -1 };
+  static const int TRADERS[]  = { M_CROWN, M_ANCHOR, M_PEACOCK, M_DOUBLE_EAGLE, M_STAR, M_OCTOPUS,
+                                  M_PALM, M_WINGED_STAFF, M_THREE_RINGS, M_DIAMOND, M_LAUREL, -1 };
+  static const int BANDITS[]  = { M_WOLF, M_SERPENT, M_DOUBLE_AXE, M_TRIDENT, M_THUNDERBOLT,
+                                  M_OCTOPUS, M_DAGGER, M_BOW, M_BOAR, M_CRESCENT, -1 };
+  static const int NOMADS[]   = { M_RUNNING_HORSE, M_HORSE_HEAD, M_THUNDERBIRD, M_SWALLOW,
+                                  M_CRESCENT, M_STAG_HEAD, M_HOUND, M_STAG, M_BOW, M_TRIDENT, -1 };
+  static const int MEDICS[]   = { M_ROD, M_OWL, M_SWALLOW, M_SUNBURST, M_EYE, M_PALM, M_FIGURE,
+                                  M_THREE_RINGS, M_HORNED_DISC, -1 };
   const int* p = SETTLERS;
   switch (type) {
     case FACTION_MILITARY: p = MILITARY; break;
@@ -547,6 +734,11 @@ Rgb rgb(int r, int g, int b)
   return c;
 }
 
+Rgb pal(int i)
+{
+  return rgb(PALETTE[i].r, PALETTE[i].g, PALETTE[i].b);
+}
+
 Rgb scale(Rgb c, float f)
 {
   return rgb((int)(c.r * f), (int)(c.g * f), (int)(c.b * f));
@@ -557,8 +749,13 @@ unsigned int pack(Rgb c)
   return (c.r << 16) | (c.g << 8) | c.b;
 }
 
-// A richer shade of the faction's map colour
-Rgb field_colour(nc_color c)
+int lum(Rgb c)
+{
+  return (c.r * 30 + c.g * 59 + c.b * 11) / 100;
+}
+
+// Roughly the faction's map colour, to match a scheme against
+Rgb map_colour(nc_color c)
 {
   switch (c) {
     case c_red:     return rgb(150,  28,  30);
@@ -574,50 +771,34 @@ Rgb field_colour(nc_color c)
     case c_brown:   return rgb(124,  80,  36);
     case c_yellow:  return rgb(206, 166,  52);
     case c_ltgray:  return rgb(156, 156, 150);
-    case c_dkgray:  return rgb( 70,  70,  76);
+    case c_dkgray:  return rgb( 40,  40,  46);
     case c_white:   return rgb(222, 218, 204);
     default:        return rgb(110, 110, 110);
   }
 }
 
-const char* colour_word(nc_color c)
+// The motif's scheme whose field is nearest the faction's colour
+int nearest_scheme(int m, nc_color colour)
 {
-  switch (c) {
-    case c_red:     return "crimson";
-    case c_ltred:   return "red";
-    case c_green:   return "green";
-    case c_ltgreen: return "pale green";
-    case c_blue:    return "blue";
-    case c_ltblue:  return "sky blue";
-    case c_cyan:    return "teal";
-    case c_ltcyan:  return "pale teal";
-    case c_magenta: return "purple";
-    case c_pink:    return "rose";
-    case c_brown:   return "brown";
-    case c_yellow:  return "gold";
-    case c_ltgray:  return "grey";
-    case c_dkgray:  return "black";
-    case c_white:   return "white";
-    default:        return "grey";
+  Rgb want = map_colour(colour);
+  int best = 0, best_d = 1 << 30;
+  for (int s = 0; s < MOTIFS[m].nschemes; s++) {
+    Rgb f = pal(MOTIFS[m].schemes[s][0]);
+    int dr = f.r - want.r, dg = f.g - want.g, db = f.b - want.b;
+    int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+    if (d < best_d) {
+      best_d = d;
+      best = s;
+    }
   }
-}
-
-// Thin lines need contrast: black on light fields, gold only on dark ones
-int pick_ink(nc_color colour, unsigned int q)
-{
-  Rgb b = field_colour(colour);
-  int lum = (b.r * 30 + b.g * 59 + b.b * 11) / 100;
-  if (lum > 125) return 3;                       // black
-  if (colour == c_brown) return q < 5 ? 3 : 1;   // black or cream
-  if (lum < 95) return q < 4 ? 0 : q < 7 ? 1 : 2;
-  return q < 6 ? 0 : 1;                          // white or cream
+  return best;
 }
 
 struct Design
 {
   int motif;
+  int scheme;
   int pattern;        // 0 plain, 1 ring, 2 studs, 3 darker half, 4 border band
-  int ink;            // 0 white, 1 cream, 2 gold, 3 black
   bool mirror;
 };
 
@@ -626,6 +807,7 @@ Design design_for(History &h, int id)
 {
   std::vector<bool> used(MOTIF_COUNT, false);
   Design d;
+  d.motif = 0; d.scheme = 0; d.pattern = 0; d.mirror = false;
   for (int f = 0; f <= id && f < h.factions.size(); f++) {
     Hist_faction &fac = h.factions[f];
     unsigned int hs = name_hash(fac.name, fac.id);
@@ -646,56 +828,43 @@ Design design_for(History &h, int id)
     used[m] = true;
     if (f == id) {
       d.motif = m;
+      d.scheme = nearest_scheme(m, fac.color);
       unsigned int p = (hs >> 16) % 100;
-      d.pattern = p < 40 ? 0 : p < 58 ? 1 : p < 74 ? 2 : p < 88 ? 3 : 4;
-      d.ink = pick_ink(fac.color, (hs >> 24) % 10);
-      d.mirror = ((hs >> 5) & 1) && m != M_KEY && m != M_SERPENT && m != M_STAFF;
+      d.pattern = p < 50 ? 0 : p < 64 ? 1 : p < 76 ? 2 : p < 88 ? 3 : 4;
+      d.mirror = ((hs >> 5) & 1) && MOTIFS[m].mirror_ok;
     }
   }
   return d;
 }
 
-Rgb ink_colour(int ink)
-{
-  switch (ink) {
-    case 0:  return rgb(244, 242, 232);
-    case 1:  return rgb(232, 216, 170);
-    case 2:  return rgb(236, 192,  70);
-    default: return rgb( 22,  20,  24);
-  }
-}
-
-// The motif as a 15 x 15 mask
-void motif_mask(int m, bool mirror, bool mask[15][15])
+// The motif as a 17 x 17 grid: 0 nothing, 1 ink, 2 accent
+void motif_mask(int m, bool mirror, unsigned char mask[MS][MS])
 {
   const Motif &mo = MOTIFS[m];
   int rows = 0, cols = 0;
-  for (int r = 0; r < 15 && mo.rows[r]; r++) {
+  for (int r = 0; r < MS && mo.rows[r]; r++) {
     rows = r + 1;
     cols = std::max(cols, (int)std::string(mo.rows[r]).size());
   }
-  int oy = (15 - rows) / 2, ox = (15 - cols) / 2;
-  for (int y = 0; y < 15; y++) for (int x = 0; x < 15; x++) mask[y][x] = false;
+  int oy = (MS - rows) / 2, ox = (MS - cols) / 2;
+  for (int y = 0; y < MS; y++) for (int x = 0; x < MS; x++) mask[y][x] = 0;
   for (int r = 0; r < rows; r++) {
     std::string row = mo.rows[r];
     for (int c = 0; c < row.size(); c++) {
-      if (row[c] != 'X') continue;
+      if (row[c] != 'X' && row[c] != 'o') continue;
       int x = ox + (mirror ? cols - 1 - c : c), y = oy + r;
-      if (x >= 0 && x < 15 && y >= 0 && y < 15) mask[y][x] = true;
+      if (x >= 0 && x < MS && y >= 0 && y < MS) mask[y][x] = (row[c] == 'X') ? 1 : 2;
     }
   }
 }
 
-} // namespace
-
-namespace {
-void draw_design(const Design &d, nc_color colour, int px, int py, int k)
+void draw_design(const Design &d, int px, int py, int k)
 {
-  Rgb base = field_colour(colour);
-  Rgb ink = ink_colour(d.ink);
-  bool mask[15][15];
+  const unsigned char* sc = MOTIFS[d.motif].schemes[d.scheme];
+  Rgb base = pal(sc[0]), ink = pal(sc[1]), accent = pal(sc[2]);
+  bool dark_ink = lum(ink) < lum(base);
+  unsigned char mask[MS][MS];
   motif_mask(d.motif, d.mirror, mask);
-  const int MO = 8;                    // the motif's corner on the grid
   unsigned int px_out[G][G];
   bool solid[G][G];
   for (int y = 0; y < G; y++) {
@@ -720,13 +889,13 @@ void draw_design(const Design &d, nc_color colour, int px, int py, int k)
         Rgb b = base;
         if (d.pattern == 3 && x > C) b = scale(base, 0.72f);
         c = scale(b, f);
-        if (d.pattern == 1 && r > 10.6f && r <= 11.6f) c = scale(ink, 0.85f);
-        if (d.pattern == 4 && r > 10.4f) c = scale(base, 0.6f);
-        if (d.pattern == 2 && r > 10.2f && r <= 12.0f) {
+        if (d.pattern == 1 && r > 11.2f && r <= 12.0f) c = scale(ink, 0.85f);
+        if (d.pattern == 4 && r > 11.0f) c = scale(base, 0.6f);
+        if (d.pattern == 2 && r > 10.6f && r <= 12.4f) {
           float a = atan2f(dy, dx);
           float step = 3.14159265f / 6;              // twelve studs
           float near_a = floorf(a / step + 0.5f) * step;
-          float sx = C + 11.1f * cosf(near_a), sy = C + 11.1f * sinf(near_a);
+          float sx = C + 11.5f * cosf(near_a), sy = C + 11.5f * sinf(near_a);
           if ((x - sx) * (x - sx) + (y - sy) * (y - sy) <= 0.8f) c = scale(ink, 0.9f);
         }
       }
@@ -734,21 +903,22 @@ void draw_design(const Design &d, nc_color colour, int px, int py, int k)
     }
   }
 // The motif and its shadow, down and to the right
-  for (int y = 0; y < 15; y++) {
-    for (int x = 0; x < 15; x++) {
+  for (int y = 0; y < MS; y++) {
+    for (int x = 0; x < MS; x++) {
       if (!mask[y][x]) continue;
       int sx = MO + x + 1, sy = MO + y + 1;
-      bool covered = (x + 1 < 15 && y + 1 < 15 && mask[y + 1][x + 1]);
+      bool covered = (x + 1 < MS && y + 1 < MS && mask[y + 1][x + 1]);
       if (!covered && sx < G && sy < G && solid[sy][sx]) {
-        px_out[sy][sx] = pack(scale(base, d.ink == 3 ? 1.3f : 0.45f));
+        px_out[sy][sx] = pack(scale(base, dark_ink ? 1.3f : 0.45f));
       }
     }
   }
-  for (int y = 0; y < 15; y++) {
-    for (int x = 0; x < 15; x++) {
+  for (int y = 0; y < MS; y++) {
+    for (int x = 0; x < MS; x++) {
       if (!mask[y][x]) continue;
 // A touch of shading on the ink itself: lighter at the top
-      px_out[MO + y][MO + x] = pack(scale(ink, y < 5 ? 1.0f : y < 10 ? 0.94f : 0.88f));
+      Rgb c = (mask[y][x] == 2) ? accent : ink;
+      px_out[MO + y][MO + x] = pack(scale(c, y < 6 ? 1.0f : y < 12 ? 0.94f : 0.88f));
     }
   }
   tiles_sync();
@@ -759,34 +929,34 @@ void draw_design(const Design &d, nc_color colour, int px, int py, int k)
     }
   }
 }
+
 } // namespace
 
 void draw_faction_emblem(History &h, int id, int px, int py, int size)
 {
   if (id < 0 || id >= h.factions.size() || !pixel_screen_ok()) return;
-  draw_design(design_for(h, id), h.factions[id].color, px, py, std::max(1, size / G));
+  draw_design(design_for(h, id), px, py, std::max(1, size / G));
 }
 
-// Test runs only ({emblems:k,copies}): every motif in assorted colours and fields
+// Test runs only ({emblems:k,copies}): every motif in each of its schemes;
+// copies > 1 runs through the field patterns as well
 void draw_emblem_gallery(int px, int py, int k, int copies)
 {
   if (!pixel_screen_ok()) return;
-  static const nc_color COLS[] = { c_red, c_blue, c_green, c_yellow, c_magenta, c_cyan,
-                                   c_ltred, c_ltblue, c_brown, c_ltgreen, c_pink, c_ltcyan,
-                                   c_dkgray, c_white, c_ltgray };
-  const int NC = sizeof(COLS) / sizeof(COLS[0]);
-  int cell = G * k + 3 * k;
+  int cell = G * k + 2 * k;
   int bw = 0, bh = 0;
   tiles_buffer(bw, bh);
   int cols = std::max(1, (bw - px) / cell);
-  for (int i = 0; i < MOTIF_COUNT * std::max(1, copies); i++) {
-    Design d;
-    d.motif = i % MOTIF_COUNT;
-    d.pattern = (i * 3 + i / MOTIF_COUNT) % 5;
-    d.mirror = false;
-    nc_color c = COLS[(i * 7 + i / MOTIF_COUNT * 4) % NC];
-    d.ink = pick_ink(c, (i * 3 + i / MOTIF_COUNT) % 10);
-    draw_design(d, c, px + (i % cols) * cell, py + (i / cols) * cell, k);
+  int i = 0;
+  for (int m = 0; m < MOTIF_COUNT; m++) {
+    for (int s = 0; s < MOTIFS[m].nschemes; s++, i++) {
+      Design d;
+      d.motif = m;
+      d.scheme = s;
+      d.pattern = copies > 1 ? i % 5 : 0;
+      d.mirror = false;
+      draw_design(d, px + (i % cols) * cell, py + (i / cols) * cell, k);
+    }
   }
 }
 
@@ -794,8 +964,8 @@ std::string emblem_description(History &h, int id)
 {
   if (id < 0 || id >= h.factions.size()) return "";
   Design d = design_for(h, id);
-  const char* inks[] = { "white", "cream", "gold", "black" };
-  std::string m = MOTIFS[d.motif].name;
-  std::string a = (std::string("aeiou").find(m[0]) != std::string::npos) ? "an " : "a ";
-  return a + inks[d.ink] + " " + m + " on " + colour_word(h.factions[id].color);
+  const unsigned char* sc = MOTIFS[d.motif].schemes[d.scheme];
+  std::string ink = PALETTE[sc[1]].word;
+  std::string a = (std::string("aeiou").find(ink[0]) != std::string::npos) ? "an " : "a ";
+  return a + ink + " " + MOTIFS[d.motif].name + " on " + PALETTE[sc[0]].word;
 }

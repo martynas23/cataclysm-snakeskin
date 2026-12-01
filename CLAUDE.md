@@ -1071,18 +1071,25 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - **Opening lines** (`Game::opening_lines`): built from your start - place, faction, role, kind;
   a boatless start adds "Without a boat you're going nowhere...". The old "wash up with nothing but
   the clothes on your back" only shows if there's no home settlement.
-- **Faction emblems** (emblem.cpp): `draw_faction_emblem(h, id, px, py, size)` draws a 31x31-grid
-  medallion scaled by whole numbers: silver bevelled rim, glossy field in a richer shade of the
-  faction colour, pattern (plain / ring / 12 studs / darker half / border band), a 15x15 motif from
-  32 hand-drawn ones, all thin 1-px line art like the trident (the user prefers that to filled
-  silhouettes; keep new ones thin) (pools per faction kind in `pool_for`; bandits skull/blades/serpent/hook/axe...,
-  traders key/scales/wheel/crown..., settlers fish/wheat/hive/stag...; new motifs go at the end of
-  MOTIFS with a matching enum entry - order matters, existing worlds' emblems depend on it)
-  in white/cream/gold/black (`pick_ink`: black on light fields, gold only on dark) with a drop shadow. All from an FNV hash of name+id; `design_for` walks
-  factions in order so motifs aren't reused while any in the pool are free. Shown on legends faction
-  and settlement pages (top right; those pages wrap 18 columns narrower), the start picker details,
-  the role screen and the load screen. `emblem_description` -> "a white fish on pale teal".
-  Test `{emblems:k,copies}` screenshots every motif (emblems.png) at k pixels per grid square.
+- **Faction emblems** (emblem.cpp, redrawn 2026-12-01 after the user's reference sheets of
+  classical shield emblems: our own pixel versions of the symbols, no lettering):
+  `draw_faction_emblem(h, id, px, py, size)` draws a 31x31-grid medallion scaled by whole
+  numbers: silver bevelled rim, glossy field, pattern (plain / ring / 12 studs / darker half /
+  border band), a 17x17 motif (`X` ink, `o` accent for discs, eyes, gems) with a drop shadow.
+  40 motifs (anchor, chevron, crested helm, double axe, eagle, two-headed eagle, wolf, laurel,
+  cross, dagger, lion, bow, star, ankh, eye, disc between horns, sunburst, figure with raised
+  arms, crescent, winged staff, diamond, owl, crown, peacock, octopus, palm, three rings,
+  serpent, trident, thunderbolt, boar, stag, stag's head, running horse, horse's head, hound,
+  thunderbird, swallow, ram, serpent staff). Each has 2-3 colour schemes (field/ink/accent from
+  `PALETTE`); `nearest_scheme` takes the one whose field is closest to the faction's map colour.
+  Pools per faction kind in `pool_for` (military chevron/helm/axe/eagle/wolf..., faith ankh/eye/
+  horned disc/sunburst..., traders crown/anchor/peacock..., bandits wolf/serpent/axe/trident...,
+  nomads horses/thunderbird/swallow..., medics serpent staff/owl/swallow..., settlers boar/stag/
+  palm/peacock...). Filled shapes where line art won't read at 17 px (heads, helm, crown, axe).
+  All from an FNV hash of name+id; `design_for` walks factions in order so motifs aren't reused
+  while any in the pool are free. Shown on legends faction and settlement pages, the start
+  picker, the role screen and the Worlds screen. `emblem_description` -> "a gold owl on blue".
+  Test `{emblems:k,copies}` screenshots every motif in every scheme (copies > 1: patterns too).
 
 ### 6.25 Playtest fixes, 2026-11-30 (second round)
 

@@ -687,17 +687,13 @@ int banner_motif(const unsigned char mask[17][17], int M, int i, int j)
 // above its square; the great flag flies from the pole's side, two tiles
 // wide, rippling.  fac -1: grey rags, torn
 void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int kind,
-                 int turn, int you_x, int you_y)
+                 int turn)
 {
   const int T = TW_DRAW;
   auto put = [&](int x, int y, unsigned int c) {
     if (x < 0 || y < 0 || x >= cv.clip_w || y >= cv.clip_h || x < cv.ox || y < cv.oy) return;
     int kx = (x - cv.ox) / T, ky = (y - cv.oy) / T;          // not over the unknown
     if (kx >= cv.cols || ky >= cv.rows || !(*cv.known)[kx * cv.rows + ky]) return;
-    if (x >= you_x && x < you_x + T && y >= you_y && y < you_y + T) {   // you, behind it
-      cv.blend(x, y, c, 110);
-      return;
-    }
     cv.px[y * cv.w + x] = c;
   };
   unsigned int field = 0x8A8478, ink = 0xE8E4D8, accent = ink;
@@ -2272,8 +2268,7 @@ void Game::draw_tiles_view()
       }
     }
     draw_banner(cv, b.px, b.py, fac, worldmap ? &worldmap->history : NULL, b.kind,
-                time.get_turn() / 10,
-                ox + (player->pos.x - x0) * TW_DRAW, oy + (player->pos.y - y0) * TH_DRAW);
+                time.get_turn() / 10);
   }
 
 // Pass 4b: the light of the hour over everything in the view

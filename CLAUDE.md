@@ -1099,7 +1099,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   door whose 2x2 cloth (up and right of the pole) must fly over open ground or water (no
   walls, doors, furniture, banners). Drawing (tiles.cpp `draw_banner`): pass 1 lists them,
   pass 4a draws them after people and boats, so the cloth hides whoever is behind it (north of
-  the post); over the player's own square the cloth is see-through (alpha 110); never over
+  the post; the player too, no see-through - the user wants plain layering); never over
   unexplored tiles (`Canvas::known`). Pennant: short post, small cloth to one side. Banner:
   crossbar, swallowtail, rising half a tile. Great flag: pole 2.25 tiles up, cloth 2.25 x 1.6
   tiles rippling (phase from the turn). Motif scaled onto the cloth (`faction_banner_design`,

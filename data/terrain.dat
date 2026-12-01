@@ -452,16 +452,30 @@ name: great flag
   glyph: ! ltred black
   movecost: 0
   height: 100
-  hp: 70
+  hp: 120
   destroy: dirt
   smash:
-    failure_sound: "Thud!"
-    success_sound: "Crack!"
-    armor: bash 10
-    armor: cut 6
+    failure_sound: "Clang!"
+    success_sound: "The pole buckles and comes down!"
+    armor: bash 16
+    armor: cut 24
   done
-  flags: flammable
-  debris: 2-3 log / 2-4 rag
+  debris: 2-4 scrap metal / 2-4 rag
+done
+
+name: faction standard
+  glyph: ! ltred black
+  movecost: 0
+  height: 100
+  hp: 80
+  destroy: dirt
+  smash:
+    failure_sound: "Clang!"
+    success_sound: "The pole buckles and comes down!"
+    armor: bash 14
+    armor: cut 20
+  done
+  debris: 1-2 scrap metal / 1-2 rag
 done
 
 name: chain-link fence

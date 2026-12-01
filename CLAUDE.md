@@ -1090,8 +1090,12 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   while any in the pool are free. Shown on legends faction and settlement pages, the start
   picker, the role screen and the Worlds screen. `emblem_description` -> "a gold owl on blue".
   Test `{emblems:k,copies}` screenshots every motif in every scheme (copies > 1: patterns too).
-- **Banners and flags** (terrains `faction pennant` / `faction banner` / `great flag`: solid,
-  see-through, smashable for logs and rags; tiles_map gives them plain ground). By size
+- **Banners and flags** (terrains `faction pennant` / `faction banner` (wood: logs, rags) /
+  `faction standard` / `great flag` (steel poles: scrap metal, rags): solid, see-through,
+  smashable. tiles_map `draw_flagpost` (draws nothing) + `standing_object`, so they stand on the
+  neighbours' ground. Stone-walled towns' gates and 500+ harbor avenues get standards (spear
+  point). Smashing one where a townsman sees (`crime_colours`): standing to min(-25, -40),
+  `provoke_islanders`. By size
   (`wall_settlement`, `harbor_banners` in port_gen.cpp): under 150 people a single pennant
   on one side of some gates (1 in 2, under 40 1 in 3; hashed per gate); 150+ a banner either
   side of every gate; 250+ a pair of banners before the harbor office door, 500+ two pairs (an

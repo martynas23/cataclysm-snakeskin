@@ -435,6 +435,8 @@ void harbor_banners(Port_ctx &c, Point door, int bx, int by, int ow, int oh, int
 {
   Terrain* banner = TERRAIN.lookup_name("faction banner");
   Terrain* great = TERRAIN.lookup_name("great flag");
+  Terrain* standard = TERRAIN.lookup_name("faction standard");
+  if (pop >= 500 && standard) banner = standard;    // steel poles at a big harbor
   if (!banner || pop < 250) return;
   auto is_path = [&](int x, int y) {
     return inb(x, y) && c.sm->tiles[x][y].terrain == c.path;
@@ -778,6 +780,7 @@ void Submap::wall_settlement(World_terrain* terrain[5])
   Terrain* path = TERRAIN.lookup_name("stone path");
   Terrain* banner = TERRAIN.lookup_name("faction banner");
   Terrain* pennant = TERRAIN.lookup_name("faction pennant");
+  Terrain* standard = TERRAIN.lookup_name("faction standard");
   if (!fence) {
     return;
   }
@@ -829,7 +832,8 @@ void Submap::wall_settlement(World_terrain* terrain[5])
       if (k == S / 2 - 2 || k == S / 2 + 2) {
         unsigned gh = pier_hash(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y, dir, 11);
         if (pop >= 150) {
-          if (banner) t.set_terrain(banner);
+          Terrain* b = (towers && standard) ? standard : banner;   // steel by stone walls
+          if (b) t.set_terrain(b);
         } else if (pennant && gh % (pop < 40 ? 3 : 2) == 0 &&
                    (k == S / 2 - 2) == ((gh >> 4) & 1)) {
           t.set_terrain(pennant);

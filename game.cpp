@@ -32,6 +32,7 @@ Game::Game()
   live_events = 0;
   crime_grave = false;
   crime_lock = false;
+  crime_colours = false;
   at_helm = false;
   steer_hx = steer_hy = 0;
   throttle = 0;
@@ -680,7 +681,11 @@ there.<c=/>", map->get_name(player->pos).c_str());
             add_msg("You smash the %s.", was.c_str());
           }
           player->use_ap(100);
+// Snakeskin: hacking at a town's colours is an insult, not a broken pot
+          crime_colours = (was == "faction banner" || was == "faction pennant" ||
+                           was == "great flag" || was == "faction standard");
           property_crime(sm, GRUDGE_DAMAGE);
+          crime_colours = false;
         }
       }
     } break;
@@ -4065,6 +4070,14 @@ Entity* Game::property_crime(Tripoint where, int kind)
     standing[fac] = std::min(standing[fac], -60);
     add_msg("<c=ltred>%s sees you digging up the dead. \"Grave robber!\"<c=/>", who.c_str());
     add_msg("<c=red>%s shun you.<c=/>", capitalize(worldmap->history.factions[fac].name).c_str());
+    return witness;
+  }
+  if (crime_colours) {
+// Their flag: the whole town takes it personally
+    standing[fac] = std::min(standing[fac] - 25, -40);
+    add_msg("<c=ltred>%s sees you at the colours of %s. \"Get that one!\"<c=/>", who.c_str(),
+            worldmap->history.factions[fac].name.c_str());
+    provoke_islanders(witness->pos);
     return witness;
   }
   if (crime_lock) {

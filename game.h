@@ -555,6 +555,7 @@ public:
   bool pick_lock(Tripoint door);             // e on a locked door
   void finish_pick_lock();
   bool crime_lock;                           // property_crime: you're at their lock
+  bool crime_colours;                        // property_crime: you're at their flag
   void finish_repair();
   void smith_menu(int s);
   int smith_price(Item &it, int s, bool reinforce);

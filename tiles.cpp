@@ -649,7 +649,7 @@ struct Banner_spot
 {
   int px, py;      // the tile's top-left pixel
   int wx, wy;      // its world tile
-  int kind;        // 0 pennant, 1 banner, 2 great flag
+  int kind;        // 0 pennant, 1 banner, 2 great flag, 3 standard (a banner on steel)
   Banner_spot(int x, int y, int a, int b, int k) : px(x), py(y), wx(a), wy(b), kind(k) {}
 };
 
@@ -706,7 +706,12 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
     if (y >= H - 3 && hsh % 3 == 0) return -1;
     return 80 + (int)(hsh % 30);
   };
-  const unsigned int WOOD = 0x5A3E26, WOOD_LIT = 0x8A6440, GOLD = 0xE8C050;
+  const unsigned int GOLD = 0xE8C050;
+// Steel for a standard and the great flag, wood for the rest
+  bool metal = (kind >= 2);
+  if (kind == 3) kind = 1;                          // otherwise it's a banner
+  const unsigned int WOOD = metal ? 0x6E747C : 0x5A3E26, WOOD_LIT = metal ? 0xC4CAD2 : 0x8A6440;
+  const unsigned int WOOD_MID = metal ? 0x969CA4 : 0x5A3E26;
   int pw = std::max(1, kind == 2 ? T / 8 : T / 12);
   int pcx = px + T / 2 - pw / 2;
   int base = py + T - std::max(1, T / 8);
@@ -715,10 +720,20 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
   int shadow = (base - top) / 3;
   for (int k = 0; k < shadow; k++) cv.blend(pcx + pw + k / 2, base - k / 3, 0x101810, 90);
   for (int y = top; y <= base; y++) {
-    for (int k = 0; k < pw; k++) put(pcx + k, y, k == 0 ? WOOD_LIT : WOOD);
+    for (int k = 0; k < pw; k++) {
+      put(pcx + k, y, k == 0 ? WOOD_LIT : (k == pw - 1 && pw > 1) ? WOOD : WOOD_MID);
+    }
   }
-  for (int y = top - pw; y < top; y++) {
-    for (int k = -1; k <= pw; k++) put(pcx + k, y, GOLD);
+  if (metal && kind == 1) {                          // a standard: a spear point
+    int h = std::max(2, T / 6);
+    for (int y = 0; y < h; y++) {
+      int half = (y * (pw + 1)) / h;
+      for (int k = -half; k <= half; k++) put(pcx + pw / 2 + k, top - h + y, k < 0 ? 0xD8DEE6 : 0x8A9098);
+    }
+  } else {
+    for (int y = top - pw; y < top; y++) {
+      for (int k = -1; k <= pw; k++) put(pcx + k, y, GOLD);
+    }
   }
   if (kind == 2) {
 // The great flag: from the pole's side, two tiles across, rippling
@@ -1672,7 +1687,8 @@ bool standing_plant(const std::string &ter)
 bool standing_object(const std::string &ter)
 {
   return ter == "boulder" || ter == "forge" || ter == "anvil" || ter == "stone anvil" ||
-         ter == "workbench";
+         ter == "workbench" || ter == "faction banner" || ter == "faction pennant" ||
+         ter == "faction standard" || ter == "great flag";
 }
 
 // Snakeskin: anything drawn see-through over the ground of its neighbours:
@@ -2006,9 +2022,11 @@ void Game::draw_tiles_view()
                       abs_pos.x, abs_pos.y);
         }
       }
-      if (ter == "faction banner" || ter == "faction pennant" || ter == "great flag") {
+      if (ter == "faction banner" || ter == "faction pennant" || ter == "great flag" ||
+          ter == "faction standard") {
         banners.push_back(Banner_spot(px, py, abs_pos.x / SUBMAP_SIZE, abs_pos.y / SUBMAP_SIZE,
-                                      ter == "faction pennant" ? 0 : ter == "great flag" ? 2 : 1));
+                                      ter == "faction pennant" ? 0 : ter == "great flag" ? 2 :
+                                      ter == "faction standard" ? 3 : 1));
       }                                  // drawn tall, after the season (below)
       TILE_PICKED = fruit_season(ter) >= 0 && plant_picked(abs_pos);
       draw_thing("terrain", ter, t->terrain->sym, px, py, mask);

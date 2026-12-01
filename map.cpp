@@ -876,6 +876,9 @@ void Submap::generate(World_terrain* terrain[5], int posz)
 
 // Now do adjacency maps
   for (int i = 1; i < 5; i++) {
+// Snakeskin: a river is a channel down the middle of its own tiles now
+// (randomize_river); its old banks along every neighbour's edge are gone
+    if (terrain[i] && terrain[i]->get_data_name() == "river") continue;
     if (terrain[i] && terrain[i] != terrain[0]) {
       Mapgen_spec* adj = MAPGEN_SPECS.random_adjacent_to(terrain[i],terrain[0]);
       if (adj) {
@@ -901,13 +904,17 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     if (tn == "ruins") {
       ruin_churchyard();        // a fallen harbor's graves stay
     }
+    if (tn == "river") {
+      randomize_river(terrain); // a winding channel, joined to the water next door
+    }
 // Harbors and villages are walled where they face the wild
     if (tn == "port" || tn == "village") {
       wall_settlement(terrain);
     }
   }
 // Snakeskin: harbor piers run on out into the sea next door
-  if (terrain[0] && terrain[0]->get_data_name() == "ocean") {
+  if (terrain[0] && (terrain[0]->get_data_name() == "ocean" ||
+                     terrain[0]->get_data_name() == "river")) {   // up a river too
     extend_piers(terrain);
   }
 }

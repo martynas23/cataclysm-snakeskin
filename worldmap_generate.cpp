@@ -151,6 +151,7 @@ void Worldmap::generate()
 // Snakeskin: forget the last world's stamped settlements (a reroll)
   port_original.clear();
   open_sea_mask.clear();
+  sea_river_mask.clear();
   footprint.clear();
   for (int x = 0; x < W; x++) {
     for (int y = 0; y < W; y++) {

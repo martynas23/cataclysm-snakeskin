@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "world_terrain.h"
 #include "worldmap.h"
+#include <cmath>
 
 /* Snakeskin: every harbor laid out differently.
  *
@@ -26,7 +27,7 @@ struct Port_ctx
   bool water[S][S];
   bool used[S][S];     // built on, or kept clear
   Terrain *dirt, *grass, *sand, *deep, *shallow, *wall, *floor, *door,
-          *window, *pier, *counter, *path, *bed;
+          *window, *pier, *counter, *path, *bed, *deep_fresh, *shallow_fresh;
   Furniture_type *board, *crate, *tall_crate, *chair, *table;
 };
 
@@ -198,6 +199,119 @@ bool is_water(Submap* sm, Point p)
 extern Worldmap* SUBMAP_GEN_MAP;
 extern Point SUBMAP_GEN_POS;
 
+// Snakeskin: water a harbor works from - the open sea, or a river you can sail
+// up from it (world tile wx, wy)
+static bool harbor_water(World_terrain* t, int wx, int wy)
+{
+  if (!t) return false;
+  std::string n = t->get_data_name();
+  if (n == "ocean") return true;
+  return n == "river" && SUBMAP_GEN_MAP && SUBMAP_GEN_MAP->sea_river(wx, wy);
+}
+
+// Snakeskin: a river tile - a winding channel, not a league-wide lake.  It
+// runs from the middle to the middle of every side that has water next door
+// (river, sea, lake, a bridge) or the harbor it serves; ~9 tiles of deep
+// water with shallows and mud at the banks, flaring into an estuary at the
+// sea and a basin at a harbor.  Every channel meets its side at the middle
+// with the same width, so neighbouring river tiles join up.
+void Submap::randomize_river(World_terrain* terrain[5])
+{
+  Terrain *deep = TERRAIN.lookup_name("deep water"),
+          *shallow = TERRAIN.lookup_name("shallow water"),
+          *mud = TERRAIN.lookup_name("mud"),
+          *grass = TERRAIN.lookup_name("grass"),
+          *tall = TERRAIN.lookup_name("tall grass"),
+          *brush = TERRAIN.lookup_name("underbrush"),
+          *tree = TERRAIN.lookup_name("tree"),
+          *small = TERRAIN.lookup_name("small tree"),
+          *sand = TERRAIN.lookup_name("beach sand"),
+          *dry = TERRAIN.lookup_name("dry grass"),
+          *pine = TERRAIN.lookup_name("pine tree");
+  if (!deep || !shallow || !grass) return;
+  int wx = SUBMAP_GEN_POS.x, wy = SUBMAP_GEN_POS.y;
+// The banks take after the country round about
+  bool sandy = false, piney = false;
+  for (int d = 1; d <= 4; d++) {
+    std::string n = terrain[d] ? terrain[d]->get_data_name() : "";
+    if (n == "desert" || n == "beach" || n == "scrubland") sandy = true;
+    if (n == "pine woods") piney = true;
+  }
+// Which sides the water runs to, and how it meets them
+  const Point edge_mid[5] = { Point(12, 12), Point(12, 0), Point(24, 12), Point(12, 24),
+                              Point(0, 12) };
+  int kind[5] = { 0, 0, 0, 0, 0 };   // 1 river/lake/bridge, 2 the sea, 3 a harbor
+  int nconn = 0;
+  for (int d = 1; d <= 4; d++) {
+    std::string n = terrain[d] ? terrain[d]->get_data_name() : "";
+    if (n == "river" || n == "fresh water" || n == "bridge") kind[d] = 1;
+    else if (n == "ocean") kind[d] = 2;
+    else if (n == "port") kind[d] = 3;
+    if (kind[d]) nconn++;
+  }
+  Point mid(12 + (int)(pier_hash(wx, wy, 7, 1) % 3) - 1, 12 + (int)(pier_hash(wx, wy, 7, 2) % 3) - 1);
+  std::vector<float> best(S * S, 999.0f);     // distance to the channel, less its half-width
+  for (int d = 1; d <= 4; d++) {
+    if (!kind[d]) continue;
+    float wig = (float)((int)(pier_hash(wx, wy, d, 3) % 7) - 3);     // meander
+    float wid = (float)(pier_hash(wx, wy, d, 4) % 3) * 0.5f;          // wider mid-run
+    float ax = mid.x + 0.5f, ay = mid.y + 0.5f;
+    float bx = edge_mid[d].x + 0.5f, by = edge_mid[d].y + 0.5f;
+    float px = -(by - ay), py = bx - ax;                               // across the run
+    float pl = std::sqrt(px * px + py * py);
+    if (pl > 0) { px /= pl; py /= pl; }
+    for (int k = 0; k <= 48; k++) {
+      float t = k / 48.0f;
+      float bend = wig * std::sin(t * 3.14159f);
+      float cx = ax + (bx - ax) * t + px * bend, cy = ay + (by - ay) * t + py * bend;
+      float hw = 4.5f + wid * std::sin(t * 3.14159f);
+      if (kind[d] == 2) hw += 7.0f * t * t;          // an estuary
+      if (kind[d] == 3) hw += 5.0f * t * t;          // the harbor's basin
+      for (int x = 0; x < S; x++) {
+        for (int y = 0; y < S; y++) {
+          float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+          float v = std::sqrt(dx * dx + dy * dy) - hw;
+          if (v < best[x * S + y]) best[x * S + y] = v;
+        }
+      }
+    }
+  }
+// A spring or a dead end: a pool in the middle; no water next door: a pond
+  if (nconn <= 1) {
+    for (int x = 0; x < S; x++) {
+      for (int y = 0; y < S; y++) {
+        float dx = x + 0.5f - (mid.x + 0.5f), dy = y + 0.5f - (mid.y + 0.5f);
+        float v = std::sqrt(dx * dx + dy * dy) - 5.5f;
+        if (v < best[x * S + y]) best[x * S + y] = v;
+      }
+    }
+  }
+  for (int x = 0; x < S; x++) {
+    for (int y = 0; y < S; y++) {
+      Tile &t = tiles[x][y];
+      t.furniture = Furniture();
+      t.items.clear();
+      unsigned h = pier_hash(wx * 31 + x, wy * 17 + y, 9, 5);
+      float v = best[x * S + y] + ((int)(h % 5) - 2) * 0.18f;     // ragged banks
+      Terrain* ter;
+      if (v <= 0.0f) {
+        ter = deep;
+      } else if (v <= 1.4f) {
+        ter = shallow;
+      } else if (v <= 2.4f && mud && h % 3 == 0) {
+        ter = mud;
+      } else if (sandy) {
+        ter = (h % 4 == 0 && dry) ? dry : sand ? sand : grass;
+      } else {
+        int r = h % 100;
+        ter = (r < 52) ? grass : (r < 72 && tall) ? tall : (r < 80 && brush) ? brush :
+              (r < 88 && small) ? small : (piney && pine) ? pine : tree ? tree : grass;
+      }
+      t.set_terrain(ter);
+    }
+  }
+}
+
 // An open-sea submap next to a harbor: carry the harbor's piers on out.
 void Submap::extend_piers(World_terrain* terrain[5])
 {
@@ -211,7 +325,7 @@ void Submap::extend_piers(World_terrain* terrain[5])
     int sides = 0;
     for (int k = 1; k <= 4; k++) {
       Worldmap_tile* t = map->get_tile(px + dx[k], py + dy[k]);
-      if (t && t->terrain && t->terrain->get_data_name() == "ocean") sides++;
+      if (t && harbor_water(t->terrain, px + dx[k], py + dy[k])) sides++;
     }
     int side = opposite_dir(d);          // the harbor's side that faces us
     std::vector<Pier_lane> plan = pier_plan(px, py, side, sides);
@@ -323,6 +437,8 @@ void Submap::randomize_port(World_terrain* terrain[5])
   c.sand = TERRAIN.lookup_name("beach sand");
   c.deep = TERRAIN.lookup_name("deep salt water");
   c.shallow = TERRAIN.lookup_name("shallow salt water");
+  c.deep_fresh = TERRAIN.lookup_name("deep water");
+  c.shallow_fresh = TERRAIN.lookup_name("shallow water");
   c.wall = TERRAIN.lookup_name("wood wall");
   c.floor = TERRAIN.lookup_name("wood floor");
   c.door = TERRAIN.lookup_name("closed door");
@@ -339,6 +455,24 @@ void Submap::randomize_port(World_terrain* terrain[5])
   if (!c.dirt || !c.deep || !c.wall || !c.floor || !c.door || !c.pier ||
       !c.board) {
     return;
+  }
+// 0. Snakeskin: a river side - a basin where the river's channel comes in
+// (randomize_river widens to meet it), deep at the edge and shelving in
+  {
+    const int bdx[5] = { 0, 0, 1, 0, -1 }, bdy[5] = { 0, -1, 0, 1, 0 };
+    for (int d = 1; d <= 4; d++) {
+      if (!terrain[d] || terrain[d]->get_data_name() != "river") continue;
+      if (!harbor_water(terrain[d], SUBMAP_GEN_POS.x + bdx[d], SUBMAP_GEN_POS.y + bdy[d])) continue;
+      for (int along = 2; along <= S - 3; along++) {
+        int off = abs(along - S / 2);
+        int depth = (off <= 6) ? 4 : (off <= 8) ? 3 : (off <= 9) ? 2 : 1;
+        for (int k = 0; k < depth; k++) {
+          Point p = edge_tile(d, along, k);
+          Terrain* w = (k < depth - 1 || depth == 1) ? c.deep_fresh : c.shallow_fresh;
+          if (w) set_ter(c, p.x, p.y, w);
+        }
+      }
+    }
   }
 // 1. Strip what the template built; keep the land and the sea
   for (int x = 0; x < S; x++) {
@@ -361,11 +495,14 @@ void Submap::randomize_port(World_terrain* terrain[5])
 // of the submap (extend_piers builds the rest in the sea next door)
   std::vector<Point> roots;
   int sea_sides = 0;
+  const int sdx[5] = { 0, 0, 1, 0, -1 }, sdy[5] = { 0, -1, 0, 1, 0 };
+  bool wside[5] = { false, false, false, false, false };
   for (int d = 1; d <= 4; d++) {
-    if (terrain[d] && terrain[d]->get_data_name() == "ocean") sea_sides++;
+    wside[d] = harbor_water(terrain[d], SUBMAP_GEN_POS.x + sdx[d], SUBMAP_GEN_POS.y + sdy[d]);
+    if (wside[d]) sea_sides++;
   }
   for (int d = 1; d <= 4 && SUBMAP_GEN_MAP; d++) {
-    if (!terrain[d] || terrain[d]->get_data_name() != "ocean") continue;
+    if (!wside[d]) continue;
     std::vector<Pier_lane> plan = pier_plan(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y,
                                             d, sea_sides);
     for (int i = 0; i < plan.size(); i++) {

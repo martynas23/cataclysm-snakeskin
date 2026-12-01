@@ -77,6 +77,11 @@ public:
 // Snakeskin: sea joined to the world's edge - not a pocket of sea water shut
 // inside an island (a harbor there would be a lake)
   bool open_sea       (int x, int y);
+// Snakeskin: a river tile you can sail up from the open sea (joined to it
+// through river tiles); navigable = open sea or such a river
+  bool sea_river      (int x, int y);
+  int  river_depth    (int x, int y);  // river tiles up from the mouth (1 = the mouth), 0 none
+  bool navigable      (int x, int y);
   int  get_temperature(int x, int y); // mean temperature, degrees C
   int  get_rainfall   (int x, int y); // 0 (desert) .. 100 (rainforest)
   int  get_danger     (int x, int y); // 0 (home waters) .. 100 (mainland)
@@ -157,6 +162,7 @@ public:
 private:
   std::map<int, World_terrain*> port_original; // tile idx -> terrain under a port
   std::vector<char> open_sea_mask;              // open_sea(), worked out when first asked
+  std::vector<char> sea_river_mask;             // sea_river(), likewise
   std::map<int, int> footprint;  // tile idx -> settlement whose village/camp/ruins it is
   void place_people();           // islanders, bandits and the dead in footprints
   void island_threats();         // settled islands: quiet to half overrun

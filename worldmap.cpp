@@ -940,6 +940,56 @@ bool Worldmap::open_sea(int x, int y)
   return open_sea_mask[idx(x, y)] != 0;
 }
 
+bool Worldmap::sea_river(int x, int y)
+{
+  const int W = WORLDMAP_SIZE;
+  if (!layer_inbounds(x, y)) return false;
+  if (sea_river_mask.empty()) {
+    sea_river_mask.assign(W * W, 0);
+    std::vector<int> todo;
+    const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+    for (int cx = 0; cx < W; cx++) {
+      for (int cy = 0; cy < W; cy++) {
+        World_terrain* t = tiles[cx][cy].terrain;
+        if (!t || t->get_data_name() != "river") continue;
+        bool mouth = false;
+        for (int d = 0; d < 4 && !mouth; d++) {
+          int nx = cx + dx[d], ny = cy + dy[d];
+          mouth = layer_inbounds(nx, ny) && get_altitude(nx, ny) <= 0 && open_sea(nx, ny);
+        }
+        if (mouth) {
+          sea_river_mask[idx(cx, cy)] = 1;
+          todo.push_back(idx(cx, cy));
+        }
+      }
+    }
+    for (int q = 0; q < todo.size(); q++) {       // breadth first: depth from the mouth
+      int j = todo[q];
+      int cx = j / W, cy = j % W;
+      for (int d = 0; d < 4; d++) {
+        int nx = cx + dx[d], ny = cy + dy[d];
+        if (!layer_inbounds(nx, ny) || sea_river_mask[idx(nx, ny)]) continue;
+        World_terrain* t = tiles[nx][ny].terrain;
+        if (!t || t->get_data_name() != "river") continue;
+        sea_river_mask[idx(nx, ny)] = (char)std::min(120, sea_river_mask[j] + 1);
+        todo.push_back(idx(nx, ny));
+      }
+    }
+  }
+  return sea_river_mask[idx(x, y)] != 0;
+}
+
+int Worldmap::river_depth(int x, int y)
+{
+  return sea_river(x, y) ? sea_river_mask[idx(x, y)] : 0;
+}
+
+bool Worldmap::navigable(int x, int y)
+{
+  if (!layer_inbounds(x, y)) return true;
+  return (get_altitude(x, y) <= 0 && open_sea(x, y)) || sea_river(x, y);
+}
+
 int Worldmap::get_temperature(int x, int y)
 {
   return layer_inbounds(x, y) ? temperature[idx(x, y)] : 0;
@@ -1137,6 +1187,7 @@ bool Worldmap::load_from_file(std::string filename)
 bool Worldmap::load_data(std::istream& data)
 {
   open_sea_mask.clear();                // Snakeskin: worked out again for this world
+  sea_river_mask.clear();
 // Name's the first line
   std::getline(data, name);
 

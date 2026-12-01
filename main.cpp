@@ -364,7 +364,7 @@ static void dump_world()
       for (int d = 0; d < 4; d++) {
         Worldmap_tile* t = world->get_tile(p.x + dx[d], p.y + dy[d]);
         std::string n = t->terrain ? t->terrain->name : "?";
-        if (n == "ocean") sides++;
+        if (n == "ocean" || (n == "river" && world->sea_river(p.x + dx[d], p.y + dy[d]))) sides++;
         around += n + (d < 3 ? ", " : "");
       }
       fprintf(f, "harbor %s at %d,%d: terrain %s, sea sides %d (%s)\n",

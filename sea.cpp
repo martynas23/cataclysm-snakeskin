@@ -959,9 +959,10 @@ bool Game::sea_reachable(Point from, Point target, int radius)
         int nx = x + ox[k], ny = y + oy[k];
         if (nx < 0 || ny < 0 || nx >= W || ny >= W || sea_reach[nx * W + ny]) continue;
         Worldmap_tile* t = worldmap->get_tile(nx, ny);
-        if (!t || !t->terrain || !t->terrain->has_flag(WTF_WATER) ||
-            !t->terrain->has_flag(WTF_SALTY)) continue;
-        int r = worldmap->roughness(nx, ny);
+        bool river = worldmap->sea_river(nx, ny);    // Snakeskin: up a river, calm
+        if (!river && (!t || !t->terrain || !t->terrain->has_flag(WTF_WATER) ||
+                       !t->terrain->has_flag(WTF_SALTY))) continue;
+        int r = river ? 0 : worldmap->roughness(nx, ny);
         int need = (r == 2) ? 4 : (r == 1) ? 2 : 0;
         if (need > worth) continue;
         sea_reach[nx * W + ny] = 1;

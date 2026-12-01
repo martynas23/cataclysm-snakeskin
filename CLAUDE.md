@@ -1141,6 +1141,21 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   allows any sea for an island with no such coast). Before, a pocket of sea shut inside an island
   could get the harbor (a lake harbor; a bandit start's boat stuck in it). Old worlds keep theirs.
   Test log: `lagoon harbors: n`.
+- River harbors (2026-12-01): `Worldmap::sea_river` / `river_depth` (river world tiles joined
+  through river tiles to the open sea; depth 1 = the mouth, BFS, lazy mask cleared with
+  `open_sea_mask`), `navigable` = open sea or such a river. `found_settlement`: where the island
+  has a dry bank beside a sea-linked river at depth >= 2 (not on the coast), half the time the
+  harbor goes there (nearest the middle). ~6 worlds in 10 get 1-4. Rivers on local maps are now
+  `Submap::randomize_river` (port_gen.cpp): a winding channel (deep ~9 wide, shallows, mud, banks
+  in the local style) from the middle to the middle of every side with river/lake/bridge (kind 1),
+  sea (estuary flare) or a harbor (basin flare) next door; the river's adjacency maps are skipped
+  (no more water strips along every neighbour). The harbor carves a matching basin on its river
+  side, `harbor_water` makes that side a sea side for piers/`extend_piers` (now also run on river
+  tiles), `sea_steps` counts sea-linked rivers as a way out (berths), `sea_reachable` follows them
+  (calm) so quests/contracts reach river harbors. Old saves keep cached full-water river
+  submaps next to new channels. Test commands: `{rivers:1}` / `{rivers:near}` (census, river
+  harbors, depths round you), `{sailout:1|3}` (can a hull that wide get from your boat to the open
+  sea on the loaded map). Test log `lagoon harbors:` counts harbors with no navigable water.
 - Quest givers: `giver_died` (from `clean_up_dead_entities`) sets `giver_uid = -2`; anyone in
   the settlement takes the hand-in (talk already matched by settlement), J says "X is dead.
   Anyone in Y can settle it.", the Gull's line changes. `find_lost_givers` (each turn via

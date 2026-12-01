@@ -512,6 +512,36 @@ int History::found_settlement(int faction, int island, int population,
       best_dry = dry;
     }
   }
+// Snakeskin: up a river.  Where the island has a river you can sail up from
+// the sea, half the time the harbor stands on its bank inland instead (at
+// least two leagues up), the dry bank nearest the middle.
+  {
+    Point rbest(-1, -1);
+    int rbest_d = 9999;
+    for (int i = 0; i < pts.size(); i++) {
+      Worldmap_tile* t = world->get_tile(pts[i]);
+      if (t->has_flag(WTF_WATER)) continue;
+      int depth = 0;
+      bool coast = false;
+      for (int k = 0; k < 4; k++) {
+        int nx = pts[i].x + (k == 0) - (k == 1), ny = pts[i].y + (k == 2) - (k == 3);
+        depth = std::max(depth, world->river_depth(nx, ny));
+        coast = coast || world->get_altitude(nx, ny) <= 0;
+      }
+      if (depth < 2 || coast) continue;
+      int d = rl_dist(pts[i], islands[island].center) - depth;
+      if (first != -1) {
+        d = d - 3 * std::min(30, rl_dist(pts[i], avoid)) + 200;
+      }
+      if (d < rbest_d) {
+        rbest_d = d;
+        rbest = pts[i];
+      }
+    }
+    if (rbest.x >= 0 && one_in(2)) {
+      best = rbest;
+    }
+  }
   s.pos = best;
   settlements.push_back(s);
   if (first == -1) {

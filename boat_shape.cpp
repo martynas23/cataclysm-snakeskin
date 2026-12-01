@@ -137,7 +137,8 @@ bool Game::footprint_ok(Tripoint deck, int hx, int hy, bool entities_block,
 // Moor the boat somewhere she fits, near `centre` (any heading, current
 // heading first).  Moves the player with her if aboard.
 // Snakeskin: how many water steps each tile of the local map is from a tile
-// of open ocean (world terrain "ocean"); 9999 = no water way out within 60
+// of open ocean (world terrain "ocean", or a river up from it); 9999 = no
+// water way out within 60
 std::vector<short> Game::sea_steps()
 {
   const int E = SUBMAP_SIZE * MAP_SIZE;
@@ -149,7 +150,9 @@ std::vector<short> Game::sea_steps()
       if (!map->has_flag(TF_WATER, p)) continue;
       Tripoint a = to_absolute(p);
       Worldmap_tile* wt = worldmap ? worldmap->get_tile(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE) : NULL;
-      if (wt && wt->terrain && wt->terrain->get_data_name() == "ocean") {
+      if (wt && wt->terrain && (wt->terrain->get_data_name() == "ocean" ||
+                                (wt->terrain->get_data_name() == "river" &&
+                                 worldmap->sea_river(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE)))) {
         d[x * E + y] = 0;
         q.push_back(x * E + y);
       }

@@ -97,7 +97,7 @@ void Game::script_report()
       const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
       for (int d = 0; d < 4; d++) {
         int x = st.pos.x + dx[d], y = st.pos.y + dy[d];
-        open = open || (worldmap->get_altitude(x, y) <= 0 && worldmap->open_sea(x, y));
+        open = open || worldmap->navigable(x, y);      // the open sea, or a river up from it
       }
       if (!open) {
         lagoon++;
@@ -469,6 +469,105 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       best->dead = true;
       clean_up_dead_entities();
     }
+  }
+  if (cmd == "rivers" && worldmap) {       // {rivers}: islands with a river up from the sea
+    std::map<int, int> per;
+    int total = 0;
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        if (!worldmap->sea_river(x, y)) continue;
+        total++;
+        int id = worldmap->get_island_id(x, y);
+        if (id >= 0 && id != worldmap->get_mainland_id()) per[id]++;
+      }
+    }
+    std::stringstream ss;
+    ss << "rivers: " << total << " sea-linked river tiles, " << per.size() << " islands:";
+    for (std::map<int, int>::iterator it = per.begin(); it != per.end(); it++) {
+      ss << " " << it->first << "=" << it->second;
+    }
+    History &h = worldmap->history;
+    int river_ports = 0;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+      Point p = h.settlements[s].pos;
+      bool sea = false, riv = false;
+      const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+      for (int d = 0; d < 4; d++) {
+        int x = p.x + dx[d], y = p.y + dy[d];
+        sea = sea || (worldmap->get_altitude(x, y) <= 0 && worldmap->open_sea(x, y));
+        riv = riv || worldmap->sea_river(x, y);
+      }
+      if (riv && !sea) {
+        river_ports++;
+        ss << " | river harbor " << h.settlements[s].name << " at " << p.x << "," << p.y;
+      }
+    }
+    ss << " | river harbors: " << river_ports;
+    if (arg == "near" && player) {          // {rivers:near}: the river tiles round you, with depth
+      Point here = player_world_tile();
+      ss << " | near:";
+      for (int x = here.x - 8; x <= here.x + 8; x++) {
+        for (int y = here.y - 8; y <= here.y + 8; y++) {
+          int dp = worldmap->river_depth(x, y);
+          if (dp > 0) ss << " " << x << "," << y << "=" << dp;
+        }
+      }
+    }
+    add_msg("%s", ss.str().c_str());
+  }
+// {sailout:n}: can a hull n tiles wide (1 or 3) get from your boat to the open
+// sea on the loaded map?  Walks water tiles with clearance; logs the steps.
+  if (cmd == "sailout" && worldmap && map && boat.exists) {
+    const int E = SUBMAP_SIZE * MAP_SIZE;
+    int clear = (atoi(arg.c_str()) >= 3) ? 1 : 0;
+    Tripoint st = to_local(boat.pos);
+    std::vector<int> dist(E * E, -1);
+    std::vector<int> q;
+    auto ok = [&](int x, int y) {
+      for (int dx = -clear; dx <= clear; dx++) {
+        for (int dy = -clear; dy <= clear; dy++) {
+          int nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= E || ny >= E) return false;
+          Tripoint t(nx, ny, st.z);
+          if (!map->has_flag(TF_WATER, t) || map->get_name(t) == "reef" ||
+              map->get_name(t) == "wooden pier") return false;
+        }
+      }
+      return true;
+    };
+    std::stringstream ss;
+    ss << "sailout " << arg << ": from " << st.x << "," << st.y;
+    int found = -1;
+    if (st.x >= 0 && st.y >= 0 && st.x < E && st.y < E) {
+      dist[st.x * E + st.y] = 0;
+      q.push_back(st.x * E + st.y);
+    }
+    for (int i = 0; i < q.size() && found < 0; i++) {
+      int x = q[i] / E, y = q[i] % E;
+      Tripoint a = to_absolute(Tripoint(x, y, st.z));
+      int wx = a.x / SUBMAP_SIZE, wy = a.y / SUBMAP_SIZE;
+      if (worldmap->get_altitude(wx, wy) <= 0 && worldmap->open_sea(wx, wy) &&
+          !worldmap->sea_river(wx, wy)) {
+        found = q[i];
+        break;
+      }
+      for (int k = 0; k < 4; k++) {
+        int nx = x + (k == 0) - (k == 1), ny = y + (k == 2) - (k == 3);
+        if (nx < 0 || ny < 0 || nx >= E || ny >= E || dist[nx * E + ny] >= 0) continue;
+        if (!ok(nx, ny)) continue;
+        dist[nx * E + ny] = dist[q[i]] + 1;
+        q.push_back(nx * E + ny);
+      }
+    }
+    if (found >= 0) {
+      Tripoint a = to_absolute(Tripoint(found / E, found % E, st.z));
+      ss << " reaches the open sea at world " << a.x / SUBMAP_SIZE << "," << a.y / SUBMAP_SIZE <<
+            " in " << dist[found] << " tiles";
+    } else {
+      ss << " does NOT reach the open sea (searched " << q.size() << " tiles)";
+    }
+    script_note(ss.str());
   }
   if (cmd == "season") {
     world_turn(time.get_year());

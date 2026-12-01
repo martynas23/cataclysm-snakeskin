@@ -426,6 +426,82 @@ bool churchyard(Port_ctx &c, Point face, int years, bool ruined)
 
 void stock_crates(Port_ctx &c);            // Snakeskin: below
 void lock_door(Port_ctx &c, Point door);
+
+// Snakeskin: a big harbor shows its colours - an avenue of banners before
+// the office door (a pair from 250 people, two pairs from 500) and, from 500,
+// a great flag on a tall pole beside it, its 2 x 2 cloth flying up and to the
+// right of the pole over open ground
+void harbor_banners(Port_ctx &c, Point door, int bx, int by, int ow, int oh, int pop)
+{
+  Terrain* banner = TERRAIN.lookup_name("faction banner");
+  Terrain* great = TERRAIN.lookup_name("great flag");
+  if (!banner || pop < 250) return;
+  auto is_path = [&](int x, int y) {
+    return inb(x, y) && c.sm->tiles[x][y].terrain == c.path;
+  };
+  auto free_land = [&](int x, int y) {
+    return inb(x, y) && !c.water[x][y] && !c.used[x][y] && !is_path(x, y) &&
+           !c.sm->tiles[x][y].furniture.is_real();
+  };
+// Which way the door looks, and across it
+  int ox = (door.x == bx) ? -1 : (door.x == bx + ow - 1) ? 1 : 0;
+  int oy = (ox != 0) ? 0 : (door.y == by) ? -1 : 1;
+  int qx = oy, qy = ox;                     // across
+  std::vector<Point> put;
+  int rows = pop >= 500 ? 2 : 1;
+  for (int k = 0; k < rows; k++) {
+    for (int side = -1; side <= 1; side += 2) {
+      int x = door.x + ox * (1 + 2 * k) + qx * side * 2;
+      int y = door.y + oy * (1 + 2 * k) + qy * side * 2;
+      if (!free_land(x, y)) continue;
+      put.push_back(Point(x, y));
+      set_ter(c, x, y, banner);
+      c.used[x][y] = true;
+    }
+  }
+// The great flag: free land 2-6 from the door, nothing standing where its
+// cloth flies, no banner under it
+  if (pop < 500 || !great) return;
+  int best = -999, fx = -1, fy = -1;
+  for (int x = 1; x < S - 3; x++) {
+    for (int y = 3; y < S - 1; y++) {
+      int d = std::max(abs(x - door.x), abs(y - door.y));
+      if (d < 2 || d > 6 || !free_land(x, y)) continue;
+      bool clash = false;
+      for (int i = 0; i < put.size(); i++) {
+        int dx = put[i].x - x, dy = put[i].y - y;
+        if (dx >= -1 && dx <= 3 && dy >= -3 && dy <= 1) clash = true;
+      }
+      if (clash) continue;
+// Where the cloth flies: open ground or water, no building, nothing standing
+      bool blocked = false;
+      for (int ax = 1; ax <= 2; ax++) {
+        for (int ay = 1; ay <= 2; ay++) {
+          Tile &t = c.sm->tiles[x + ax][y - ay];
+          if (t.terrain == c.wall || t.terrain == c.door || t.terrain == c.window ||
+              t.terrain == banner || t.furniture.is_real() ||
+              (t.terrain && t.terrain->movecost == 0 && !c.water[x + ax][y - ay])) {
+            blocked = true;
+          }
+        }
+      }
+      if (blocked) continue;
+      int score = 0;
+      for (int ax = 1; ax <= 2; ax++) {
+        for (int ay = 1; ay <= 2; ay++) {
+          if (!c.used[x + ax][y - ay]) score += 2;
+          if (c.water[x + ax][y - ay]) score += 1;       // over the water's fine
+        }
+      }
+      score -= d;
+      if (score > best) { best = score; fx = x; fy = y; }
+    }
+  }
+  if (fx >= 0) {
+    set_ter(c, fx, fy, great);
+    c.used[fx][fy] = true;
+  }
+}
 } // namespace
 
 void Submap::randomize_port(World_terrain* terrain[5])
@@ -614,6 +690,9 @@ void Submap::randomize_port(World_terrain* terrain[5])
       if (h.settlements[s].state == SETTLEMENT_ALIVE &&
           h.settlements[s].pos == SUBMAP_GEN_POS) sid = s;
     }
+    if (sid >= 0 && office) {
+      harbor_banners(c, office_door, bx, by, ow, oh, h.settlements[sid].population);
+    }
     if (sid >= 0 && h.factions[h.settlements[sid].faction].type == FACTION_BANDITS) sid = -1;
     if (sid >= 0) {
       churchyard(c, office_door, h.present_year - h.settlements[sid].founded, false);
@@ -698,6 +777,7 @@ void Submap::wall_settlement(World_terrain* terrain[5])
   Terrain* fence = TERRAIN.lookup_name("stockade fence");
   Terrain* path = TERRAIN.lookup_name("stone path");
   Terrain* banner = TERRAIN.lookup_name("faction banner");
+  Terrain* pennant = TERRAIN.lookup_name("faction pennant");
   if (!fence) {
     return;
   }
@@ -744,8 +824,17 @@ void Submap::wall_settlement(World_terrain* terrain[5])
       }
       t.set_terrain(fence);
       t.furniture = Furniture();
-// Snakeskin: the faction's banners stand in the wall either side of the gate
-      if (banner && (k == S / 2 - 2 || k == S / 2 + 2)) t.set_terrain(banner);
+// Snakeskin: the faction's banners stand in the wall either side of the gate;
+// a small place puts up one pennant at some of its gates
+      if (k == S / 2 - 2 || k == S / 2 + 2) {
+        unsigned gh = pier_hash(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y, dir, 11);
+        if (pop >= 150) {
+          if (banner) t.set_terrain(banner);
+        } else if (pennant && gh % (pop < 40 ? 3 : 2) == 0 &&
+                   (k == S / 2 - 2) == ((gh >> 4) & 1)) {
+          t.set_terrain(pennant);
+        }
+      }
     }
 // Posts just inside the gate, one each side.  Snakeskin: a hamlet can't
 // spare that many - under 150 people one guard a gate, under 40 only every

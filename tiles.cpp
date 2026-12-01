@@ -615,6 +615,7 @@ struct Canvas
   int w, h;
   int clip_w, clip_h;          // the map view; never draw over the HUD
   const std::vector<char> *seen;
+  const std::vector<char> *known;   // seen now or remembered (pass 1 drew it)
   int cols, rows, ox, oy;
   bool visible(int x, int y) const
   {
@@ -641,48 +642,130 @@ struct Canvas
 
 unsigned int rgb(int r, int g, int b);
 
-// Snakeskin: a faction banner standing in a settlement's wall by the gate
+// Snakeskin: faction colours on a post - a pennant at a small place's gate,
+// banners at a town's gates and by its harbor office, a great flag at a big
+// harbor
 struct Banner_spot
 {
   int px, py;      // the tile's top-left pixel
   int wx, wy;      // its world tile
-  Banner_spot(int x, int y, int a, int b) : px(x), py(y), wx(a), wy(b) {}
+  int kind;        // 0 pennant, 1 banner, 2 great flag
+  Banner_spot(int x, int y, int a, int b, int k) : px(x), py(y), wx(a), wy(b), kind(k) {}
 };
 
 unsigned int shade_rgb(unsigned int c, int pct)
 {
-  return rgb(((c >> 16) & 255) * pct / 100, ((c >> 8) & 255) * pct / 100, (c & 255) * pct / 100);
+  return rgb(std::min(255, (int)((c >> 16) & 255) * pct / 100),
+             std::min(255, (int)((c >> 8) & 255) * pct / 100),
+             std::min(255, (int)(c & 255) * pct / 100));
 }
 
-// A post with a crossbar and a gold knob, the cloth hanging from it to a
-// swallowtail, the motif sewn on it.  The cloth rises half a tile above the
-// post's own square.  fac -1: a grey rag, torn
-void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist)
+// The motif on an M x M patch: shrunk by keeping any ink in each block (thin
+// lines survive), enlarged by whole pixels and centred.  0 / 1 ink / 2 accent
+int banner_motif(const unsigned char mask[17][17], int M, int i, int j)
+{
+  if (M >= 17) {
+    int k = M / 17, off = (M - 17 * k) / 2;
+    int sx = (i - off) / k, sy = (j - off) / k;
+    if (i < off || j < off || sx >= 17 || sy >= 17) return 0;
+    return mask[sy][sx];
+  }
+  int sx0 = i * 17 / M, sx1 = std::max(sx0 + 1, (i + 1) * 17 / M);
+  int sy0 = j * 17 / M, sy1 = std::max(sy0 + 1, (j + 1) * 17 / M);
+  int v = 0;
+  for (int sy = sy0; sy < sy1 && sy < 17; sy++) {
+    for (int sx = sx0; sx < sx1 && sx < 17; sx++) {
+      if (mask[sy][sx] == 2) v = 2;
+      else if (mask[sy][sx] == 1 && v == 0) v = 1;
+    }
+  }
+  return v;
+}
+
+// A post (a tall pole for the great flag) with a gold knob.  Pennant and
+// banner hang from a crossbar to a swallowtail, the banner rising half a tile
+// above its square; the great flag flies from the pole's side, two tiles
+// wide, rippling.  fac -1: grey rags, torn
+void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int kind,
+                 int turn, int you_x, int you_y)
 {
   const int T = TW_DRAW;
   auto put = [&](int x, int y, unsigned int c) {
     if (x < 0 || y < 0 || x >= cv.clip_w || y >= cv.clip_h || x < cv.ox || y < cv.oy) return;
+    int kx = (x - cv.ox) / T, ky = (y - cv.oy) / T;          // not over the unknown
+    if (kx >= cv.cols || ky >= cv.rows || !(*cv.known)[kx * cv.rows + ky]) return;
+    if (x >= you_x && x < you_x + T && y >= you_y && y < you_y + T) {   // you, behind it
+      cv.blend(x, y, c, 110);
+      return;
+    }
     cv.px[y * cv.w + x] = c;
   };
   unsigned int field = 0x8A8478, ink = 0xE8E4D8, accent = ink;
   unsigned char mask[17][17];
   bool have = (fac >= 0 && hist && fac < hist->factions.size());
   if (have) faction_banner_design(*hist, fac, field, ink, accent, mask);
-  int pw = std::max(1, T / 12);                 // the post
-  int pcx = px + T / 2 - pw / 2;
-  int top = py - T / 2, base = py + T - std::max(1, T / 8);
+  auto rag = [&](int x, int y, int H) -> int {       // -1 a hole, else a shade
+    unsigned int hsh = (unsigned int)((x * 7 + y * 13 + px * 3 + py) * 2654435761u) >> 24;
+    if (y > H / 2 && hsh % 5 == 0) return -1;
+    if (y >= H - 3 && hsh % 3 == 0) return -1;
+    return 80 + (int)(hsh % 30);
+  };
   const unsigned int WOOD = 0x5A3E26, WOOD_LIT = 0x8A6440, GOLD = 0xE8C050;
-// Its shadow on the ground, down and to the right
-  for (int k = 0; k < T / 3; k++) cv.blend(pcx + pw + k / 2, base - k / 3, 0x101810, 90);
+  int pw = std::max(1, kind == 2 ? T / 8 : T / 12);
+  int pcx = px + T / 2 - pw / 2;
+  int base = py + T - std::max(1, T / 8);
+  int top = kind == 0 ? py + T / 8 : kind == 1 ? py - T / 2 : py - 2 * T - T / 4;
+// The pole, its shadow down and to the right, the knob
+  int shadow = (base - top) / 3;
+  for (int k = 0; k < shadow; k++) cv.blend(pcx + pw + k / 2, base - k / 3, 0x101810, 90);
   for (int y = top; y <= base; y++) {
     for (int k = 0; k < pw; k++) put(pcx + k, y, k == 0 ? WOOD_LIT : WOOD);
   }
-  for (int y = top - pw; y < top; y++) {                   // the knob
+  for (int y = top - pw; y < top; y++) {
     for (int k = -1; k <= pw; k++) put(pcx + k, y, GOLD);
   }
-// The crossbar and the cloth
-  int W = std::max(5, T - T / 4);
-  int cx0 = px + (T - W) / 2;
+  if (kind == 2) {
+// The great flag: from the pole's side, two tiles across, rippling
+    int FW = 2 * T + T / 4, FH = T + T / 2 + T / 8;
+    int fx0 = pcx + pw, fy0 = top + std::max(1, T / 16);
+    int amp = std::max(1, T / 14);
+    float phase = turn * 0.9f;
+    for (int x = 0; x < FW; x++) {
+      float a = x * 6.2832f * 1.3f / FW + phase;
+      int wob = (int)lroundf(sinf(a) * amp * x / FW);           // fixed at the pole
+      int light = 100 + (int)(cosf(a) * 14);
+      for (int y = 0; y < FH; y++) {
+        int sh = light;
+        if (!have) {
+          int r = rag(x, y, FH);
+          if (r < 0 || x > FW - 3 - (int)(rag(y, x, FH) % 4)) continue;
+          sh = sh * r / 100;
+        }
+        if (y == 0 || x == FW - 1) sh = sh * 80 / 100;
+        if (y == FH - 1) sh = sh * 70 / 100;
+        put(fx0 + x, fy0 + y + wob, shade_rgb(field, sh));
+      }
+    }
+    if (!have) return;
+    int margin = std::max(1, FH / 8);
+    int M = FH - 2 * margin;
+    int mx0 = (FW - M) / 2;
+    for (int i = 0; i < M; i++) {
+      int x = mx0 + i;
+      float a = x * 6.2832f * 1.3f / FW + phase;
+      int wob = (int)lroundf(sinf(a) * amp * x / FW);
+      int light = 100 + (int)(cosf(a) * 14);
+      for (int j = 0; j < M; j++) {
+        int v = banner_motif(mask, M, i, j);
+        if (!v) continue;
+        put(fx0 + x, fy0 + margin + j + wob, shade_rgb(v == 2 ? accent : ink, light));
+      }
+    }
+    return;
+  }
+// Pennant and banner: a crossbar and the cloth hanging from it
+  int W = kind == 0 ? std::max(4, T / 2) : std::max(5, T - T / 4);
+  int cx0 = kind == 0 ? pcx + pw : px + (T - W) / 2;     // a pennant hangs to one side
   int bar = top + std::max(1, T / 12);
   for (int x = cx0 - 1; x <= cx0 + W; x++) put(x, bar, WOOD);
   int ct = bar + 1;
@@ -694,10 +777,9 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist)
       if (d > 0 && mid < d * W / (2 * notch)) continue;
       unsigned int c = field;
       if (!have) {
-        unsigned int hsh = (unsigned int)((x * 7 + y * 13 + px * 3 + py) * 2654435761u) >> 24;
-        if (y > H / 2 && hsh % 5 == 0) continue;           // holes and a ragged hem
-        if (y >= H - notch - 2 && hsh % 3 == 0) continue;
-        c = shade_rgb(field, 80 + (int)(hsh % 30));
+        int r = rag(x, y, H);
+        if (r < 0) continue;
+        c = shade_rgb(field, r);
       }
       int pct = (x == 0) ? 118 : (x == W - 1 || y == H - 1) ? 70 : 100;
       if (y == 0) pct = 80;
@@ -705,22 +787,12 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist)
     }
   }
   if (!have) return;
-// The motif, scaled to the cloth: shrunk by keeping any ink in each block (so
-// thin lines survive), enlarged by whole pixels
   int margin = std::max(1, W / 10);
   int M = W - 2 * margin;
   if (M < 3) return;
   for (int j = 0; j < M; j++) {
     for (int i = 0; i < M; i++) {
-      int sx0 = i * 17 / M, sx1 = std::max(sx0 + 1, (i + 1) * 17 / M);
-      int sy0 = j * 17 / M, sy1 = std::max(sy0 + 1, (j + 1) * 17 / M);
-      int v = 0;
-      for (int sy = sy0; sy < sy1 && sy < 17; sy++) {
-        for (int sx = sx0; sx < sx1 && sx < 17; sx++) {
-          if (mask[sy][sx] == 2) v = 2;
-          else if (mask[sy][sx] == 1 && v == 0) v = 1;
-        }
-      }
+      int v = banner_motif(mask, M, i, j);
       if (!v) continue;
       put(cx0 + margin + i, ct + margin + j, v == 2 ? accent : shade_rgb(ink, j < M / 2 ? 100 : 92));
     }
@@ -1862,12 +1934,14 @@ void Game::draw_tiles_view()
   }
   int turn = time.get_turn();
   std::vector<char> seen(cols * rows, 0);
+  std::vector<char> known(cols * rows, 0);
 
   Canvas cv;
   cv.px = tiles_buffer(cv.w, cv.h);
   cv.clip_w = pw;
   cv.clip_h = ph;
   cv.seen = &seen;
+  cv.known = &known;
   cv.cols = cols;
   cv.rows = rows;
   cv.ox = ox;
@@ -1899,6 +1973,7 @@ void Game::draw_tiles_view()
       if (!t || !t->terrain) {
         continue;
       }
+      known[cx * rows + cy] = 1;
       if (visible) {
         seen[cx * rows + cy] = 1;
       }
@@ -1935,9 +2010,10 @@ void Game::draw_tiles_view()
                       abs_pos.x, abs_pos.y);
         }
       }
-      if (ter == "faction banner") {     // drawn tall, after the season (below)
-        banners.push_back(Banner_spot(px, py, abs_pos.x / SUBMAP_SIZE, abs_pos.y / SUBMAP_SIZE));
-      }
+      if (ter == "faction banner" || ter == "faction pennant" || ter == "great flag") {
+        banners.push_back(Banner_spot(px, py, abs_pos.x / SUBMAP_SIZE, abs_pos.y / SUBMAP_SIZE,
+                                      ter == "faction pennant" ? 0 : ter == "great flag" ? 2 : 1));
+      }                                  // drawn tall, after the season (below)
       TILE_PICKED = fruit_season(ter) >= 0 && plant_picked(abs_pos);
       draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
       TILE_PICKED = false;
@@ -2118,27 +2194,6 @@ void Game::draw_tiles_view()
     }
   }
 
-// Pass 3b: faction banners at the gates, a post with the cloth hanging half a
-// tile above it - whoever holds the place now, a rag if nobody does
-  for (int i = 0; i < banners.size(); i++) {
-    const Banner_spot &b = banners[i];
-    int fac = -1;
-    if (worldmap) {
-      History &h = worldmap->history;
-      int s = worldmap->footprint_settlement(b.wx, b.wy);
-      int best_d = 2;
-      for (int k = 0; s < 0 && k < h.settlements.size(); k++) {
-        if (h.settlements[k].state != SETTLEMENT_ALIVE) continue;
-        int d = rl_dist(h.settlements[k].pos, Point(b.wx, b.wy));
-        if (d < best_d) { best_d = d; s = k; }
-      }
-      if (s >= 0 && s < h.settlements.size() && h.settlements[s].state == SETTLEMENT_ALIVE) {
-        fac = h.settlements[s].faction;
-      }
-    }
-    draw_banner(cv, b.px, b.py, fac, worldmap ? &worldmap->history : NULL);
-  }
-
 // Pass 4: whoever's standing where
   for (int cx = 0; cx < cols; cx++) {
     for (int cy = 0; cy < rows; cy++) {
@@ -2193,6 +2248,32 @@ void Game::draw_tiles_view()
         draw_glyph(ent->get_glyph(), px, py);
       }
     }
+  }
+
+// Pass 4a: faction banners - after the people and boats, so the cloth hides
+// whoever stands or swims behind it (north of the post; nothing can stand
+// in front of it on the post's own square).  A post with the cloth hanging half a
+// tile above it - whoever holds the place now, a rag if nobody does
+  for (int i = 0; i < 2 * (int)banners.size(); i++) {      // great flags last
+    const Banner_spot &b = banners[i % banners.size()];
+    if ((b.kind == 2) != (i >= (int)banners.size())) continue;
+    int fac = -1;
+    if (worldmap) {
+      History &h = worldmap->history;
+      int s = worldmap->footprint_settlement(b.wx, b.wy);
+      int best_d = 2;
+      for (int k = 0; s < 0 && k < h.settlements.size(); k++) {
+        if (h.settlements[k].state != SETTLEMENT_ALIVE) continue;
+        int d = rl_dist(h.settlements[k].pos, Point(b.wx, b.wy));
+        if (d < best_d) { best_d = d; s = k; }
+      }
+      if (s >= 0 && s < h.settlements.size() && h.settlements[s].state == SETTLEMENT_ALIVE) {
+        fac = h.settlements[s].faction;
+      }
+    }
+    draw_banner(cv, b.px, b.py, fac, worldmap ? &worldmap->history : NULL, b.kind,
+                time.get_turn() / 10,
+                ox + (player->pos.x - x0) * TW_DRAW, oy + (player->pos.y - y0) * TH_DRAW);
   }
 
 // Pass 4b: the light of the hour over everything in the view

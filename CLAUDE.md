@@ -1090,15 +1090,23 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   while any in the pool are free. Shown on legends faction and settlement pages, the start
   picker, the role screen and the Worlds screen. `emblem_description` -> "a gold owl on blue".
   Test `{emblems:k,copies}` screenshots every motif in every scheme (copies > 1: patterns too).
-- **Gate banners**: terrain `faction banner` (solid, see-through, smashable: logs and rags)
-  replaces the wall tile either side of every gate in `wall_settlement`. tiles_map gives it
-  plain ground; the tiles view lists banner tiles in pass 1 and draws them in pass 3b (after the
-  season tint): a post with a gold knob and crossbar, the cloth in the faction's scheme colour
-  with a swallowtail, rising half a tile above the post, the motif scaled onto it
-  (`faction_banner_design`, emblem.cpp; shrinking keeps any ink in a block). The faction is
-  looked up when drawn (footprint, else the living settlement within 1 lg), so a town that
-  changes hands flies its new owner's banner; a dead one a torn grey rag. Areas generated
-  before this have no banners.
+- **Banners and flags** (terrains `faction pennant` / `faction banner` / `great flag`: solid,
+  see-through, smashable for logs and rags; tiles_map gives them plain ground). By size
+  (`wall_settlement`, `harbor_banners` in port_gen.cpp): under 150 people a single pennant
+  on one side of some gates (1 in 2, under 40 1 in 3; hashed per gate); 150+ a banner either
+  side of every gate; 250+ a pair of banners before the harbor office door, 500+ two pairs (an
+  avenue, `door + out*(1|3) +- across*2`) and a great flag on a tall pole 2-6 tiles from the
+  door whose 2x2 cloth (up and right of the pole) must fly over open ground or water (no
+  walls, doors, furniture, banners). Drawing (tiles.cpp `draw_banner`): pass 1 lists them,
+  pass 4a draws them after people and boats, so the cloth hides whoever is behind it (north of
+  the post); over the player's own square the cloth is see-through (alpha 110); never over
+  unexplored tiles (`Canvas::known`). Pennant: short post, small cloth to one side. Banner:
+  crossbar, swallowtail, rising half a tile. Great flag: pole 2.25 tiles up, cloth 2.25 x 1.6
+  tiles rippling (phase from the turn). Motif scaled onto the cloth (`faction_banner_design`,
+  emblem.cpp; shrinking keeps any ink in a block, growing by whole pixels). The faction is
+  looked up when drawn (footprint, else the living settlement within 1 lg): a town that
+  changes hands flies its new owner's colours, a dead one torn grey rags. Areas generated
+  before this have none.
 
 ### 6.25 Playtest fixes, 2026-11-30 (second round)
 

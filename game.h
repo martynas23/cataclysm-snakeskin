@@ -280,8 +280,7 @@ public:
  */
   bool setup_new_game(int world_index = -1);
   void opening_lines();      // Snakeskin: the first messages, from your start
-  int  world_screen(); // Returns a new world_index
-  void create_world();
+  int  world_screen(int current); // Returns a new world_index (-1: a new world)
 
 /**** Engine - Main loop functions ****/
   bool main_loop();
@@ -386,6 +385,10 @@ public:
   void harbors_list();                       // port.cpp: J then h
   Entity* quest_giver(const Quest &q);       // the giver, if about on this map
   int quest_giver_of(Entity* ent);           // index of the quest they gave, or -1
+  void giver_died(Entity* ent, bool seen);   // their quests pass to their settlement
+  void find_lost_givers();                   // a missing giver is back home when you are
+  void unstick_people();                     // nobody left standing in deep water
+  bool on_loaded_map(Tripoint local);
   int quest_mark_uid;                        // giver marked on the map (-1: none)
 // Snakeskin: aiming a gun (path_selector shows the shot; s/f/p pick how)
   bool aiming_gun;
@@ -457,6 +460,8 @@ public:
   void interact_adjacent();
   bool climb_target(Tripoint t, Point dir);   // a fence you can climb, with room beyond
   bool climb_over(Tripoint t, Point dir);
+  bool on_climbable();                        // up on a fence or low wall
+  bool climb_down(Point dir);                 // off the top of it, that way
   void list_around();                     // V: everything you can see
   void chop_tree(Tripoint where);         // workshop.cpp
   Point ask_direction(const std::string &what);  // prompt over the map

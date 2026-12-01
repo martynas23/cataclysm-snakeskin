@@ -73,7 +73,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   runs open no window (headless). `catacurse.h` no longer pulls in windows.h outside the GDI build,
   so it includes the standard headers code used to get from it (cstdarg, cmath, ...).
   FONTDATA has CRLF: the typeface line is now trimmed, so GDI really uses Terminus (before, it got
-  "Terminus" and fell back to a lookalike).
+  "Terminus
+" and fell back to a lookalike).
 - Linux: `Makefile` (pkg-config sdl2 SDL2_image, `-DSNAKESKIN_SDL -fsigned-char`, objects in
   `objsdl/`, `make run`). Fedora: `sudo dnf install gcc-c++ make SDL2-devel SDL2_image-devel`.
   Not yet built on real Linux. Test the SDL build on Windows: unpack the SDL2 and SDL2_image
@@ -81,7 +82,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   TARGET=snakeskin_sdl.exe CXX=g++ "OTHERS=-O2 -fsigned-char -DSNAKESKIN_SDL -I<sdl>/include/SDL2
   -I<img>/include/SDL2" "LDFLAGS=-L<sdl>/lib -L<img>/lib -lSDL2_image -lSDL2 -mwindows"
   snakeskin_sdl.exe`, copy SDL2.dll and SDL2_image.dll beside it (`*.dll` is gitignored), and
-  `toolsun.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Show`
+  `tools
+un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Show`
   exercises the window path without a visible window.
 - The window is resizable and maximisable (2026-11-30): `blit_to_window` (catacurse.cpp) scales the
   960x640 back buffer to the client area, aspect kept, black bars; whole-number scales use
@@ -1123,6 +1125,40 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 - **Start menu wipes the screen** each time it's drawn (leaving the load screen left its chart).
 
 ---
+
+### 6.26 Playtest fixes, 2026-12-01
+- Manage worlds (start menu `w`): `world_manager` (worldgen_ui.cpp) replaces Cataclysm II's 80x24
+  cuss screen and name editor (kept under `#if 0` in game.cpp). List of `save/worlds/*.map` plus
+  "A new world each game"; Enter picks the one New Game uses (start menu bottom line says which),
+  `c` runs `worldgen_screen(world, false)` (Enter keeps the world, no start picker) and saves it,
+  `d` deletes. No chart preview - the user doesn't want the map given away; name, year,
+  settlements/factions/islands only. A new game in a kept world takes a free name ("Berra 2") so
+  its save and sector folder don't clobber an earlier game there.
+- Quest givers: `giver_died` (from `clean_up_dead_entities`) sets `giver_uid = -2`; anyone in
+  the settlement takes the hand-in (talk already matched by settlement), J says "X is dead.
+  Anyone in Y can settle it.", the Gull's line changes. `find_lost_givers` (each turn via
+  `check_quests`): a giver off the loaded map, or lost to a reload (`-3`), is moved/recreated
+  (settler/bandit with their name) out of sight inside the settlement when you're there. J shows
+  a giver anywhere on the loaded map (was 50 tiles). `settle_people` never removes givers or
+  people who told you their name. GIVERS save: -2 / -3 markers. Test `{kill:giver}`.
+- `unstick_people` (each turn): a non-swimmer standing on a tile with move cost 0 (deep water,
+  wall) and not on a ship's deck steps to the nearest open tile within 8, else drowns. (A guard
+  was seen in deep water; cause not pinned down.) The dotted lines beside a boat are a fishing
+  boat's net.
+- Fences: `e` puts you ON the fence (`player->pos` = fence tile), then "Climb down which way?";
+  Esc stays up; a move key from the top climbs down (`on_climbable`, `climb_down`; not onto
+  anything solid or deep water).
+- Tiles: hand-drawn `draw_boulder` (the tileset gave boulders the rubble sprite).
+  `stands_on_ground`: trees (`standing_plant`), `standing_object` (boulder, forge, anvils,
+  workbench) and any terrain whose alias starts with t_dirt/t_grass/t_sand (rubble, low walls,
+  graves, fences; not flowers/ash/dry grass) draw over `ground_under` (sides weigh double) and
+  skip their own ground layer. Non-plants get their ground seasoned in pass 1 and are left alone
+  in pass 2b (no green boulders).
+- Women: ChestHole has one body (short blond crop). `draw_bob_hair` adds a chin bob after the
+  clothes, before hats and wielded items (`headwear_tile`); every woman, the player too, gets
+  `overlay_female_mutation_PRETTY` (lashes, lips).
+- Nails weigh 5 per 100 (were 25: more than a plank). Opening lines say you're new here (why you
+  don't know anyone). Start picker key hint shortens to fit the panel.
 
 ## 7. Keybindings (data/keybindings.txt)
 

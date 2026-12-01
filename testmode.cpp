@@ -443,6 +443,7 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       Monster* m = static_cast<Monster*>(e);
       if (!m->type || !m->type->genus || m->type->genus->name != "people") continue;
       if (map->has_flag(TF_WATER, e->pos.x, e->pos.y, e->pos.z)) continue;
+      if (arg == "giver" && quest_giver_of(e) < 0) continue;   // {kill:giver}
       int d = rl_dist(e->pos, player->pos);
       if (d < best_d) { best_d = d; best = e; }
     }

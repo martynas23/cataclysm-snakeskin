@@ -809,9 +809,15 @@ void Game::pay_quest(const Quest &q, const std::string &line)
       boat.pos = to_absolute(player->pos);
     }
     change_standing(q.faction, q.standing, false);
-    add_msg("<c=ltgreen>%s %s hands you the tiller of an old skiff: the "
-            "Gull. She's yours - moored just offshore.<c=/>", line.c_str(),
-            q.giver_name.c_str());
+    if (q.giver_uid == -2) {               // Snakeskin: the giver died
+      add_msg("<c=ltgreen>\"%s would have wanted you to have her.\" You're handed "
+              "the tiller of an old skiff: the Gull. She's yours - moored just "
+              "offshore.<c=/>", q.giver_name.c_str());
+    } else {
+      add_msg("<c=ltgreen>%s %s hands you the tiller of an old skiff: the "
+              "Gull. She's yours - moored just offshore.<c=/>", line.c_str(),
+              q.giver_name.c_str());
+    }
     add_msg("The harbor job board (P) has work now.");
     player->gain_experience(q.xp);
     return;
@@ -887,6 +893,7 @@ void Game::quest_event(int type, const std::string &target, int place)
 void Game::check_quests()
 {
   History &h = worldmap->history;
+  find_lost_givers();
 // Retrieval: once you're ashore at the place, the thing is in its main building
   Point wt = player_world_tile();
   for (int i = 0; i < quests.size() && !aboard; i++) {
@@ -947,6 +954,125 @@ int Game::quest_giver_of(Entity* ent)
     if (quests[i].giver_uid >= 0 && quests[i].giver_uid == ent->uid) return i;
   }
   return -1;
+}
+
+bool Game::on_loaded_map(Tripoint p)
+{
+  return p.x >= 0 && p.y >= 0 && p.x < MAP_SIZE * SUBMAP_SIZE && p.y < MAP_SIZE * SUBMAP_SIZE;
+}
+
+// Snakeskin: whoever gave you work has died.  The job stands: anyone in their
+// settlement will take it off your hands (giver_uid -2 marks it).
+void Game::giver_died(Entity* ent, bool seen)
+{
+  if (!ent) return;
+  for (int i = 0; i < quests.size(); i++) {
+    Quest &q = quests[i];
+    if (q.giver_uid < 0 || q.giver_uid != ent->uid) continue;
+    q.giver_uid = -2;
+    if (quest_mark_uid == ent->uid) quest_mark_uid = -1;
+    if (seen) {
+      add_msg("<c=yellow>%s, who gave you work, is dead.<c=/>", q.giver_name.c_str());
+    }
+  }
+}
+
+// Snakeskin: a giver who has gone missing - off the loaded map, or lost to a
+// reload (giver_uid -3) - is back in their settlement when you are: somewhere
+// in it, out of your sight if there's room.
+void Game::find_lost_givers()
+{
+  if (aboard || !worldmap || !map || !player) return;
+  History &h = worldmap->history;
+  int here = -1;
+  bool looked = false;
+  for (int i = 0; i < quests.size(); i++) {
+    Quest &q = quests[i];
+    if (q.story || q.giver_uid == -1 || q.giver_uid == -2) continue;
+    if (q.giver < 0 || q.giver >= h.settlements.size() ||
+        h.settlements[q.giver].state != SETTLEMENT_ALIVE) continue;
+    Entity* g = quest_giver(q);
+    if (g && on_loaded_map(g->pos)) continue;          // about
+    if (!looked) {
+      here = settlement_at(player->pos);
+      looked = true;
+    }
+    if (here != q.giver) continue;
+// Somewhere in the settlement, 6-24 tiles off, unseen if possible
+    Tripoint spot(-1, -1, -1);
+    for (int tries = 0; tries < 600 && spot.x < 0; tries++) {
+      Tripoint t(player->pos.x + rng(-24, 24), player->pos.y + rng(-24, 24), player->pos.z);
+      if (!on_loaded_map(t) || rl_dist(t, player->pos) < 6) continue;
+      if (map->move_cost(t.x, t.y, t.z) <= 0 || map->has_flag(TF_WATER, t) ||
+          entities.entity_at(t) || boat_occupies(t)) continue;
+      if (settlement_at(t) != q.giver) continue;
+      if (tries < 450 && player->can_see(map, t)) continue;
+      spot = t;
+    }
+    if (spot.x < 0) continue;
+    if (g) {                                           // wandered off the map
+      Tripoint from = g->pos;
+      g->pos = spot;
+      entities.index_moved(g, from);
+      continue;
+    }
+    bool bandit = h.factions[h.settlements[q.giver].faction].type == FACTION_BANDITS;
+    Monster_type* mt = MONSTER_TYPES.lookup_name(bandit ? "bandit" : "settler");
+    if (!mt) continue;
+    Monster* mon = new Monster(mt);
+    mon->pos = spot;
+    entities.add_entity(mon);
+    Person p;
+    std::map<int, Person>::iterator old = people_known.find(q.giver_uid);
+    if (q.giver_uid >= 0 && old != people_known.end()) {
+      p = old->second;
+      people_known.erase(old);
+    } else {
+      p.male = islander_male(mon->uid, bandit ? "other" : "settler");
+    }
+    p.name = q.giver_name;
+    p.known = true;
+    people_known[mon->uid] = p;
+    q.giver_uid = mon->uid;
+  }
+}
+
+// Snakeskin: someone standing where nobody can stand - deep water, a wall -
+// who isn't a swimmer or on a ship's deck (left behind when a ship went, a
+// gate post whose pier is gone) wades to the nearest dry tile.  Nobody near
+// enough: they drown.
+void Game::unstick_people()
+{
+  if (!map || !player) return;
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (e == player || e->dead || !e->is_monster()) continue;
+    if (crew_ship.count(e->uid) && !crew_ashore(e->uid)) continue;    // on deck
+    if (ship_covering(e->pos) != -1) continue;                         // a deck
+    if (!on_loaded_map(e->pos)) continue;
+    Entity_AI ai = e->get_AI();
+    if (ai.uses_feature(PATHFEAT_SWIMS) || ai.uses_feature(PATHFEAT_WATER_ONLY)) continue;
+    if (map->move_cost(e->pos.x, e->pos.y, e->pos.z) > 0) continue;
+    Tripoint best(-1, -1, -1);
+    for (int r = 1; r <= 8 && best.x < 0; r++) {
+      for (int dx = -r; dx <= r && best.x < 0; dx++) {
+        for (int dy = -r; dy <= r && best.x < 0; dy++) {
+          if (std::max(abs(dx), abs(dy)) != r) continue;
+          Tripoint t(e->pos.x + dx, e->pos.y + dy, e->pos.z);
+          if (on_loaded_map(t) && e->can_move_to(map, t.x, t.y, t.z)) best = t;
+        }
+      }
+    }
+    if (best.x >= 0) {
+      Tripoint from = e->pos;
+      e->pos = best;
+      entities.index_moved(e, from);
+    } else {
+      e->dead = true;
+      e->killed_by_player = false;
+    }
+  }
 }
 
 std::vector<std::string> Game::quest_lines()

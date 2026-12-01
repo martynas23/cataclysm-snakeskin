@@ -131,6 +131,9 @@ void Game::settle_people(const std::vector<int> &sets)
     if (!e->is_monster() || e->dead || crew_ship.count(e->uid)) continue;
     Monster* m = static_cast<Monster*>(e);
     if (!m->type || !m->type->genus || m->has_post || burials.count(m->uid)) continue;
+// Snakeskin: someone who gave you work, or told you their name, stays put
+    if (quest_giver_of(e) >= 0) continue;
+    if (people_known.count(e->uid) && people_known[e->uid].known) continue;
     if (m->type->genus != people && m->type->genus != bandits) continue;
     Tripoint a = to_absolute(e->pos);
     about[(a.x / SUBMAP_SIZE) * WORLDMAP_SIZE + a.y / SUBMAP_SIZE].push_back(e);

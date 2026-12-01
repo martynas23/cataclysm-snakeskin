@@ -790,7 +790,7 @@ void Game::quest_details(int qi)
   ss << "\n";
 // Where the giver is: only if they're about here (the loaded map, within
 // two leagues or so); otherwise just where their home lies
-  bool near_here = g && rl_dist(g->pos, player->pos) <= SUBMAP_SIZE * 2;
+  bool near_here = g && on_loaded_map(g->pos);   // Snakeskin: anywhere about here
   if (near_here) {
     int d = rl_dist(g->pos, player->pos);
     int dx = g->pos.x - player->pos.x, dy = g->pos.y - player->pos.y;
@@ -803,7 +803,9 @@ void Game::quest_details(int qi)
   } else {
     Point here = player_world_tile();
     int d = rl_dist(here, gs.pos);
-    if (d <= 1) ss << "You don't see " << q.giver_name << " about.\n";
+    if (d <= 1 && q.giver_uid == -2) {
+      ss << q.giver_name << " is dead. Anyone in " << gs.name << " can settle it.\n";
+    } else if (d <= 1) ss << "You don't see " << q.giver_name << " about.\n";
     else ss << gs.name << " is " << d << " lg " << direction_to(here, gs.pos) << ".\n";
   }
   ss << "\n  c) chart it\n";
@@ -914,6 +916,7 @@ void Game::check_contracts()
   track_goals();
   track_story();
   check_quests();
+  unstick_people();
   int p = port_here();
   if (p != last_port) {
     last_port = p;

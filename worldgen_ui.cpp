@@ -7,8 +7,11 @@
 #include "starts.h"
 #include "rng.h"
 #include "skill.h"
+#include "files.h"
 #include <sstream>
+#include <cstring>
 #include <map>
+#include <set>
 #include <cmath>
 #include <algorithm>
 
@@ -33,6 +36,7 @@ int PANEL_X = 50, PANEL_W = 30;
 bool PIX_ON = false;
 int PIX_SIZE = 255, PIX_OX = 0, PIX_OY = 0;
 int PICK_RING = -1;    // settlement the start picker has under its cursor
+bool GEN_KEEP = false; // worldgen for Manage worlds: Enter keeps the world
 
 void fit_screen()
 {
@@ -706,7 +710,8 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
     }
   }
   y = SCREEN_Y - 8;
-  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Enter  choose where you start");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3,
+      GEN_KEEP ? "Enter  keep this world" : "Enter  choose where you start");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "a      advance 10 years");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "r      reroll");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "l      read the legends");
@@ -1019,8 +1024,9 @@ void draw_world_overview(Window &w, Worldmap* world, int ox, int oy,
   }
 }
 
-bool worldgen_screen(Worldmap* world)
+bool worldgen_screen(Worldmap* world, bool pick_start)
 {
+  GEN_KEEP = !pick_start;
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   gen_win = &w;
@@ -1047,12 +1053,14 @@ bool worldgen_screen(Worldmap* world)
       }
       long ch = input();
       if (ch == '\n') {
-        if (start_picker(world)) {
+        if (!pick_start || start_picker(world)) {
           gen_win = NULL;
+          GEN_KEEP = false;
           return true;
         }
       } else if (ch == KEY_ESC) {
         gen_win = NULL;
+        GEN_KEEP = false;
         return false;
       } else if (ch == 'r' || ch == 'R') {
         reroll = true;
@@ -1229,6 +1237,148 @@ static long input_scrolling(int x, int y, int width, const std::string &text,
   return ch;
 }
 
+// Snakeskin: Manage worlds (replaces Cataclysm II's 80x24 cuss screen, which
+// had no way back and a name editor that ignored the worldgen screen)
+int world_manager(std::vector<std::string> &names, int current)
+{
+  std::sort(names.begin(), names.end());
+  int sel = (current >= 0 && current < (int)names.size()) ? current + 1 : 0;
+  Worldmap* prev = NULL;
+  std::string prev_name, prev_err;
+  int top = 0;
+  while (true) {
+    fit_screen();
+    Window w(0, 0, SCREEN_X, SCREEN_Y);
+    int n = names.size() + 1;            // row 0: a new world each game
+    sel = std::max(0, std::min(sel, n - 1));
+    std::string want = (sel > 0) ? names[sel - 1] : "";
+    if (want != prev_name) {
+      delete prev;
+      prev = NULL;
+      prev_err.clear();
+      prev_name = want;
+      if (!want.empty()) {
+        prev = new Worldmap;
+        if (!prev->load_from_file(SAVE_DIR + "/worlds/" + want + ".map")) {
+          delete prev;
+          prev = NULL;
+          prev_err = "This world's file won't load.";
+        }
+      }
+    }
+    w.clear();
+// No chart: the islands are for finding out (the user didn't want the whole
+// map given away before a game starts)
+    if (!prev) {
+      std::string msg = !prev_err.empty() ? prev_err :
+                        "A new world is made for each new game.";
+      std::vector<std::string> l = wrap(msg, std::max(10, MAP_COLS - 8));
+      for (int i = 0; i < l.size(); i++) {
+        put(w, 4, SCREEN_Y / 2 - 1 + i, prev_err.empty() ? c_ltgray : c_ltred,
+            MAP_COLS - 8, l[i]);
+      }
+    }
+    for (int y = 0; y < SCREEN_Y; y++) {
+      w.putch(PANEL_X, y, c_dkgray, c_black, LINE_XOXO);
+    }
+    int X = PANEL_X + 2, PW = PANEL_W - 3;
+    put(w, X, 0, c_ltblue, PW, "WORLDS");
+    put(w, X, 1, c_dkgray, PW, "New Game starts in the one marked *");
+    int list_top = 3, details = 6;
+    int rows = SCREEN_Y - list_top - details - 1;
+    if (sel < top) top = sel;
+    if (sel >= top + rows) top = sel - rows + 1;
+    for (int i = 0; i < rows && top + i < n; i++) {
+      int r = top + i;
+      std::string label = (r == 0) ? "A new world each game" : names[r - 1];
+      bool chosen = (r == 0) ? (current < 0) : (current == r - 1);
+      std::string line = std::string(chosen ? "* " : "  ") + label;
+      if (r == sel) {
+        w.putstr_n(X, list_top + i, c_black, c_ltgray, PW, "%s",
+                   (line + std::string(std::max(0, PW - (int)line.size()), ' ')).c_str());
+      } else {
+        put(w, X, list_top + i, chosen ? c_yellow : c_ltgray, PW, line);
+      }
+    }
+    int y = SCREEN_Y / 2 - 2;
+    if (prev) {
+      X = 4;
+      PW = MAP_COLS - 8;
+      History &h = prev->history;
+      int alive = 0;
+      std::set<int> facs;
+      for (int s = 0; s < h.settlements.size(); s++) {
+        if (h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+        alive++;
+        facs.insert(h.settlements[s].faction);
+      }
+      put(w, X, y++, c_white, PW, prev->get_name());
+      put(w, X, y++, c_ltgray, PW, "The year " + num(h.present_year));
+      put(w, X, y++, c_ltgray, PW, num(alive) + " settlements, " + num((int)facs.size()) +
+          " factions");
+      put(w, X, y++, c_ltgray, PW, num((int)h.islands.size()) + " islands");
+    }
+    X = PANEL_X + 2;
+    PW = PANEL_W - 3;
+    y = SCREEN_Y - 5;
+    put(w, X, y++, c_yellow, PW, "Enter  New Game uses this");
+    put(w, X, y++, c_yellow, PW, "c      create a world");
+    if (sel > 0) put(w, X, y, c_yellow, PW, "d      delete this world");
+    y++;
+    put(w, X, y++, c_yellow, PW, "j/k    move");
+    put(w, X, y++, c_yellow, PW, "Esc    back");
+    w.refresh();
+    long ch = input();
+    if (ch == KEY_UP || ch == 'k' || ch == '8') {
+      sel = (sel + n - 1) % n;
+    } else if (ch == KEY_DOWN || ch == 'j' || ch == '2') {
+      sel = (sel + 1) % n;
+    } else if (ch == '\n') {
+      delete prev;
+      return sel - 1;
+    } else if (ch == KEY_ESC || ch == 'q' || ch == 'Q') {
+      delete prev;
+      return (current < (int)names.size()) ? current : -1;
+    } else if (ch == 'c' || ch == 'C') {
+      Worldmap* nw = new Worldmap;
+      if (worldgen_screen(nw, false)) {
+        for (int tries = 0; tries < 50; tries++) {
+          bool taken = nw->get_name().empty() ||
+                       std::find(names.begin(), names.end(), nw->get_name()) != names.end() ||
+                       directory_exists(SAVE_DIR + "/" + nw->get_name()) ||
+                       file_exists(SAVE_DIR + "/saves/" + nw->get_name() + ".sav");
+          if (!taken) break;
+          nw->randomize_name();
+        }
+        create_directory(SAVE_DIR + "/worlds");
+        if (nw->save_to_name()) {
+          std::string made = nw->get_name();
+          std::string cur_name = (current >= 0 && current < names.size()) ? names[current] : "";
+          names.push_back(made);
+          std::sort(names.begin(), names.end());
+          for (int i = 0; i < names.size(); i++) {
+            if (names[i] == made) sel = i + 1;
+            if (!cur_name.empty() && names[i] == cur_name) current = i;
+          }
+        }
+      }
+      delete nw;
+      prev_name = "?";                   // reload the preview
+    } else if ((ch == 'd' || ch == 'D') && sel > 0) {
+      std::string del = names[sel - 1];
+      if (query_yn("Delete the world %s? It can't be undone.", del.c_str())) {
+        delete prev;
+        prev = NULL;
+        prev_name.clear();
+        remove_file(SAVE_DIR + "/worlds/" + del + ".map");
+        names.erase(names.begin() + sel - 1);
+        if (current == sel - 1) current = -1;
+        else if (current > sel - 1) current--;
+      }
+    }
+  }
+}
+
 bool start_picker(Worldmap* world)
 {
   History &h = world->history;
@@ -1312,7 +1462,11 @@ bool start_picker(Worldmap* world)
         difficulty_word(cands[sel].score));
     l = wrap(cands[sel].why, PW);
     for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_dkgray, PW, l[i]);
-    put(w, X, SCREEN_Y - 1, c_dkgray, PW, "j/k: move   Enter: choose   Esc: back");
+    {                       // Snakeskin: the narrow panel cut "Esc: back" short
+      const char* hint = "j/k: move   Enter: choose   Esc: back";
+      if ((int)strlen(hint) > PW) hint = "j/k move  Enter pick  Esc back";
+      put(w, X, SCREEN_Y - 1, c_dkgray, PW, hint);
+    }
     w.refresh();
     {
       int fw, fh;

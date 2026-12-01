@@ -148,33 +148,39 @@ void Game::opening_lines()
   std::string a_role = (std::string("aeiou").find(role[0]) != std::string::npos ? "an " : "a ") + role;
   std::string line;
   switch (home_kind()) {
+// Snakeskin: you're new here - which is why you don't know the island or
+// anyone on it yet
     case FACTION_SETTLERS:
-      line = "Dawn over " + place + ". You've worked as " + a_role + " for " + fac +
-             " since you could walk.";
+      line = "Dawn over " + place + ". You came ashore three days ago, taken on as " +
+             a_role + " by " + fac + ". You don't know the island, or a soul on it.";
       break;
     case FACTION_MILITARY:
-      line = "Reveille at " + place + ". You serve " + fac + " as " + a_role +
-             ", and the garrison needs hands more than mouths.";
+      line = "Reveille at " + place + ". " + Fac + " signed you on as " + a_role +
+             " last week; the garrison needs hands more than mouths, and nobody here "
+             "knows your name yet.";
       break;
     case FACTION_FAITH:
-      line = "Morning bells at " + place + ". " + Fac + " raised you as " + a_role +
-             "; now they send you out among the islands.";
+      line = "Morning bells at " + place + ". " + Fac + " took you in as " + a_role +
+             " when you washed up here a month ago; now they send you out among the "
+             "islands.";
       break;
     case FACTION_TRADERS:
-      line = "The counting-house at " + place + " opens early. You're " + a_role +
-             " with " + fac + ", and there's always cargo that needs carrying.";
+      line = "The counting-house at " + place + " opens early. You signed on with " +
+             fac + " as " + a_role + " two days ago, and there's always cargo that needs "
+             "carrying.";
       break;
     case FACTION_MEDICS:
-      line = "The clinic at " + place + " is quiet for once. You're " + a_role +
-             " for " + fac + ", and the islands are short of everything you know.";
+      line = "The clinic at " + place + " is quiet for once. " + Fac + " sent for " +
+             a_role + " and you came; you've barely seen past the clinic door.";
       break;
     case FACTION_NOMADS:
-      line = "Your skiff rides at anchor off " + place + ". " + Fac +
-             " never stay anywhere long, and neither does " + a_role + ".";
+      line = "Your skiff rides at anchor off " + place + ". You fell in with " + fac +
+             " last season. They never stay anywhere long, and neither does " + a_role + ".";
       break;
     case FACTION_BANDITS:
-      line = "The skiff is fuelled and the rifle loaded. At " + place + ", " + fac +
-             " expect their " + role + " to come back with something.";
+      line = "The skiff is fuelled and the rifle loaded. " + Fac + " took you on at " +
+             place + " as their newest " + role + ", and they expect you to come back "
+             "with something.";
       break;
     default:
       line = "You start out from " + place + ", " + a_role + " of " + fac + ".";
@@ -207,6 +213,19 @@ bool Game::setup_new_game(int world_index)
     }
     if (!start_picker(worldmap)) {
       return false;
+    }
+// Snakeskin: a game in a kept world gets a name of its own ("Berra 2"), so
+// it has its own save and sector folder and an earlier game there is safe
+    {
+      std::string base = worldmap->get_name();
+      for (int k = 2; k < 200; k++) {
+        if (!directory_exists(SAVE_DIR + "/" + worldmap->get_name()) &&
+            !file_exists(SAVE_DIR + "/saves/" + worldmap->get_name() + ".sav")) {
+          break;
+        }
+        worldmap->set_name(base + " " + std::to_string(k));
+      }
+      SUBMAP_POOL.reset();
     }
   } else if (!worldgen_screen(worldmap)) {  // the player backed out (or chose no start)
     delete worldmap;
@@ -388,6 +407,14 @@ bool Game::starting_menu()
     }
     i_menu.draw(&w_menu);
     w_menu.refresh();
+    if (current_world >= 0 && current_world < worldmap_names.size()) {
+      int xd, yd;                       // Snakeskin: which world New Game uses
+      get_screen_dims(xd, yd);
+      Window note(0, yd - 1, xd, 1);
+      note.putstr_n(1, 0, c_ltgray, c_black, xd - 2, "New Game world: %s",
+                    worldmap_names[current_world].c_str());
+      note.refresh();
+    }
     long ch = input();
 
     if (ch == 'n' || ch == 'N') {
@@ -402,7 +429,7 @@ bool Game::starting_menu()
       }
 
     } else if (ch == 'w' || ch == 'W') {
-      current_world = world_screen();
+      current_world = world_screen(current_world);
 
     } else if (ch == 'h' || ch == 'H') {
       help_screen();
@@ -415,7 +442,14 @@ bool Game::starting_menu()
   return false; // Should never be reached
 }
 
-int Game::world_screen()
+// Snakeskin: Manage worlds (worldgen_ui.cpp)
+int Game::world_screen(int current)
+{
+  return world_manager(worldmap_names, current);
+}
+
+#if 0   // Cataclysm II's world screen and name editor, replaced above
+int Game::world_screen_old()
 {
   cuss::interface i_worlds;
   Window w_worlds(0, 0, 80, 24);
@@ -511,6 +545,7 @@ void Game::create_world()
     }
   }
 }
+#endif
 
 
 bool Game::main_loop()
@@ -1309,6 +1344,9 @@ void Game::clean_up_dead_entities()
         }
         kill_practice(mon);
       }
+      if (quest_giver_of(ent) >= 0) {        // Snakeskin: their work passes on
+        giver_died(ent, player->can_see(map, ent->pos));
+      }
       if (player->can_see(map, ent->pos)) {
         if (ent->killed_by_player) {
           add_msg("You kill %s!", ent->get_name_to_player().c_str());
@@ -2001,6 +2039,10 @@ void Game::player_move(int xdif, int ydif)
   }
   if (!aboard && !ent && boat_occupies(target)) {
     board_boat(target);
+    return;
+  }
+  if (!aboard && on_ship < 0 && !ent && on_climbable()) {   // Snakeskin
+    climb_down(Point(xdif, ydif));
     return;
   }
   if (!aboard && on_ship < 0 && !ent && swim_move(target)) {
@@ -3792,8 +3834,8 @@ Point Game::ask_direction(const std::string &what)
 // e: the tile next to you - talk to whoever's there, open a door, look in a
 // crate or locker and take what you want, or see what it is
 // Snakeskin: fences, railings and low walls can be climbed (e) - not a
-// town's log palisade or a full wall.  You land on the far side, so that
-// square has to be free.
+// town's log palisade or a full wall.  You get up on top of it, then climb
+// down whichever side you choose (any open square around it).
 static bool climbable_terrain(const std::string &n)
 {
   if (n == "log palisade") return false;
@@ -3808,10 +3850,41 @@ bool Game::climb_target(Tripoint t, Point dir)
       !climbable_terrain(tile->terrain->name)) {
     return false;
   }
-  Tripoint land = t + dir;
-  Tile* lt = map->get_tile(land);
-  return lt && lt->terrain && map->move_cost(land) > 0 &&
-         !climbable_terrain(lt->terrain->name) && !entities.entity_at(land);
+  if (entities.entity_at(t)) return false;
+// Somewhere to get down again, besides where you came from
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      Tripoint d(t.x + dx, t.y + dy, t.z);
+      if ((!dx && !dy) || d == player->pos) continue;
+      if (map->move_cost(d) > 0 && !entities.entity_at(d)) return true;
+    }
+  }
+  return false;
+}
+
+bool Game::on_climbable()
+{
+  Tile* tile = map ? map->get_tile(player->pos) : NULL;
+  return !aboard && on_ship < 0 && tile && tile->terrain &&
+         climbable_terrain(tile->terrain->name);
+}
+
+bool Game::climb_down(Point dir)
+{
+  Tile* tile = map->get_tile(player->pos);
+  std::string what = (tile && tile->terrain) ? tile->terrain->name : "fence";
+  Tripoint to = player->pos + dir;
+  Tile* tt = map->get_tile(to);
+  if (!tt || !tt->terrain || map->move_cost(to) <= 0 || entities.entity_at(to) ||
+      (map->has_flag(TF_WATER, to) && !wadeable(to))) {
+    add_msg("You can't climb down there.");
+    return false;
+  }
+  int h = tile ? tile->get_height() : 0;
+  player->pos = to;
+  player->use_ap(50 + h * 3 / 2);
+  add_msg("You climb down off the %s.", what.c_str());
+  return true;
 }
 
 bool Game::climb_over(Tripoint t, Point dir)
@@ -3825,7 +3898,8 @@ bool Game::climb_over(Tripoint t, Point dir)
   }
   std::string what = tile->terrain->name;
   if (!climb_target(t, dir)) {
-    add_msg("There's no room to land on the other side of the %s.", what.c_str());
+    add_msg(entities.entity_at(t) ? "Someone's in the way." :
+            "There's nowhere to climb down from the %s.", what.c_str());
     return true;
   }
   int h = tile->get_height();
@@ -3837,9 +3911,14 @@ bool Game::climb_over(Tripoint t, Point dir)
     player->use_ap(ap / 2);
     return true;
   }
-  player->pos = t + dir;
-  player->use_ap(ap);
-  add_msg("You climb over the %s.", what.c_str());
+  player->pos = t;
+  player->use_ap(ap / 2);
+  add_msg("You climb up onto the %s.", what.c_str());
+  while (true) {
+    Point d = ask_direction("Climb down which way?");
+    if (d.x == -2 || (d.x == 0 && d.y == 0)) break;      // stay up there
+    if (climb_down(d)) break;
+  }
   return true;
 }
 

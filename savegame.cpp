@@ -513,7 +513,10 @@ bool Game::save_game()
   out << "GIVERS " << quests.size();                    // optional: who gave each quest
   for (int i = 0; i < quests.size(); i++) {
     Entity* g = quest_giver(quests[i]);
-    Tripoint a = g ? to_absolute(g->pos) : Tripoint(-1, -1, 0);
+// -2: the giver died; -3: they had one, gone missing (found again at home)
+    int gu = quests[i].giver_uid;
+    int none = (gu == -2) ? -2 : (gu == -1) ? -1 : -3;
+    Tripoint a = g ? to_absolute(g->pos) : Tripoint(none, none, 0);
     out << " " << a.x << " " << a.y << " " << (g && g->uid == quest_mark_uid ? 1 : 0);
   }
   out << "\n";
@@ -1075,11 +1078,17 @@ bool Game::load_game(std::string world_name)
     for (int i = 0; i < n; i++) {
       int ax = -1, ay = -1, marked = 0;
       in >> ax >> ay >> marked;
-      if (i >= quests.size() || ax < 0) continue;
+      if (i >= quests.size() || ax == -1) continue;
+      if (ax < 0) {                            // -2 dead, -3 missing
+        quests[i].giver_uid = ax;
+        continue;
+      }
       Entity* e = entities.entity_at(to_local(Tripoint(ax, ay, 0)));
       if (e && e != player) {
         quests[i].giver_uid = e->uid;
         if (marked) quest_mark_uid = e->uid;
+      } else {
+        quests[i].giver_uid = -3;              // turns up again at home
       }
     }
   }

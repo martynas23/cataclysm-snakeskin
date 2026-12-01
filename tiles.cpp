@@ -255,6 +255,55 @@ void draw_pier_tile(int px, int py, int mask)
   }
 }
 
+// Snakeskin: a boulder, drawn by hand - the tileset gives boulders and rubble
+// the same heap of stones.  One big lumpy rock lit from the upper left, with
+// speckles, a crack, a dark outline and a shadow on the ground below it.
+void draw_boulder_tile(int px, int py)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  float cx = T * 0.5f, cy = T * 0.54f, rx = T * 0.44f, ry = T * 0.38f;
+  for (int y = 0; y < T; y++) {
+    int yy = py + y;
+    if (yy < 0 || yy >= bh) continue;
+    for (int x = 0; x < T; x++) {
+      int xx = px + x;
+      if (xx < 0 || xx >= bw) continue;
+      float fx = (x + 0.5f - cx) / rx, fy = (y + 0.5f - cy) / ry;
+      float ang = std::atan2(fy, fx);
+      float lump = 1.0f + 0.06f * std::sin(ang * 3.0f + 0.7f) + 0.04f * std::sin(ang * 5.0f);
+      float d = std::sqrt(fx * fx + fy * fy) / lump;
+      unsigned int &dst = buf[yy * bw + xx];
+      if (d > 1.0f) {
+// The shadow it throws, low and to the right
+        float sx = (x + 0.5f - cx - T * 0.06f) / (rx * 1.02f);
+        float sy = (y + 0.5f - cy - T * 0.12f) / (ry * 0.95f);
+        if (sx * sx + sy * sy <= 1.0f) dst = (dst >> 1) & 0x7F7F7F;
+        continue;
+      }
+      if (d > 1.0f - std::max(1.0f, T / 18.0f) / ry) {                 // outline
+        dst = 0x2B2925;
+        continue;
+      }
+      float nz = std::sqrt(std::max(0.0f, 1.0f - d * d));
+      float lit = -0.55f * fx - 0.65f * fy + 0.55f * nz;            // light from upper left
+      int shade = (int)(lit * 70.0f);
+      unsigned int hsh = (unsigned int)(x * 73856093u) ^ (unsigned int)(y * 19349663u);
+      int speck = (int)(hsh % 17) - 8;
+      if (hsh % 23 == 0) speck -= 22;
+      int r = 120 + shade + speck, g = 116 + shade + speck, b = 108 + shade + speck;
+// A crack across the face
+      float crack = fx - 0.35f * fy - 0.25f + 0.08f * std::sin(fy * 9.0f);
+      if (std::fabs(crack) < 0.07f && fy > -0.55f && fy < 0.15f) { r -= 34; g -= 34; b -= 30; }
+      r = std::max(0, std::min(255, r));
+      g = std::max(0, std::min(255, g));
+      b = std::max(0, std::min(255, b));
+      dst = (r << 16) | (g << 8) | b;
+    }
+  }
+}
+
 // Snakeskin: a dry-stone wall, drawn by hand (the tileset's "rock wall" is a
 // white lattice).  Staggered grey blocks with dark mortar, a light top edge on
 // each, joined to neighbouring walls; open sides get a dark outline and the
@@ -451,6 +500,10 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
     draw_grave_tile(px, py, id_in == "draw_fresh_grave");
     return;
   }
+  if (id_in == "draw_boulder") {
+    draw_boulder_tile(px, py);
+    return;
+  }
   if (id_in == "draw_pier") {
     draw_pier_tile(px, py, mask);
     return;
@@ -525,6 +578,12 @@ void draw_thing(const std::string &kind, const std::string &name, glyph g,
 // Lower layers are ground under the thing (water under a pier, dirt under
 // a boulder), so they're drawn as their plain middle piece
   for (int i = 0; i < ids.size(); i++) {
+// Snakeskin: standing on the ground of its neighbours - its own dirt or grass
+// layer would only paint a square over it
+    if (i == 0 && TILE_ON_GROUND && ids.size() > 1 &&
+        (ids[0] == "t_dirt" || ids[0] == "t_grass" || ids[0] == "t_sand")) {
+      continue;
+    }
 // No flowers under the snow
     if (i > 0 && TILE_SEASON == "_season_winter" &&
         (ids[i] == "f_dandelion" || ids[i] == "f_bluebell" || ids[i] == "f_dahlia")) {
@@ -1200,19 +1259,67 @@ void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
   }
 }
 
+// Snakeskin: ChestHole has one body for men and women (a short blond crop),
+// so a woman gets a chin-length bob that hugs her face and flicks out at the
+// ends.  Drawn on the tileset's 24-pixel grid (left side; the right mirrors it
+// about x = 22, the head's middle), scaled to the zoom.
+void draw_bob_hair(int px, int py)
+{
+  static const char* BOB[] = {    // x = 2..6, rows 5..14
+    "..OHH", ".OSHH", ".OSHL", ".OSHH", ".OSHO",
+    ".OSHO", ".OSHO", "OSSHO", "ODSO.", ".OO.."
+  };
+  const int ROWS = sizeof(BOB) / sizeof(BOB[0]);
+  int T = TW_DRAW, U = TH_DRAW;
+  for (int r = 0; r < ROWS; r++) {
+    int y = 5 + r;
+    for (int c = 0; c < 5; c++) {
+      char k = BOB[r][c];
+      if (k == '.') continue;
+      unsigned int rgb = (k == 'O') ? 0x331d0e : (k == 'S') ? 0xe8af15 :
+                         (k == 'L') ? 0xfffa9a : (k == 'D') ? 0xd28909 : 0xfde349;
+      int xs[2] = { 2 + c, 22 - (2 + c) };
+      for (int side = 0; side < 2; side++) {
+        int x0 = px + xs[side] * T / 24, x1 = px + (xs[side] + 1) * T / 24;
+        int y0 = py + y * U / 24, y1 = py + (y + 1) * U / 24;
+        if (x1 > x0 && y1 > y0) tiles_fill(x0, y0, x1 - x0, y1 - y0, rgb);
+      }
+    }
+  }
+}
+
+// Hats, helmets, masks: drawn over the hair
+bool headwear_tile(const std::string &o)
+{
+  if (o.find("hoodie") != std::string::npos) return false;
+  static const char* k[] = { "hat", "helmet", "beret", "bandana", "hood", "cap",
+                             "keffiyeh", "mask", "balclava", "southwester",
+                             "sou_wester", "hairpin" };
+  for (int i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+    if (o.find(k[i]) != std::string::npos) return true;
+  }
+  return false;
+}
+
 void draw_outfit(const std::vector<std::string> &outfit, bool male, int px,
                  int py)
 {
-  for (int i = 0; i < outfit.size(); i++) {
-    const std::string &o = outfit[i];
-    if (o.compare(0, 6, "wield:") == 0) {
-      draw_overlay("overlay_wielded_" + o.substr(6), px, py);
-    } else {
-      std::string g = male ? "overlay_male_worn_" : "overlay_female_worn_";
-      if (TS.ids.count(g + o)) {
-        draw_overlay(g + o, px, py);
+// Clothes first, then (for a woman) her hair, then hats and what's in hand
+  for (int pass = 0; pass < 2; pass++) {
+    if (pass == 1 && !male) draw_bob_hair(px, py);
+    for (int i = 0; i < outfit.size(); i++) {
+      const std::string &o = outfit[i];
+      bool wield = (o.compare(0, 6, "wield:") == 0);
+      if ((pass == 1) != (wield || headwear_tile(o))) continue;
+      if (wield) {
+        draw_overlay("overlay_wielded_" + o.substr(6), px, py);
       } else {
-        draw_overlay("overlay_worn_" + o, px, py);
+        std::string g = male ? "overlay_male_worn_" : "overlay_female_worn_";
+        if (TS.ids.count(g + o)) {
+          draw_overlay(g + o, px, py);
+        } else {
+          draw_overlay("overlay_worn_" + o, px, py);
+        }
       }
     }
   }
@@ -1231,7 +1338,7 @@ void draw_islander(const std::string &role, int uid, int fac, int px, int py)
   draw_overlay(male ? "npc_male" : "npc_female", px, py);
 // A little variety in faces
   if (male && (h >> 21) % 6 == 0) draw_overlay("overlay_mutation_ALBINO", px, py);
-  if (!male && (h >> 21) % 4 == 0) {
+  if (!male) {                          // every woman: lashes and lips
     const char* faces[] = { "overlay_female_mutation_PRETTY",
                             "overlay_female_mutation_BEAUTIFUL",
                             "overlay_female_mutation_BEAUTIFUL2" };
@@ -1246,6 +1353,7 @@ void draw_islander(const std::string &role, int uid, int fac, int px, int py)
 void draw_player_doll(Player* p, bool male, int px, int py)
 {
   draw_overlay(male ? "player_male" : "player_female", px, py);
+  if (!male) draw_overlay("overlay_female_mutation_PRETTY", px, py);   // lashes, lips
   std::vector<std::string> outfit;
   for (int i = 0; i < p->items_worn.size(); i++) {
     std::string id = item_tile_id(p->items_worn[i]);
@@ -1397,13 +1505,35 @@ namespace {
 bool standing_plant(const std::string &ter)
 {
   return is_tree_name(ter) || ter == "underbrush" || ter == "blueberry bush" ||
-         ter == "stump" || ter == "tall grass" || ter == "hedge" || ter == "heather" ||
-         ter == "boulder" ||
-// Snakeskin: workshop pieces stand on the ground too (their sprites have none)
-         ter == "forge" || ter == "anvil" || ter == "stone anvil" || ter == "workbench";
+         ter == "stump" || ter == "tall grass" || ter == "hedge" || ter == "heather";
+}
+
+// Snakeskin: things that aren't plants but stand on the ground the same way:
+// boulders and workshop pieces (their sprites have no ground of their own).
+// Their ground takes the season, they don't (no green boulders in spring).
+bool standing_object(const std::string &ter)
+{
+  return ter == "boulder" || ter == "forge" || ter == "anvil" || ter == "stone anvil" ||
+         ter == "workbench";
+}
+
+// Snakeskin: anything drawn see-through over the ground of its neighbours:
+// trees and boulders, and the terrains whose tile is a ground layer with
+// something on it (rubble, low walls, graves, fences) - but not the ground
+// covers themselves (flowers, ash, dry grass)
+bool stands_on_ground(const std::string &ter)
+{
+  if (standing_plant(ter) || standing_object(ter)) return true;
+  if (ter == "wildflowers" || ter == "bluebells" || ter == "ash" || ter == "dry grass") {
+    return false;
+  }
+  const std::vector<std::string> &ids = resolve("terrain", ter);
+  return ids.size() > 1 &&
+         (ids[0] == "t_dirt" || ids[0] == "t_grass" || ids[0] == "t_sand");
 }
 
 // The commonest open ground next to (x, y): "grass", "sand", "ash" or "dirt"
+// (the four sides count double the corners)
 std::string ground_under(Map* map, int x, int y, int z)
 {
   int grass = 0, sand = 0, ash = 0, dirt = 0;
@@ -1413,10 +1543,13 @@ std::string ground_under(Map* map, int x, int y, int z)
       Tile* n = map->get_tile(x + dx, y + dy, z);
       if (!n || !n->terrain) continue;
       const std::string &nn = n->terrain->name;
-      if (nn == "grass" || nn == "wildflowers" || nn == "bluebells") grass++;
-      else if (nn == "sand" || nn == "beach sand" || nn == "dry grass" || nn == "cactus") sand++;
-      else if (nn == "ash") ash++;
-      else if (nn == "dirt") dirt++;
+      int wgt = (dx == 0 || dy == 0) ? 2 : 1;
+      if (nn == "grass" || nn == "wildflowers" || nn == "bluebells" ||
+          nn == "tall grass" || nn == "grave") grass += wgt;
+      else if (nn == "sand" || nn == "beach sand" || nn == "dry grass" ||
+               nn == "cactus" || nn == "beach") sand += wgt;
+      else if (nn == "ash") ash += wgt;
+      else if (nn == "dirt" || nn == "mud" || nn == "fresh grave") dirt += wgt;
     }
   }
   if (sand > grass && sand > ash && sand >= dirt) return "sand";
@@ -1679,10 +1812,17 @@ void Game::draw_tiles_view()
       }
 // A tree or bush stands on the ground around it (grass, sand, ash), not on
 // the dirt square its sprite comes with
-      std::string under = standing_plant(ter) ? ground_under(map, tx, ty, z) : "";
+      std::string under = stands_on_ground(ter) ? ground_under(map, tx, ty, z) : "";
       if (!under.empty()) {
         draw_thing("terrain", under, t->terrain->sym, px, py, 15);
         TILE_ON_GROUND = true;
+// Not a plant: its ground takes the season now, before it's drawn on top
+// (pass 2b leaves the thing itself alone)
+        if (visible && !standing_plant(ter)) {
+          Season_ground ug = (under == "sand") ? SG_SAND : (under == "ash") ? SG_ASH : SG_PLANTS;
+          season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ug,
+                      abs_pos.x, abs_pos.y);
+        }
       }
       TILE_PICKED = fruit_season(ter) >= 0 && plant_picked(abs_pos);
       draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
@@ -1809,6 +1949,8 @@ void Game::draw_tiles_view()
         std::string under = ground_under(map, tx, ty, z);
         if (under == "sand") sg = SG_SAND;
         else if (under == "ash") sg = SG_ASH;
+      } else if (stands_on_ground(t->terrain->name)) {
+        sg = SG_BUILT;          // its ground took the season in pass 1
       }
       season_cell(cv.px, cv.w, ox + cx * TW_DRAW, oy + cy * TH_DRAW, TW_DRAW, TH_DRAW,
                   pw, ph, season, sg, a.x, a.y);

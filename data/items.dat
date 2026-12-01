@@ -1293,7 +1293,7 @@ ammo
     A box of iron nails.  Very useful in contruction.
   done
   glyph: = ltcyan black
-  weight: 25
+  weight: 5
   volume: 16
   type: nails
   damage: 1

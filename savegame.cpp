@@ -1328,6 +1328,50 @@ void draw_save_chart(Window &w, Save_peek &pk, int px, int py, int pw, int ph)
 }
 } // namespace
 
+// Snakeskin: Manage worlds - the explored part of the chart from the latest
+// game played in this kept world (its save is "<world>" or "<world> N").
+// False, drawing nothing, if there's no such save.  who: whose game it is.
+bool draw_world_explored(const std::string &world, Window &w, int px, int py, int pw,
+                         int ph, std::string &who)
+{
+  static Save_peek pk;
+  static std::string cached_world;
+  static bool found = false;
+  if (cached_world != world) {
+    cached_world = world;
+    found = false;
+    std::string best;
+    int best_n = -1;
+    std::vector<std::string> files = files_in(SAVE_DIR + "/saves", ".sav");
+    for (int i = 0; i < files.size(); i++) {
+      if (files[i].size() <= 4 || files[i].substr(files[i].size() - 4) != ".sav") continue;
+      std::string n = files[i].substr(0, files[i].size() - 4);
+      int num = -1;
+      if (n == world) {
+        num = 1;
+      } else if (n.size() > world.size() + 1 && n.compare(0, world.size(), world) == 0 &&
+                 n[world.size()] == ' ') {
+        std::string rest = n.substr(world.size() + 1);
+        if (rest.find_first_not_of("0123456789") == std::string::npos) num = atoi(rest.c_str());
+      }
+      if (num > best_n) {
+        best_n = num;
+        best = n;
+      }
+    }
+    if (!best.empty()) {
+      peek_save(best, pk);
+      found = pk.error.empty() && pk.wm;
+    }
+  }
+  if (!found) {
+    return false;
+  }
+  who = pk.date + "|" + pk.who;
+  draw_save_chart(w, pk, px, py, pw, ph);
+  return true;
+}
+
 // The start menu's "Load": saves on the left, the highlighted one's world,
 // date and chart on the right.  Returns true if one was loaded.
 bool Game::load_menu()

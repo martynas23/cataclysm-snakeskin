@@ -395,7 +395,7 @@ bool Game::starting_menu()
 
   i_menu.set_data("text_motd", motd);
 
-  int current_world = -1;
+  static int current_world = -1;   // Snakeskin: kept between games
 
   while (true) {
     {                         // Snakeskin: wipe whatever screen we came back from

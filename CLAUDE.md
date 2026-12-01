@@ -1131,8 +1131,10 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   cuss screen and name editor (kept under `#if 0` in game.cpp). List of `save/worlds/*.map` plus
   "A new world each game"; Enter picks the one New Game uses (start menu bottom line says which),
   `c` runs `worldgen_screen(world, false)` (Enter keeps the world, no start picker) and saves it,
-  `d` deletes. No chart preview - the user doesn't want the map given away; name, year,
-  settlements/factions/islands only. A new game in a kept world takes a free name ("Berra 2") so
+  `d` deletes. No whole-map preview (the user doesn't want it given away): name, year,
+  settlements/factions/islands, and the explored chart of the latest save made in it
+  (`draw_world_explored`, savegame.cpp: save "<world>" or "<world> N"). The choice is kept
+  between games (static in `starting_menu`). A new game in a kept world takes a free name ("Berra 2") so
   its save and sector folder don't clobber an earlier game there.
 - Quest givers: `giver_died` (from `clean_up_dead_entities`) sets `giver_uid = -2`; anyone in
   the settlement takes the hand-in (talk already matched by settlement), J says "X is dead.

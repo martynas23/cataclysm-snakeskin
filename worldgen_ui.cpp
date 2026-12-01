@@ -1237,6 +1237,9 @@ static long input_scrolling(int x, int y, int width, const std::string &text,
   return ch;
 }
 
+bool draw_world_explored(const std::string &world, Window &w, int px, int py, int pw,
+                         int ph, std::string &who);      // savegame.cpp
+
 // Snakeskin: Manage worlds (replaces Cataclysm II's 80x24 cuss screen, which
 // had no way back and a name editor that ignored the worldgen screen)
 int world_manager(std::vector<std::string> &names, int current)
@@ -1300,10 +1303,10 @@ int world_manager(std::vector<std::string> &names, int current)
         put(w, X, list_top + i, chosen ? c_yellow : c_ltgray, PW, line);
       }
     }
-    int y = SCREEN_Y / 2 - 2;
+    int y = 1;
     if (prev) {
-      X = 4;
-      PW = MAP_COLS - 8;
+      X = 2;
+      PW = MAP_COLS - 4;
       History &h = prev->history;
       int alive = 0;
       std::set<int> facs;
@@ -1318,6 +1321,7 @@ int world_manager(std::vector<std::string> &names, int current)
           " factions");
       put(w, X, y++, c_ltgray, PW, num((int)h.islands.size()) + " islands");
     }
+    int chart_y = y + 2;
     X = PANEL_X + 2;
     PW = PANEL_W - 3;
     y = SCREEN_Y - 5;
@@ -1328,6 +1332,24 @@ int world_manager(std::vector<std::string> &names, int current)
     put(w, X, y++, c_yellow, PW, "j/k    move");
     put(w, X, y++, c_yellow, PW, "Esc    back");
     w.refresh();
+// What you've explored of it (the latest game played there), not the whole map
+    if (prev) {
+      std::string who;
+      if (draw_world_explored(prev_name, w, 2, chart_y + 2, MAP_COLS - 4,
+                              SCREEN_Y - chart_y - 3, who)) {
+        size_t cut = who.find('|');                   // the date, then whose game
+        put(w, 2, chart_y, c_ltblue, MAP_COLS - 4, "Explored by " + who.substr(0, cut));
+        put(w, 2, chart_y + 1, c_dkgray, MAP_COLS - 4,
+            cut == std::string::npos ? "" : who.substr(cut + 1));
+      } else {
+        put(w, 2, chart_y, c_dkgray, MAP_COLS - 4, "Nobody has sailed it yet.");
+      }
+      w.refresh();
+      if (pixel_screen_ok()) {
+        draw_world_explored(prev_name, w, 2, chart_y + 2, MAP_COLS - 4,
+                            SCREEN_Y - chart_y - 3, who);   // pixels over the text pass
+      }
+    }
     long ch = input();
     if (ch == KEY_UP || ch == 'k' || ch == '8') {
       sel = (sel + n - 1) % n;

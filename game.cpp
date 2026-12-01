@@ -424,12 +424,14 @@ bool Game::starting_menu()
 
     } else if (ch == 'l' || ch == 'L') {
 // Snakeskin: load a saved game
-      if (load_menu()) {
+      if (worlds_menu(current_world, true)) {
         return true;
       }
 
     } else if (ch == 'w' || ch == 'W') {
-      current_world = world_screen(current_world);
+      if (worlds_menu(current_world, false)) {   // Snakeskin: one screen for both
+        return true;
+      }
 
     } else if (ch == 'h' || ch == 'H') {
       help_screen();
@@ -442,110 +444,6 @@ bool Game::starting_menu()
   return false; // Should never be reached
 }
 
-// Snakeskin: Manage worlds (worldgen_ui.cpp)
-int Game::world_screen(int current)
-{
-  return world_manager(worldmap_names, current);
-}
-
-#if 0   // Cataclysm II's world screen and name editor, replaced above
-int Game::world_screen_old()
-{
-  cuss::interface i_worlds;
-  Window w_worlds(0, 0, 80, 24);
-  if (!i_worlds.load_from_file(CUSS_DIR + "/i_worlds.cuss")) {
-    return -1;
-  }
-  i_worlds.set_data("list_worlds", worldmap_names);
-  i_worlds.select("list_worlds");
-
-  while (true) {  // We'll exit when the player hits enter
-    i_worlds.draw(&w_worlds);
-    w_worlds.refresh();
-    long ch = input();
-
-    if (ch == 'c' || ch == 'C') {
-      create_world();
-// Repopulate list_worlds with (hopefully) a new world name.
-      i_worlds.set_data("list_worlds", worldmap_names);
-      i_worlds.select("list_worlds");
-
-    } else if ((ch == 'd' || ch == 'D') && !worldmap_names.empty()) {
-      int index = i_worlds.get_int("list_worlds");
-      std::string del_name = trim( worldmap_names[index] );
-      if (query_yn("Really delete %s and all saves?", del_name.c_str())) {
-        worldmap_names.erase( worldmap_names.begin() + index );
-        std::string dir_name = SAVE_DIR + "/" + del_name;
-        std::string file_name = SAVE_DIR + "/worlds/" + del_name + ".map";
-        if (directory_exists( dir_name ) && !remove_directory( dir_name )) {
-          debugmsg("Failed to remove directory '%s'.", dir_name.c_str());
-        }
-        if (!remove_file( file_name )) {
-          debugmsg("Failed to remove file '%s'.", file_name.c_str());
-        }
-        i_worlds.set_data("list_worlds", worldmap_names);
-        i_worlds.set_data("list_worlds", 0);
-      }
-
-    } else if (ch == '\n') {
-      return i_worlds.get_int("list_worlds");
-
-    } else {
-      i_worlds.handle_action(ch); // Handles any scrolling
-    }
-  }
-  return -1;
-}
-
-void Game::create_world()
-{
-  cuss::interface i_editor;
-  Window w_editor(0, 0, 80, 24);
-  if (!i_editor.load_from_file(CUSS_DIR + "/i_world_editor.cuss")) {
-    return;
-  }
-
-  Worldmap* tmp_world = new Worldmap;  // too big for the stack
-  std::string world_name;
-  i_editor.ref_data("entry_name", &world_name);
-  i_editor.select("entry_name");
-
-// TODO: Enable climate selection, and generate the world based on the climate.
-  while (true) {  // We'll exit this loop via player input.
-    i_editor.draw(&w_editor);
-    w_editor.refresh();
-
-    long ch = input();
-
-    if (ch == '!') {
-      tmp_world->randomize_name();
-      world_name = tmp_world->get_name();
-
-    } else if (ch == '\n') {
-      if (tmp_world->get_name().empty()) {
-        popup("<c=ltred>Error:<c=/> Name is empty!");
-      } else {
-        if (worldgen_screen(tmp_world) && tmp_world->save_to_name()) {
-          worldmap_names.push_back(tmp_world->get_name());
-        }
-        delete tmp_world;
-        return;
-      }
-
-    } else if (ch == KEY_ESC) {
-      delete tmp_world;
-      return;
-
-    } else if (ch == '@') {
-// TODO: Unlock advanced options.
-
-    } else {
-      i_editor.handle_keypress(ch);
-      tmp_world->set_name(world_name);
-    }
-  }
-}
-#endif
 
 
 bool Game::main_loop()

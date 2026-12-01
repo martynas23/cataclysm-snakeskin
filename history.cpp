@@ -480,6 +480,9 @@ int History::found_settlement(int faction, int island, int population,
 // first (scored as distance to the middle, less distance from the first)
   int first = islands[island].settlement;
   Point avoid = (first != -1) ? settlements[first].pos : Point(-999, -999);
+// Snakeskin: the sea has to be the open sea, not a lagoon shut inside the
+// island; only an island with no such coast at all settles for any water
+  for (int pass = 0; pass < 2 && best_dist == 9999; pass++)
   for (int i = 0; i < pts.size(); i++) {
     Worldmap_tile* t = world->get_tile(pts[i]);
     bool dry = !t->has_flag(WTF_WATER);
@@ -490,7 +493,8 @@ int History::found_settlement(int faction, int island, int population,
     for (int dx = -1; dx <= 1; dx++) {
       for (int dy = -1; dy <= 1; dy++) {
         if ((dx == 0) != (dy == 0) &&
-            world->get_altitude(pts[i].x + dx, pts[i].y + dy) <= 0) {
+            world->get_altitude(pts[i].x + dx, pts[i].y + dy) <= 0 &&
+            (pass == 1 || world->open_sea(pts[i].x + dx, pts[i].y + dy))) {
           sea = true;
         }
       }

@@ -905,6 +905,41 @@ int Worldmap::get_altitude(int x, int y)
   return layer_inbounds(x, y) ? altitude[idx(x, y)] : -100;
 }
 
+bool Worldmap::open_sea(int x, int y)
+{
+  const int W = WORLDMAP_SIZE;
+  if (!layer_inbounds(x, y)) return true;      // off the edge: the open ocean
+  if (open_sea_mask.empty()) {
+    open_sea_mask.assign(W * W, 0);
+    std::vector<int> todo;
+    for (int i = 0; i < W; i++) {
+      int ex[4] = { i, i, 0, W - 1 }, ey[4] = { 0, W - 1, i, i };
+      for (int k = 0; k < 4; k++) {
+        int j = idx(ex[k], ey[k]);
+        if (altitude[j] <= 0 && !open_sea_mask[j]) {
+          open_sea_mask[j] = 1;
+          todo.push_back(j);
+        }
+      }
+    }
+    while (!todo.empty()) {
+      int j = todo.back();
+      todo.pop_back();
+      int cx = j / W, cy = j % W;
+      const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+      for (int d = 0; d < 4; d++) {
+        int nx = cx + dx[d], ny = cy + dy[d];
+        if (!layer_inbounds(nx, ny)) continue;
+        int n = idx(nx, ny);
+        if (open_sea_mask[n] || altitude[n] > 0) continue;
+        open_sea_mask[n] = 1;
+        todo.push_back(n);
+      }
+    }
+  }
+  return open_sea_mask[idx(x, y)] != 0;
+}
+
 int Worldmap::get_temperature(int x, int y)
 {
   return layer_inbounds(x, y) ? temperature[idx(x, y)] : 0;
@@ -1101,6 +1136,7 @@ bool Worldmap::load_from_file(std::string filename)
 
 bool Worldmap::load_data(std::istream& data)
 {
+  open_sea_mask.clear();                // Snakeskin: worked out again for this world
 // Name's the first line
   std::getline(data, name);
 

@@ -280,7 +280,6 @@ public:
  */
   bool setup_new_game(int world_index = -1);
   void opening_lines();      // Snakeskin: the first messages, from your start
-  int  world_screen(int current); // Returns a new world_index (-1: a new world)
 
 /**** Engine - Main loop functions ****/
   bool main_loop();
@@ -580,7 +579,7 @@ public:
 /**** Save / load (savegame.cpp) ****/
   bool save_game();
   bool load_game(std::string world_name);
-  bool load_menu();
+  bool worlds_menu(int &current_world, bool start_on_save);  // Load + Manage worlds
 
 /**** Island people (islanders.cpp) ****/
   int  faction_at(Tripoint local);        // faction holding that island, or -1

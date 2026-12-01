@@ -88,6 +88,23 @@ void Game::script_report()
              st.population << " " << faction_type_name(h.factions[st.faction].type) <<
              " at " << st.pos.x << "," << st.pos.y << "\n";
     }
+// Harbors with no open sea beside them (a lagoon or a lake)
+    int lagoon = 0;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      Hist_settlement &st = h.settlements[s];
+      if (st.state != SETTLEMENT_ALIVE) continue;
+      bool open = false;
+      const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+      for (int d = 0; d < 4; d++) {
+        int x = st.pos.x + dx[d], y = st.pos.y + dy[d];
+        open = open || (worldmap->get_altitude(x, y) <= 0 && worldmap->open_sea(x, y));
+      }
+      if (!open) {
+        lagoon++;
+        out << "  lagoon harbor: " << st.name << " at " << st.pos.x << "," << st.pos.y << "\n";
+      }
+    }
+    out << "lagoon harbors: " << lagoon << "\n";
   }
   out << "burials: " << burials.size();
   for (std::map<int, Burial>::iterator it = burials.begin(); it != burials.end(); it++) {

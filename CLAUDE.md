@@ -1127,15 +1127,20 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 ---
 
 ### 6.26 Playtest fixes, 2026-12-01
-- Manage worlds (start menu `w`): `world_manager` (worldgen_ui.cpp) replaces Cataclysm II's 80x24
-  cuss screen and name editor (kept under `#if 0` in game.cpp). List of `save/worlds/*.map` plus
-  "A new world each game"; Enter picks the one New Game uses (start menu bottom line says which),
-  `c` runs `worldgen_screen(world, false)` (Enter keeps the world, no start picker) and saves it,
-  `d` deletes. No whole-map preview (the user doesn't want it given away): name, year,
-  settlements/factions/islands, and the explored chart of the latest save made in it
-  (`draw_world_explored`, savegame.cpp: save "<world>" or "<world> N"). The choice is kept
-  between games (static in `starting_menu`). A new game in a kept world takes a free name ("Berra 2") so
-  its save and sector folder don't clobber an earlier game there.
+- Worlds screen (start menu `l` and `w`, `Game::worlds_menu` in savegame.cpp; replaces the old
+  Load screen and Cataclysm II's cuss world screen): saved voyages (`save/saves/*.sav`) and kept
+  worlds (`save/worlds/*.map`) in one list, plus "A new world each game". A voyage shows its
+  explored chart (never the whole map). Enter loads a voyage / makes a kept world the New Game
+  world (marked *, named on the start menu's bottom line, kept between games); `n` on a voyage
+  keeps its world as it stands (`save_to_name`) for new games; `c` runs
+  `worldgen_screen(world, false)` (Enter keeps the world, no start picker); `d` deletes (save,
+  world or both). `l` opens it on the first voyage, `w` on the New Game world. A new game in a
+  kept world takes a free name ("Berra 2") so its save and sector folder are its own.
+- Harbors face the open sea: `Worldmap::open_sea` (sea joined to the world's edge, lazy mask,
+  cleared on generate/load); `found_settlement` only takes a coast tile beside it (a second pass
+  allows any sea for an island with no such coast). Before, a pocket of sea shut inside an island
+  could get the harbor (a lake harbor; a bandit start's boat stuck in it). Old worlds keep theirs.
+  Test log: `lagoon harbors: n`.
 - Quest givers: `giver_died` (from `clean_up_dead_entities`) sets `giver_uid = -2`; anyone in
   the settlement takes the hand-in (talk already matched by settlement), J says "X is dead.
   Anyone in Y can settle it.", the Gull's line changes. `find_lost_givers` (each turn via
@@ -1153,7 +1158,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Tiles: hand-drawn `draw_boulder` (the tileset gave boulders the rubble sprite).
   `stands_on_ground`: trees (`standing_plant`), `standing_object` (boulder, forge, anvils,
   workbench) and any terrain whose alias starts with t_dirt/t_grass/t_sand (rubble, low walls,
-  graves, fences; not flowers/ash/dry grass) draw over `ground_under` (sides weigh double) and
+  graves, fences; not flowers/ash/dry grass) draw over `ground_under` (sides weigh double;
+  water when water is most of what's round it, and the water then joins up under it) and
   skip their own ground layer. Non-plants get their ground seasoned in pass 1 and are left alone
   in pass 2b (no green boulders).
 - Women: ChestHole has one body (short blond crop). `draw_bob_hair` adds a chin bob after the

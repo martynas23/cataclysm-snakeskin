@@ -1536,7 +1536,8 @@ bool stands_on_ground(const std::string &ter)
 // (the four sides count double the corners)
 std::string ground_under(Map* map, int x, int y, int z)
 {
-  int grass = 0, sand = 0, ash = 0, dirt = 0;
+  int grass = 0, sand = 0, ash = 0, dirt = 0, water = 0;
+  std::map<std::string, int> waters;        // Snakeskin: a rock out in the water
   for (int dx = -1; dx <= 1; dx++) {
     for (int dy = -1; dy <= 1; dy++) {
       if (!dx && !dy) continue;
@@ -1550,7 +1551,19 @@ std::string ground_under(Map* map, int x, int y, int z)
                nn == "cactus" || nn == "beach") sand += wgt;
       else if (nn == "ash") ash += wgt;
       else if (nn == "dirt" || nn == "mud" || nn == "fresh grave") dirt += wgt;
+      else if (n->terrain->has_flag(TF_WATER) && nn != "wooden pier") {
+        water += wgt;
+        waters[nn] += wgt;
+      }
     }
+  }
+  if (water > grass && water > sand && water > ash && water > dirt) {
+    std::string best;
+    int most = 0;
+    for (std::map<std::string, int>::iterator it = waters.begin(); it != waters.end(); it++) {
+      if (it->second > most) { most = it->second; best = it->first; }
+    }
+    return best;
   }
   if (sand > grass && sand > ash && sand >= dirt) return "sand";
   if (ash > grass && ash >= dirt) return "ash";
@@ -1808,6 +1821,12 @@ void Game::draw_tiles_view()
         const std::string &nn = n->terrain->name;
         if (nn == ter || (group != 0 && connect_group(nn) == group)) {
           mask |= (1 << d);
+// Snakeskin: a boulder (or rubble...) out in the water stands on that water,
+// so the water round it runs on under it with no shore edge
+        } else if (n->terrain->has_flag(TF_WATER) != t->terrain->has_flag(TF_WATER) &&
+                   stands_on_ground(nn) &&
+                   ground_under(map, tx + dx[d], ty + dy[d], z) == ter) {
+          mask |= (1 << d);
         }
       }
 // A tree or bush stands on the ground around it (grass, sand, ash), not on
@@ -1819,7 +1838,8 @@ void Game::draw_tiles_view()
 // Not a plant: its ground takes the season now, before it's drawn on top
 // (pass 2b leaves the thing itself alone)
         if (visible && !standing_plant(ter)) {
-          Season_ground ug = (under == "sand") ? SG_SAND : (under == "ash") ? SG_ASH : SG_PLANTS;
+          Season_ground ug = (under == "sand") ? SG_SAND : (under == "ash") ? SG_ASH :
+                             (under.find("water") != std::string::npos) ? SG_WATER : SG_PLANTS;
           season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ug,
                       abs_pos.x, abs_pos.y);
         }

@@ -92,7 +92,7 @@ name: items_misc_construction
 done
 
 name: items_hardware
-  items: w:30 nails / w:15 steel pipe / w:10 wood plank / w:4 rope / w:1 showerhead / w:8 scrap metal / w:5 pane of glass
+  items: w:30 nails / w:15 steel pipe / w:10 wood plank / w:4 rope / w:1 showerhead / w:8 scrap metal / w:3 watering can / w:2 5 L water tank / w:5 pane of glass
 done
 
 name: items_cleaning
@@ -458,7 +458,7 @@ done
 
 ### Snakeskin: what a settlement keeps in its crates, by kind of people
 name: crate_settlers
-  items: w:20 dry rice / w:15 beef jerky / w:10 water / w:10 rope / w:10 nails / w:8 rag / w:6 wood plank / w:5 hammer / w:4 sewing kit / w:4 cooking pot / w:3 lighter / w:3 .22 LR / w:2 hatchet / w:1 lock pick / w:8 potato / w:4 carrot seeds / w:4 cabbage seeds / w:4 wheat
+  items: w:20 dry rice / w:15 beef jerky / w:10 water / w:10 rope / w:10 nails / w:8 rag / w:6 wood plank / w:5 hammer / w:4 sewing kit / w:4 cooking pot / w:3 lighter / w:3 .22 LR / w:2 hatchet / w:1 lock pick / w:8 potato / w:4 carrot seeds / w:4 cabbage seeds / w:4 wheat / w:2 watering can / w:2 wooden bucket
 done
 
 name: crate_military
@@ -478,7 +478,7 @@ name: crate_bandits
 done
 
 name: crate_nomads
-  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap
+  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap
 done
 
 name: crate_medics

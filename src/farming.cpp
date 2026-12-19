@@ -63,6 +63,28 @@ const char* stage_terrain(const Game::Crop &c)
   return "planted soil";
 }
 
+// Drinks of water in the watering cans you carry; take = pour that many out
+int can_water(Player* p, int take)
+{
+  int have = 0;
+  for (int i = 0; i < p->inventory.size(); i++) {
+    Item &c = p->inventory[i];
+    if (c.get_name().find("watering can") == std::string::npos) continue;
+    for (int k = 0; k < (int)c.contents.size(); k++) {
+      if (c.contents[k].get_name() != "water") continue;
+      int use = std::min(take, c.contents[k].charges);
+      c.contents[k].charges -= use;
+      take -= use;
+      have += c.contents[k].charges + use;
+      if (c.contents[k].charges <= 0) {
+        c.contents.erase(c.contents.begin() + k);
+        k--;
+      }
+    }
+  }
+  return have;
+}
+
 }  // namespace
 
 bool crop_terrain(const std::string &ter)
@@ -285,7 +307,29 @@ bool Game::farm_interact(Tripoint local)
   if (c.grown < need) {
     int days = (need - c.grown + DAY_MIN - 1) / DAY_MIN;
     if (c.wet < WET_MAX / 2 && time.get_season() != SEASON_WINTER) {
-// Water it: a drink from your bottles, else from a rain barrel close by
+// A watering can does this plot and every crop round it that wants water
+      if (can_water(player, 0) > 0) {
+        int n = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+          for (int dy = -1; dy <= 1; dy++) {
+            Tripoint q(abs.x + dx, abs.y + dy, abs.z);
+            std::map<Tripoint, Crop, Tripointcomp>::iterator ci = crops.find(q);
+            if (ci == crops.end() || ci->second.wet >= WET_MAX / 2 ||
+                ci->second.grown >= need_minutes(ci->second.kind)) continue;
+            if (can_water(player, 0) <= 0) break;
+            can_water(player, 1);
+            ci->second.wet = WET_MAX;
+            ci->second.dry = 0;
+            n++;
+          }
+        }
+        player->use_ap(100 + 50 * n);
+        player->practice_skill(SKILL_BOTANY, 1);
+        if (n <= 1) add_msg("You water the %s.", ck.name);
+        else add_msg("You water the %s and the plots round them (%d in all).", ck.name, n);
+        return true;
+      }
+// Else a drink from your bottles, else from a rain barrel close by
       bool done = false;
       if (quest_item_count(player, "water") > 0) {
         quest_take_items(player, "water", 1);

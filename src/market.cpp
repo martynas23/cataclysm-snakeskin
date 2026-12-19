@@ -393,7 +393,12 @@ const Ware WARES[] = {
   { "cabbage seeds",  5, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) |
                          (1 << FACTION_NOMADS) | (1 << FACTION_TRADERS) },
   { "funnel",         4, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) |
-                         (1 << FACTION_TRADERS) }
+                         (1 << FACTION_TRADERS) },
+  { "watering can",  20, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) },
+  { "wooden bucket", 12, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
+  { "5 L water tank", 30, (1 << FACTION_TRADERS) | (1 << FACTION_MILITARY) |
+                          (1 << FACTION_NOMADS) },
+  { "10 L water tank", 55, (1 << FACTION_TRADERS) | (1 << FACTION_MILITARY) }
 };
 
 // Snakeskin: each kind of faction is good at something, and it shows in the
@@ -702,6 +707,16 @@ std::string Game::price_rumour(Point here)
   return "";
 }
 
+// Snakeskin: what water can be carried in - bottles, cans, tanks, buckets
+// (a paper box or a plastic bag got filled before)
+bool water_vessel(Item &c)
+{
+  std::string n = c.get_name();
+  return n.find("bottle") != std::string::npos || n == "can" ||
+         n.find("water tank") != std::string::npos || n.find("watering can") != std::string::npos ||
+         n == "wooden bucket" || n == "wooden cask";
+}
+
 // Snakeskin: room for water in the bottles you carry (empty ones, or ones
 // with water in them), in drinks.  fill: pour in up to `most` drinks.
 int Game::fill_bottles(bool fill, int most)
@@ -712,7 +727,7 @@ int Game::fill_bottles(bool fill, int most)
   int total = 0;
   for (int i = 0; i < player->inventory.size(); i++) {
     Item &c = player->inventory[i];
-    if (c.get_item_class() != ITEM_CLASS_CONTAINER) continue;
+    if (c.get_item_class() != ITEM_CLASS_CONTAINER || !water_vessel(c)) continue;
     int have = 0;
     bool only_water = true;
     for (int k = 0; k < c.contents.size(); k++) {

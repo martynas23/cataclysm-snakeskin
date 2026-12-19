@@ -1783,6 +1783,16 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   fronds, orange shoulders ripe; cabbages rosettes to round heads; wheat blades, stalks, gold
   ears; sown = holes along furrows. Tilled soil `t_dirtmound`, barrel `keg` (standing_object).
   `season_ground` keeps farm plots SG_BUILT ("crop" in the name made spring paint them green).
+- Water containers (items.dat; a drink = volume 10, ~5 a litre): `5 L` / `10 L` / `20 L water
+  tank` (capacity 250/500/1000; smithing at a lit forge + anvil: 1/2/3 steel bars + 2/3/5 scrap,
+  mechanics 2/3/4), `watering can` (5 L, smithing, 1 bar + 1 scrap), `wooden watering can` (3 L),
+  `wooden bucket` (8 L), `wooden cask` (20 L, planks + 2 scrap) - wood recipes. Empty volumes are
+  small (a full one's bulk is its water). Outfitter: watering can (settlers, faith), bucket
+  (settlers, nomads), 5 L (traders, military, nomads), 10 L (traders, military); crates and
+  hardware stores. `water_vessel` (market.cpp): only bottles, cans, tanks, watering cans,
+  bucket and cask take water in `fill_bottles` (paper boxes and bags used to). A watering can
+  with water in it (`can_water`, farming.cpp) waters the plot and every growing crop in the 3x3
+  round it under a day's moisture, a drink each, one action.
 - Not done: pests, islanders' fields; the camera draws plots as plain ground.
 - Test: `{farm:x}` logs crops (% grown, stage) and barrels; `{grow:days}` adds growing time to
   every crop and sets stages now; `{farmtime:hours}` runs the farm clock only (drying, rain,

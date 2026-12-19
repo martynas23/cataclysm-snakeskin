@@ -6586,3 +6586,88 @@ tool
   weight: 0
   volume: 1
 done
+
+# Snakeskin: water containers (a drink = volume 10; ~5 drinks a litre).  Only
+# these, bottles and cans hold water (Game::water_vessel).
+container
+  name: 5 L water tank
+  description:
+    A small steel tank with a screw cap and a carrying handle.  Holds five
+    litres.
+  done
+  glyph: ( ltgray black
+  weight: 14
+  volume: 90
+  capacity: 250
+done
+
+container
+  name: 10 L water tank
+  description:
+    A riveted steel tank with a screw cap and a handle on top.  Holds ten
+    litres - heavy when full.
+  done
+  glyph: ( ltgray black
+  weight: 24
+  volume: 170
+  capacity: 500
+done
+
+container
+  name: 20 L water tank
+  description:
+    A big steel tank with a screw cap and two handles.  Twenty litres; full,
+    it's a load to carry.
+  done
+  glyph: ( dkgray black
+  weight: 40
+  volume: 320
+  capacity: 1000
+done
+
+container
+  name: watering can
+  description:
+    A steel watering can with a long spout and a rose on the end.  Five
+    litres - waters a plot and the ones round it in one go.
+  done
+  glyph: ( ltgreen black
+  weight: 12
+  volume: 110
+  capacity: 250
+done
+
+container
+  name: wooden watering can
+  description:
+    A wooden watering can, plank staves and a carved spout, swollen tight.
+    Three litres - waters a plot and the ones round it in one go.
+  done
+  glyph: ( brown black
+  weight: 16
+  volume: 80
+  capacity: 150
+done
+
+container
+  name: wooden bucket
+  description:
+    A bucket of plank staves bound with rope.  Eight litres.
+  done
+  glyph: ( brown black
+  weight: 18
+  volume: 150
+  capacity: 400
+done
+
+container
+  name: wooden cask
+  description:
+    A small cask of plank staves bound with iron hoops.  Twenty litres.
+  done
+  glyph: ( brown black
+  weight: 50
+  volume: 360
+  capacity: 1000
+done
+

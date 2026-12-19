@@ -1603,6 +1603,14 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   damaging hit grabs you 1 in 3 (`grab_uid`); stepping away needs `break_grab` (35% + 8%/Str
   over 8 + 4%/Unarmed, 15-90), a failed try costs the turn. Mainland horde types unchanged.
 - Test commands: `{hull:n}` now also raises the hull; `{kill:name}` takes any genus when named.
+- Harbor crates (furniture `crate`/`tall crate`, stocked by `stock_crates`) are nailed shut:
+  `e` with a prying tool in pack/hand (`crate_interact`, workshop.cpp) asks, then WORK_PRY
+  (2/4/8 min by prying 3/2/1, +2 tall) turns it into `open crate`/`open tall crate` (tile
+  `f_crate_o`) and lists what's inside; `e` on an open crate is the pickup list (theft_check).
+  Prying their crate is witness-checked each turn (`crime_pry`, -6 standing, provokes).
+- New games start knowing only their own harbor (castaways: the one harbor they saw);
+  starts.cpp no longer charts the faction's/allies' harbors.
+- Test commands: `{tocrate:1}` stands you south of the nearest stocked crate.
 
 ## 7. Keybindings (data/keybindings.txt)
 

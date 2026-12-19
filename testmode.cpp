@@ -954,6 +954,29 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     for (int i = 0; t && i < t->items.size(); i++) ss << " " << t->items[i].get_name() << "x" << t->items[i].count;
     script_note(ss.str());
   }
+// {tocrate}: stand just south of the nearest stocked crate (it's north of you)
+  if (cmd == "tocrate" && player) {
+    int best = 99999;
+    Tripoint to(-1, -1, -1);
+    for (int dx = -60; dx <= 60; dx++) {
+      for (int dy = -60; dy <= 60; dy++) {
+        Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+        Tile* t = map->get_tile(p);
+        if (!t || !t->furniture.is_real() || t->items.empty()) continue;
+        std::string fn = t->furniture.get_name();
+        if (fn != "crate" && fn != "tall crate") continue;
+        Tripoint s(p.x, p.y + 1, p.z);
+        if (!player->can_move_to(map, s.x, s.y, s.z) || entities.entity_at(s)) continue;
+        int d = abs(dx) + abs(dy);
+        if (d < best) { best = d; to = s; }
+      }
+    }
+    if (to.x >= 0) {
+      if (aboard) { aboard = false; at_helm = false; }
+      player->pos = to;
+    }
+    script_note(to.x >= 0 ? "tocrate: beside a stocked crate" : "tocrate: none");
+  }
 // {survey:r}: crates (and what's in them) and locked doors within r tiles;
 // steps you ashore beside the nearest locked door
   if (cmd == "survey" && player) {

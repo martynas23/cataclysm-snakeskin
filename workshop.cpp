@@ -601,7 +601,8 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
   }
   if (job.needs == "wood_furniture") {
     std::string f = t->furniture.is_real() ? t->furniture.get_name() : "";
-    if (f != "crate" && f != "tall crate" && f != "table" && f != "wood chair" &&
+    if (f != "crate" && f != "tall crate" && f != "open crate" && f != "open tall crate" &&
+        f != "table" && f != "wood chair" &&
         f != "bench" && f != "desk" && f != "stool" && f != "floating crate") {
       why = "That needs wooden furniture to break up.";
       return false;
@@ -1191,6 +1192,8 @@ void Game::finish_work()
     finish_repair();
   } else if (work.kind == WORK_LOCKPICK) {
     finish_pick_lock();
+  } else if (work.kind == WORK_PRY) {
+    finish_pry_crate();
   } else if (work.kind == WORK_DIG_GRAVE) {
     finish_dig_grave();
   } else if (work.kind == WORK_REMOVE) {
@@ -2411,4 +2414,72 @@ void Game::take_apart(Tripoint p)
   }
   for (int k = 0; k < got.size(); k++) map->add_item(got[k], p);
   (void)what;
+}
+
+// Snakeskin: crates (harbor stores, cargo on the quays) are nailed shut.  A
+// prying tool takes the lid off (an open crate, its goods in reach); then e
+// on it is the pickup list.  Their crates: prying is caught as theft.
+bool Game::crate_interact(Tripoint t)
+{
+  Tile* tile = map->get_tile(t);
+  if (!tile || !tile->furniture.is_real()) return false;
+  std::string fn = tile->furniture.get_name();
+  if (fn == "open crate" || fn == "open tall crate") {
+    if (tile->items.empty()) {
+      add_msg("The %s is empty.", fn.c_str());
+      return true;
+    }
+    int before = tile->items.size();
+    std::map<int, std::pair<int, int> > had = carried_snapshot();
+    pickup_items(t);
+    Tile* after = map->get_tile(t);
+    if (after && after->items.size() < before) theft_check(had, t);
+    return true;
+  }
+  if (fn != "crate" && fn != "tall crate") return false;
+  ensure_jobs();                       // (loads the tool qualities)
+  int pry = 0;                         // your own pack and hand only
+  std::string with;
+  for (int i = 0; i < player->inventory.size(); i++) {
+    int q = item_quality(player->inventory[i], "prying");
+    if (q > pry) { pry = q; with = player->inventory[i].get_name(); }
+  }
+  int q = item_quality(player->weapon, "prying");
+  if (q > pry) { pry = q; with = player->weapon.get_name(); }
+  if (pry < 1) {
+    add_msg("The lid's nailed down. You'd need something to pry it with.");
+    return true;
+  }
+  if (!query_yn("Pry the lid off the %s with your %s?", fn.c_str(), with.c_str())) {
+    return true;
+  }
+  int minutes = (pry >= 3) ? 2 : (pry == 2) ? 4 : 8;
+  if (fn == "tall crate") minutes += 2;
+  start_work(WORK_PRY, pry, t, -1, "", minutes, "prying open the " + fn);
+  return true;
+}
+
+void Game::finish_pry_crate()
+{
+  Tripoint t = work.target;
+  Tile* tile = map->get_tile(t);
+  if (!tile || !tile->furniture.is_real()) return;
+  std::string fn = tile->furniture.get_name();
+  if (fn != "crate" && fn != "tall crate") return;
+  Furniture_type* open = FURNITURE_TYPES.lookup_name("open " + fn);
+  if (!open) return;
+  int uid = tile->furniture.get_uid();
+  tile->furniture.set_type(open);
+  tile->furniture.set_uid(uid);
+  player->practice_skill(SKILL_MECHANICS, 1);
+  if (tile->items.empty()) {
+    add_msg("The lid comes away with a screech of nails. The crate is empty.");
+    return;
+  }
+  std::string list;
+  for (int i = 0; i < tile->items.size() && i < 4; i++) {
+    list += (i ? ", " : "") + tile->items[i].get_name_indefinite();
+  }
+  if (tile->items.size() > 4) list += ", and more";
+  add_msg("The lid comes away with a screech of nails. Inside: %s.", list.c_str());
 }

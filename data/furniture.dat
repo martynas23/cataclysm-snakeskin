@@ -235,6 +235,40 @@ name: tall crate
   Flags: flammable opaque
 done
 
+name: open crate
+  glyph: } brown black
+  move_cost: 0
+  height: 50
+  weight: 75
+  HP:     35
+  Smash:
+    failure_sound: "whack."
+    success_sound: wood splintering.
+    armor: bash 1d2
+    armor: pierce 1d6
+    armor: cut 1
+  done
+  Components: c:4 wood plank
+  Flags: flammable opaque
+done
+
+name: open tall crate
+  glyph: } brown black
+  move_cost: 0
+  height: 80
+  weight: 75
+  HP:     50
+  Smash:
+    failure_sound: "whack."
+    success_sound: wood splintering.
+    armor: bash 1d2
+    armor: pierce 1d6
+    armor: cut 1
+  done
+  Components: c:6 wood plank
+  Flags: flammable opaque
+done
+
 name: trash can
   glyph: } green black
   move_cost: 400

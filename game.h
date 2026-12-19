@@ -147,7 +147,8 @@ struct Part_def
   int price;             // at a shipyard
 };
 enum Work_kind { WORK_NONE = 0, WORK_CRAFT, WORK_BUILD, WORK_INSTALL,
-                 WORK_REMOVE, WORK_MEND, WORK_DIG_GRAVE, WORK_REPAIR, WORK_LOCKPICK };
+                 WORK_REMOVE, WORK_MEND, WORK_DIG_GRAVE, WORK_REPAIR, WORK_LOCKPICK,
+                 WORK_PRY };
 struct Work
 {
   int kind, index, cell;
@@ -622,6 +623,7 @@ public:
   std::string photo_place_name();
   bool pick_lock(Tripoint door);             // e on a locked door
   void finish_pick_lock();
+  bool crime_pry;                            // property_crime: you're at their crate
   bool crime_lock;                           // property_crime: you're at their lock
   bool crime_dig;
   int last_throw_turn;                       // Snakeskin: a kill this turn was thrown                            // property_crime: you're digging their ground
@@ -669,6 +671,8 @@ public:
   int sleep_hp;                        // hit points when you lay down
   int have_amount(const std::string &name);
   int best_quality(const std::string &quality, std::string *which = NULL);
+  bool crate_interact(Tripoint t);   // harbor crates: pry the lid, take what's in
+  void finish_pry_crate();
   bool deconstruct_need(Tripoint p, int &minutes, std::string &tool);   // Snakeskin
   void take_apart(Tripoint p);
   bool salvage_work();

@@ -464,24 +464,7 @@ void Game::faction_start()
       reveal_chart(h.settlements[hb].pos, 1, false);
     }
   }
-  for (int s = 0; s < h.settlements.size(); s++) {
-    Hist_settlement &st = h.settlements[s];
-    if (st.state != SETTLEMENT_ALIVE || s == home_settlement) continue;
-    int d = rl_dist(st.pos, h.settlements[home_settlement].pos);
-    bool lair = (h.factions[st.faction].type == FACTION_BANDITS);
-    bool ours = (st.faction == home_faction);
-    bool ally = (home_faction >= 0 && st.faction < h.factions[home_faction].allied.size() &&
-                 h.factions[home_faction].allied[st.faction]);
-    bool learn = false;
-    if (ours && d <= 60) learn = true;
-    if (kind == FACTION_TRADERS && (ours || ally)) learn = true;
-    if (kind == FACTION_NOMADS && d <= 50) learn = true;
-    if (kind == FACTION_BANDITS && lair && d <= 70) learn = true;
-    if (learn) {
-      know_harbor(s);
-      reveal_chart(st.pos, 1, false);
-    }
-  }
+// (other harbors you find for yourself: sailing, charts, talk)
 }
 
 // The nearest living harbor a castaway could make for (not a lair)

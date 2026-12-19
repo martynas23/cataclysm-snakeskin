@@ -32,6 +32,7 @@ Game::Game()
   live_events = 0;
   crime_grave = false;
   crime_lock = false;
+  crime_pry = false;
   crime_dig = false;
   last_throw_turn = -1;
   crime_colours = false;
@@ -1435,6 +1436,15 @@ void Game::handle_player_activity()
     crime_dig = true;                          // Snakeskin: caught digging their ground
     Entity* w = property_crime(work.target, GRUDGE_DAMAGE);
     crime_dig = false;
+    if (w) {
+      player->activity = Player_activity();
+      return;
+    }
+  }
+  if (act->type == PLAYER_ACTIVITY_WORK && work.kind == WORK_PRY) {
+    crime_pry = true;                          // Snakeskin: caught at their crate
+    Entity* w = property_crime(work.target, GRUDGE_THEFT);
+    crime_pry = false;
     if (w) {
       player->activity = Player_activity();
       return;
@@ -4190,6 +4200,9 @@ void Game::interact_adjacent()
       !map->has_flag(TF_INDOORS, player->pos) && pick_lock(t)) {   // Snakeskin
     return;
   }
+  if (!here && crate_interact(t)) {          // Snakeskin: a crate's lid, what's in it
+    return;
+  }
   if (!here && map->apply_signal("open", t, player)) {
     player->use_ap(100);
     return;
@@ -4356,6 +4369,13 @@ Entity* Game::property_crime(Tripoint where, int kind)
 // Digging up their streets: they want to know why, and won't wait to hear it
     change_standing(fac, -8, true);
     add_msg("<c=ltred>%s catches you digging. \"What are you digging there? Get away from that!\"<c=/>",
+            who.c_str());
+    provoke_islanders(witness->pos);
+    return witness;
+  }
+  if (crime_pry) {
+    change_standing(fac, -6, true);
+    add_msg("<c=ltred>%s catches you at the crate. \"Get your hands off that! Thief!\"<c=/>",
             who.c_str());
     provoke_islanders(witness->pos);
     return witness;

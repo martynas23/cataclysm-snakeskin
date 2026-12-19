@@ -254,6 +254,15 @@ void Game::toggle_helm()
     claim_ship(on_ship);                     // an empty ship's wheel: take her
     return;
   }
+  if (!aboard && on_ship >= 0 && ships.count(on_ship)) {
+    add_msg("She isn't yours to sail.");
+    return;
+  }
+  if (!aboard && on_ship < 0 && ship_covering(player->pos) >= 0) {
+    on_ship = ship_covering(player->pos);
+    add_msg("She isn't yours to sail.");
+    return;
+  }
   if (!aboard) {
     add_msg("You're not aboard.");
     return;
@@ -355,6 +364,13 @@ bool Game::boat_step()
     boat_way++;
     return true;
   }
+  if (why == "world edge") {
+    add_msg("A wall of fog stands across her bow, breakers booming in it. "
+            "There's no sea beyond.");
+    throttle = 0;
+    player->activity = Player_activity();
+    return false;
+  }
 // Blocked: ram whatever's in the water, or run aground
   Tripoint deck = to_local(boat.pos);
   std::vector<Tripoint> ahead =
@@ -421,4 +437,112 @@ bool Game::clear_islanders_ahead(int dx, int dy, int hx, int hy)
     if (!done) return false;
   }
   return moved;
+}
+
+// Snakeskin: the boat's lockers.  Things stowed aboard sail with her (on the
+// deck they'd be left floating behind).  Room grows with cargo lockers and
+// hold upgrades (Boat::locker_room).
+static std::string num(int n) { return itos(n); }
+static int lockers_used(Boat &b)
+{
+  int v = 0;
+  for (int i = 0; i < b.lockers.size(); i++) v += b.lockers[i].get_volume();
+  return v;
+}
+
+bool Game::stow_aboard(Item it, bool quiet)
+{
+  if (!boat.exists || !it.is_real()) return false;
+  if (lockers_used(boat) + it.get_volume() > boat.locker_room()) {
+    if (!quiet) add_msg("There's no room for %s in the lockers.", it.get_name_definite().c_str());
+    return false;
+  }
+  boat.lockers.push_back(it);
+  return true;
+}
+
+void Game::boat_lockers()
+{
+  extern int TERM_COLS, TERM_ROWS;
+  if (!boat.exists) return;
+  std::string note;
+  nc_color note_col = c_ltgray;
+  const std::string UP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", LO = "abcdefghijklmnopqrstuvwxyz";
+  while (true) {
+    Window w(0, 0, TERM_COLS, TERM_ROWS);
+    w.clear();
+    std::string title = "THE " + boat.name + "'S LOCKERS";
+    for (int c = 0; c < title.size(); c++) title[c] = toupper(title[c]);
+    w.putstr_raw(1, 0, c_ltblue, c_black, title);
+    w.putstr_raw(1, 1, c_ltgray, c_black, "Room " + num(lockers_used(boat)) + "/" +
+                 num(boat.locker_room()) + " volume.   You carry " +
+                 num(player->current_volume()) + "/" + num(player->maximum_volume()) +
+                 " volume, " + num(player->current_weight()) + "/" +
+                 num(player->maximum_weight()) + " weight.");
+    int half = TERM_COLS / 2;
+    w.putstr_raw(1, 3, c_white, c_black, "ABOARD (A-Z: take)");
+    w.putstr_raw(half + 1, 3, c_white, c_black, "YOUR PACK (a-z: stow)");
+    if (boat.lockers.empty()) w.putstr_raw(1, 4, c_dkgray, c_black, "Nothing stowed.");
+    for (int i = 0; i < boat.lockers.size() && i < 26 && 4 + i < TERM_ROWS - 3; i++) {
+      w.putstr_n(1, 4 + i, c_ltgray, c_black, half - 3, "%c) %s", UP[i],
+                 boat.lockers[i].get_name_full().c_str());
+    }
+    std::vector<int> pack;
+    for (int i = 0; i < player->inventory.size(); i++) {
+      if (player->inventory[i].get_name().compare(0, 9, "crate of ") == 0) continue;  // the hold
+      pack.push_back(i);
+    }
+    if (pack.empty()) w.putstr_raw(half + 1, 4, c_dkgray, c_black, "Nothing to stow.");
+    for (int k = 0; k < pack.size() && k < 26 && 4 + k < TERM_ROWS - 3; k++) {
+      w.putstr_n(half + 1, 4 + k, c_ltgray, c_black, half - 3, "%c) %s", LO[k],
+                 player->inventory[pack[k]].get_name_full().c_str());
+    }
+    if (!note.empty()) w.putstr_raw(1, TERM_ROWS - 3, note_col, c_black, note);
+    w.putstr_raw(1, TERM_ROWS - 1, c_dkgray, c_black,
+                 "a-z: stow   A-Z: take   ,: take everything that fits   Esc: done");
+    w.refresh();
+    long ch = input();
+    note = "";
+    if (ch == KEY_ESC || ch == 'q' || ch == '\n') break;
+    size_t lo = (ch >= 0 && ch < 256) ? LO.find((char)ch) : std::string::npos;
+    size_t up = (ch >= 0 && ch < 256) ? UP.find((char)ch) : std::string::npos;
+    if (lo != std::string::npos && lo < pack.size()) {
+      Item it = player->inventory[pack[lo]];
+      if (lockers_used(boat) + it.get_volume() > boat.locker_room()) {
+        note = "No room for that aboard.";
+        note_col = c_yellow;
+        continue;
+      }
+      player->inventory.erase(player->inventory.begin() + pack[lo]);
+      boat.lockers.push_back(it);
+      player->use_ap(25);
+      note = "You stow " + it.get_name_full() + ".";
+      note_col = c_ltgreen;
+    } else if (up != std::string::npos && up < boat.lockers.size()) {
+      Item it = boat.lockers[up];
+      if (!player->add_item(it)) {
+        note = "You can't carry that as well.";
+        note_col = c_yellow;
+        continue;
+      }
+      boat.lockers.erase(boat.lockers.begin() + up);
+      player->use_ap(25);
+      note = "You take " + it.get_name_full() + ".";
+      note_col = c_ltgreen;
+    } else if (ch == ',') {
+      int n = 0;
+      for (int i = 0; i < boat.lockers.size(); ) {
+        if (player->add_item(boat.lockers[i])) {
+          boat.lockers.erase(boat.lockers.begin() + i);
+          n++;
+        } else {
+          i++;
+        }
+      }
+      note = n ? "You take " + num(n) + " thing" + (n == 1 ? "" : "s") + "." :
+                 "You can't carry any more.";
+      note_col = n ? c_ltgreen : c_yellow;
+    }
+  }
+  erase();
 }

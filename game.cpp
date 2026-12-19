@@ -59,6 +59,9 @@ Game::Game()
   crime_by_fire = false;
   hit_armor_divisor = 10;
   on_ship = -1;
+  wait_clear = false;
+  paused_left = 0;
+  grab_uid = -1;
   swim_breath = 80;
   weather_until = 0;
   body_band = 0;
@@ -435,6 +438,10 @@ bool Game::starting_menu()
   i_menu.set_data("text_motd", motd);
 
   static int current_world = -1;   // Snakeskin: kept between games
+  static const char* START_ITEMS[] = { "N: New Character", "L: Load Character",
+                                       "W: Manage Worlds", "H: Help / Manual", "Q: Quit" };
+  static const char START_KEYS[] = { 'n', 'l', 'w', 'h', 'q' };
+  int start_sel = 0;
 
   while (true) {
     {                         // Snakeskin: wipe whatever screen we came back from
@@ -454,7 +461,24 @@ bool Game::starting_menu()
                     worldmap_names[current_world].c_str());
       note.refresh();
     }
+    {                         // Snakeskin: the highlighted choice (up/down, Enter)
+      Window bar(1, 12 + start_sel * 2, 20, 1);
+      bar.putstr_raw(0, 0, c_black, c_ltgray, std::string(" ") + START_ITEMS[start_sel] +
+                     std::string(19 - strlen(START_ITEMS[start_sel]), ' '));
+      bar.refresh();
+    }
     long ch = input();
+    if (ch == KEY_UP || ch == 'k' || ch == '8') {
+      start_sel = (start_sel + 4) % 5;
+      continue;
+    }
+    if (ch == KEY_DOWN || ch == 'j' || ch == '2' || ch == '\t') {
+      start_sel = (start_sel + 1) % 5;
+      continue;
+    }
+    if (ch == '\n' || ch == '\r') {
+      ch = START_KEYS[start_sel];
+    }
 
     if (ch == 'n' || ch == 'N') {
       if (setup_new_game(current_world)) {
@@ -917,6 +941,21 @@ there.<c=/>", map->get_name(player->pos).c_str());
       std::vector<Item> dropped = player->drop_items();
       for (int i = 0; i < dropped.size(); i++) {
         yours_on_ground.insert(dropped[i].get_uid());
+      }
+      if (aboard && boat.exists) {            // Snakeskin: aboard, it goes in her lockers
+        std::vector<Item> stowed;
+        for (int i = 0; i < dropped.size(); i++) {
+          bool crate = dropped[i].get_name().compare(0, 9, "crate of ") == 0;
+          if (crate) {
+            map->add_item(dropped[i], player->pos);
+          } else if (stow_aboard(dropped[i], false)) {
+            stowed.push_back(dropped[i]);
+          } else {
+            player->add_item(dropped[i]);
+          }
+        }
+        if (!stowed.empty()) add_msg("You stow " + list_items(&stowed) + " aboard.");
+        break;
       }
       std::stringstream message;
       message << "You drop " << list_items(&dropped);
@@ -1384,6 +1423,14 @@ void Game::handle_player_activity()
     return;
   }
   if (act->type == PLAYER_ACTIVITY_WORK && work.kind == WORK_BUILD &&
+      salvage_work()) {
+    Entity* w = property_crime(work.target, GRUDGE_DAMAGE);   // taking their things apart
+    if (w) {
+      player->activity = Player_activity();
+      return;
+    }
+  }
+  if (act->type == PLAYER_ACTIVITY_WORK && work.kind == WORK_BUILD &&
       work.target.z >= 0 && digging_work()) {
     crime_dig = true;                          // Snakeskin: caught digging their ground
     Entity* w = property_crime(work.target, GRUDGE_DAMAGE);
@@ -1406,6 +1453,15 @@ void Game::handle_player_activity()
     player->activity = Player_activity();
     return;
   }
+  if (act->type == PLAYER_ACTIVITY_WAIT && wait_clear) {   // Snakeskin
+    int wn = weather_now();
+    if (wn == WEATHER_CLEAR || wn == WEATHER_CLOUDY) {
+      wait_clear = false;
+      player->activity = Player_activity();
+      add_msg("The weather clears. It's %s.", time.get_text().c_str());
+      return;
+    }
+  }
   if (act->type == PLAYER_ACTIVITY_SLEEP) {
     if (minute_timer(3) && player->fatigue > 0) {
       player->fatigue--;
@@ -1417,10 +1473,18 @@ void Game::handle_player_activity()
   }
   if (act->duration <= player->action_points) {
     player->action_points -= act->duration;
+    if (act->type == PLAYER_ACTIVITY_WORK) paused_left = 0;
     complete_player_activity();
   } else {
     act->duration -= player->action_points;
     player->action_points = 0;
+// Snakeskin: remember how far the work has got, so breaking off (a zombie,
+// the cold, a key) doesn't throw it away - the same job picks up from here
+    if (act->type == PLAYER_ACTIVITY_WORK) {
+      paused_work = work;
+      paused_at = to_absolute(work.target);
+      paused_left = act->duration;
+    }
   }
 }
 
@@ -2001,9 +2065,22 @@ void Game::player_move(int xdif, int ydif)
   Entity* ent = entities.entity_at(newx, newy, player->pos.z);
   std::string tername = map->get_name(newx, newy, player->pos.z);
   Tripoint target(newx, newy, player->pos.z);
+  if (!ent && !break_grab()) {                     // Snakeskin: in a zombie's grip
+    return;
+  }
+  if (!aboard && beyond_world_edge(target)) {       // Snakeskin: the fog wall
+    add_msg("Fog and breakers - there's nothing out there.");
+    return;
+  }
 // Snakeskin: swimming up to a friendly ship - her crew haul you out
   if (rescue_aboard(target)) {
     return;
+  }
+// Snakeskin: standing on a ship's deck without knowing it (she came up under
+// you, or you were set down on her) - you're on her
+  if (!aboard && on_ship < 0) {
+    int sid = ship_covering(player->pos);
+    if (sid >= 0 && ships.count(sid)) on_ship = sid;
   }
 // Snakeskin: walking into a friendly islander - talk, or decide to attack
   if (ent && is_islander(ent) && !people_hostile_at(ent->pos) &&
@@ -2225,10 +2302,10 @@ bool Game::msg_query_yn(std::string msg, ...)
     new_messages++;
   }
   draw_all();
-// Snakeskin: y/Y means yes; any other key means no (a safe default, and
-// holding a direction key into a prompt won't get stuck).
-  long ch = input();
-  return (ch == 'Y' || ch == 'y');
+// Snakeskin: a Yes / No box over the map (y/Y yes; arrows + Enter pick; any
+// other key no - a safe default, and a held direction key won't get stuck).
+  flushinp();
+  return yn_select(std::string(buff), false);
 }
 
 void Game::add_active_item(Item* it)
@@ -2799,16 +2876,33 @@ void Game::pickup_items(int posx, int posy)
     return;
   }
 
-  int weight_after = player->current_weight(),
-      volume_after = player->current_volume();
   std::vector<Item> *available = map->items_at(posx, posy);
-  std::vector<bool> pick_up;
-  std::vector<std::string> pickup_strings, weight_strings, volume_strings;
-  for (int i = 0; i < available->size(); i++) {
-    pick_up.push_back(false);
-    weight_strings.push_back( itos( (*available)[i].get_weight() ) );
-    volume_strings.push_back( itos( (*available)[i].get_volume() ) );
+  if (!available || available->empty()) {
+    return;
   }
+// Snakeskin: identical things in a pile make one line ("2x log").  A letter
+// takes the lot (or puts it back); a number before it ("1a") takes that many.
+  std::vector<std::vector<int> > groups;
+  std::vector<std::string> gname;
+  for (int i = 0; i < available->size(); i++) {
+    Item &it = (*available)[i];
+    std::string n = it.get_name_full();
+    int g = -1;
+    if (it.contents.empty()) {
+      for (int k = 0; k < groups.size() && g < 0; k++) {
+        Item &o = (*available)[groups[k][0]];
+        if (gname[k] == n && o.get_name() == it.get_name() && o.contents.empty()) g = k;
+      }
+    }
+    if (g < 0) {
+      groups.push_back(std::vector<int>());
+      gname.push_back(n);
+      g = groups.size() - 1;
+    }
+    groups[g].push_back(i);
+  }
+  std::vector<int> picked(groups.size(), 0);
+  const std::string LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
   int offset = 0;
   cuss::element *ele_list_items = i_pickup.find_by_name("list_items");
@@ -2817,88 +2911,91 @@ void Game::pickup_items(int posx, int posy)
     return;
   }
   int offset_size = ele_list_items->sizey;
-  bool done = false;
-
-  pickup_strings =  get_pickup_strings(available, &pick_up);
-// Set interface data
+  std::string qty;
+  auto group_weight = [&](int g, int n) {
+    int w = 0;
+    for (int k = 0; k < n && k < groups[g].size(); k++) w += (*available)[groups[g][k]].get_weight();
+    return w;
+  };
+  auto group_volume = [&](int g, int n) {
+    int v = 0;
+    for (int k = 0; k < n && k < groups[g].size(); k++) v += (*available)[groups[g][k]].get_volume();
+    return v;
+  };
   i_pickup.set_data("weight_current", player->current_weight());
   i_pickup.set_data("weight_maximum", player->maximum_weight());
   i_pickup.set_data("volume_current", player->current_volume());
   i_pickup.set_data("volume_maximum", player->maximum_volume());
-  for (int i = 0; i < offset_size && i < pickup_strings.size(); i++) {
-    i_pickup.add_data("list_items",  pickup_strings[i]);
-    i_pickup.add_data("list_weight", weight_strings[i]);
-    i_pickup.add_data("list_volume", volume_strings[i]);
-  }
 
+  bool done = false;
   while (!done) {
+    int weight_after = player->current_weight(), volume_after = player->current_volume();
+    for (int g = 0; g < groups.size(); g++) {
+      weight_after += group_weight(g, picked[g]);
+      volume_after += group_volume(g, picked[g]);
+    }
+    i_pickup.clear_data("list_items" );
+    i_pickup.clear_data("list_weight");
+    i_pickup.clear_data("list_volume");
+    for (int g = offset * offset_size;
+         g < (offset + 1) * offset_size && g < groups.size(); g++) {
+      int n = groups[g].size();
+      bool some = picked[g] > 0;
+      std::stringstream ss;
+      ss << "<c=" << (some ? "green" : "ltgray") << ">" <<
+            (g < LETTERS.size() ? LETTERS[g] : ' ') <<
+            (picked[g] == 0 ? " - " : picked[g] == n ? " + " : " # ");
+      if (n > 1) ss << n << "x ";
+      ss << gname[g];
+      if (some && picked[g] < n) ss << " (" << picked[g] << ")";
+      ss << "<c=/>";
+      i_pickup.add_data("list_items", ss.str());
+      int shown = some ? picked[g] : n;
+      i_pickup.add_data("list_weight", std::string(some ? "<c=green>" : "<c=ltgray>") +
+                        itos(group_weight(g, shown)) + "<c=/>");
+      i_pickup.add_data("list_volume", std::string(some ? "<c=green>" : "<c=ltgray>") +
+                        itos(group_volume(g, shown)) + "<c=/>");
+    }
     i_pickup.set_data("weight_after",   weight_after);
     i_pickup.set_data("volume_after",   volume_after);
     i_pickup.draw(w_hud);
-    long ch = getch();
-    if (ch >= 'A' && ch <= 'Z') {
-      ch = ch - 'A' + 'a'; // Convert uppercase letters to lowercase
+    if (!qty.empty()) {
+      w_hud->putstr_raw(1, 0, c_yellow, c_black, "Take " + qty + " of: ");
+      w_hud->refresh();
     }
-    if (ch >= 'a' && ch - 'a' < available->size()) {
-      int index = ch - 'a';
-      pick_up[index] = !pick_up[index];
-      bool pu = pick_up[index];
-      Item *it = &( (*available)[index] );
-      pickup_strings[index] = pickup_string(it, ch, pu);
-      i_pickup.set_data("list_items", pickup_strings);
-      if (pu) {
-        weight_after += it->get_weight();
-        volume_after += it->get_volume();
+    long ch = getch();
+    if (ch == ERR) continue;
+    size_t li = (ch >= 0 && ch < 256) ? LETTERS.find((char)ch) : std::string::npos;
+    if (ch >= '0' && ch <= '9' && qty.size() < 4) {
+      qty += (char)ch;
+    } else if (li != std::string::npos && li < groups.size()) {
+      int n = groups[li].size();
+      if (!qty.empty()) {
+        picked[li] = std::max(0, std::min(n, atoi(qty.c_str())));
       } else {
-        weight_after -= it->get_weight();
-        volume_after -= it->get_volume();
+        picked[li] = picked[li] > 0 ? 0 : n;
       }
-      i_pickup.clear_data("list_items" );
-      i_pickup.clear_data("list_weight");
-      i_pickup.clear_data("list_volume");
-      std::stringstream weight_ss, volume_ss;
-      weight_ss << (pu ? "<c=green>" : "<c=ltgray>") << it->get_weight() <<
-                   "<c=/>";
-      volume_ss << (pu ? "<c=green>" : "<c=ltgray>") << it->get_volume() <<
-                   "<c=/>";
-      weight_strings[index] = weight_ss.str();
-      volume_strings[index] = volume_ss.str();
-      for (int i = offset * offset_size;
-           i < (offset + 1) * offset_size && i < pickup_strings.size();
-           i++) {
-        i_pickup.add_data("list_items",  pickup_strings[i]);
-        i_pickup.add_data("list_weight", weight_strings[i]);
-        i_pickup.add_data("list_volume", volume_strings[i]);
-      }
+      qty = "";
+    } else if (ch == ',') {                       // everything / nothing
+      bool all = true;
+      for (int g = 0; g < groups.size(); g++) all = all && picked[g] == groups[g].size();
+      for (int g = 0; g < groups.size(); g++) picked[g] = all ? 0 : groups[g].size();
     } else if (ch == '<' && offset > 0) {
       offset--;
-      i_pickup.clear_data("list_items" );
-      i_pickup.clear_data("list_weight");
-      i_pickup.clear_data("list_volume");
-      for (int i = offset * offset_size;
-           i < (offset + 1) * offset_size && i < pickup_strings.size();
-           i++) {
-        i_pickup.add_data("list_items",  pickup_strings[i]);
-        i_pickup.add_data("list_weight", weight_strings[i]);
-        i_pickup.add_data("list_volume", volume_strings[i]);
-      }
-    } else if (ch == '>' && available->size() > (offset + 1) * offset_size) {
+    } else if (ch == '>' && groups.size() > (offset + 1) * offset_size) {
       offset++;
-      i_pickup.clear_data("list_items" );
-      i_pickup.clear_data("list_weight");
-      i_pickup.clear_data("list_volume");
-      for (int i = offset * offset_size;
-           i < (offset + 1) * offset_size && i < pickup_strings.size();
-           i++) {
-        i_pickup.add_data("list_items",  pickup_strings[i]);
-        i_pickup.add_data("list_weight", weight_strings[i]);
-        i_pickup.add_data("list_volume", volume_strings[i]);
-      }
     } else if (ch == KEY_ESC) {
+      if (!qty.empty()) { qty = ""; continue; }
       return;
-    } else if (ch == '\n') {
+    } else if (ch == '\n' || ch == '\r') {
       done = true;
+    } else if (ch == KEY_BACKSPACE || ch == 8) {
+      if (!qty.empty()) qty.erase(qty.size() - 1);
     }
+  }
+  std::vector<bool> pick_up(available->size(), false);
+  for (int g = 0; g < groups.size(); g++) {
+    for (int k = 0; k < picked[g]; k++) pick_up[groups[g][k]] = true;
   }
 // TODO: Code for multi-turn pickup
   std::vector<Item> items_gotten;
@@ -2923,9 +3020,11 @@ void Game::pickup_items(int posx, int posy)
       i--;
     }
   }
+  if (items_gotten.empty()) {
+    return;
+  }
 
-  std::string message = "You pick up " + list_items(&items_gotten);
-  add_msg(message);
+// (Player::add_item says "You pick up ..." for each thing)
   
 }
 
@@ -4041,6 +4140,11 @@ void Game::interact_adjacent()
         }
       }
     }
+    if (ship_interact()) {
+      return;
+    }
+    boat_lockers();                         // Snakeskin: what's stowed aboard
+    return;
   } else {
 // Snakeskin: in the water or on the shore - a bottle, crate or raft beside you
     for (int dx = -1; dx <= 1; dx++) {
@@ -4075,6 +4179,10 @@ void Game::interact_adjacent()
     } else {
       add_msg("That's %s.", e->get_name_to_player().c_str());
     }
+    return;
+  }
+  if (!here && boat.exists && boat_occupies(t)) {      // Snakeskin: her lockers
+    boat_lockers();
     return;
   }
   if (!here && map->get_tile(t) && map->get_tile(t)->terrain &&
@@ -4528,4 +4636,27 @@ void Game::prepare_chart()
       worldmap->chart_cargo.push_back(contracts[i].to);
     }
   }
+}
+
+// Snakeskin: a zombie that hit you may have hold of you.  Stepping away means
+// tearing free: strength against its grip.  Fighting it needs no break.
+bool Game::break_grab()
+{
+  if (grab_uid < 0) return true;
+  Entity* z = entities.lookup_uid(grab_uid);
+  if (!z || z->dead || rl_dist(z->pos, player->pos) > 1 || z->pos.z != player->pos.z) {
+    grab_uid = -1;
+    return true;
+  }
+  int chance = 35 + (player->stats.strength - 8) * 8 + player->skills.get_level(SKILL_UNARMED) * 4;
+  chance = std::max(15, std::min(90, chance));
+  if (rng(1, 100) <= chance) {
+    add_msg("You tear free of %s.", z->get_name_to_player().c_str());
+    grab_uid = -1;
+    player->use_ap(30);
+    return true;
+  }
+  add_msg("<c=yellow>%s holds on to you.<c=/>", capitalize(z->get_name_to_player()).c_str());
+  player->use_ap(100);
+  return false;
 }

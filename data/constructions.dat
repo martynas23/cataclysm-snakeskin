@@ -496,7 +496,16 @@ construction: break up wooden furniture
   time: 20
   quality: hammering 1
   needs: wood_furniture
-  yields: wood plank 2 | nails 5
+  yields: nails 6
+done
+
+# Snakeskin: take apart (almost) anything built - walls, fences, counters,
+# beds, machines, furniture - for what it's made of.  The tool and the time
+# depend on what it is (Game::deconstruct_need, workshop.cpp).
+construction: take something apart
+  category: salvage
+  time: 30
+  needs: deconstruct
 done
 
 # ---------------------------------------------------------------- workshop

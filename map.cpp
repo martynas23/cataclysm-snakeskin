@@ -398,6 +398,9 @@ bool Tile::has_furniture()
   return furniture.is_real();
 }
 
+void add_counted(std::vector<Item> &items, Item_type* it, int n);
+void drop_debris(const std::string &spec, std::vector<Item> &items, bool careful = false);
+
 bool Tile::is_smashable()
 {
   if (furniture.is_real() && furniture.is_smashable()) {
@@ -413,13 +416,14 @@ std::string Tile::smash(Damage_set dam)
     std::string sound = furniture.smash(dam);
     if (furniture.hp <= 0) { // We destroyed the furniture!
 // First, add all items in the furniture's type list
+// Snakeskin: smashed, it gives a part of what it's made of (a third to a
+// half); taking it apart by hand (construction) gives it all
       Item_group* furn_items = furniture.type->components;
       if (furn_items) {
         for (int i = 0; i < furn_items->item_types.size(); i++) {
-          Item it(furn_items->item_types[i].item);
-          for (int n = 0; n < furn_items->item_types[i].number; n++) {
-            items.push_back(it);
-          }
+          int all = furn_items->item_types[i].number;
+          add_counted(items, furn_items->item_types[i].item,
+                      rng(all / 3, std::max(1, all / 2)));
         }
       }
 // Next, destroy the furniture
@@ -492,7 +496,22 @@ bool Tile::damage(Damage_type type, int dam)
 
 // Snakeskin: what's left of a smashed thing ("1-3 wood plank / 0-2 nails").
 // Items are looked up here, not at load (terrain loads before items).
-void drop_debris(const std::string &spec, std::vector<Item> &items)
+// Snakeskin: n of a thing.  Things counted out of a box (nails) come as one
+// box holding n, not n full boxes of 100.
+void add_counted(std::vector<Item> &items, Item_type* it, int n)
+{
+  if (!it || n <= 0) return;
+  Item proto(it);
+  if (proto.combine_by_charges()) {
+    proto.charges = n;
+    items.push_back(proto);
+    return;
+  }
+  for (int i = 0; i < n; i++) items.push_back(Item(it));
+}
+
+// careful: taken apart by hand, not smashed - the most it can give
+void drop_debris(const std::string &spec, std::vector<Item> &items, bool careful)
 {
   std::stringstream ss(spec);
   std::string part;
@@ -510,8 +529,9 @@ void drop_debris(const std::string &spec, std::vector<Item> &items)
     }
     Item_type* it = ITEM_TYPES.lookup_name(part);
     if (!it) continue;
-    int n = rng(lo, hi);
-    for (int i = 0; i < n; i++) items.push_back(Item(it));
+    int n = careful ? hi : rng(lo, hi);
+    if (careful && Item(it).combine_by_charges()) n = hi * 3;   // nails drawn out whole
+    add_counted(items, it, n);
   }
 }
 

@@ -1221,8 +1221,11 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
   float px_ = -hy, py_ = hx;                 // across the deck (unnormalised)
   float plen = std::sqrt(px_ * px_ + py_ * py_);
   float centre_v = (beam == 2) ? 0.5f : 0.0f;
+// Snakeskin: at a diagonal heading a hull of square tiles reads as a staircase
+// of crates; she's drawn as one long planked shape instead (proc)
+  bool proc = !cardinal && cls != BOAT_RAFT;
 // Shadow
-  for (int i = 0; i < off.size(); i++) {
+  for (int i = 0; i < off.size() && !proc; i++) {
     int x0 = (int)(dcx - T / 2.0f) + off[i].x * T + 3;
     int y0 = (int)(dcy - T / 2.0f) + off[i].y * T + 3;
     for (int y = y0; y < y0 + T; y++) {
@@ -1259,6 +1262,58 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
           if (fabs(along - lash) < 1.3f * s) col = rgb(196, 176, 128);
         }
         cv.blend(x, y, col, 255);
+      }
+    }
+  } else if (proc) {
+    float hl = std::sqrt((float)(hx * hx + hy * hy));
+    float ux = hx / hl, uy = hy / hl, vx = -uy, vy = ux;
+    float amin = 1e9f, amax = -1e9f, bmin = 1e9f, bmax = -1e9f;
+    for (int i = 0; i < off.size(); i++) {
+      float a = (off[i].x * ux + off[i].y * uy) * T, b = (off[i].x * vx + off[i].y * vy) * T;
+      amin = std::min(amin, a); amax = std::max(amax, a);
+      bmin = std::min(bmin, b); bmax = std::max(bmax, b);
+    }
+    float stern = amin - T * 0.62f, bowbase = amax + T * 0.05f, tip = amax + T * 0.95f;
+    float bc = (bmin + bmax) / 2, hw = (bmax - bmin) / 2 + T * 0.48f;
+    int br = std::min(255, 150 * tr / 100), bg = std::min(255, 108 * tg / 100),
+        bb = std::min(255, 64 * tb / 100);
+    int rw = std::max(2, T / 9);
+    int rad = (int)(std::max(fabsf(stern), fabsf(tip)) + hw) + 6;
+    for (int pass = 0; pass < 2; pass++) {            // 0 shadow, 1 hull
+      for (int y = (int)dcy - rad; y <= (int)dcy + rad; y++) {
+        for (int x = (int)dcx - rad; x <= (int)dcx + rad; x++) {
+          if (!cv.visible(x, y)) continue;
+          float rx = x + 0.5f - dcx - (pass == 0 ? 3 : 0), ry = y + 0.5f - dcy - (pass == 0 ? 3 : 0);
+          float a = rx * ux + ry * uy, b = rx * vx + ry * vy - bc;
+          if (a < stern || a > tip) continue;
+          float half = hw;
+          if (a > bowbase) half = hw * (tip - a) / (tip - bowbase);   // the bow comes to a point
+          if (fabsf(b) > half) continue;
+          if (pass == 0) { cv.darken(x, y, 70); continue; }
+          float e = std::min(half - fabsf(b), a - stern);
+          if (a > bowbase) e *= 0.75f;
+          unsigned int col;
+          if (e < rw * 0.5f) {
+            col = rgb(hp.er, hp.eg, hp.eb);                 // the hull's outer edge
+          } else if (e < rw * 1.4f) {
+            col = rgb(hp.rr, hp.rg, hp.rb);                 // gunwale
+          } else {
+            float pw_ = T / 4.0f;                           // planks fore and aft
+            float pa = (b + hw) / pw_;
+            int pk = (int)floor(pa);
+            float f = pa - pk;
+            int sh = (int)(hash3(pk, cls, 17) % 15) - 7;
+            float along = a + pk * T * 0.41f;
+            float seg = along / (T * 1.6f);
+            bool butt = (seg - floor(seg)) < 0.04f;
+            int grain = (int)(hash3((int)(along / 2), pk, 5) % 7) - 3;
+            int lit = sh + grain;
+            if (f < 0.09f || butt) lit -= 34;                // seams
+            col = rgb(std::max(0, std::min(255, br + lit)), std::max(0, std::min(255, bg + lit * 3 / 4)),
+                      std::max(0, std::min(255, bb + lit / 2)));
+          }
+          cv.blend(x, y, col, 255);
+        }
       }
     }
   } else {
@@ -1337,7 +1392,10 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
       Point o = slot_offset(cls, slots[i], hx, hy);
       int x0 = (int)(dcx - T / 2.0f) + o.x * T, y0 = (int)(dcy - T / 2.0f) + o.y * T;
       if (!cv.visible(x0 + T / 2, y0 + T / 2)) continue;
-      tiles_blit(SHEET_TILES, idx, TS.tw, TS.th, x0, y0, T, T, rot);
+// Snakeskin: lockers (and every fitting at a diagonal) a size smaller, so the
+// deck shows round them instead of a hull made of boxes
+      int s = (cardinal && id != "locker") ? T : T * 3 / 4;
+      tiles_blit(SHEET_TILES, idx, TS.tw, TS.th, x0 + (T - s) / 2, y0 + (T - s) / 2, s, s, rot);
     }
   }
 }
@@ -2602,6 +2660,38 @@ void Game::draw_tiles_view()
         int len = 5 + (h >> 24) % 5;
         for (int k = 0; k < len; k++) {
           cv.blend(x - k / 3, y + k, 0xB4C4DC, 110);
+        }
+      }
+    }
+  }
+
+// Pass 4d: the fog wall round the rim of the world (beyond_world_edge)
+  if (player->pos.z >= 0) {
+    const float lo = WORLD_EDGE * SUBMAP_SIZE, hi = (WORLDMAP_SIZE - WORLD_EDGE) * SUBMAP_SIZE;
+    const float RAMP = 16.0f;
+    Tripoint a0 = to_absolute(Tripoint(x0, y0, 0));
+    float ax0 = a0.x - (float)ox / TW_DRAW, ay0 = a0.y - (float)oy / TH_DRAW;
+    float ax1 = ax0 + (float)pw / TW_DRAW, ay1 = ay0 + (float)ph / TH_DRAW;
+    if (ax0 < lo + RAMP || ay0 < lo + RAMP || ax1 > hi - RAMP || ay1 > hi - RAMP) {
+      bool night = time.daylight() < 0.5f;
+      int fr = night ? 34 : 176, fg = night ? 40 : 182, fb = night ? 50 : 190;
+      float drift = turn * 0.03f;
+      for (int y = 0; y < ph; y++) {
+        float ay = ay0 + (y + 0.5f) / TH_DRAW;
+        float dy = std::min((float)(ay - lo), (float)(hi - ay));
+        unsigned int* row = cv.px + y * cv.w;
+        for (int x = 0; x < pw; x++) {
+          float ax = ax0 + (x + 0.5f) / TW_DRAW;
+          float d = std::min(dy, std::min(ax - lo, hi - ax));
+          if (d >= RAMP) continue;
+          float t = 1.0f - d / RAMP;
+          t += 0.12f * sinf(ax * 0.55f + drift) * cosf(ay * 0.43f - drift * 0.7f);
+          t = std::max(0.0f, std::min(1.0f, t));
+          int a = (int)(t * t * 250);
+          unsigned int c = row[x];
+          int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+          r += (fr - r) * a / 256; g += (fg - g) * a / 256; b += (fb - b) * a / 256;
+          row[x] = (r << 16) | (g << 8) | b;
         }
       }
     }

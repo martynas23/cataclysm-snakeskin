@@ -1699,6 +1699,23 @@ ammo
 done
 
 ammo
+  name: 7.62x39mm
+  description:
+    The Kalashnikov's round: shorter than 7.62 NATO, steel-cased, made by the
+    billion.  Hits hard at the ranges people actually fight at.
+  done
+  type: 7.62x39
+  glyph: = brown black
+  weight: 17
+  volume: 34
+  damage: 26
+  pierce: 14
+  range:  26
+  accuracy: 1d9 - 1
+  count: 30
+done
+
+ammo
   name: 7.62 AP
   description:
     An armor-piercing variant of the 7.62 NATO round.  It does slightly less
@@ -2400,6 +2417,31 @@ launcher
   reload_ap: 450
   fire_ap:   100
   modes: 1 5 10
+done
+
+launcher
+  name: AK-47
+  description:
+    The Kalashnikov: stamped steel, a wooden stock and a curved magazine of
+    7.62x39mm.  Not accurate, but it fires wet, dirty and neglected, which
+    is why every gang on the water carries one.
+  done
+  glyph: ) brown black
+  weight: 86
+  volume: 190
+  bash:   12
+  to_hit: -1
+
+  type: 7.62x39
+  skill: rifles
+  accuracy: 5d13 - 5
+  damage:      8
+  recoil:     -2
+  durability: 95
+  capacity:   30
+  reload_ap: 400
+  fire_ap:   100
+  modes: 1 3 6
 done
 
 launcher

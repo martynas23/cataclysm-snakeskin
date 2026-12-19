@@ -5,6 +5,7 @@
 #include "geometry.h"
 #include "map.h"
 #include <sstream>
+#include "monster.h"
 
 Stats::Stats()
 {
@@ -2469,7 +2470,9 @@ void Entity::attack(Entity* target)
 
   std::string miss_verb = conjugate("miss");
 
-  int hit_sum = hit_roll(att.to_hit) - target->dodge_roll();
+  int foot_a = footing(), foot_t = target->footing();
+  int hit_sum = hit_roll(att.to_hit - foot_a) -
+                std::max(0, target->dodge_roll() - foot_t);
 
   if (hit_sum < 0) {
 // If player can see it, construct a message regarding missing
@@ -2519,6 +2522,7 @@ void Entity::attack(Entity* target)
   Damage_type best_damtype = damtype_ties[ rng(0, damtype_ties.size() - 1) ];
 
   int dam = att.roll_damage_type(best_damtype, hit_type);
+  if (foot_a > 0) dam = dam * (10 - foot_a * 2) / 10;     // no footing, no weight behind it
 /* We absorb damage (via armor) here, then use take_damage_no_armor(), because
  * we want the damage that's displayed (below) to be the actual, post-armor
  * damage.  That's much better feedback for telling the player that their uber-
@@ -2526,6 +2530,18 @@ void Entity::attack(Entity* target)
  */
   target->absorb_damage(best_damtype, dam, bp_hit);
   target->take_damage_no_armor(best_damtype, dam, get_name_to_player(), bp_hit);
+// Snakeskin: the dead get hold of you and don't let go
+  if (!is_player() && target->is_you() && dam > 0 && one_in(3)) {
+    Monster* m = static_cast<Monster*>(this);
+    if (m->type && m->type->genus && m->type->genus->name == "zombies" &&
+        GAME.grab_uid != uid) {
+      GAME.grab_uid = uid;
+      if (you_see) {
+        GAME.add_msg("<c=ltred>%s grabs hold of you!<c=/>",
+                     capitalize(get_name_to_player()).c_str());
+      }
+    }
+  }
 // Snakeskin: weapons wear with use
   if (attacker_is_you && weapon.is_real() && weapon.has_condition() &&
       weapon.wear < 4 && one_in(120)) {
@@ -2585,6 +2601,18 @@ void Entity::attack(Entity* target)
   }
 }
   
+// Snakeskin: bad footing - underbrush, bushes, shallows, rubble - spoils a
+// fighter's blows and their dodging alike (from the ground's move cost)
+int Entity::footing()
+{
+  if (!GAME.map) return 0;
+  int mc = GAME.map->move_cost(pos);
+  if (mc <= 120) return 0;          // open ground (deep water: 0, swimming has its own rules)
+  if (mc < 200) return 1;           // tall grass, heather, mounds
+  if (mc < 300) return 2;           // small trees, stumps
+  return 3;                         // underbrush, berry bushes, shallows, rubble
+}
+
 int Entity::hit_roll(int bonus)
 {
   return rng(1, 10 + bonus);

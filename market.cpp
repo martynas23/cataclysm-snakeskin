@@ -1,4 +1,4 @@
-#include "game.h"
+﻿#include "game.h"
 #include "history.h"
 #include "window.h"
 #include "rng.h"
@@ -343,7 +343,7 @@ struct Ware
 };
 
 const Ware WARES[] = {
-  { "water",          4, 0 },
+  { "water",          6, 0 },    // with its bottle (a refill is $1 a drink)
   { "beef jerky",     6, 0 },
   { "MRE (meat)",    12, 0 },
   { "bandages",       8, 0 },
@@ -368,7 +368,9 @@ const Ware WARES[] = {
                          (1 << FACTION_BANDITS) },
   { "Remington 870", 300, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) },
   { "7.62 NATO",     55, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) },
-  { "FN FAL",       650, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) },
+  { "FN FAL",       650, (1 << FACTION_MILITARY) },
+  { "AK-47",        420, (1 << FACTION_BANDITS) },
+  { "7.62x39mm",     40, (1 << FACTION_BANDITS) },
   { "Ruger Mini-14", 380, (1 << FACTION_TRADERS) },
   { "5.56 NATO",     45, (1 << FACTION_TRADERS) },
   { "aspirin",        6, (1 << FACTION_MEDICS) | (1 << FACTION_FAITH) },
@@ -389,7 +391,8 @@ int ware_price(const Ware &w, Faction_type ft)
               n == "codeine" || n == "Basic First Aid");
   bool gun = (n == "9mm" || n == "Glock 19" || n == "00 shot" ||
               n == "Remington 870" || n == "7.62 NATO" || n == "FN FAL" ||
-              n == "Ruger Mini-14" || n == "5.56 NATO");
+              n == "Ruger Mini-14" || n == "5.56 NATO" || n == "AK-47" ||
+              n == "7.62x39mm");
   bool food = (n == "water" || n == "beef jerky" || n == "MRE (meat)" ||
                n == "dry rice" || n == "beans");
   bool sea = (n == "rope" || n == "tarp" || n == "plastic bottle" ||
@@ -561,8 +564,10 @@ void Game::outfitter_menu(int s)
 // Two columns of wares (a-z)
     for (int k = 0; k < stock.size() && k < 26; k++) {
       int col = k / 16, row = k % 16;
+      std::string wn = WARES[stock[k]].item;
+      if (wn == "water") wn = "bottle of water";       // it comes in one
       w.putstr_n(1 + col * 34, 4 + row, c_ltgray, c_black, 26, "%s",
-                 (std::string(1, 'a' + k) + ") " + WARES[stock[k]].item).c_str());
+                 (std::string(1, 'a' + k) + ") " + wn).c_str());
       put(w, 28 + col * 34, 4 + row, c_green,
           "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
     }
@@ -576,6 +581,12 @@ void Game::outfitter_menu(int s)
     }
     if (inv.empty()) {
       put(w, 72, 4, c_dkgray, "Nothing to sell.");
+    }
+    int room = (page == 0) ? fill_bottles(false, 0) : 0;
+    if (page == 0) {
+      put(w, 1, 21, room > 0 ? c_ltgray : c_dkgray,
+          room > 0 ? "+) fill your bottles with fresh water  $1 a drink (" + num(room) + ")" :
+                     "+) fill your bottles (none empty)");
     }
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);
@@ -592,6 +603,23 @@ void Game::outfitter_menu(int s)
       page = (page + 1) % 3;
       continue;
     }
+    if (ch == '+' && page == 0) {
+      int n = std::min(room, cash);
+      if (room <= 0) {
+        note = "Your bottles are full.";
+        note_col = c_yellow;
+      } else if (n <= 0) {
+        note = "You can't afford that.";
+        note_col = c_yellow;
+      } else {
+        fill_bottles(true, n);
+        cash -= n;
+        note = "They fill your bottles: " + num(n) + " drink" + (n == 1 ? "" : "s") +
+               " for $" + num(n) + ".";
+        note_col = c_ltgreen;
+      }
+      continue;
+    }
     if (ch >= 'a' && ch < 'a' + (int)std::min((int)stock.size(), 26)) {
       const Ware &wr = WARES[stock[ch - 'a']];
       int p = ware_price(wr, ft) * markup / 100;
@@ -601,6 +629,7 @@ void Game::outfitter_menu(int s)
         continue;
       }
       Item it(ITEM_TYPES.lookup_name(wr.item));
+      it.prep_for_generation();          // water comes in its bottle
       if (!player->add_item(it)) {
         note = "You've no room to carry that.";
         note_col = c_yellow;
@@ -649,4 +678,39 @@ std::string Game::price_rumour(Point here)
     }
   }
   return "";
+}
+
+// Snakeskin: room for water in the bottles you carry (empty ones, or ones
+// with water in them), in drinks.  fill: pour in up to `most` drinks.
+int Game::fill_bottles(bool fill, int most)
+{
+  Item_type* water = ITEM_TYPES.lookup_name("water");
+  if (!water || !player) return 0;
+  int per = std::max(1, water->volume);
+  int total = 0;
+  for (int i = 0; i < player->inventory.size(); i++) {
+    Item &c = player->inventory[i];
+    if (c.get_item_class() != ITEM_CLASS_CONTAINER) continue;
+    int have = 0;
+    bool only_water = true;
+    for (int k = 0; k < c.contents.size(); k++) {
+      if (c.contents[k].get_name() == "water") have += c.contents[k].charges;
+      else only_water = false;
+    }
+    if (!only_water) continue;
+    int room = c.get_volume_capacity() / per - have;
+    if (room <= 0) continue;
+    if (fill) {
+      int put = std::min(room, most - total);
+      if (put <= 0) break;
+      Item w(water);
+      w.charges = have + put;
+      c.contents.clear();
+      c.contents.push_back(w);
+      total += put;
+    } else {
+      total += room;
+    }
+  }
+  return total;
 }

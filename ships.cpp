@@ -929,8 +929,10 @@ void Game::lugger_hail(int id)
     m << "A merchant lugger out of " << from << " (" << owner << ") comes "
          "alongside, her master grinning.\n\"Short of anything, friend?\"\n\n";
   }
-  m << "  a) 3 bottles of water    $14\n"
-       "  b) 2 bandages            $18\n";
+  int room = fill_bottles(false, 0);
+  m << "  a) 3 bottles of water    $14\n";
+  if (room > 0) m << "  w) fill your bottles     $" << room << "\n";
+  m << "  b) 2 bandages            $18\n";
   if (boat.guns_mg) m << "  c) 50 machine gun rounds $55\n";
   m << "  t) look over her goods\n"
        "  r) rob her\n\n"
@@ -951,7 +953,8 @@ void Game::lugger_hail(int id)
     erase();
     return;
   }
-  int cost = (ch == 'a') ? 14 : (ch == 'b') ? 18 : (ch == 'c' && boat.guns_mg) ? 55 : 0;
+  int cost = (ch == 'a') ? 14 : (ch == 'b') ? 18 : (ch == 'c' && boat.guns_mg) ? 55 :
+             (ch == 'w' && room > 0) ? room : 0;
   if (cost == 0) {
     add_msg("The lugger stands off.");
     return;
@@ -961,7 +964,9 @@ void Game::lugger_hail(int id)
     return;
   }
   cash -= cost;
-  if (ch == 'c') {
+  if (ch == 'w') {
+    fill_bottles(true, room);
+  } else if (ch == 'c') {
     boat.mg_ammo += 50;
   } else {
     Item_type* t = ITEM_TYPES.lookup_name(ch == 'a' ? "water" : "bandages");

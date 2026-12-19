@@ -567,6 +567,12 @@ bool Game::save_game()
     }
     out << "\n";
   }
+  if (boat.exists && !boat.lockers.empty()) {           // optional: stowed aboard
+    out << "LOCKERS " << boat.lockers.size() << "\n";
+    for (int i = 0; i < boat.lockers.size(); i++) {
+      out << boat.lockers[i].save_data() << "\n";
+    }
+  }
   out << "END\n";
   out.close();
   return true;
@@ -1195,6 +1201,18 @@ bool Game::load_game(std::string world_name)
       int x, y, f;
       in >> x >> y >> f;
       dig_marks[Point(x, y)] = f;
+    }
+  }
+  in >> std::ws;
+  boat.lockers.clear();
+  if (in.peek() == 'L') {                    // optional: LOCKERS
+    std::string lt;
+    int n = 0;
+    in >> lt >> n;
+    for (int i = 0; i < n; i++) {
+      Item it;
+      if (!it.load_data(in)) break;
+      boat.lockers.push_back(it);
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

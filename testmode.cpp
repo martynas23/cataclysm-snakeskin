@@ -659,7 +659,8 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       Entity* e = *it;
       if (!e->is_monster() || e->dead || (crew_ship.count(e->uid) && arg != "any")) continue;
       Monster* m = static_cast<Monster*>(e);
-      if (!m->type || !m->type->genus || m->type->genus->name != "people") continue;
+      bool named = !arg.empty() && arg != "any" && arg != "giver";
+      if (!m->type || !m->type->genus || (!named && m->type->genus->name != "people")) continue;
       if (map->has_flag(TF_WATER, e->pos.x, e->pos.y, e->pos.z)) continue;
       if (arg == "giver" && quest_giver_of(e) < 0) continue;   // {kill:giver}
       if (!arg.empty() && arg != "any" && arg != "giver" && m->type->name != arg) continue;   // {kill:veteran guard}
@@ -1182,6 +1183,7 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if (cmd == "hull" && boat.exists) {
     int to = atoi(arg.c_str());
     if (boat.hull > to) damage_hull(boat.hull - to, "(test)");
+    else boat.hull = to;                       // raise it (past hull_max too)
   }
 // {wxstats:hours}: run the weather forward hour by hour (clock restored
 // after) and log how often each kind came up, by season

@@ -26,6 +26,8 @@ struct Game_message
 };
 
 // Snakeskin: boat classes (see shipyard.cpp)
+#define WORLD_EDGE 3       // Snakeskin: leagues of fog wall round the world's rim
+
 struct Boat_class
 {
   const char* name;
@@ -59,6 +61,8 @@ struct Boat
   int move_cost;   // Action points spent per tile while sailing
   int hold_max;    // Cargo crates the hold can take
   int length;      // tiles, for drawing
+  std::vector<Item> lockers;       // Snakeskin: what you've stowed aboard
+  int locker_room() { return 120 + 40 * hold_max; }   // volume (lockers, hold upgrades)
   std::vector<std::string> deck;   // Snakeskin: part per deck square
                                    // (workshop.cpp); 2 squares per tile
   int mounts;      // gun mounts
@@ -562,6 +566,14 @@ public:
   int  ship_alongside(int max_d);        // ship id, or -1
   bool debug_spawn_ship(int kind);
   int on_ship;                           // the ship whose deck you're standing on, or -1
+  bool wait_clear;                       // Snakeskin: waiting for the weather to clear
+  int grab_uid;                          // a zombie that has hold of you, or -1
+  bool break_grab();                     // false: it holds you this turn
+  Work paused_work;                      // Snakeskin: work broken off, to pick up again
+  Tripoint paused_at;                    // its target, absolute
+  int paused_left;                       // action points it still needed
+  int fill_bottles(bool fill, int most); // market.cpp: water into the bottles you carry
+  bool beyond_world_edge(Tripoint local); // the fog wall round the world
   bool stow_item(Item it);               // into your pack if it fits; no questions
   void ship_hold_menu(int id, int mode);  // 0 search, 1 she sinks after, 2 you take her
   bool step_onto_ship(Tripoint target);  // from your boat, a pier or the shore
@@ -657,6 +669,11 @@ public:
   int sleep_hp;                        // hit points when you lay down
   int have_amount(const std::string &name);
   int best_quality(const std::string &quality, std::string *which = NULL);
+  bool deconstruct_need(Tripoint p, int &minutes, std::string &tool);   // Snakeskin
+  void take_apart(Tripoint p);
+  bool salvage_work();
+  void boat_lockers();                   // helm.cpp: stow things aboard / take them
+  bool stow_aboard(Item it, bool quiet); // into the boat's lockers if there's room
   bool near_station(const std::string &what);
   bool fire_lasts(const Job &job);
   void kill_practice(Monster* mon);

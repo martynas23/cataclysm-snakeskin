@@ -287,6 +287,7 @@ public:
   virtual void attack(Entity* target);
   virtual int  hit_roll(int bonus);
   virtual int  dodge_roll();
+  int footing();     // Snakeskin: 0 firm ground .. 3 floundering (bush, shallows)
 
   virtual void take_damage(Damage_type damtype, int damage, std::string reason,
                            Body_part part = BODY_PART_NULL);

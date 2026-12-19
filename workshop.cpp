@@ -8,6 +8,10 @@
 #include <sstream>
 #include <map>
 #include <algorithm>
+#include "mapgen.h"
+
+void add_counted(std::vector<Item> &items, Item_type* it, int n);       // map.cpp
+void drop_debris(const std::string &spec, std::vector<Item> &items, bool careful);
 
 /* Snakeskin: crafting (&), construction (*) and the boat editor (B).
  *
@@ -582,6 +586,19 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+  if (job.needs == "deconstruct") {
+    int minutes;
+    std::string tool;
+    if (!deconstruct_need(p, minutes, tool)) {
+      why = "There's nothing there to take apart.";
+      return false;
+    }
+    if (!tool.empty()) {
+      why = "You'd need " + tool + " to take that apart.";
+      return false;
+    }
+    return true;
+  }
   if (job.needs == "wood_furniture") {
     std::string f = t->furniture.is_real() ? t->furniture.get_name() : "";
     if (f != "crate" && f != "tall crate" && f != "table" && f != "wood chair" &&
@@ -734,11 +751,17 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
   int cat = last_cat.count(title) ? last_cat[title] : 0;
   if (cat >= (int)cats.size()) cat = 0;
   bool ready_only = false;
+  std::string filter;                    // Snakeskin: / searches by name
   while (true) {
     std::vector<int> shown;
     for (int i = 0; i < jobs.size(); i++) {
-      if (cat != 0 && jobs[i].category != cats[cat]) continue;
+      if (cat != 0 && filter.empty() && jobs[i].category != cats[cat]) continue;
       if (ready_only && !job_ready(jobs[i], NULL)) continue;
+      if (!filter.empty()) {
+        std::string n = jobs[i].name + " " + jobs[i].result + " " + jobs[i].category;
+        for (size_t c = 0; c < n.size(); c++) n[c] = tolower(n[c]);
+        if (n.find(filter) == std::string::npos) continue;
+      }
       shown.push_back(i);
     }
     if (sel >= (int)shown.size()) sel = std::max(0, (int)shown.size() - 1);
@@ -754,6 +777,9 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
     }
     if (ready_only) {
       w.putstr_n(1, 1, c_ltgreen, c_black, 30, "%s", "(only what you can do now)");
+    }
+    if (!filter.empty()) {
+      w.putstr_n(ready_only ? 28 : 1, 1, c_yellow, c_black, 38, "search: %s", filter.c_str());
     }
     if (sel < top) top = sel;
     if (sel >= top + rows) top = sel - rows + 1;
@@ -796,6 +822,7 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "tree" ? "on a tree" :
                          j.needs == "wood_wall" ? "on a wooden wall or fence" :
                          j.needs == "wood_furniture" ? "on wooden furniture" :
+                         j.needs == "deconstruct" ? "on a wall, fence, fitting or furniture" :
                          j.needs == "appliance" ? "on a fridge or machine" :
                          j.needs == "shallows" ? "in shallow water" :
                          j.needs == "window_frame" ? "in a window frame" :
@@ -817,6 +844,7 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "dig_up_rock" ? "on rock, in the caves" :
                                                        "on open ground";
         std::string res = j.needs == "raft" ? "a raft of your own" :
+                          j.needs == "deconstruct" ? "what it was made of" :
                           !j.terrain.empty() ? j.terrain :
                           !j.furniture.empty() ? j.furniture : "cleared";
         w.putstr_n(x, y++, c_ltgray, c_black, wd, "Where: %s   Leaves: %s",
@@ -866,9 +894,21 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
     }
     w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s",
                "up/down: choose   left/right or Tab: category   r: only what you can do"
-               "   Enter: do it   Esc: back   (materials: your pack or the ground beside you)");
+               "   /: search   Enter: do it   Esc: back");
     w.refresh();
     long ch = input();
+    if (ch == '/') {
+      std::string f = string_input_popup("Search for:");
+      for (size_t c = 0; c < f.size(); c++) f[c] = tolower(f[c]);
+      filter = f;
+      sel = top = 0;
+      continue;
+    }
+    if (ch == KEY_ESC && !filter.empty()) {    // Esc clears the search first
+      filter = "";
+      sel = top = 0;
+      continue;
+    }
     if (ch == KEY_ESC || ch == 'q') return -1;
     if (ch == '\n' && !shown.empty()) return shown[sel];
     if (ch == 'r') {
@@ -905,8 +945,18 @@ void Game::start_work(int kind, int index, Tripoint target, int cell,
   work.what = what;
   int speed = std::max(10, player->get_speed());
   extern bool SCRIPT_QUICK_WORK;     // testmode.cpp {quickwork:1}
-  player->set_activity(PLAYER_ACTIVITY_WORK, SCRIPT_QUICK_WORK ? 1 :
-                       MINUTES(minutes) * 100 * 100 / speed);
+  int full = MINUTES(minutes) * 100 * 100 / speed;
+// Snakeskin: the same job, broken off earlier, goes on from where it stopped
+  if (paused_left > 0 && paused_left < full && paused_work.kind == kind &&
+      paused_work.index == index && paused_work.cell == cell &&
+      paused_work.part == part && paused_at == to_absolute(target)) {
+    player->set_activity(PLAYER_ACTIVITY_WORK, SCRIPT_QUICK_WORK ? 1 : paused_left);
+    int left = std::max(1, (int)((long long)minutes * paused_left / full));
+    add_msg("You go back to %s. (%d of %d minutes left)", what.c_str(), left, minutes);
+    return;
+  }
+  paused_left = 0;
+  player->set_activity(PLAYER_ACTIVITY_WORK, SCRIPT_QUICK_WORK ? 1 : full);
   add_msg(kind == WORK_BUILD ? "You set to work: %s. (%d minutes)" :
                                "You start %s. (%d minutes)", what.c_str(), minutes);
 }
@@ -990,6 +1040,16 @@ void Game::construction_menu()
   std::string why;
   if (!site_ok(j, p, why)) {
     add_msg("%s", why.c_str());
+    return;
+  }
+  if (j.needs == "deconstruct") {
+    int minutes = j.minutes;
+    std::string tool;
+    deconstruct_need(p, minutes, tool);
+    Tile* tt = map->get_tile(p);
+    std::string what = (tt && tt->furniture.is_real()) ? tt->furniture.get_name() :
+                       (tt && tt->terrain) ? tt->terrain->name : std::string("thing");
+    start_work(WORK_BUILD, i, p, -1, "", minutes, "taking apart the " + what);
     return;
   }
   start_work(WORK_BUILD, i, p, -1, "", j.minutes, j.name);
@@ -1095,14 +1155,27 @@ void Game::finish_work()
       if (ft && t) t->add_furniture(ft, get_furniture_uid());
     }
     if (j.needs == "wood_furniture") {
+// Snakeskin: what it was made of, all of it (smashing gives only a part)
+      Furniture* f = map->furniture_at(work.target);
+      if (f && f->type && f->type->components) {
+        std::vector<Item> got;
+        Item_group* g = f->type->components;
+        for (int k = 0; k < g->item_types.size(); k++) {
+          add_counted(got, g->item_types[k].item, g->item_types[k].number);
+        }
+        for (int k = 0; k < got.size(); k++) map->add_item(got[k], work.target);
+      }
       map->clear_furniture(work.target);
     }
-    for (int k = 0; k < j.yields.size(); k++) {
-      Item_type* type = ITEM_TYPES.lookup_name(j.yields[k].first);
-      for (int n = 0; type && n < j.yields[k].second; n++) {
-        Item it(type);
-        map->add_item(it, work.target);
+    if (j.needs == "deconstruct") {
+      take_apart(work.target);
+    }
+    {
+      std::vector<Item> got;
+      for (int k = 0; k < j.yields.size(); k++) {
+        add_counted(got, ITEM_TYPES.lookup_name(j.yields[k].first), j.yields[k].second);
       }
+      for (int k = 0; k < got.size(); k++) map->add_item(got[k], work.target);
     }
     if (!j.terrain.empty() || !j.furniture.empty()) {
       Tripoint a = to_absolute(work.target);
@@ -1808,9 +1881,15 @@ bool Game::danger_near(int range, const char* doing)
 void Game::wait_menu()
 {
   draw_all();
-  long ch = popup_getkey("Wait how long?\n\n  a) 30 minutes\n  b) an hour\n"
-                         "  c) three hours\n  d) until dark\n  e) until morning\n\n"
-                         "  any other key: never mind");
+  int wn = weather_now();
+  bool foul = (wn == WEATHER_FOG || wn == WEATHER_DRIZZLE || wn == WEATHER_RAIN ||
+               wn == WEATHER_THUNDER || wn == WEATHER_SNOW || wn == WEATHER_BLIZZARD);
+  std::string menu = "Wait how long?\n\n  a) 30 minutes\n  b) an hour\n"
+                     "  c) three hours\n  d) until dark\n  e) until morning\n";
+  if (foul) menu += "  f) until the weather clears\n";
+  menu += "\n  any other key: never mind";
+  long ch = popup_getkey("%s", menu.c_str());
+  wait_clear = false;
   int minutes = 0;
   int hour = time.get_hour(), minute = time.get_minute();
   int now = hour * 60 + minute;
@@ -1819,6 +1898,7 @@ void Game::wait_menu()
   else if (ch == 'c') minutes = 180;
   else if (ch == 'd') minutes = ((20 * 60) - now + 24 * 60) % (24 * 60);
   else if (ch == 'e') minutes = ((6 * 60) - now + 24 * 60) % (24 * 60);
+  else if (ch == 'f' && foul) { minutes = 24 * 60; wait_clear = true; }
   else return;
   if (minutes <= 0) minutes = 30;
   if (danger_near(12, "waiting")) return;
@@ -2185,6 +2265,16 @@ std::string Game::test_build(std::string name, Tripoint p)
 }
 
 // Snakeskin: timed work that digs their ground at the surface (witnessed)
+// Snakeskin: pulling apart something built (not felling trees or clearing brush)
+bool Game::salvage_work()
+{
+  ensure_jobs();
+  if (work.index < 0 || work.index >= CONSTRUCTIONS.size()) return false;
+  const Job &j = CONSTRUCTIONS[work.index];
+  return j.category == "salvage" && j.needs != "tree" && j.needs != "brush" &&
+         j.needs != "boulder" && j.needs != "rubble";
+}
+
 bool Game::digging_work()
 {
   ensure_jobs();
@@ -2241,4 +2331,84 @@ void Game::dig_marks_tick()
     }
     dig_marks.erase(it++);
   }
+}
+
+// Snakeskin: taking things apart (construction "take something apart").
+// What's on the square: furniture first, then built terrain with debris.
+// Trees, brush and boulders have their own jobs.  minutes: how long; tool:
+// empty if you have what it takes, else what's missing ("a hammer or...").
+bool Game::deconstruct_need(Tripoint p, int &minutes, std::string &tool)
+{
+  Tile* t = map->get_tile(p);
+  tool = "";
+  if (!t) return false;
+  std::string made;
+  if (t->furniture.is_real() && t->furniture.type) {
+    Item_group* g = t->furniture.type->components;
+    if (!g || g->item_types.empty()) return false;
+    for (int k = 0; k < g->item_types.size(); k++) {
+      if (g->item_types[k].item) made += g->item_types[k].item->name + " ";
+    }
+    minutes = 20;
+  } else {
+    if (!t->terrain || t->terrain->debris.empty()) return false;
+    const std::string &n = t->terrain->name;
+    if (n.find("tree") != std::string::npos || n == "underbrush" || n == "hedge" ||
+        n == "stump" || n == "boulder" || n == "timber prop") {
+      return false;
+    }
+    made = t->terrain->debris;
+    minutes = 30;
+  }
+  bool metal = made.find("scrap metal") != std::string::npos ||
+               made.find("metal pole") != std::string::npos;
+  bool stone = made.find("rock") != std::string::npos;
+  bool wood = made.find("plank") != std::string::npos ||
+              made.find("chunk of wood") != std::string::npos ||
+              made.find("log") != std::string::npos || made.find("dowel") != std::string::npos;
+  if (metal) {
+    minutes += 15;
+    if (best_quality("wrenching") < 1 && best_quality("screwing") < 1 &&
+        best_quality("sawing") < 2) {
+      tool = "a wrench or a screwdriver";
+    }
+  } else if (stone) {
+    minutes += 30;
+    if (best_quality("hammering") < 2 && best_quality("mining") < 1) {
+      tool = "a hammer or a pick";
+    }
+  } else if (wood) {
+    if (best_quality("hammering") < 1 && best_quality("prying") < 1) {
+      tool = "a hammer or a prying tool";
+    }
+  } else if (best_quality("cutting") < 1) {
+    tool = "a blade";
+  }
+  if (made.find("log") != std::string::npos && !metal) minutes += 20;
+  return true;
+}
+
+void Game::take_apart(Tripoint p)
+{
+  Tile* t = map->get_tile(p);
+  if (!t) return;
+  std::vector<Item> got;
+  std::string what = map->get_name(p);
+  if (t->furniture.is_real() && t->furniture.type) {
+    Item_group* g = t->furniture.type->components;
+    for (int k = 0; g && k < g->item_types.size(); k++) {
+      add_counted(got, g->item_types[k].item, g->item_types[k].number);
+    }
+    map->clear_furniture(p);
+  } else if (t->terrain) {
+    drop_debris(t->terrain->debris, got, true);
+    std::string res = t->terrain->destroy_result;
+    if (res == "rubble" || res.empty()) {
+      res = map->has_flag(TF_INDOORS, p) ? "floor" : "dirt";
+    }
+    Terrain* ter = TERRAIN.lookup_name(res);
+    if (ter) t->set_terrain(ter);
+  }
+  for (int k = 0; k < got.size(); k++) map->add_item(got[k], p);
+  (void)what;
 }

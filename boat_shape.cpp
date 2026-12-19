@@ -116,6 +116,10 @@ bool Game::footprint_ok(Tripoint deck, int hx, int hy, bool entities_block,
       if (why) *why = "edge";
       return false;
     }
+    if (beyond_world_edge(p)) {         // Snakeskin: the fog wall
+      if (why) *why = "world edge";
+      return false;
+    }
     if (!map->has_flag(TF_WATER, p)) {
       if (why) *why = "land";
       return false;
@@ -343,4 +347,14 @@ int Game::footprint_reefs(Tripoint deck, int hx, int hy)
     if (map->get_name(t[i]) == "reef") n++;
   }
   return n;
+}
+
+// Snakeskin: the world ends in a wall of fog and breakers WORLD_EDGE leagues
+// in from the chart's edge.  Nothing gets past it: not a boat, not a swimmer.
+bool Game::beyond_world_edge(Tripoint local)
+{
+  if (!map) return false;
+  Tripoint a = to_absolute(local);
+  const int lo = WORLD_EDGE * SUBMAP_SIZE, hi = (WORLDMAP_SIZE - WORLD_EDGE) * SUBMAP_SIZE;
+  return a.x < lo || a.y < lo || a.x >= hi || a.y >= hi;
 }

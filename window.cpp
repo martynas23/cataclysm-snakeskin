@@ -629,6 +629,53 @@ long popup_getkey(const char *mes, ...)
  return deliberate_key();
 }
 
+// Snakeskin: a yes/no question with Yes and No to choose between (left/right
+// or Tab, Enter), y or n straight away; Esc or any other key is no.
+// deliberate: drop held-down keys first (see deliberate_key).
+bool yn_select(const std::string &text, bool deliberate)
+{
+ if (SCRIPT_MODE) script_note("[query_yn] " + text);
+ std::vector<std::string> lines;
+ size_t start = 0;
+ while (true) {
+  size_t nl = text.find('\n', start);
+  lines.push_back(text.substr(start, nl == std::string::npos ? std::string::npos : nl - start));
+  if (nl == std::string::npos) break;
+  start = nl + 1;
+ }
+ if (lines.size() > 30) lines.resize(30);
+ int width = 24;
+ for (int i = 0; i < lines.size(); i++) {
+  width = std::max(width, (int)lines[i].size() + 4);
+ }
+ width = std::min(width, TERM_COLS);
+ int height = lines.size() + 4;
+ Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height);
+ bool yes = false;
+ bool first = true;
+ while (true) {
+  w.clear();
+  w.outline();
+  for (int i = 0; i < lines.size(); i++) {
+   w.putstr_raw(2, 1 + i, c_white, c_black, lines[i]);
+  }
+  int bx = (width - 16) / 2, by = height - 2;
+  w.putstr_raw(bx, by, yes ? c_black : c_ltgray, yes ? c_ltgreen : c_black, " Yes ");
+  w.putstr_raw(bx + 10, by, !yes ? c_black : c_ltgray, !yes ? c_ltred : c_black, " No ");
+  w.refresh();
+  long ch = (first && deliberate) ? deliberate_key() : getch();
+  first = false;
+  if (ch == ERR) continue;
+  if (ch == 'y' || ch == 'Y') return true;
+  if (ch == '\n' || ch == '\r') return yes;
+  if (ch == KEY_LEFT || ch == KEY_RIGHT || ch == '\t' || ch == KEY_UP || ch == KEY_DOWN) {
+   yes = !yes;
+   continue;
+  }
+  return false;               // n, Esc, anything else
+ }
+}
+
 bool query_yn(const char *mes, ...)
 {
  va_list ap;
@@ -636,8 +683,8 @@ bool query_yn(const char *mes, ...)
  char buff[8192];
  vsprintf(buff, mes, ap);
  va_end(ap);
+ return yn_select(buff, true);
  std::string tmp = buff;
- if (SCRIPT_MODE) script_note("[query_yn] " + tmp);
  int width = 0;
  int height = 2;
  size_t pos = tmp.find('\n');

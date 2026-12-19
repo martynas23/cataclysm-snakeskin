@@ -187,6 +187,7 @@ int DROP_FIRED = -1;     // the dead one's rounds used; -1: not armed
 const char* npc_ammo_for(const std::string &gun)
 {
   if (gun == "FN FAL") return "7.62 NATO";
+  if (gun == "AK-47") return "7.62x39mm";
   if (gun == "Ruger Mini-14") return "5.56 NATO";
   if (gun == "Remington 870" || gun == "2-barreled shotgun") return "00 shot";
   if (gun == "Ruger 10/22") return ".22 LR";
@@ -336,7 +337,7 @@ void Monster::drop_loot()
                        { "bundle of money", 30 }, { "bandages", 20 } };
     drop_from(l, sizeof(l) / sizeof(l[0]), pos);
     if (n == "bandit rifleman") {
-      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO incendiary", 10 }, { "plate carrier", 3 },
+      const Loot r[] = { { "AK-47", 30 }, { "7.62x39mm", 12 }, { "plate carrier", 3 },
                          { "combat boots", 8 } };
       drop_from(r, sizeof(r) / sizeof(r[0]), pos);
     }

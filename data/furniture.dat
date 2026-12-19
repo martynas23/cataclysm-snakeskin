@@ -214,7 +214,7 @@ name: crate
     armor: pierce 1d6
     armor: cut 1
   done
-  Components: c:12 wood plank
+  Components: c:4 wood plank
   Flags: flammable opaque
 done
 
@@ -231,7 +231,7 @@ name: tall crate
     armor: pierce 1d6
     armor: cut 1
   done
-  Components: c:12 wood plank
+  Components: c:6 wood plank
   Flags: flammable opaque
 done
 

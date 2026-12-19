@@ -1554,6 +1554,56 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Test commands: `{photo:name}` takes one and screenshots it, `{face:dx,dy}`, `{mon:name,dx,dy}`
   spawns a creature, `{weather:n}` (0-7, 6000 turns), `{clock:h}` runs the clock to that hour.
 
+### 6.30 Playtest fixes, 2026-12-19
+- World edge: `WORLD_EDGE` 3 (game.h). `Game::beyond_world_edge(local)` (boat_shape.cpp):
+  absolute tile within 3 leagues of the rim. `footprint_ok` refuses it (why "world edge"; no hull
+  damage: "A wall of fog stands across her bow..."), `player_move` refuses walking/swimming
+  into it. Tiles pass 4d draws a fog bank ramping up over the last 16 tiles. Before, sailing off
+  the chart hit `load_area_centered_on(-1, y)` (debugmsg, map stuck).
+- Counted items (nails, ammo) from debris, furniture components and construction yields go
+  through `add_counted` (map.cpp): one box holding n, not n boxes of 100 ("500 nails from a
+  chair"). Smashed furniture gives a third to a half of its components; crate 4 planks, tall
+  crate 6 (were 12). `drop_debris(spec, items, careful)`: careful = the most (nails x3).
+- Construction `take something apart` (salvage, `needs: deconstruct`): any furniture with
+  components or terrain with debris (not trees/brush/boulders/props). `deconstruct_need` picks
+  tool and time by material (wood: hammering 1 or prying 1; metal: wrenching/screwing; stone:
+  hammering 2 or mining); `take_apart` gives everything and leaves the destroy result (rubble ->
+  dirt / floor). `break up wooden furniture` now gives the piece's components + 6 nails.
+  Salvage work (not trees/brush/boulders/rubble) on their property is witness-checked every
+  turn (`salvage_work`).
+- Work resumes: `paused_work/paused_at/paused_left` track an interrupted WORK activity;
+  `start_work` with the same kind/index/cell/part/target continues ("You go back to X (n of m
+  minutes left)").
+- Wait menu `f) until the weather clears` (only in foul weather; `wait_clear`).
+- Yes/No: `yn_select` (window.cpp) - a box with Yes/No (arrows/Tab + Enter; y; anything else
+  no). `query_yn` and `msg_query_yn` both use it (msg variant has no held-key delay). Start
+  menu has a highlight bar (up/down/j/k, Enter).
+- Pickup (`pickup_items`): identical items group ("3x log"); letter toggles the lot, digits
+  first take that many ("1a"), `,` all/none, letters a-z then A-Z. The list message was removed
+  (Player::add_item already says "You pick up X").
+- Craft/construct menus: `/` searches names (category ignored while searching; Esc clears).
+- Boat lockers: `Boat::lockers` (items), room `locker_room()` = 120 + 40 x hold_max volume
+  (cargo lockers and hold upgrades raise it). `e` aboard with nothing to hook / no derelict, or
+  `e` on your hull from ashore -> `boat_lockers()` (helm.cpp); `d` aboard stows (crates of cargo
+  still go to the deck tile). Saved as optional `LOCKERS n` + item save_data blocks before END.
+  Stored fleet boats keep lockers in memory only (not saved).
+- Diagonal hulls (`draw_vessel`, `proc`): one planked shape with a pointed bow and gunwale,
+  own shadow, instead of a staircase of deck tiles; lockers always (all fittings at a diagonal)
+  drawn at 3/4 size.
+- Ship decks: standing on a ship's hull with `on_ship` unset (she came up under you) now sets
+  it on the next move; `H` there says "She isn't yours to sail."
+- Water: outfitter sells "bottle of water" (prepped into its plastic bottle; was loose `water`,
+  $6 base) and `+` fills your bottles at $1 a drink (`Game::fill_bottles`, market.cpp); lugger
+  hail has `w) fill your bottles`.
+- AK-47 (7.62x39, 30 rds) and `7.62x39mm` ammo; bandit riflemen drop them (was FN FAL), bandit
+  outfitters sell them, FN FAL is military only. Tiles `ak47`.
+- Melee footing (`Entity::footing`, move cost of the square: <=120 0, <200 1, <300 2, else 3):
+  attacker to-hit minus footing and damage x(1 - 0.2 x footing); defender's dodge roll minus
+  footing. Zombie genus: hp 6d6+70, speed 95, accuracy 13, bash 15, bite pierce 17. A zombie's
+  damaging hit grabs you 1 in 3 (`grab_uid`); stepping away needs `break_grab` (35% + 8%/Str
+  over 8 + 4%/Unarmed, 15-90), a failed try costs the turn. Mainland horde types unchanged.
+- Test commands: `{hull:n}` now also raises the hull; `{kill:name}` takes any genus when named.
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;

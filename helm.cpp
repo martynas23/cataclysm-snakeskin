@@ -468,7 +468,9 @@ void Game::boat_lockers()
   std::string note;
   nc_color note_col = c_ltgray;
   const std::string UP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", LO = "abcdefghijklmnopqrstuvwxyz";
+  Row_picker pick;
   while (true) {
+    pick.begin();
     Window w(0, 0, TERM_COLS, TERM_ROWS);
     w.clear();
     std::string title = "THE " + boat.name + "'S LOCKERS";
@@ -486,6 +488,7 @@ void Game::boat_lockers()
     for (int i = 0; i < boat.lockers.size() && i < 26 && 4 + i < TERM_ROWS - 3; i++) {
       w.putstr_n(1, 4 + i, c_ltgray, c_black, half - 3, "%c) %s", UP[i],
                  boat.lockers[i].get_name_full().c_str());
+      pick.add(1, 4 + i, half - 3, UP[i], std::string(1, UP[i]) + ") " + boat.lockers[i].get_name_full());
     }
     std::vector<int> pack;
     for (int i = 0; i < player->inventory.size(); i++) {
@@ -496,14 +499,20 @@ void Game::boat_lockers()
     for (int k = 0; k < pack.size() && k < 26 && 4 + k < TERM_ROWS - 3; k++) {
       w.putstr_n(half + 1, 4 + k, c_ltgray, c_black, half - 3, "%c) %s", LO[k],
                  player->inventory[pack[k]].get_name_full().c_str());
+      pick.add(half + 1, 4 + k, half - 3, LO[k],
+               std::string(1, LO[k]) + ") " + player->inventory[pack[k]].get_name_full());
     }
     if (!note.empty()) w.putstr_raw(1, TERM_ROWS - 3, note_col, c_black, note);
     w.putstr_raw(1, TERM_ROWS - 1, c_dkgray, c_black,
-                 "a-z: stow   A-Z: take   ,: take everything that fits   Esc: done");
+                 "a-z: stow   A-Z: take   ,: take everything that fits   arrows+Enter   Esc: done");
+    pick.draw(w);
     w.refresh();
     long ch = input();
+    if (ch == '\n' && pick.rows.empty()) break;
+    ch = pick.key(ch);
+    if (ch == 0) continue;
     note = "";
-    if (ch == KEY_ESC || ch == 'q' || ch == '\n') break;
+    if (ch == KEY_ESC || ch == 'q') break;
     size_t lo = (ch >= 0 && ch < 256) ? LO.find((char)ch) : std::string::npos;
     size_t up = (ch >= 0 && ch < 256) ? UP.find((char)ch) : std::string::npos;
     if (lo != std::string::npos && lo < pack.size()) {

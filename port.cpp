@@ -296,6 +296,7 @@ void Game::port_menu(int s)
   Window w(0, 0, TERM_COLS, TERM_ROWS);
   std::string note;
   nc_color note_col = c_ltgray;
+  Row_picker pick;
 
   while (true) {
     Hist_settlement &set = h.settlements[s];
@@ -312,6 +313,7 @@ void Game::port_menu(int s)
     std::vector<Contract> &offers = boards[s].offers;
 
     w.clear();
+    pick.begin();
     put(w, 1, 0, fac.color, set.name + (lair ? ", a bandit lair" : " harbor"));
     int dead = island_zombies(set.island);    // Snakeskin: the dead really there
     put(w, 1, 1, c_ltgray, "Held by " + fac.name + " (" +
@@ -374,6 +376,7 @@ void Game::port_menu(int s)
             crates_of(c.crates, c.cargo) + " to " + d.name + " (" +
             h.islands[d.island].name + ")";
           w.putstr_n(3, y, c_ltgray, c_black, 70, "%s", line.c_str());
+          pick.add(3, y, 70, OFFER_KEYS[i], line);
           put(w, 75, y, c_ltgray, num(dist) + " lg " +
               direction_to(set.pos, d.pos));
           put(w, 87, y++, c_green, "$" + num(c.pay) + ", " +
@@ -412,6 +415,7 @@ void Game::port_menu(int s)
         } else {
           line += ", due in " + turns_text(c.deadline - time.get_turn());
         }
+        if (i < 9) pick.add(3, y, std::min(90, (int)line.size()), '1' + i, line);
         put(w, 3, y++, col, line);
       }
     }
@@ -457,9 +461,11 @@ void Game::port_menu(int s)
     }
     put(w, 1, 23, c_dkgray, keys);
     put(w, 1, 24, c_dkgray, keys2);
+    pick.draw(w);
     w.refresh();
 
-    long ch = input();
+    long ch = pick.key(input());
+    if (ch == 0) continue;
     note = "";
     if (ch == KEY_ESC || ch == 'q') {
       return;

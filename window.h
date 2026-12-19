@@ -112,4 +112,20 @@ class Window
 
 extern std::list<Window*> WINDOWLIST;
 
+// Snakeskin: a highlight bar over a screen's lettered rows.  Each pass of a
+// menu's loop: begin(), add() each row as it's drawn, draw() before refresh;
+// then key(ch) on the input: arrows move the bar (returns 0: just redraw),
+// Enter gives that row's own key, anything else comes back unchanged.
+struct Row_picker
+{
+  struct Row { int x, y, w; long key; std::string text; };
+  std::vector<Row> rows;
+  int sel;
+  Row_picker() : sel(0) { }
+  void begin() { rows.clear(); }
+  void add(int x, int y, int w, long key, const std::string &text);
+  void draw(Window &win);
+  long key(long ch);
+};
+
 #endif

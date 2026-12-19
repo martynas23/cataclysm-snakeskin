@@ -3402,7 +3402,23 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
       }
     }
   }
-  ret.push_back(where + what);
+// Snakeskin: how hard the going is (and what it does to a fight there)
+  {
+    int mc = map->move_cost(pos);
+    std::string go;
+    if (mc <= 0) go = "<c=dkgray>impassable<c=/>";
+    else {
+      int pct = mc;
+      nc_color c = mc <= 100 ? c_ltgreen : mc < 200 ? c_yellow : mc < 300 ? c_ltred : c_red;
+      go = "<c=dkgray>movement cost<c=/> <c=" + color_tag(c) + ">" + std::to_string(pct) + "%<c=/>";
+      int foot = mc <= 120 ? 0 : mc < 200 ? 1 : mc < 300 ? 2 : 3;
+      if (foot > 0) {
+        go += "<c=dkgray>, poor footing (-" + std::to_string(foot) + " to fight)<c=/>";
+      }
+    }
+    ret.push_back(where + what);
+    ret.push_back(go);
+  }
   Entity* ent = entities.entity_at(pos);
   if (ent && ent->is_player()) {
     ret.push_back("That's you.");

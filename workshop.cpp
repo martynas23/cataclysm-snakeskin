@@ -798,8 +798,13 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
         if (cn.size() < 10) cn += std::string(10 - cn.size(), ' ');
         label = cn.substr(0, 10) + " " + label;
       }
-      w.putstr_n(1, 3 + r - top, col, c_black, list_w - 2, "%s%s",
-                 r == sel ? "> " : "  ", label.c_str());
+      if (r == sel) {                   // Snakeskin: a highlight bar
+        std::string t = "> " + label;
+        t.resize(std::max(0, list_w - 2), ' ');
+        w.putstr_raw(1, 3 + r - top, c_black, ready ? c_ltgreen : c_ltgray, t);
+      } else {
+        w.putstr_n(1, 3 + r - top, col, c_black, list_w - 2, "%s%s", "  ", label.c_str());
+      }
     }
     for (int y = 1; y < TERM_ROWS - 1; y++) {
       w.putch(list_w, y, c_dkgray, c_black, LINE_XOXO);
@@ -930,8 +935,9 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
       last_cat[title] = cat;
       continue;
     }
-    if (ch == KEY_DOWN || p.y == 1) sel = std::min((int)shown.size() - 1, sel + 1);
-    if (ch == KEY_UP || p.y == -1) sel = std::max(0, sel - 1);
+    int n = shown.size();               // Snakeskin: the ends wrap round
+    if (n > 0 && (ch == KEY_DOWN || p.y == 1)) sel = (sel + 1) % n;
+    if (n > 0 && (ch == KEY_UP || p.y == -1)) sel = (sel + n - 1) % n;
   }
 }
 

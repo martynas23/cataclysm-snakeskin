@@ -586,6 +586,32 @@ int int_input_popup(const char *mes, ...)
  return retnum;
 }
 
+// Snakeskin: lines shaped "  a) something" are choices: up/down moves a
+// highlight over them and Enter picks it (the key is returned as if typed).
+// Letters still answer straight away; a popup without such lines is as it was.
+static std::string strip_colour_tags(const std::string &s)
+{
+ std::string out;
+ for (size_t i = 0; i < s.size(); i++) {
+  if (s[i] == '<' && i + 2 < s.size() && s[i + 1] == 'c' && s[i + 2] == '=') {
+   size_t e = s.find('>', i);
+   if (e != std::string::npos) { i = e; continue; }
+  }
+  out += s[i];
+ }
+ return out;
+}
+
+static long option_key(const std::string &line)
+{
+ std::string t = strip_colour_tags(line);
+ size_t k = t.find_first_not_of(' ');
+ if (k == std::string::npos || k + 2 >= t.size()) return 0;
+ unsigned char c = t[k];
+ if (c <= ' ' || c == '(' || t[k + 1] != ')' || t[k + 2] != ' ') return 0;
+ return c;
+}
+
 long popup_getkey(const char *mes, ...)
 {
  va_list ap;
@@ -595,38 +621,53 @@ long popup_getkey(const char *mes, ...)
  va_end(ap);
  std::string tmp = buff;
  if (SCRIPT_MODE) script_note("[popup_getkey] " + tmp);
+ std::vector<std::string> lines;
+ size_t start = 0;
+ while (true) {
+  size_t nl = tmp.find('\n', start);
+  lines.push_back(tmp.substr(start, nl == std::string::npos ? std::string::npos : nl - start));
+  if (nl == std::string::npos) break;
+  start = nl + 1;
+ }
  int width = 0;
- int height = 2;
- size_t pos = tmp.find('\n');
- while (pos != std::string::npos) {
-  height++;
-  if (pos > width)
-   width = pos;
-  tmp = tmp.substr(pos + 1);
-  pos = tmp.find('\n');
+ for (int i = 0; i < lines.size(); i++) {
+  width = std::max(width, (int)strip_colour_tags(lines[i]).size());
  }
- if (width == 0 || tmp.length() > width)
-  width = tmp.length();
  width += 2;
- if (height > 25)
-  height = 25;
- Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
- w.outline();
- tmp = buff;
- pos = tmp.find('\n');
- int line_num = 0;
- while (pos != std::string::npos) {
-  std::string line = tmp.substr(0, pos);
-  line_num++;
-  w.putstr(1, line_num, c_white, c_black, line);
-  tmp = tmp.substr(pos + 1);
-  pos = tmp.find('\n');
+ int height = std::min(25, (int)lines.size() + 1);
+ int shown = height - 1;
+ std::vector<int> opt_line;
+ std::vector<long> opt_key;
+ for (int i = 0; i < lines.size() && i < shown; i++) {
+  long k = option_key(lines[i]);
+  if (k) { opt_line.push_back(i); opt_key.push_back(k); }
  }
- line_num++;
- w.putstr(1, line_num, c_white, c_black, std::string(tmp));
- 
- w.refresh();
- return deliberate_key();
+ Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
+ int sel = 0;
+ bool first = true;
+ while (true) {
+  w.clear();
+  w.outline();
+  for (int i = 0; i < lines.size() && i < shown; i++) {
+   bool hi = !opt_line.empty() && opt_line[sel] == i;
+   if (hi) {
+    std::string t = strip_colour_tags(lines[i]);
+    t.resize(std::max(0, width - 2), ' ');
+    w.putstr_raw(1, 1 + i, c_black, c_ltgray, t);
+   } else {
+    w.putstr(1, 1 + i, c_white, c_black, lines[i]);
+   }
+  }
+  w.refresh();
+  long ch = first ? deliberate_key() : getch();
+  first = false;
+  if (ch == ERR) continue;
+  if (opt_line.empty()) return ch;
+  if (ch == KEY_UP) { sel = (sel + opt_line.size() - 1) % opt_line.size(); continue; }
+  if (ch == KEY_DOWN) { sel = (sel + 1) % opt_line.size(); continue; }
+  if (ch == '\n' || ch == '\r') return opt_key[sel];
+  return ch;
+ }
 }
 
 // Snakeskin: a yes/no question with Yes and No to choose between (left/right
@@ -736,14 +777,20 @@ int menu_vec(const char *mes, std::vector<std::string> options)
  w.outline();
  w.putstr(1, 1, c_white, c_black, title);
  
- for (int i = 0; i < options.size(); i++)
-  w.putstr(1, i + 2, c_white, c_black, "%c: %s", 'a' + i, options[i].c_str());
- long ch;
- w.refresh();
- do
-  ch = getch();
- while (ch < 'a' || ch >= 'a' + options.size());
- return (ch - 'a');
+ int sel = 0;              // Snakeskin: up/down and Enter as well as the letters
+ while (true) {
+  for (int i = 0; i < options.size(); i++) {
+   std::string line = std::string(1, char('a' + i)) + ": " + options[i];
+   line.resize(std::max(0, width - 2), ' ');
+   w.putstr_raw(1, i + 2, i == sel ? c_black : c_white, i == sel ? c_ltgray : c_black, line);
+  }
+  w.refresh();
+  long ch = getch();
+  if (ch == KEY_UP) { sel = (sel + options.size() - 1) % options.size(); continue; }
+  if (ch == KEY_DOWN) { sel = (sel + 1) % options.size(); continue; }
+  if (ch == '\n' || ch == '\r') return sel;
+  if (ch >= 'a' && ch < 'a' + (long)options.size()) return (ch - 'a');
+ }
 }
 
 int menu(const char *mes, ...)
@@ -1008,4 +1055,45 @@ std::string strip_tags(std::string text)
   }
   ret += text;
   return ret;
+}
+
+void Row_picker::add(int x, int y, int w, long key, const std::string &text)
+{
+  Row r = { x, y, w, key, strip_colour_tags(text) };
+  rows.push_back(r);
+}
+
+void Row_picker::draw(Window &win)
+{
+  if (rows.empty()) return;
+  if (sel >= (int)rows.size()) sel = rows.size() - 1;
+  if (sel < 0) sel = 0;
+  Row &r = rows[sel];
+  std::string t = r.text;
+  t.resize(std::max(0, r.w), ' ');
+  win.putstr_raw(r.x, r.y, c_black, c_ltgray, t);
+}
+
+long Row_picker::key(long ch)
+{
+  if (rows.empty()) return ch;
+  if (ch == KEY_UP || ch == KEY_DOWN) {
+    int n = rows.size();
+    sel = (sel + (ch == KEY_UP ? n - 1 : 1)) % n;
+    return 0;
+  }
+  if (ch == KEY_LEFT || ch == KEY_RIGHT) {     // the nearest row in the next column over
+    Row &cur = rows[sel];
+    int best = -1, bd = 1 << 30;
+    for (int i = 0; i < rows.size(); i++) {
+      int dx = rows[i].x - cur.x;
+      if (ch == KEY_LEFT ? dx >= 0 : dx <= 0) continue;
+      int d = abs(dx) * 4 + abs(rows[i].y - cur.y) * 100;
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best >= 0) sel = best;
+    return 0;
+  }
+  if (ch == '\n' || ch == '\r') return rows[sel].key;
+  return ch;
 }

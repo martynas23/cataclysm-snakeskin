@@ -332,7 +332,7 @@ std::string start_blurb(int faction_type)
     case FACTION_SETTLERS: return "Fishing folk. Cheap food, few enemies.";
     case FACTION_MILITARY: return "Soldiers. You start armed; their wars are yours.";
     case FACTION_FAITH:    return "A congregation. Quiet islands; others trust you.";
-    case FACTION_TRADERS:  return "Merchants. More money, known harbors, better pay.";
+    case FACTION_TRADERS:  return "Merchants. More money and better pay.";
     case FACTION_NOMADS:   return "Sea folk. A skiff of your own and little else.";
     case FACTION_MEDICS:   return "Doctors. Medicine, first aid, a free clinic.";
     case FACTION_BANDITS:  return "Raiders. A skiff and a rifle. Every harbor but a lair is shut to you.";

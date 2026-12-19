@@ -1611,6 +1611,19 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - New games start knowing only their own harbor (castaways: the one harbor they saw);
   starts.cpp no longer charts the faction's/allies' harbors.
 - Test commands: `{tocrate:1}` stands you south of the nearest stocked crate.
+- Menus: `popup_getkey` treats lines shaped "  a) ..." as choices (up/down highlight, Enter
+  returns that key; other keys as before); `menu_vec` likewise. `Row_picker` (window.h): a
+  highlight bar for full-screen lettered lists - begin()/add(x,y,w,key,text)/draw()/key(ch)
+  (arrows move, left/right jumps column, Enter = the row's key, 0 = just redraw). Used by the
+  outfitter, cargo market, lockers, ship hold, harbor job board + hold. Job/craft lists wrap
+  round at the ends and draw a highlight bar.
+- Look (`describe_tile`) has a second line: movement cost % and the footing penalty.
+- Smashing a crate: 25% of each thing inside is lost with it; an unstocked crate holds
+  1-2 things from `items_ruins_crate` 40% of the time.
+- Window sprites (`t_window*`, rotates) turn for east-west runs (the art is upright).
+- Landing parties (`land_crew`): from 24 tiles (was 10); they land on dry ground or wade in
+  from shallows within 2 of the hull.
+- Start picker wraps the settlement/faction lines instead of cutting them at the emblem.
 
 ## 7. Keybindings (data/keybindings.txt)
 

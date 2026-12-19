@@ -674,6 +674,12 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
 // Doors and windows are drawn sitting in an east-west wall; turn them for a
 // north-south one.
   int rot = (it->second.rotates && ns_run && !swapped) ? 1 : 0;
+// Snakeskin: this tileset's window art is drawn for a north-south wall (its
+// mullions upright): it turns for the east-west runs instead
+  if (it->second.rotates && !swapped && id.compare(0, 8, "t_window") == 0) {
+    bool ew_run = (mask & 10) != 0;
+    rot = ew_run ? 1 : 0;
+  }
   blit_ref(it->second, px, py, rot);
 }
 

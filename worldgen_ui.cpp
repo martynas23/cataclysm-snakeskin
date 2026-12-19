@@ -1406,12 +1406,13 @@ bool start_picker(Worldmap* world)
       put(w, X, y, fac.color, PW - EC, fac.name);
       Tint t = { X, y++, fac.name.substr(0, std::max(0, PW - EC)), fac.rgb };
       tints.push_back(t);
-      put(w, X, y++, c_white, PW - EC, st.name + ", " + h.islands[st.island].name);
-      put(w, X, y++, c_ltgray, PW - EC, faction_type_name(fac.type) + ", " +
-          num(st.population) + " people");
+      std::vector<std::string> wl = wrap(st.name + ", " + h.islands[st.island].name, PW - EC);
+      for (int i = 0; i < wl.size() && i < 2; i++) put(w, X, y++, c_white, PW - EC, wl[i]);
+      wl = wrap(faction_type_name(fac.type) + ", " + num(st.population) + " people", PW - EC);
+      for (int i = 0; i < wl.size() && i < 2; i++) put(w, X, y++, c_ltgray, PW - EC, wl[i]);
     }
     std::vector<std::string> l = wrap(start_blurb(ruin ? -1 : (int)fac.type), PW - EC);
-    for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_ltgray, PW, l[i]);
+    for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_ltgray, PW - EC, l[i]);
     put(w, X, y++, difficulty_color(cands[sel].score), PW,
         difficulty_word(cands[sel].score));
     l = wrap(cands[sel].why, PW);

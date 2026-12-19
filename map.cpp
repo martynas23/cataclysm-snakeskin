@@ -426,6 +426,25 @@ std::string Tile::smash(Damage_set dam)
                       rng(all / 3, std::max(1, all / 2)));
         }
       }
+// Snakeskin: a crate's goods mostly survive it (some smashed with the lid);
+// one with nothing stocked sometimes held a little of something anyway
+      std::string fn = furniture.get_name();
+      if (fn.find("crate") != std::string::npos && fn != "floating crate") {
+        if (items.empty() && fn.compare(0, 5, "open ") != 0 && rng(1, 100) <= 40) {
+          Item_group* g = ITEM_GROUPS.lookup_name("items_ruins_crate");
+          for (int k = rng(1, 2); g && k > 0; k--) {
+            Item_type* it = g->pick_type();
+            if (!it) continue;
+            Item item(it);
+            item.prep_for_generation();
+            items.push_back(item);
+          }
+        } else {
+          for (int k = 0; k < items.size(); k++) {
+            if (rng(1, 100) <= 25) { items.erase(items.begin() + k); k--; }
+          }
+        }
+      }
 // Next, destroy the furniture
       furniture.destroy();
     }

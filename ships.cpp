@@ -532,7 +532,7 @@ void Game::ships_tick()
     bool on_land = !aboard && on_ship < 0 && !map->has_flag(TF_WATER, player->pos);
     bool fights_ = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT);
     if (hostile && fights_ && on_land && si.ashore.empty() && !si.recall &&
-        !si.derelict && d <= 10) {
+        !si.derelict && d <= 24) {
       land_crew(id);
     }
     if (!si.ashore.empty() && !si.recall) {
@@ -808,23 +808,31 @@ void Game::land_crew(int id)
 {
   Ship_info &si = ships[id];
   std::vector<Tripoint> hull = ship_tiles(ship_local(si), si, si.hx, si.hy);
+// Snakeskin: over the side onto the beach, or into the shallows to wade in
+// (anything but deep water, a couple of steps from her)
   std::vector<Tripoint> spots;
+  const int N = MAP_SIZE * SUBMAP_SIZE;
   for (int i = 0; i < hull.size(); i++) {
-    for (int dx = -1; dx <= 1; dx++) {
-      for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -2; dx <= 2; dx++) {
+      for (int dy = -2; dy <= 2; dy++) {
         Tripoint p(hull[i].x + dx, hull[i].y + dy, hull[i].z);
-        if (shore_tile(p) &&
-            std::find(spots.begin(), spots.end(), p) == spots.end()) {
-          spots.push_back(p);
-        }
+        if (p.x < 1 || p.y < 1 || p.x >= N - 1 || p.y >= N - 1) continue;
+        if (map->move_cost(p.x, p.y, p.z) <= 0 || entities.entity_at(p) ||
+            boat_occupies(p) || ship_covering(p) != -1 || p == player->pos) continue;
+        if (std::find(spots.begin(), spots.end(), p) == spots.end()) spots.push_back(p);
       }
     }
   }
+  bool any_dry = false;
+  for (int i = 0; i < spots.size(); i++) any_dry = any_dry || !map->has_flag(TF_WATER, spots[i]);
   if (spots.empty()) {
-    return;                                   // no beach alongside yet
+    return;                                   // deep water all round her yet
   }
   Tripoint you = player->pos;
-  std::sort(spots.begin(), spots.end(), [you](const Tripoint &a, const Tripoint &b) {
+  Map* mp = map;
+  std::sort(spots.begin(), spots.end(), [you, mp](const Tripoint &a, const Tripoint &b) {
+    bool wa = mp->has_flag(TF_WATER, a), wb = mp->has_flag(TF_WATER, b);
+    if (wa != wb) return !wa;                 // dry land first
     return rl_dist(a, you) < rl_dist(b, you);
   });
 // A rifleman stays aboard to cover them when there are three or more
@@ -846,7 +854,7 @@ void Game::land_crew(int id)
     if (si.crew[c] == keep) continue;
     Entity* e = entities.lookup_uid(si.crew[c]);
     if (!e || e->dead) continue;
-    while (k < spots.size() && !shore_tile(spots[k])) k++;
+    while (k < spots.size() && entities.entity_at(spots[k])) k++;
     if (k >= spots.size()) break;
     e->pos = spots[k++];
     si.ashore.insert(si.crew[c]);
@@ -856,8 +864,9 @@ void Game::land_crew(int id)
   if (seen && !si.ashore.empty()) {
     std::string who = si.faction >= 0 ? worldmap->history.factions[si.faction].name :
                                         std::string("the crew");
-    add_msg("<c=ltred>%s leap ashore from the %s.<c=/>", capitalize(who).c_str(),
-            ship_word(si));
+    add_msg(any_dry ? "<c=ltred>%s leap ashore from the %s.<c=/>" :
+                      "<c=ltred>%s go over the side of the %s and wade in after you.<c=/>",
+            capitalize(who).c_str(), ship_word(si));
   }
 }
 
@@ -1060,7 +1069,9 @@ void Game::ship_hold_menu(int id, int mode)
     return;
   }
   std::string note;
+  Row_picker pick;
   while (ships.count(id)) {
+    pick.begin();
     std::vector<Item> &hold = ships[id].hold;
     Window w(0, 0, TERM_COLS, TERM_ROWS);
     w.clear();
@@ -1078,16 +1089,21 @@ void Game::ship_hold_menu(int id, int mode)
     for (int i = 0; i < hold.size() && i < 26 && 3 + i < TERM_ROWS - 3; i++) {
       w.putstr_n(1, 3 + i, c_ltgray, c_black, TERM_COLS - 2, "%c) %s", 'a' + i,
                  hold[i].get_name_full().c_str());
+      pick.add(1, 3 + i, 50, 'a' + i, std::string(1, char('a' + i)) + ") " + hold[i].get_name_full());
     }
     if (!note.empty()) {
       w.putstr_n(1, TERM_ROWS - 3, c_yellow, c_black, TERM_COLS - 2, "%s", note.c_str());
     }
     w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2,
-               "a-z: take   ,: take all that fits   Esc: done");
+               "a-z: take   ,: take all that fits   arrows+Enter: take   Esc: done");
+    pick.draw(w);
     w.refresh();
     long ch = input();
+    if (ch == '\n' && pick.rows.empty()) break;
+    ch = pick.key(ch);
+    if (ch == 0) continue;
     note = "";
-    if (ch == KEY_ESC || ch == 'q' || ch == '\n') {
+    if (ch == KEY_ESC || ch == 'q') {
       break;
     }
     if (ch == ',') {

@@ -252,11 +252,13 @@ void Game::market_menu(int s)
   nc_color note_col = c_ltgray;
   const char* buy_keys  = "abcdefghij";
   const char* sell_keys = "ABCDEFGHIJ";
+  Row_picker pick;
   while (true) {
     Hist_settlement &set = h.settlements[s];
     Market_state &mk = market_for(s);
     bool lair = (h.factions[set.faction].type == FACTION_BANDITS);
     w.clear();
+    pick.begin();
     put(w, 1, 0, h.factions[set.faction].color, (lair ? "BLACK MARKET - " :
         "MARKET - ") + set.name);
     put(w, 1, 1, c_yellow, "Cash $" + num(cash) + "    Hold " +
@@ -272,6 +274,8 @@ void Game::market_menu(int s)
       nc_color col = f < 85 ? c_ltgreen : f > 125 ? c_yellow : c_ltgray;
       put(w, 1, y, col, std::string(1, buy_keys[c]) + "/" +
           std::string(1, sell_keys[c]) + " " + COMMODITIES[c].name);
+      pick.add(1, y, 22, buy_keys[c], std::string(1, buy_keys[c]) + "/" +
+               std::string(1, sell_keys[c]) + " " + COMMODITIES[c].name);
       put(w, 24, y, mk.stock[c] > 0 ? col : c_dkgray, "$" + num(buy_price(s, c)));
       put(w, 32, y, col, "$" + num(sell_price(s, c)));
       put(w, 40, y, c_ltgray, num(mk.stock[c]));
@@ -283,9 +287,11 @@ void Game::market_menu(int s)
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);
     }
-    put(w, 1, 24, c_dkgray, "a-j: buy a crate   A-J: sell a crate   Esc: back");
+    put(w, 1, 24, c_dkgray, "a-j: buy a crate   A-J: sell a crate   arrows+Enter: buy   Esc: back");
+    pick.draw(w);
     w.refresh();
-    long ch = input();
+    long ch = pick.key(input());
+    if (ch == 0) continue;
     note = "";
     if (ch == KEY_ESC || ch == 'q') {
       return;
@@ -544,6 +550,7 @@ void Game::outfitter_menu(int s)
   int page = 0;                         // Tab: provisions -> tools -> clothes
   const char* PAGE_NAMES[] = { "provisions", "tools", "clothes" };
   const Ware* WARES = ::WARES;
+  Row_picker pick;
   while (true) {
     bool clothes = (page == 2);
     WARES = page == 2 ? CLOTHES : page == 1 ? TOOLS : ::WARES;
@@ -557,6 +564,7 @@ void Game::outfitter_menu(int s)
       }
     }
     w.clear();
+    pick.begin();
     put(w, 1, 0, h.factions[set.faction].color, "OUTFITTER - " + set.name);
     put(w, 1, 1, c_yellow, "Cash $" + num(cash));
     put(w, 1, 3, c_white, clothes ? "FOR SALE - CLOTHES" :
@@ -568,6 +576,7 @@ void Game::outfitter_menu(int s)
       if (wn == "water") wn = "bottle of water";       // it comes in one
       w.putstr_n(1 + col * 34, 4 + row, c_ltgray, c_black, 26, "%s",
                  (std::string(1, 'a' + k) + ") " + wn).c_str());
+      pick.add(1 + col * 34, 4 + row, 26, 'a' + k, std::string(1, 'a' + k) + ") " + wn);
       put(w, 28 + col * 34, 4 + row, c_green,
           "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
     }
@@ -577,6 +586,7 @@ void Game::outfitter_menu(int s)
       std::string n = inv[k].get_name_full();
       w.putstr_n(72, 4 + k, c_ltgray, c_black, 38, "%s",
                  (std::string(1, 'A' + k) + ") " + n).c_str());
+      pick.add(72, 4 + k, 38, 'A' + k, std::string(1, 'A' + k) + ") " + n);
       put(w, 111, 4 + k, c_yellow, "$" + num(item_value(inv[k])));
     }
     if (inv.empty()) {
@@ -587,14 +597,17 @@ void Game::outfitter_menu(int s)
       put(w, 1, 21, room > 0 ? c_ltgray : c_dkgray,
           room > 0 ? "+) fill your bottles with fresh water  $1 a drink (" + num(room) + ")" :
                      "+) fill your bottles (none empty)");
+      pick.add(1, 21, 26, '+', room > 0 ? "+) fill your bottles" : "+) fill your bottles (none empty)");
     }
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);
     }
     put(w, 1, 24, c_dkgray, std::string("a-z: buy   A-P: sell from your pack   Tab: ") +
-        PAGE_NAMES[(page + 1) % 3] + "   Esc: back");
+        PAGE_NAMES[(page + 1) % 3] + "   arrows+Enter   Esc: back");
+    pick.draw(w);
     w.refresh();
-    long ch = input();
+    long ch = pick.key(input());
+    if (ch == 0) continue;
     note = "";
     if (ch == KEY_ESC || ch == 'q') {
       return;

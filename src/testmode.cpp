@@ -540,6 +540,23 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     script_note("deep: " + std::to_string(n) + " " + arg + " in the world, nearest " +
                 std::to_string(bd) + " lg at " + std::to_string(got.x) + "," + std::to_string(got.y));
   }
+// {farm:x}: log crops and rain barrels; {grow:days}: run every crop on that many days
+  if (cmd == "farm" && player && map) script_note(farm_report());
+  if (cmd == "grow" && player && map) {
+    int days = atoi(arg.c_str());
+    for (std::map<Tripoint, Crop, Tripointcomp>::iterator it = crops.begin(); it != crops.end(); it++) {
+      it->second.grown += days * 24 * 60;
+    }
+    farm_tick_now();
+  }
+  if (cmd == "farmtime" && player && map) {    // {farmtime:hours}: farm ticks only, weather as it is
+    for (int i = atoi(arg.c_str()) * 6; i > 0; i--) farm_tick_now();
+  }
+  if (cmd == "rainfill" && player && map) {
+    for (std::map<Tripoint, int, Tripointcomp>::iterator it = rain_water.begin(); it != rain_water.end(); it++) {
+      it->second = atoi(arg.c_str());
+    }
+  }
 // {wild:genus}: go to the nearest world tile (not your own) where that genus waits to spawn
   if (cmd == "wild" && player && map && worldmap) {
     Point me = player_world_tile(), got(-1, -1);

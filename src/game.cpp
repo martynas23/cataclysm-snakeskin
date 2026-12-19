@@ -1,4 +1,5 @@
 #include "game.h"
+bool farm_terrain(const std::string &ter);   // farming.cpp
 #include <chrono>
 #include "starts.h"
 #include "worldgen_ui.h"
@@ -662,7 +663,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); }
   { Perf_timer pt(PERF_SEA); sea_update(); }
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
   {
@@ -4301,6 +4302,9 @@ void Game::interact_adjacent()
   }
 // Fruit in season; then a tree: chop it down for a log and branches (the
 // construction job)
+  if (farm_interact(t)) {                   // Snakeskin: soil, crops, a rain barrel
+    return;
+  }
   if (!here && harvest_plant(t)) {
     return;
   }
@@ -4685,6 +4689,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       std::string ter = map->get_name(t);
       if (is_tree_name(ter) || fruit_season(ter) >= 0 || is_hearth(ter)) return true;
       if (ter == "grave" || ter == "fresh grave") return true;
+      if (farm_terrain(ter)) return true;
       if (t == player->pos && forage_spot(t)) return true;     // herbs underfoot
       if (t != player->pos && climb_target(t, Point(t.x - player->pos.x, t.y - player->pos.y))) return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;

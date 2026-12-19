@@ -658,6 +658,19 @@ public:
   bool digging_work();                       // workshop.cpp: the work is digging at the surface
   void mark_dug(Tripoint local);             // a hole of yours on their ground, to be found
   void dig_marks_tick();                     // someone comes across one
+// Snakeskin: farming and rain barrels (farming.cpp)
+  struct Crop { int kind; int grown; int wet; int dry; };  // growing minutes so far; minutes of
+                                             // moisture left; minutes it has gone dry
+  std::map<Tripoint, Crop, Tripointcomp> crops;        // abs tile -> what's sown there
+  std::map<Tripoint, int, Tripointcomp> rain_water;    // abs tile of a rain barrel -> drinks
+  void farm_tick();
+  void farm_tick_now();
+  bool farm_interact(Tripoint local);
+  void rain_barrel_built(Tripoint local);
+  std::string crop_name(Tripoint abs);
+  void farm_save(std::ostream &out);
+  void farm_load(std::istream &in, const std::string &tag);
+  std::string farm_report();
   bool crime_colours;                        // property_crime: you're at their flag
   void finish_repair();
   void smith_menu(int s);

@@ -384,7 +384,16 @@ const Ware WARES[] = {
   { "Basic First Aid", 30, (1 << FACTION_MEDICS) },
   { "dry rice",       5, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) },
   { "Ruger 10/22",  160, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
-  { ".22 LR",        20, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) }
+  { ".22 LR",        20, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
+// Snakeskin: farming (farming.cpp)
+  { "potato",         3, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) |
+                         (1 << FACTION_NOMADS) | (1 << FACTION_MEDICS) },
+  { "carrot seeds",   5, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) |
+                         (1 << FACTION_MEDICS) | (1 << FACTION_TRADERS) },
+  { "cabbage seeds",  5, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) |
+                         (1 << FACTION_NOMADS) | (1 << FACTION_TRADERS) },
+  { "funnel",         4, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) |
+                         (1 << FACTION_TRADERS) }
 };
 
 // Snakeskin: each kind of faction is good at something, and it shows in the

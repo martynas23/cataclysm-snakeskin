@@ -458,7 +458,7 @@ done
 
 ### Snakeskin: what a settlement keeps in its crates, by kind of people
 name: crate_settlers
-  items: w:20 dry rice / w:15 beef jerky / w:10 water / w:10 rope / w:10 nails / w:8 rag / w:6 wood plank / w:5 hammer / w:4 sewing kit / w:4 cooking pot / w:3 lighter / w:3 .22 LR / w:2 hatchet / w:1 lock pick
+  items: w:20 dry rice / w:15 beef jerky / w:10 water / w:10 rope / w:10 nails / w:8 rag / w:6 wood plank / w:5 hammer / w:4 sewing kit / w:4 cooking pot / w:3 lighter / w:3 .22 LR / w:2 hatchet / w:1 lock pick / w:8 potato / w:4 carrot seeds / w:4 cabbage seeds / w:4 wheat
 done
 
 name: crate_military
@@ -478,7 +478,7 @@ name: crate_bandits
 done
 
 name: crate_nomads
-  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap
+  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap
 done
 
 name: crate_medics

@@ -1747,6 +1747,47 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - Test: `{wild:genus}` goes to the nearest other world tile where that genus waits; log.txt
   `world animal spawns:` line.
 
+### 6.33 Farming and rain barrels (farming.cpp, 2026-12-19)
+- Construction `till a plot` (earthworks, digging 1, 20 min, `needs: soil` = z 0, outdoors,
+  grass/dirt/tall or dry grass/wildflowers/bluebells/heather/underbrush/dirt mound, nothing on
+  it) -> terrain `tilled soil`. `e` on it (`farm_interact`, also when standing on it) sows one
+  portion of what you carry (`CROPS[]`): potatoes (a `potato`, 10 days, 4-7), carrots (`carrot
+  seeds` packet of 6, 8 days, 3-6 + 2-4 seeds back), cabbage (`cabbage seeds`, 12 days, 1-2 +
+  2-3 seeds), wheat (a sheaf of `wheat`, 14 days, 3-5). +Botany/3 at harvest; practice 1 sowing,
+  3 harvesting. Growth counts only outside winter (sown in winter: "Nothing will come up
+  before spring."). Stages by terrain: `planted soil` -> `young crop` (1/7) -> `growing crop`
+  (1/2) -> `ripe crop`; left ripe to 160% it's lost (back to tilled soil).
+- `Game::crops` (abs Tripoint -> {kind, grown minutes}) and `rain_water` (abs -> drinks, cap
+  40); `farm_tick` every 10 minutes grows crops (loaded or not), sets the stage terrain on
+  loaded squares, drops records whose square is no longer a crop/barrel. Saved in XTRA as
+  `crops n` / `rain n` lines (`farm_save`/`farm_load`).
+- Construction `rain barrel` (furniture: 6 planks, 10 nails or 6 dowels, a `funnel`, hammering
+  1, 60 min, `needs: open_sky`; registered by `rain_barrel_built`). Catches per hour: drizzle 1,
+  rain 3, thunder 6, snow 0.5, blizzard 1.5. `e`: drink (30 thirst a drink, up to 6) or fill
+  your bottles (`fill_bottles`). Funnel: recipe (plastic bottle, cutting 1), outfitter $4.
+- Items: potato, baked potato (recipe, near fire), carrot, cabbage, wheat (`grind flour`: 4
+  wheat, hammering 1 -> flour), carrot/cabbage seeds, vegetable soup (boiling, fire), funnel.
+  Outfitter provisions: potato, seed packets, funnel (settlers/faith/nomads/medics/traders by
+  item); settler crates have potatoes, seeds and wheat; nomad crates potatoes and funnels.
+- Only at z 0: `soil` refuses other levels, and sowing tilled soil off z 0 says "Nothing would
+  grow here." (checked underground and upstairs).
+- Watering: `Crop::wet` (minutes of moisture, a watering or any drizzle/rain/thunder sets 2
+  days; dries 10 a tick, 15 in summer, not in winter) and `Crop::dry`. A crop grows only while
+  wet (ripe ones just age); dry 4 days after it has started growing -> withered (lost). Seeds
+  never watered lie dormant. Sown dry ("The ground wants water."). `e` on a growing crop under
+  1 day of moisture waters it: 1 drink from your bottles, else from a rain barrel within 4
+  tiles; botany practice 1. Saved as `crops2` (x y z kind grown wet dry); `crops` still reads.
+- Tiles: crop terrains are `t_dirtmound+draw_crop` -> `draw_crop_tile` (tiles.cpp, hand-drawn
+  via `crop_look` from farming.cpp, by `TILE_AT`): soil darkened when wet, pale with cracks when
+  dry; per crop and stage - potatoes leafy bushes, flowering, then yellow with a tuber; carrots
+  fronds, orange shoulders ripe; cabbages rosettes to round heads; wheat blades, stalks, gold
+  ears; sown = holes along furrows. Tilled soil `t_dirtmound`, barrel `keg` (standing_object).
+  `season_ground` keeps farm plots SG_BUILT ("crop" in the name made spring paint them green).
+- Not done: pests, islanders' fields; the camera draws plots as plain ground.
+- Test: `{farm:x}` logs crops (% grown, stage) and barrels; `{grow:days}` adds growing time to
+  every crop and sets stages now; `{farmtime:hours}` runs the farm clock only (drying, rain,
+  growth); `{rainfill:n}` sets every barrel.
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;

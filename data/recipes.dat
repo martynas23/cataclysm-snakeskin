@@ -1208,3 +1208,40 @@ recipe: smelt iron ore
   component: iron ore 3
   component: charcoal 3 | coal 3
 done
+
+# Snakeskin: farming (src/farming.cpp)
+recipe: funnel
+  category: basics
+  result: funnel 1
+  time: 5
+  quality: cutting 1
+  component: plastic bottle 1
+done
+
+recipe: baked potato
+  category: food
+  result: baked potato 1
+  time: 20
+  near: fire
+  component: potato 1
+done
+
+recipe: grind flour
+  category: food
+  result: flour 1
+  time: 30
+  quality: hammering 1
+  component: wheat 4
+done
+
+recipe: vegetable soup
+  category: food
+  result: vegetable soup 1
+  time: 30
+  skill: cooking 1
+  quality: boiling 1
+  near: fire
+  component: potato 2 | cabbage 1
+  component: carrot 2 | cabbage 1
+  component: water 1
+done

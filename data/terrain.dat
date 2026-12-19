@@ -1920,3 +1920,48 @@ name: hole in the floor
   movecost: 100
   flags: stairs_down plural indoors
 done
+
+# Snakeskin: farming (src/farming.cpp)
+name: tilled soil
+  glyph: = brown black
+  movecost: 120
+  flags: floor mutable
+done
+
+name: planted soil
+  glyph: , brown black
+  movecost: 120
+  flags: floor mutable
+done
+
+name: young crop
+  glyph: , green black
+  movecost: 120
+  flags: floor mutable
+done
+
+name: growing crop
+  glyph: " green black
+  movecost: 150
+  flags: floor mutable
+done
+
+name: ripe crop
+  glyph: " yellow black
+  movecost: 150
+  flags: floor mutable
+done
+
+name: rain barrel
+  glyph: & ltblue black
+  movecost: 0
+  height: 40
+  hp: 60
+  destroy: rubble
+  smash:
+    failure_sound: "thunk."
+    success_sound: "crack!"
+    armor: bash 6
+  done
+  debris: 2-3 wood plank / 0-4 nails
+done

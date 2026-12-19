@@ -6469,3 +6469,120 @@ weapon
   volume: 6
   flags: flammable plural
 done
+
+# Snakeskin: farming (src/farming.cpp).  Potatoes and wheat are sown as they
+# are; carrot and cabbage seeds come in packets.
+food
+  name: potato
+  plural: potatoes
+  description:
+    A lumpy potato with the earth still on it.  Better baked - or put it in the
+    ground and get more.
+  done
+  glyph: % brown black
+  weight: 2
+  volume: 2
+  food: 10
+  water: 2
+done
+
+food
+  name: baked potato
+  plural: baked potatoes
+  description:
+    A potato baked in the embers until the skin cracks.
+  done
+  glyph: % yellow black
+  weight: 2
+  volume: 2
+  food: 28
+done
+
+food
+  name: carrot
+  plural: carrots
+  description:
+    A carrot pulled from the ground, sweet and crunchy.
+  done
+  glyph: % ltred black
+  weight: 1
+  volume: 1
+  food: 8
+  water: 4
+done
+
+food
+  name: cabbage
+  plural: cabbages
+  description:
+    A tight green head of cabbage.  It keeps, and it fills you.
+  done
+  glyph: % ltgreen black
+  weight: 4
+  volume: 6
+  food: 22
+  water: 10
+done
+
+food
+  name: wheat
+  plural: wheat
+  description:
+    A sheaf of ripe wheat.  Grind the grain to flour, or sow it.
+  done
+  glyph: % yellow black
+  weight: 2
+  volume: 4
+  food: 2
+done
+
+food
+  name: carrot seeds
+  plural: carrot seeds
+  description:
+    A twist of paper full of tiny carrot seeds, enough for a few rows.
+  done
+  glyph: , ltred black
+  weight: 0
+  volume: 1
+  food: 0
+  charges: 6
+done
+
+food
+  name: cabbage seeds
+  plural: cabbage seeds
+  description:
+    A twist of paper of small round cabbage seeds.
+  done
+  glyph: , ltgreen black
+  weight: 0
+  volume: 1
+  food: 0
+  charges: 6
+done
+
+food
+  name: vegetable soup
+  plural: bowls of vegetable soup
+  description:
+    Potatoes, carrots and cabbage boiled together.  Plain and filling.
+  done
+  glyph: % brown black
+  weight: 3
+  volume: 3
+  food: 30
+  water: 18
+  charges: 2
+done
+
+tool
+  name: funnel
+  description:
+    The top of a plastic bottle cut off and turned upside down.  Catches the
+    rain and sends it where you want it.
+  done
+  glyph: ; white black
+  weight: 0
+  volume: 1
+done

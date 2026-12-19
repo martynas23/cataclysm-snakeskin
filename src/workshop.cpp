@@ -1,4 +1,5 @@
 #include "game.h"
+bool tillable_terrain(const std::string &ter);   // farming.cpp
 #include "window.h"
 #include "rng.h"
 #include "item_type.h"
@@ -705,6 +706,23 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+  if (job.needs == "soil") {                 // Snakeskin: a plot to farm
+    if (p.z != 0 || map->has_flag(TF_INDOORS, p) || !tillable_terrain(ter) ||
+        t->furniture.is_real() || !t->items.empty()) {
+      why = "That needs open soil, clear of things - grass or bare earth, outdoors.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "open_sky") {             // Snakeskin: a rain barrel wants the sky
+    if (p.z < 0 || map->has_flag(TF_INDOORS, p) || map->has_flag(TF_WATER, p) ||
+        !map->has_flag(TF_FLOOR, p) || t->furniture.is_real() || !t->items.empty() ||
+        map->move_cost(p.x, p.y) == 0) {
+      why = "A rain barrel needs clear ground under the open sky.";
+      return false;
+    }
+    return true;
+  }
   if (job.needs == "hole" || job.needs == "rubble") {
     if (ter != job.needs) {
       why = "That needs " + std::string(job.needs == "hole" ? "a pit" : "rubble") +
@@ -1153,6 +1171,7 @@ void Game::finish_work()
       }
       Terrain* ter = TERRAIN.lookup_name(tn);
       if (ter && t) t->set_terrain(ter);
+      if (tn == "rain barrel") rain_barrel_built(work.target);   // Snakeskin: farming.cpp
     }
     if (flooded) {
       add_msg("<c=ltblue>Water seeps in as you break through.<c=/>");

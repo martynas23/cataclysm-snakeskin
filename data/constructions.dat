@@ -698,3 +698,24 @@ construction: cut through the roots
   terrain: earth floor
   yields: tree branch 2
 done
+
+# Snakeskin: farming (src/farming.cpp)
+construction: till a plot
+  category: earthworks
+  time: 20
+  quality: digging 1
+  needs: soil
+  terrain: tilled soil
+  practice: survival
+done
+
+construction: rain barrel
+  category: furniture
+  time: 60
+  quality: hammering 1
+  component: wood plank 6
+  component: nails 10 | wood dowel 6
+  component: funnel 1
+  needs: open_sky
+  terrain: rain barrel
+done

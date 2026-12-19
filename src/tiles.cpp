@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <cmath>
+bool crop_look(int ax, int ay, int &kind, int &stage, bool &wet);   // farming.cpp
 
 /* Snakeskin: tiles.
  *
@@ -349,6 +350,149 @@ void draw_stone_wall_tile(int px, int py, int mask, bool half)
   }
 }
 
+// Snakeskin: crops (farming.cpp), drawn by hand over the tilled soil - the
+// tileset's plant sprites are the same for every crop.  Soil: dark when
+// watered, pale and cracked when dry.  Each crop at each stage (0 sown,
+// 1 young, 2 growing, 3 ripe): potatoes as leafy bushes that flower, then yellow
+// with tubers showing; carrots as rows of feathery fronds, orange shoulders when
+// ripe; cabbages as rosettes closing into round heads; wheat as close green
+// blades, then tall stalks, then gold ears.
+
+void draw_crop_tile(int px, int py)
+{
+  int kind, stage;
+  bool wet;
+  if (!crop_look(TILE_AT.x, TILE_AT.y, kind, stage, wet)) return;
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  float sc = T / 24.0f;
+  auto inb = [&](int x, int y) {
+    int xx = px + x, yy = py + y;
+    return !(x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh);
+  };
+  auto put = [&](int x, int y, int r, int g, int b) {
+    if (!inb(x, y)) return;
+    buf[(py + y) * bw + px + x] = (std::max(0, std::min(255, r)) << 16) |
+                                  (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
+  };
+  auto mix = [&](int x, int y, int r, int g, int b, int pct) {
+    if (!inb(x, y)) return;
+    unsigned int c = buf[(py + y) * bw + px + x];
+    int r0 = (c >> 16) & 255, g0 = (c >> 8) & 255, b0 = c & 255;
+    put(x, y, r0 + (r - r0) * pct / 100, g0 + (g - g0) * pct / 100, b0 + (b - b0) * pct / 100);
+  };
+// Soil
+  for (int y = 0; y < T; y++) {
+    for (int x = 0; x < T; x++) {
+      if (wet) mix(x, y, 40, 26, 14, 30);
+      else mix(x, y, 168, 146, 112, 30);
+    }
+  }
+  if (!wet) {                                  // cracks
+    unsigned int h = (unsigned int)(TILE_AT.x * 73856093) ^ (unsigned int)(TILE_AT.y * 19349663);
+    for (int k = 0; k < 3; k++) {
+      int x = (int)((h >> (k * 5)) % (unsigned)T), y = (int)((h >> (k * 7 + 3)) % (unsigned)T);
+      for (int s = 0; s < (int)(5 * sc); s++) {
+        put(x, y, 70, 56, 40);
+        x += ((h >> (k + s)) & 1) ? 1 : 0;
+        y += ((h >> (k + s + 2)) & 1) ? 1 : -1;
+      }
+    }
+  }
+  auto blob = [&](float cx, float cy, float r, int cr, int cg, int cb) {   // in 24ths
+    float R = r * sc;
+    for (int y = (int)((cy - r) * sc) - 1; y <= (int)((cy + r) * sc) + 1; y++) {
+      for (int x = (int)((cx - r) * sc) - 1; x <= (int)((cx + r) * sc) + 1; x++) {
+        float dx = x + 0.5f - cx * sc, dy = y + 0.5f - cy * sc;
+        float d = (dx * dx + dy * dy) / (R * R);
+        if (d > 1.0f) continue;
+        int lit = (dy < -R * 0.3f) ? 22 : (dy > R * 0.4f ? -26 : 0);
+        put(x, y, cr + lit, cg + lit, cb + lit);
+      }
+    }
+  };
+  auto line = [&](float x0, float y0, float x1, float y1, int r, int g, int b) {
+    int n = std::max(1, (int)(std::max(fabsf(x1 - x0), fabsf(y1 - y0)) * sc * 1.5f));
+    for (int i = 0; i <= n; i++) {
+      float t = (float)i / n;
+      put((int)((x0 + (x1 - x0) * t) * sc), (int)((y0 + (y1 - y0) * t) * sc), r, g, b);
+    }
+  };
+  if (stage == 0) {                            // sown: little dark holes along two furrows
+    for (int r = 0; r < 2; r++) {
+      for (int k = 0; k < 4; k++) blob(5 + k * 4.7f, 8 + r * 9, 0.9f, 52, 36, 22);
+    }
+    return;
+  }
+  if (kind == 0) {                             // potatoes: four bushes
+    const float P[4][2] = { { 7, 7 }, { 17, 7 }, { 7, 17 }, { 17, 17 } };
+    for (int i = 0; i < 4; i++) {
+      float x = P[i][0], y = P[i][1];
+      if (stage == 1) {
+        blob(x - 1.2f, y, 1.6f, 70, 140, 50); blob(x + 1.2f, y, 1.6f, 70, 140, 50);
+        blob(x, y - 1.4f, 1.6f, 84, 154, 58);
+      } else if (stage == 2) {
+        blob(x - 2, y + 1, 2.6f, 44, 112, 40); blob(x + 2, y + 1, 2.6f, 44, 112, 40);
+        blob(x, y - 1.5f, 2.8f, 56, 128, 46);
+        put((int)((x - 1) * sc), (int)((y - 2) * sc), 236, 232, 244);
+        put((int)((x + 1.5f) * sc), (int)(y * sc), 214, 190, 236);
+      } else {
+        blob(x - 2, y, 2.4f, 140, 128, 52); blob(x + 2, y, 2.2f, 120, 110, 46);
+        blob(x, y - 1.5f, 2.2f, 150, 136, 60);
+        blob(x + 1.5f, y + 3, 1.4f, 196, 162, 108);  // a tuber pushing out of the earth
+      }
+    }
+  } else if (kind == 1) {                      // carrots: three rows of fronds
+    for (int r = 0; r < 3; r++) {
+      for (int k = 0; k < 3; k++) {
+        float x = 5 + k * 7, y = 7 + r * 6.5f;
+        float h = (stage == 1) ? 2.5f : 5.0f;
+        int g = (stage == 1) ? 160 : 140;
+        line(x, y, x - 1.8f, y - h, 60, g, 50);
+        line(x, y, x, y - h - 0.8f, 70, g + 10, 56);
+        line(x, y, x + 1.8f, y - h, 60, g, 50);
+        if (stage >= 2) {
+          line(x - 1.8f, y - h, x - 2.8f, y - h - 0.8f, 80, g + 20, 60);
+          line(x + 1.8f, y - h, x + 2.8f, y - h - 0.8f, 80, g + 20, 60);
+        }
+        if (stage == 3) blob(x, y + 0.8f, 1.2f, 232, 124, 32);   // orange shoulders
+      }
+    }
+  } else if (kind == 2) {                      // cabbages: four rosettes / heads
+    const float P[4][2] = { { 7, 7 }, { 17, 7 }, { 7, 17 }, { 17, 17 } };
+    for (int i = 0; i < 4; i++) {
+      float x = P[i][0], y = P[i][1];
+      if (stage == 1) {
+        blob(x - 1.3f, y, 1.3f, 110, 170, 100); blob(x + 1.3f, y, 1.3f, 110, 170, 100);
+        blob(x, y - 1.3f, 1.3f, 120, 180, 110); blob(x, y + 1.3f, 1.3f, 100, 160, 92);
+      } else if (stage == 2) {
+        blob(x, y, 3.4f, 70, 140, 96);
+        blob(x, y - 0.3f, 2.0f, 150, 200, 140);
+      } else {
+        blob(x, y, 4.0f, 62, 126, 100);                   // outer leaves
+        blob(x, y - 0.4f, 3.0f, 168, 212, 160);           // the head
+        line(x - 1.6f, y - 1.6f, x + 1.0f, y + 1.2f, 120, 176, 128);
+      }
+    }
+  } else {                                     // wheat: close stalks
+    for (int k = 0; k < 9; k++) {
+      for (int r = 0; r < 3; r++) {
+        float x = 2.5f + k * 2.4f + (r & 1), y = 8 + r * 7;
+        if (stage == 1) {
+          line(x, y, x + 0.4f, y - 3, 92, 168, 62);
+        } else if (stage == 2) {
+          line(x, y, x + 0.6f, y - 6.5f, 96, 156, 60);
+          line(x + 0.6f, y - 6.5f, x + 0.8f, y - 7.5f, 120, 176, 72);
+        } else {
+          line(x, y, x + 1.2f, y - 6.5f, 200, 168, 74);
+          blob(x + 1.4f, y - 7.2f, 1.0f, 222, 186, 92);  // the ear
+        }
+      }
+    }
+  }
+}
+
 // Snakeskin: graves, drawn by hand over the ground (the tileset has none).
 // An old grave: a grey headstone with a rounded top and a grassed-over mound
 // below it.  A fresh one: a long mound of turned earth with a wooden cross.
@@ -604,6 +748,10 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   if (id_in == "draw_picket") {
     draw_picket_tile(px, py, mask);
+    return;
+  }
+  if (id_in == "draw_crop") {             // Snakeskin: farming
+    draw_crop_tile(px, py);
     return;
   }
   if (id_in == "draw_grave" || id_in == "draw_fresh_grave") {
@@ -1929,7 +2077,7 @@ bool standing_object(const std::string &ter)
 {
   return ter == "boulder" || ter == "forge" || ter == "anvil" || ter == "stone anvil" ||
          ter == "workbench" || ter == "faction banner" || ter == "faction pennant" ||
-         ter == "faction standard" || ter == "great flag";
+         ter == "faction standard" || ter == "great flag" || ter == "rain barrel";
 }
 
 // Snakeskin: anything drawn see-through over the ground of its neighbours:
@@ -1999,6 +2147,8 @@ Season_ground season_ground(Terrain* t)
   if (n == "heather") return SG_HEATHER;
   if (n == "ash") return SG_ASH;
   if (n == "cactus" || n == "dry grass") return SG_SAND;
+  if (n == "tilled soil" || n == "planted soil" || n == "young crop" ||   // Snakeskin: farm
+      n == "growing crop" || n == "ripe crop") return SG_BUILT;            // plots stay earth
   const char* plants[] = { "grass", "tree", "forest", "shrub", "brush", "bush",
                            "flower", "field", "farm", "moss", "marsh", "swamp",
                            "mangrove", "crop", "weed", "oak", "bluebell", "heather",

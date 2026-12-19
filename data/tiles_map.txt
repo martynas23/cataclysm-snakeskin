@@ -496,3 +496,16 @@ terrain: fungus patch = t_rock_floor+f_fungal_clump
 terrain: timber prop = t_rock_floor+t_support_l
 monster: miner = npc_male
 terrain: hole in the floor = t_floor+t_hole
+
+# Snakeskin: farming
+terrain: tilled soil = t_dirtmound
+terrain: planted soil = t_dirtmound+draw_crop
+terrain: young crop = t_dirtmound+draw_crop
+terrain: growing crop = t_dirtmound+draw_crop
+terrain: ripe crop = t_dirtmound+draw_crop
+terrain: rain barrel = keg
+item: potato = potato_raw
+item: baked potato = potato_baked
+item: carrot seeds = seed_tomato
+item: cabbage seeds = seed_sugar_beet
+item: funnel = funnel

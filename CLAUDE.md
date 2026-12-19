@@ -45,6 +45,11 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   - If an action has exactly one valid adjacent target, act without asking (`Game::pick_adjacent`).
   - Uncharted chart areas are plain black (no hatching). Rumour reveals on the chart are wanted.
   - Factions spread across the whole map; distinct faction types with specialties.
+  - Anything new that can be seen (an item, terrain, furniture, creature, field, construction)
+    must also look right through the camera (camera.cpp, 6.29): check `classify`, `PROP_NAMES` /
+    `prop_box` / `prop_cell`, `look_for` (creatures) and `item_decal` (items on the ground), add
+    what's missing, and verify with a scripted `{photo:..}` (and `{aim:0,-12}` for things on the
+    ground) before calling the work done. Part of the job, not a follow-up.
   - Visual fidelity matters: use real tileset sprites where they exist; hand-draw (pixel code) where the
     tileset lacks a good sprite (pier, stone wall, boats are tileset-based with procedural shaping).
 - Work style the user expects: implement, build, verify in game with screenshots, commit with

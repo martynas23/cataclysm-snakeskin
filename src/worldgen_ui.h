@@ -23,7 +23,7 @@ bool worldgen_screen(Worldmap* world, bool pick_start = true);
 
 // Choose the settlement and role you start with (sets world->set_start and
 // START_CHOICE, starts.h).  False if the player backs out.
-bool start_picker(Worldmap* world);
+bool start_picker(Worldmap* world, bool settled = false);   // settled: a world already lived in
 void legends_browser(Worldmap* world);
 
 // Draw the whole world shrunk into cols x rows characters of w at (ox, oy).

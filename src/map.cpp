@@ -832,8 +832,8 @@ unsigned int cave_seed()
 {
   static std::string last;
   static unsigned int seed = 0;
-  std::string nm = GAME.worldmap ? GAME.worldmap->get_name() : "";
-  if (nm != last || seed == 0) {
+  std::string nm = GAME.worldmap ? GAME.worldmap->seed_name() : "";   // a save in
+  if (nm != last || seed == 0) {                  // an old world keeps its caves
     seed = 2166136261u;
     for (size_t i = 0; i < nm.size(); i++) {
       seed = (seed ^ (unsigned char)nm[i]) * 16777619u;
@@ -2503,6 +2503,27 @@ void Map::generate(Worldmap *world, int wposx, int wposy, int wposz)
       }
     }
   }
+// Snakeskin: the fields to process, from the tiles now loaded.  The list kept
+// the local spots of the map as it was - after a shift they pointed at the
+// wrong tiles, and after a change of level at ones not loaded at all (a miner
+// camp's hearth two levels down: climbing back up then crashed)
+  field_points.clear();
+  for (int z = 0; z < VERTICAL_MAP_SIZE * 2 + 1; z++) {
+    for (int sx = 0; sx < MAP_SIZE; sx++) {
+      for (int sy = 0; sy < MAP_SIZE; sy++) {
+        Submap* sm = submaps[sx][sy][z];
+        if (!sm) continue;
+        for (int x = 0; x < SUBMAP_SIZE; x++) {
+          for (int y = 0; y < SUBMAP_SIZE; y++) {
+            if (sm->tiles[x][y].field.is_valid()) {
+              field_points.push_back(Tripoint(sx * SUBMAP_SIZE + x, sy * SUBMAP_SIZE + y,
+                                              z - VERTICAL_MAP_SIZE + posz));
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 void Map::shift(Worldmap *world, int shiftx, int shifty, int shiftz)
@@ -2899,6 +2920,9 @@ bool Map::add_field(Field field, Tripoint pos)
 bool Map::add_field(Field field, int x, int y, int z)
 {
   Tile* tile = get_tile(x, y, z);
+  if (!tile) {                            // Snakeskin: a level that isn't loaded
+    return false;
+  }
   if (tile->has_field()) {
 // We can combine fields of the same type
     tile->field += field;
@@ -3086,7 +3110,8 @@ bool Map::contains_field(Tripoint pos)
 
 bool Map::contains_field(int x, int y, int z)
 {
-  return (get_tile(x, y, z)->has_field());
+  Tile* t = get_tile(x, y, z);
+  return t && t->has_field();
 }
 
 Field* Map::field_at(Tripoint pos)
@@ -3097,6 +3122,9 @@ Field* Map::field_at(Tripoint pos)
 Field* Map::field_at(int x, int y, int z)
 {
   Tile* tile = get_tile(x, y, z);
+  if (!tile) {                            // Snakeskin: a level that isn't loaded
+    return NULL;
+  }
   return &(tile->field);
 }
 
@@ -3108,7 +3136,7 @@ int Map::field_uid_at(Tripoint pos)
 int Map::field_uid_at(int x, int y, int z)
 {
   Field* tmp = field_at(x, y, z);
-  if (tmp->level <= 0) {
+  if (!tmp || tmp->level <= 0) {
     return -1;
   }
   return tmp->get_type_uid();
@@ -3257,9 +3285,10 @@ void Map::process_fields()
   for (int i = 0; i < field_points.size(); i++) {
     Tripoint pos = field_points[i];
     Field* field = field_at(pos);
-    if (!field) {
-      debugmsg("Somehow encountered NULL field at %s!", pos.str().c_str());
-      return;
+    if (!field) {                         // Snakeskin: no longer loaded - drop it from the list
+      field_points.erase(field_points.begin() + i);
+      i--;
+      continue;
     }
     if (field->is_valid()) {
       Entity* ent = GAME.entities.entity_at(pos);

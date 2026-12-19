@@ -304,6 +304,32 @@ bool tiles_init();
 bool tiles_ready();
 
 struct Pix;   // navdraw.h
+
+// Snakeskin: what a new character takes over from an old voyage's world
+// (savegame.cpp read_world_carry): the clock and everything the world kept of
+// what was done in it.  The map, history, overrides and sector files come too;
+// the old character's own things (pack, boat, cash, chart, people known,
+// quests, photos, standing) don't.
+struct World_carry
+{
+  bool ok = false;
+  Time time;
+  int base_year = STARTING_YEAR;
+  int item_uid = 0, furniture_uid = 0;
+  int threat_relief = 0;
+  std::set<int> cleansed, searched, stale;
+  int world_season = -1, live_events = -1;
+  std::map<Point, int, Pointcomp> picked, grave_buried;
+  std::map<Point, std::string, Pointcomp> grave_names;
+  struct Creature { std::string type; Tripoint pos; int hp; };
+  std::vector<Creature> creatures;   // everyone alive in the world, where they were
+};
+bool read_world_carry(const std::string &save, Worldmap* wm, World_carry &c);
+bool copy_world_sectors(const std::string &from_save, const std::string &to);
+bool save_exists(const std::string &name);
+std::string save_name_for(Worldmap* wm, const std::string &who,
+                          const std::vector<std::string> &kept);
+
 class Game
 {
 public:
@@ -314,11 +340,11 @@ public:
   bool setup_ui();
   bool starting_menu(); // Choose from create character, load character, etc.
 /* setup_new_game() creates the Worldmap, Map, and Player objects.
- * If a world_index is passed to it, it'll attempt to load that Worldmap - the
- * index refers to an element in worldmap_names.  Otherwise, it'll create a new
- * Worldmap.
+ * Snakeskin: `world` names where New Game starts - a saved voyage (the new
+ * character takes over its world as it was left: World_carry), a kept world
+ * (save/worlds/<name>.map), or "" for a fresh world.
  */
-  bool setup_new_game(int world_index = -1);
+  bool setup_new_game(const std::string &world = "");
   void opening_lines();      // Snakeskin: the first messages, from your start
   void castaway_wreck();     // what the sea left on the beach with you
   int castaway_harbor();     // the living harbor a castaway makes for
@@ -580,6 +606,7 @@ public:
   bool step_onto_ship(Tripoint target);  // from your boat, a pier or the shore
 // swim.cpp
   int swim_breath;                       // turns of hard swimming left in you
+  bool resume_turn;                      // loaded mid-turn: don't start the turn again
   bool swimming();                       // in deep water, nothing under you
   bool clinging();                       // holding on to floating wreckage
   bool swim_move(Tripoint target);       // a stroke into deep water
@@ -615,7 +642,7 @@ public:
   bool role_is(const char* name);             // starts.cpp: your starting role
   int next_photo;                            // number the next one gets
   int face_dx, face_dy;                      // the way you last moved: the camera looks there
-  Photo render_photo();
+  Photo render_photo(float yaw = 0, int pitch = 0);   // yaw degrees clockwise, pitch rows (+ up)
   void draw_photo(const Photo &ph, const std::string &footer);
   bool take_photo(bool ask);
   void photo_album(int start);
@@ -657,7 +684,7 @@ public:
 /**** Save / load (savegame.cpp) ****/
   bool save_game();
   bool load_game(std::string world_name);
-  bool worlds_menu(int &current_world, bool start_on_save);  // Load + Manage worlds
+  int worlds_menu(std::string &new_world, bool start_on_save);  // 1 loaded, 2 new game in new_world  // Load + Manage worlds
 
 /**** Island people (islanders.cpp) ****/
   int  faction_at(Tripoint local);        // faction holding that island, or -1

@@ -60,6 +60,7 @@ Game::Game()
   crime_by_fire = false;
   hit_armor_divisor = 10;
   on_ship = -1;
+  resume_turn = false;
   wait_clear = false;
   paused_left = 0;
   grab_uid = -1;
@@ -219,7 +220,7 @@ void Game::opening_lines()
   }
 }
 
-bool Game::setup_new_game(int world_index)
+bool Game::setup_new_game(const std::string &world)
 {
 // Snakeskin: nothing carries over from an earlier game in this session
   chart.clear();
@@ -231,28 +232,49 @@ bool Game::setup_new_game(int world_index)
   ports_visited.clear();
   ruins_searched.clear();
   worldmap = new Worldmap;
-  if (world_index >= 0 && world_index < worldmap_names.size()) {
-    std::string world_file = SAVE_DIR + "/worlds/" +
-                             worldmap_names[world_index] + ".map";
-    if (!worldmap->load_from_file(world_file)) {
-      debugmsg("Couldn't load worldmap from '%s'.", world_file.c_str());
-      return false;
-    }
-    if (!start_picker(worldmap)) {
-      return false;
-    }
-// Snakeskin: a game in a kept world gets a name of its own ("Berra 2"), so
-// it has its own save and sector folder and an earlier game there is safe
-    {
-      std::string base = worldmap->get_name();
-      for (int k = 2; k < 200; k++) {
-        if (!directory_exists(SAVE_DIR + "/" + worldmap->get_name()) &&
-            !file_exists(SAVE_DIR + "/saves/" + worldmap->get_name() + ".sav")) {
-          break;
-        }
-        worldmap->set_name(base + " " + std::to_string(k));
+  World_carry carry;
+  bool from_save = !world.empty() && save_exists(world);
+  bool from_kept = !from_save && !world.empty() &&
+                   std::find(worldmap_names.begin(), worldmap_names.end(), world) !=
+                   worldmap_names.end();
+  if (from_save || from_kept) {
+// Snakeskin: a new character in an old voyage's world takes it as it was left
+// (read_world_carry: map, history, sectors, graves, live history...); a kept
+// world loads from its file
+    if (from_save) {
+      if (!read_world_carry(world, worldmap, carry)) {
+        popup("The save for %s won't load.", world.c_str());
+        delete worldmap;
+        worldmap = NULL;
+        return false;
       }
+      START_CHOICE.season = int(carry.time.get_season());   // the world's own season
+    } else {
+      std::string world_file = SAVE_DIR + "/worlds/" + world + ".map";
+      if (!worldmap->load_from_file(world_file)) {
+        popup("Couldn't load the world %s.", world.c_str());
+        delete worldmap;
+        worldmap = NULL;
+        return false;
+      }
+    }
+    if (!start_picker(worldmap, from_save)) {
+      delete worldmap;
+      worldmap = NULL;
+      return false;
+    }
+// The save gets a name of its own ("Cantoral (Joss Hale)"), so it has its own
+// save and sector folder and the earlier game there is safe; the world keeps
+// its own name (`title`: shown in play, seeds the caves)
+    {
+      std::string seed = worldmap->seed_name();
+      std::string who = START_CHOICE.name;
+      worldmap->set_name(save_name_for(worldmap, who, worldmap_names));
+      if (worldmap->title.empty()) worldmap->title = seed;
       SUBMAP_POOL.reset();
+      if (from_save && !copy_world_sectors(world, worldmap->get_name())) {
+        popup("Couldn't copy the world's map from %s.", world.c_str());
+      }
     }
   } else if (!worldgen_screen(worldmap)) {  // the player backed out (or chose no start)
     delete worldmap;
@@ -300,6 +322,36 @@ bool Game::setup_new_game(int world_index)
               start_year);
   world_season = -1;
   live_events = worldmap->history.events.size();
+  if (carry.ok) {
+// The old voyage's world: its clock runs on (the next 8 AM, or the next start
+// of the season you picked - the seasons between are caught up as world
+// turns), and what the world kept of what was done in it
+    TIME_BASE_YEAR = carry.base_year;
+    Time t = carry.time;
+    int secs = ((8 - t.get_hour() + 24) % 24) * 3600 - t.get_minute() * 60 - t.get_second();
+    if (secs < 0) secs += 86400;
+    t += secs / SECONDS_IN_TURN;
+    int want = std::max(0, std::min(3, START_CHOICE.season));
+    if (int(t.get_season()) != want) {
+      Time s(0, 0, 8, 1, Season(want), t.get_year());
+      if (s <= t) s = Time(0, 0, 8, 1, Season(want), t.get_year() + 1);
+      t = s;
+    }
+    time = t;
+    next_item_uid = std::max(next_item_uid, carry.item_uid);
+    next_furniture_uid = std::max(next_furniture_uid, carry.furniture_uid);
+    worldmap->history.threat_relief = carry.threat_relief;
+    worldmap->history.cleansed = carry.cleansed;
+    ruins_searched = carry.searched;
+    plants_picked = carry.picked;
+    grave_names = carry.grave_names;
+    grave_buried = carry.grave_buried;
+    world_season = carry.world_season;
+    if (carry.live_events >= 0) {
+      live_events = std::min(carry.live_events, (int)worldmap->history.events.size());
+    }
+    SUBMAP_POOL.stale = carry.stale;
+  }
   map = new Map;
   player = new Player;
   player->prep_new_character();
@@ -399,6 +451,18 @@ bool Game::setup_new_game(int world_index)
     }
     player->pos = best;
   }
+// Snakeskin: an old voyage's world - its people, guards and dead stay where
+// they were (the save keeps every living creature, as load_game restores them)
+  for (int i = 0; i < carry.creatures.size(); i++) {
+    World_carry::Creature &cr = carry.creatures[i];
+    Monster_type* mt = MONSTER_TYPES.lookup_name(cr.type);
+    Tripoint loc = to_local(cr.pos);
+    if (!mt || entities.entity_at(loc) || rl_dist(loc, player->pos) < 2) continue;
+    Monster* mon = new Monster(mt);
+    mon->pos = loc;
+    mon->current_hp = cr.hp;
+    entities.add_entity(mon);
+  }
   faction_start();        // money, standing, charts; nomads and bandits get a boat
   if (castaway) castaway_wreck();
   if (TESTING_MODE && (boat.exists || place_boat_near_player())) {   // --test: start aboard
@@ -438,7 +502,7 @@ bool Game::starting_menu()
 
   i_menu.set_data("text_motd", motd);
 
-  static int current_world = -1;   // Snakeskin: kept between games
+  static std::string new_world;   // Snakeskin: where New Game starts, kept between games
   static const char* START_ITEMS[] = { "N: New Character", "L: Load Character",
                                        "W: Manage Worlds", "H: Help / Manual", "Q: Quit" };
   static const char START_KEYS[] = { 'n', 'l', 'w', 'h', 'q' };
@@ -454,12 +518,17 @@ bool Game::starting_menu()
     }
     i_menu.draw(&w_menu);
     w_menu.refresh();
-    if (current_world >= 0 && current_world < worldmap_names.size()) {
+    if (!new_world.empty() && !save_exists(new_world) &&
+        std::find(worldmap_names.begin(), worldmap_names.end(), new_world) ==
+        worldmap_names.end()) {
+      new_world.clear();                // deleted, or a voyage that ended in death
+    }
+    if (!new_world.empty()) {
       int xd, yd;                       // Snakeskin: which world New Game uses
       get_screen_dims(xd, yd);
       Window note(0, yd - 1, xd, 1);
       note.putstr_n(1, 0, c_ltgray, c_black, xd - 2, "New Game world: %s",
-                    worldmap_names[current_world].c_str());
+                    new_world.c_str());
       note.refresh();
     }
     {                         // Snakeskin: the highlighted choice (up/down, Enter)
@@ -482,18 +551,14 @@ bool Game::starting_menu()
     }
 
     if (ch == 'n' || ch == 'N') {
-      if (setup_new_game(current_world)) {
+      if (setup_new_game(new_world)) {
         return true;
       }
 
-    } else if (ch == 'l' || ch == 'L') {
-// Snakeskin: load a saved game
-      if (worlds_menu(current_world, true)) {
-        return true;
-      }
-
-    } else if (ch == 'w' || ch == 'W') {
-      if (worlds_menu(current_world, false)) {   // Snakeskin: one screen for both
+    } else if (ch == 'l' || ch == 'L' || ch == 'w' || ch == 'W') {
+// Snakeskin: load a saved game, or start a new one in a world - one screen
+      int r = worlds_menu(new_world, ch == 'l' || ch == 'L');
+      if (r == 1 || (r == 2 && setup_new_game(new_world))) {
         return true;
       }
 
@@ -522,17 +587,23 @@ bool Game::main_loop()
 // Reset all temp values.
   reset_temp_values();
   boat_part_light();      // Snakeskin: a deck lantern at night
-// Process active items; these may set temp values!
-  process_active_items();
+// Process active items; these may set temp values!  (Not again on a turn a load resumes)
+  if (!resume_turn) process_active_items();
 /* TODO:  It's be nice to move all of this to Player::take_turn().  Then we
  *        won't have to special case it - it'd just be another entity taking
  *        their turn!
  */
+// Snakeskin: a save is made mid-turn; loading it carries on with that turn
+// rather than starting it again (fresh action points, hunger, healing, timers)
+  if (resume_turn) {
+    resume_turn = false;
+  } else {
 // Give the player their action points
-  player->gain_action_points();
+    player->gain_action_points();
 // Set all values, incur hunger/thirst, etc.
-  player->start_turn();
-  player->natural_healing();
+    player->start_turn();
+    player->natural_healing();
+  }
   if (check_player_death()) {
     return false;
   }
@@ -1249,7 +1320,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
       if (query_yn("Save and quit?")) {
         if (save_game()) {
           popup("Saved. Your world, %s, will be waiting.",
-                worldmap->get_name().c_str());
+                worldmap->world_title().c_str());
           game_over = true;
           player->action_points = 0;
         }
@@ -1841,11 +1912,13 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
 // Check if we've already hit this entity once before.
               bool found_entity = false;
               int entity_index;
-              for (entity_index = 0;
-                   !found_entity && entity_index < entities_hit.size();
-                   entity_index++) {
+// Snakeskin: stop on the match - the loop's ++ used to step one past it, so a
+// second pellet into the same target wrote past the end of both lists (heap
+// corruption, crashes; that pellet's damage lost)
+              for (entity_index = 0; entity_index < entities_hit.size(); entity_index++) {
                 if (entities_hit[entity_index] == entity_hit) {
                   found_entity = true;
+                  break;
                 }
               }
               if (!found_entity) {
@@ -1895,11 +1968,11 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
         i++;  // Increment which tile in the trajectory we're examining
       } // while (!stopped && i < path.size())
 
-      Tripoint end_point;
-      if (i == path.size()) {
-        end_point = Tripoint(path.back().x, path.back().y, 0);
+      Tripoint end_point;                 // Snakeskin: on the shooter's own level (was z 0:
+      if (i == path.size()) {             // underground, acid and thrown things landed on the
+        end_point = Tripoint(path.back().x, path.back().y, origin.z);   // surface, or crashed)
       } else {
-        end_point = Tripoint(path[i].x, path[i].y, 0);
+        end_point = Tripoint(path[i].x, path[i].y, origin.z);
       }
 // Scripted runs: where your rounds went (tests read log.txt)
       if (SCRIPT_MODE && shooter == player && !path.empty()) {

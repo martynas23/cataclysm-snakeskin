@@ -13,6 +13,7 @@
 #include "map.h"
 #include "monster.h"
 #include "time.h"
+#include "emblem.h"
 #include <cmath>
 #include <sstream>
 #include <algorithm>
@@ -22,7 +23,9 @@ std::string save_str(const std::string &s);
 std::string load_str(std::istream &in);
 
 int PHOTO_DEBUG_COL = -1;   // {raydbg:col}: log what that column's ray meets
-int PHOTO_TINT_ALL = 1;     // every cell gets a dim backdrop of its own colour ({tintall:0}: sky only)
+int PHOTO_TINT_ALL = 1;
+float PHOTO_AIM_YAW = 0;    // {aim:deg,rows}: scripted photos turned / tilted (rows: + up, - down)
+int PHOTO_AIM_PITCH = 0;     // every cell gets a dim backdrop of its own colour ({tintall:0}: sky only)
 
 namespace {
 
@@ -505,12 +508,14 @@ struct Sprite {
   int kind;             // 0 creature, 1 tree, 2 fire
   Look look;
   int tree;             // 0 tree, 1 small tree, 2 dead tree, 3 cactus
-  unsigned int leaf;
+  unsigned int leaf;    // a tree's leaves, a prop's colour
   int id;
+  int prop;             // kind 3: which prop
+  std::string pname;    // and what it's called
 };
 
 // What a tile is to the camera
-enum { T_FLOOR, T_WALL, T_FENCE, T_GLASS, T_BUSH, T_TREE };
+enum { T_FLOOR, T_WALL, T_FENCE, T_GLASS, T_BUSH, T_TREE, T_PROP };
 
 struct Tile_look {
   int kind;
@@ -521,14 +526,612 @@ struct Tile_look {
   int water;            // 0 no, 1 shallow, 2 deep
   bool indoors;
   int tree;
-  int tex;              // 0 plain, 1 boards, 2 stone, 3 brick/blocks, 4 furniture, 5 shelves
+  int tex;              // 0 plain, 1 boards, 2 stone, 3 brick/blocks, 4 furniture, 5 shelves,
+                        // 6 earth/rock, 10 a door, 11 upright pointed logs
+  int prop;             // T_PROP: which (props below)
+  unsigned int prop_rgb;
+  bool tprop;           // the terrain is the prop (the ground under it is borrowed)
+  std::string pname;
+  int fence;            // T_FENCE: 0 posts and rails, 1 picket, 2 churchyard, 3 chain-link,
+                        // 4 iron bars, 5 railing
+  bool frame_only;      // T_GLASS: an empty frame (open door, broken window)
+  bool broken;          // tex 10: a smashed door
 };
+// ---- Props: things that stand on a tile without filling it ------------------
+// Snakeskin (2026-12-19): banners, headstones, furniture, pumps... drawn as shapes
+// standing on their tile's middle, the way creatures are, instead of a slab the
+// size of the tile (or nothing at all, for furniture you can walk over)
+enum { PR_NONE = -1, PR_BANNER, PR_STANDARD, PR_PENNANT, PR_GREATFLAG, PR_HEADSTONE,
+       PR_FRESHGRAVE, PR_STUMP, PR_BOULDER, PR_STALAGMITE, PR_TIMBER, PR_CHAIR, PR_PCHAIR,
+       PR_STOOL, PR_TABLE, PR_DESK, PR_BILLIARD, PR_WORKBENCH, PR_BENCH, PR_SOFA, PR_BED,
+       PR_SAFE, PR_TOILET, PR_SINK, PR_GASPUMP, PR_AIRPUMP, PR_ANVIL, PR_FORGE, PR_FIREPLACE,
+       PR_WOODSTOVE, PR_STOVE, PR_FRIDGE, PR_DISPFRIDGE, PR_DUMPSTER, PR_SNACK, PR_TICKET,
+       PR_MALLMAP, PR_PROJECTOR, PR_FOUNTAIN, PR_MACHINE, PR_DRESSER, PR_CANNON, PR_SCULPTURE,
+       PR_SKELETON, PR_TRASH, PR_LOG, PR_TENT, PR_BOTTLE, PR_RAFT, PR_JOBBOARD, PR_FIREPIT,
+       PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_STAIRSUP, PR_COUNTER,
+       PR_CRATE };
+
+struct Prop_name { const char* n; int id; };
+const Prop_name PROP_NAMES[] = {
+  { "faction banner", PR_BANNER }, { "faction standard", PR_STANDARD },
+  { "faction pennant", PR_PENNANT }, { "great flag", PR_GREATFLAG }, { "grave", PR_HEADSTONE },
+  { "fresh grave", PR_FRESHGRAVE }, { "stump", PR_STUMP }, { "boulder", PR_BOULDER },
+  { "stalagmite", PR_STALAGMITE }, { "timber prop", PR_TIMBER }, { "wood chair", PR_CHAIR },
+  { "plastic chair", PR_PCHAIR }, { "stool", PR_STOOL }, { "table", PR_TABLE },
+  { "affixed table", PR_TABLE }, { "desk", PR_DESK }, { "billiard table", PR_BILLIARD },
+  { "workbench", PR_WORKBENCH }, { "bench", PR_BENCH }, { "affixed bench", PR_BENCH },
+  { "sofa", PR_SOFA }, { "bed", PR_BED }, { "safe", PR_SAFE }, { "open safe", PR_SAFE },
+  { "toilet", PR_TOILET }, { "sink", PR_SINK }, { "gas pump", PR_GASPUMP },
+  { "air pump", PR_AIRPUMP }, { "anvil", PR_ANVIL }, { "stone anvil", PR_ANVIL },
+  { "forge", PR_FORGE }, { "fireplace", PR_FIREPLACE }, { "wood stove", PR_WOODSTOVE },
+  { "stove", PR_STOVE }, { "fridge", PR_FRIDGE }, { "display fridge", PR_DISPFRIDGE },
+  { "broken display fridge", PR_DISPFRIDGE }, { "dumpster", PR_DUMPSTER },
+  { "snack machine", PR_SNACK }, { "broken snack machine", PR_SNACK },
+  { "ticket dispenser", PR_TICKET }, { "mall map", PR_MALLMAP }, { "projector", PR_PROJECTOR },
+  { "fountain", PR_FOUNTAIN }, { "machinery", PR_MACHINE }, { "dresser", PR_DRESSER },
+  { "medieval cannon", PR_CANNON }, { "antique sculpture", PR_SCULPTURE },
+  { "fake beast skeleton", PR_SKELETON }, { "trash can", PR_TRASH }, { "large log", PR_LOG },
+  { "pup tent", PR_TENT }, { "message bottle", PR_BOTTLE }, { "castaway raft", PR_RAFT },
+  { "job board", PR_JOBBOARD }, { "fire pit", PR_FIREPIT }, { "rubble", PR_RUBBLE },
+  { "dirt mound", PR_MOUND }, { "column", PR_COLUMN }, { "wood column", PR_COLUMN },
+  { "wood ladder up", PR_LADDERUP }, { "metal ladder up", PR_LADDERUP },
+  { "wood ladder down", PR_LADDERDN }, { "metal ladder down", PR_LADDERDN },
+  { "stairs up", PR_STAIRSUP }, { "spiral staircase up", PR_STAIRSUP },
+  { "dug steps up", PR_STAIRSUP }, { "escalator up", PR_STAIRSUP },
+  { "rocky slope up", PR_STAIRSUP }, { "counter", PR_COUNTER }, { "conveyor belt", PR_COUNTER },
+  { "crate", PR_CRATE }, { "tall crate", PR_CRATE }, { "open crate", PR_CRATE },
+  { "open tall crate", PR_CRATE }, { "floating crate", PR_CRATE },
+};
+
+int prop_id(const std::string &n)
+{
+  for (int i = 0; i < (int)(sizeof(PROP_NAMES) / sizeof(PROP_NAMES[0])); i++) {
+    if (n == PROP_NAMES[i].n) return PROP_NAMES[i].id;
+  }
+  return PR_NONE;
+}
+
+// Half its width and its height, world units (a tile is 1 across, a wall 1.6 high)
+void prop_box(int id, const std::string &n, float &hw, float &h)
+{
+  hw = 0.5f; h = 1.0f;
+  switch (id) {
+    case PR_BANNER: case PR_STANDARD: hw = 0.35f; h = 2.0f; break;
+    case PR_PENNANT:    hw = 0.5f;  h = 1.8f;  break;
+    case PR_GREATFLAG:  hw = 1.35f; h = 2.7f; break;
+    case PR_HEADSTONE:  hw = 0.25f; h = 0.6f;  break;
+    case PR_FRESHGRAVE: hw = 0.45f; h = 0.75f; break;
+    case PR_STUMP:      hw = 0.3f;  h = 0.3f;  break;
+    case PR_BOULDER:    hw = 0.48f; h = 0.6f;  break;
+    case PR_STALAGMITE: hw = 0.3f;  h = 1.15f; break;
+    case PR_TIMBER:     h = WALL; break;
+    case PR_CHAIR: case PR_PCHAIR: hw = 0.25f; h = 0.95f; break;
+    case PR_STOOL:      hw = 0.2f;  h = 0.65f; break;
+    case PR_TABLE: case PR_DESK: case PR_BILLIARD: h = 0.8f; break;
+    case PR_WORKBENCH:  h = 0.9f; break;
+    case PR_BENCH:      h = 0.5f; break;
+    case PR_SOFA:       h = 0.85f; break;
+    case PR_BED:        h = 0.55f; break;
+    case PR_SAFE:       hw = 0.32f; h = 0.65f; break;
+    case PR_TOILET:     hw = 0.22f; h = 0.8f;  break;
+    case PR_SINK:       hw = 0.32f; h = 1.0f;  break;
+    case PR_GASPUMP:    hw = 0.32f; h = 1.55f; break;
+    case PR_AIRPUMP:    hw = 0.25f; h = 1.15f; break;
+    case PR_ANVIL:      hw = 0.4f;  h = 0.5f;  break;
+    case PR_FORGE:      h = 1.6f; break;
+    case PR_FIREPLACE:  h = 1.6f; break;
+    case PR_WOODSTOVE:  hw = 0.3f;  h = 1.6f;  break;
+    case PR_STOVE:      hw = 0.42f; h = 0.95f; break;
+    case PR_FRIDGE:     hw = 0.38f; h = 1.4f;  break;
+    case PR_DISPFRIDGE: hw = 0.45f; h = 1.5f;  break;
+    case PR_DUMPSTER:   h = 0.95f; break;
+    case PR_SNACK:      hw = 0.42f; h = 1.45f; break;
+    case PR_TICKET:     hw = 0.25f; h = 1.25f; break;
+    case PR_MALLMAP:    hw = 0.45f; h = 1.4f;  break;
+    case PR_PROJECTOR:  hw = 0.25f; h = 1.1f;  break;
+    case PR_FOUNTAIN:   h = 1.0f; break;
+    case PR_MACHINE:    h = 1.3f; break;
+    case PR_DRESSER:    hw = 0.45f; h = 1.0f;  break;
+    case PR_CANNON:     h = 0.7f; break;
+    case PR_SCULPTURE:  hw = 0.3f;  h = 1.45f; break;
+    case PR_SKELETON:   h = 1.0f; break;
+    case PR_TRASH:      hw = 0.22f; h = 0.8f;  break;
+    case PR_LOG:        h = 0.4f; break;
+    case PR_TENT:       h = 0.95f; break;
+    case PR_BOTTLE:     hw = 0.12f; h = 0.12f; break;
+    case PR_RAFT:       h = 0.3f; break;
+    case PR_JOBBOARD:   h = 1.6f; break;
+    case PR_FIREPIT:    hw = 0.45f; h = 0.3f;  break;
+    case PR_RUBBLE:     h = 0.35f; break;
+    case PR_MOUND:      hw = 0.48f; h = 0.25f; break;
+    case PR_COLUMN:     hw = 0.35f; h = WALL; break;
+    case PR_LADDERUP:   hw = 0.3f;  h = WALL; break;
+    case PR_LADDERDN:   hw = 0.3f;  h = 0.5f; break;
+    case PR_STAIRSUP:   h = WALL; break;
+    case PR_COUNTER:    h = 0.95f; break;
+    case PR_CRATE:      hw = 0.42f; h = has(n, "tall") ? 1.3f : n == "floating crate" ? 0.5f : 0.8f; break;
+  }
+}
+
+// A faction's colours, for the cloth of its banners
+struct Cloth {
+  bool have;
+  unsigned int field, ink, accent;
+  unsigned char mask[17][17];
+};
+
+// What one cell of a prop shows: x across from its middle, y up from the ground,
+// both world units; pw / ph = how much of the world one cell covers, so poles and
+// rails stay a cell thick however far off they stand.  False: nothing (see past it)
+bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y, float pw,
+               float ph, float rv, int seed, const Cloth &cl, unsigned char &ch, unsigned int &rgb)
+{
+  const unsigned int WOOD = 0x854F0B, WOODL = 0xBA7517, WOODD = 0x633806, STONE = 0xB4B2A9,
+      STONED = 0x888780, STEEL = 0x969CA4, STEELD = 0x5F5E5A, WHITE = 0xD3D1C7, DARK = 0x2C2C2A,
+      GOLD = 0xE8C050, FIRE = 0xEF9F27, EMBER = 0xD85A30, GLASSC = 0x85B7EB;
+  float ax = fabs(x);
+  auto box = [&](float x0, float x1, float y0, float y1) { return x >= x0 && x < x1 && y >= y0 && y < y1; };
+  auto vl = [&](float cx, float w, float y0, float y1) {      // a post, at least a cell wide
+    return fabs(x - cx) < std::max(w, pw * 0.5f) && y >= y0 && y < y1;
+  };
+  auto hl = [&](float cy, float w, float x0, float x1) {      // a rail, at least a cell high
+    return fabs(y - cy) < std::max(w, ph * 0.5f) && x >= x0 && x < x1;
+  };
+  auto put = [&](unsigned char c, unsigned int col) { ch = c; rgb = col; return true; };
+  auto solid = [&](unsigned int col) { return put(GL_FULL, col); };
+  // a box with an edge a shade darker: the usual body of a thing
+  auto body = [&](float x0, float x1, float y0, float y1, unsigned int col) {
+    if (!box(x0, x1, y0, y1)) return false;
+    bool edge = x < x0 + std::max(0.03f, pw) || x >= x1 - std::max(0.03f, pw) ||
+                y >= y1 - std::max(0.03f, ph);
+    return solid(edge ? mixc(col, BG, 0.3f) : col);
+  };
+  auto cloth = [&](float u, float v, unsigned int dark_by) {   // u, v 0..1 over the cloth
+    unsigned int c;
+    if (!cl.have) {                                            // nobody's: a grey rag
+      if (v > 0.5f && rv < 0.18f) return false;
+      c = mixc(0x8A8478, BG, rv * 0.2f);
+    } else {
+      float m = 0.1f;                                          // a margin round the motif
+      int mi = (int)floor((u - m) / (1 - 2 * m) * 17), mj = (int)floor((v - m) / (1 - 2 * m) * 17);
+      int k = (mi >= 0 && mj >= 0 && mi < 17 && mj < 17) ? cl.mask[mj][mi] : 0;
+      c = k == 2 ? cl.accent : k == 1 ? cl.ink : cl.field;
+    }
+    return solid(mixc(c, BG, dark_by / 100.0f));
+  };
+  switch (id) {
+    case PR_BANNER: case PR_STANDARD: {
+      bool steel = id == PR_STANDARD;
+      if (el(x, y, 0, 1.95f, std::max(0.05f, pw * 0.6f), std::max(0.05f, ph * 0.6f))) return solid(GOLD);
+      if (hl(1.82f, 0.025f, -0.3f, 0.3f)) return solid(steel ? STEEL : WOODL);
+      if (ax < 0.27f && y < 1.8f) {                          // the cloth, a swallowtail
+        float bot = 0.95f + 0.2f * (1 - ax / 0.27f);
+        if (y >= bot) return cloth((x + 0.27f) / 0.54f, (1.8f - y) / (1.8f - 0.95f),
+                                   (unsigned int)(rv * 12));
+      }
+      if (vl(0, 0.03f, 0, 1.95f)) return solid(steel ? STEEL : WOOD);
+      return false;
+    }
+    case PR_PENNANT: {
+      if (el(x, y, 0, 1.75f, std::max(0.04f, pw * 0.6f), std::max(0.04f, ph * 0.6f))) return solid(GOLD);
+      float t = (x - 0.03f) / 0.45f;
+      if (t >= 0 && t < 1 && fabs(y - 1.47f) < 0.22f * (1 - t) + ph * 0.3f)
+        return cloth(t, (y - 1.25f) / 0.44f, 0);
+      if (vl(0, 0.025f, 0, 1.75f)) return solid(WOOD);
+      return false;
+    }
+    case PR_GREATFLAG: {
+      if (el(x, y, -1.2f, 2.65f, std::max(0.06f, pw * 0.6f), std::max(0.06f, ph * 0.6f))) return solid(GOLD);
+      float u = (x + 1.15f) / 2.4f;
+      float wave = 0.08f * sin(u * 7 + seed % 7) * u;
+      if (u >= 0 && u < 1 && y > 1.6f + wave && y < 2.55f + wave)
+        return cloth(u, (2.55f + wave - y) / 0.95f, (unsigned int)(20 + 15 * sin(u * 7 + seed % 7)) / 2);
+      if (vl(-1.2f, 0.04f, 0, 2.65f)) return solid(STEEL);
+      return false;
+    }
+    case PR_HEADSTONE: {
+      bool in = ax < 0.22f && (y < 0.42f || el(x, y, 0, 0.42f, 0.22f, 0.14f)) && y >= 0;
+      if (!in) return false;
+      if ((vl(0, 0.018f, 0.2f, 0.47f) || hl(0.39f, 0.018f, -0.08f, 0.08f)) && pw < 0.06f)
+        return solid(STONED);                                // a cross cut in it
+      if (ax > 0.22f - std::max(0.025f, pw)) return solid(mixc(STONE, BG, 0.25f));
+      return put(GL_FULL, mixc(STONE, rv < 0.5f ? BG : 0xF1EFE8, 0.1f));
+    }
+    case PR_FRESHGRAVE: {
+      if (vl(0, 0.025f, 0, 0.72f) || hl(0.55f, 0.025f, -0.15f, 0.15f)) return solid(WOODL);
+      if (el(x, y, 0, 0, 0.45f, 0.14f)) return put(rv < 0.3f ? ':' : GL_FULL, rv < 0.3f ? 0xBA7517 : 0x633806);
+      return false;
+    }
+    case PR_STUMP: {
+      if (y < 0 || y >= 0.28f) return false;
+      float w = 0.2f + (y < 0.06f ? (0.06f - y) * 1.5f : 0);
+      if (ax >= w) return false;
+      if (y > 0.28f - std::max(0.04f, ph)) return solid(0xFAC775);   // the cut
+      return put(rv < 0.25f ? '|' : GL_FULL, rv < 0.25f ? WOODD : WOOD);
+    }
+    case PR_BOULDER: {
+      float bump = 0.04f * sin(atan2(y - 0.2f, x) * 5 + seed);
+      if (y < 0 || !el(x, y, 0, 0.2f, 0.45f + bump, 0.36f + bump)) return false;
+      float lit = (y - 0.2f) * 0.6f - x * 0.3f;
+      return put(rv < 0.12f ? GL_MED : GL_FULL, mixc(base, lit > 0 ? 0xF1EFE8 : BG, fabs(lit) * 0.5f));
+    }
+    case PR_STALAGMITE: {
+      if (y < 0 || y >= 1.1f || ax > 0.26f * (1 - y / 1.1f) + pw * 0.3f) return false;
+      return put(fmod(y * 9, 1.0f) < 0.2f ? GL_DARK : GL_FULL, x < 0 ? STONE : STONED);
+    }
+    case PR_TIMBER: {
+      if (box(-0.5f, 0.5f, WALL - 0.16f, WALL)) return solid(WOODD);
+      if (vl(0, 0.09f, 0, WALL)) return solid(ax > 0.06f ? WOODD : WOOD);
+      if (seg(x, y, 0, 1.2f, 0.35f, WALL - 0.16f, std::max(0.03f, pw * 0.5f)) ||
+          seg(x, y, 0, 1.2f, -0.35f, WALL - 0.16f, std::max(0.03f, pw * 0.5f))) return solid(WOODD);
+      return false;
+    }
+    case PR_CHAIR: case PR_PCHAIR: case PR_STOOL: {
+      bool stool = id == PR_STOOL;
+      float seat = stool ? 0.6f : 0.45f, hw = stool ? 0.16f : 0.21f;
+      unsigned int c = id == PR_PCHAIR ? base : WOODL;
+      if (hl(seat, 0.03f, -hw, hw)) return solid(c);
+      if (vl(-hw + 0.03f, 0.022f, 0, seat) || vl(hw - 0.03f, 0.022f, 0, seat)) return solid(mixc(c, BG, 0.3f));
+      if (!stool && y > seat && y < 0.92f) {
+        if (id == PR_PCHAIR && ax < hw && y > 0.6f) return solid(c);
+        if (vl(-hw + 0.02f, 0.022f, seat, 0.92f) || vl(hw - 0.02f, 0.022f, seat, 0.92f) ||
+            hl(0.88f, 0.03f, -hw, hw) || hl(0.72f, 0.02f, -hw, hw)) return solid(c);
+      }
+      return false;
+    }
+    case PR_TABLE: case PR_DESK: case PR_BILLIARD: {
+      bool pool = id == PR_BILLIARD;
+      unsigned int c = n == "affixed table" ? 0x993C1D : id == PR_DESK ? 0x7A5634 : WOODL;
+      if (box(-0.47f, 0.47f, 0.68f, 0.78f) || (ph > 0.07f && hl(0.73f, 0.03f, -0.47f, 0.47f)))
+        return solid(pool && y > 0.72f ? 0x3B6D11 : c);
+      if (id == PR_DESK && body(0.12f, 0.45f, 0, 0.68f, mixc(c, BG, 0.15f))) {
+        if (pw < 0.05f && (hl(0.45f, 0.012f, 0.14f, 0.43f) || hl(0.22f, 0.012f, 0.14f, 0.43f))) return solid(DARK);
+        return true;
+      }
+      if (pool && box(-0.45f, 0.45f, 0.55f, 0.68f)) return solid(WOODD);
+      float lw = pool ? 0.05f : 0.025f;
+      if (vl(-0.42f, lw, 0, 0.7f) || vl(0.42f, lw, 0, 0.7f)) return solid(mixc(c, BG, 0.3f));
+      return false;
+    }
+    case PR_WORKBENCH: {
+      if (box(-0.48f, 0.48f, 0.74f, 0.86f) || (ph > 0.08f && hl(0.8f, 0.04f, -0.48f, 0.48f))) return solid(WOODL);
+      if (hl(0.25f, 0.03f, -0.45f, 0.45f)) return solid(WOOD);
+      if (vl(-0.43f, 0.04f, 0, 0.8f) || vl(0.43f, 0.04f, 0, 0.8f)) return solid(WOODD);
+      if (vl(-0.15f, 0.015f, 0.86f, 0.98f) || hl(0.97f, 0.02f, -0.2f, -0.1f)) return solid(STEEL);   // a vice
+      if (box(0.1f, 0.3f, 0.29f, 0.36f)) return solid(STEELD);                                      // a toolbox
+      return false;
+    }
+    case PR_BENCH: {
+      unsigned int c = n == "affixed bench" ? 0x185FA5 : WOODL;
+      if (hl(0.43f, 0.035f, -0.48f, 0.48f)) return solid(c);
+      if (vl(-0.4f, 0.03f, 0, 0.43f) || vl(0.4f, 0.03f, 0, 0.43f)) return solid(mixc(c, BG, 0.35f));
+      return false;
+    }
+    case PR_SOFA: {
+      if (box(-0.48f, -0.38f, 0.05f, 0.6f) || box(0.38f, 0.48f, 0.05f, 0.6f)) return solid(mixc(base, BG, 0.2f));
+      if (box(-0.4f, 0.4f, 0.42f, 0.85f)) return solid(fmod((x + 0.4f) / 0.4f, 1.0f) < 0.04f ? mixc(base, BG, 0.4f) : base);
+      if (box(-0.4f, 0.4f, 0.1f, 0.42f)) return solid(y > 0.38f ? mixc(base, 0xF1EFE8, 0.2f) : mixc(base, BG, 0.15f));
+      if (vl(-0.42f, 0.03f, 0, 0.1f) || vl(0.42f, 0.03f, 0, 0.1f)) return solid(WOODD);
+      return false;
+    }
+    case PR_BED: {
+      if (box(-0.46f, -0.2f, 0.38f, 0.5f)) return solid(WHITE);                       // the pillow
+      if (box(-0.48f, 0.48f, 0.15f, 0.4f)) return solid(y > 0.33f ? mixc(base, 0xF1EFE8, 0.15f) : base);
+      if (box(-0.5f, -0.44f, 0, 0.55f) || vl(0.45f, 0.03f, 0, 0.4f)) return solid(WOOD);
+      return false;
+    }
+    case PR_SAFE: {
+      if (!box(-0.3f, 0.3f, 0, 0.62f)) return false;
+      bool open = n == "open safe";
+      if (open && box(-0.24f, 0.24f, 0.05f, 0.56f)) return solid(DARK);
+      if (!open && pw < 0.06f && el(x, y, 0.05f, 0.33f, 0.07f, 0.07f)) return solid(STEEL);
+      if (!open && pw < 0.06f && vl(-0.18f, 0.015f, 0.25f, 0.42f)) return solid(STEEL);
+      return body(-0.3f, 0.3f, 0, 0.62f, 0x5F5E5A);
+    }
+    case PR_TOILET: {
+      if (box(-0.18f, 0.18f, 0.42f, 0.78f)) return solid(y > 0.73f ? 0xF1EFE8 : WHITE);
+      if (el(x, y, 0, 0.32f, 0.2f, 0.1f)) return solid(0xF1EFE8);
+      if (box(-0.1f, 0.1f, 0, 0.32f)) return solid(STONE);
+      return false;
+    }
+    case PR_SINK: {
+      if (hl(0.95f, 0.02f, -0.05f, 0.08f) || vl(-0.04f, 0.018f, 0.82f, 0.97f)) return solid(STEEL);   // the tap
+      if (box(-0.3f, 0.3f, 0.75f, 0.85f)) return solid(WHITE);
+      if (body(-0.28f, 0.28f, 0, 0.75f, 0x7A5634)) {
+        if (pw < 0.05f && vl(0, 0.008f, 0.05f, 0.7f)) return solid(DARK);
+        return true;
+      }
+      return false;
+    }
+    case PR_GASPUMP: case PR_AIRPUMP: {
+      bool gas = id == PR_GASPUMP;
+      float hw = gas ? 0.22f : 0.11f, h = gas ? 1.5f : 1.0f;
+      if (!gas && el(x, y, 0, 1.0f, std::max(0.1f, pw), std::max(0.1f, ph))) return solid(ax < 0.06f ? WHITE : STEELD);
+      if (gas && box(-0.16f, 0.16f, 1.05f, 1.32f)) return solid(y > 1.2f ? 0x3C3489 : DARK);   // the dial
+      if (gas && box(-0.25f, 0.25f, 1.38f, 1.5f)) return solid(WHITE);
+      if (box(-hw, hw, 0, h)) return solid(ax > hw - std::max(0.03f, pw) ? mixc(base, BG, 0.3f) : base);
+      if (seg(x, y, hw, h * 0.75f, hw + 0.08f, 0.35f, std::max(0.018f, pw * 0.5f))) return solid(DARK);  // the hose
+      if (box(-hw - 0.04f, hw + 0.04f, 0, 0.06f)) return solid(STONED);
+      return false;
+    }
+    case PR_ANVIL: {
+      if (box(-0.32f, 0.26f, 0.32f, 0.46f)) return solid(y > 0.42f ? STEEL : base);
+      if (x < -0.32f && x > -0.4f && y > 0.36f && y < 0.46f - (-0.32f - x) * 0.6f) return solid(base);   // horn
+      if (ax < 0.08f + (0.32f - y) * 0.3f && y >= 0.1f && y < 0.32f) return solid(base);
+      if (box(-0.2f, 0.2f, 0, 0.1f)) return solid(mixc(base, BG, 0.3f));
+      if (n == "anvil" && box(-0.3f, 0.3f, -0.01f, 0.03f)) return solid(WOODD);
+      return false;
+    }
+    case PR_FORGE: {
+      if (box(-0.16f, 0.16f, 0.95f, WALL)) return solid(ax > 0.12f ? 0x712B13 : 0x993C1D);     // chimney
+      if (box(-0.42f, 0.42f, 0.75f, 0.95f) && 0.42f - ax > (y - 0.75f) * 1.3f) return solid(0x993C1D);  // hood
+      if (box(-0.4f, 0.4f, 0.55f, 0.65f)) return put(rv < 0.5f ? '*' : GL_FULL, rv < 0.5f ? FIRE : EMBER);
+      if (box(-0.45f, 0.45f, 0, 0.55f)) {
+        bool joint = fmod(y * 10, 1.0f) < 0.15f || fmod((x + (int)(y * 10) % 2 * 0.1f) * 5, 1.0f) < 0.08f;
+        return solid(joint ? 0x712B13 : 0xA32D2D);
+      }
+      return false;
+    }
+    case PR_FIREPLACE: {
+      if (!box(-0.48f, 0.48f, 0, WALL)) return false;
+      if (hl(0.72f, 0.035f, -0.48f, 0.48f)) return solid(WOODD);                              // mantel
+      if (y < 0.6f && ax < 0.28f) {                                                           // the hearth
+        if (y < 0.12f && ax < 0.2f) return put(rv < 0.5f ? '^' : '*', rv < 0.5f ? FIRE : EMBER);
+        return solid(DARK);
+      }
+      bool joint = fmod(y * 6, 1.0f) < 0.12f || fmod((x + (int)(y * 6) % 2 * 0.15f) * 3.3f, 1.0f) < 0.07f;
+      return solid(joint ? STONED : mixc(STONE, BG, rv * 0.15f));
+    }
+    case PR_WOODSTOVE: {
+      if (vl(0.08f, 0.05f, 0.62f, WALL)) return solid(DARK);                                   // stovepipe
+      if (box(-0.26f, 0.26f, 0.12f, 0.62f)) {
+        if (box(-0.14f, 0.14f, 0.22f, 0.42f)) return put(rv < 0.4f ? '*' : GL_FULL, rv < 0.4f ? FIRE : EMBER);
+        return solid(ax > 0.22f ? 0x2C2C2A : 0x444441);
+      }
+      if (vl(-0.22f, 0.025f, 0, 0.12f) || vl(0.22f, 0.025f, 0, 0.12f)) return solid(DARK);
+      return false;
+    }
+    case PR_STOVE: {
+      if (box(-0.42f, 0.42f, 0, 0.82f)) {
+        if (y > 0.78f) return solid(STEELD);
+        if (box(-0.32f, 0.32f, 0.12f, 0.55f)) return solid(y > 0.5f ? STEEL : 0x444441);     // oven door
+        if (y > 0.62f && pw < 0.06f && fmod((x + 0.42f) * 6, 1.0f) < 0.35f) return solid(DARK);   // knobs
+        return solid(base == 0x5F5E5A ? 0x888780 : base);
+      }
+      if (vl(-0.25f, 0.025f, 0.82f, 0.9f) || vl(0.25f, 0.025f, 0.82f, 0.9f)) return solid(DARK);
+      return false;
+    }
+    case PR_FRIDGE: {
+      if (!box(-0.36f, 0.36f, 0, 1.38f)) return false;
+      if (hl(0.92f, 0.012f, -0.36f, 0.36f)) return solid(STONED);
+      if (vl(0.28f, 0.015f, 0.98f, 1.2f) || vl(0.28f, 0.015f, 0.5f, 0.85f)) return solid(STEEL);   // handles
+      return solid(ax > 0.33f ? STONE : WHITE);
+    }
+    case PR_DISPFRIDGE: case PR_SNACK: {
+      bool snack = id == PR_SNACK, broken = has(n, "broken");
+      float hw = snack ? 0.4f : 0.44f, h = snack ? 1.42f : 1.48f;
+      if (!box(-hw, hw, 0, h)) return false;
+      float gx1 = snack ? 0.12f : hw - 0.05f;
+      if (box(-hw + 0.05f, gx1, 0.3f, h - 0.1f)) {                                             // glass front
+        if (broken && rv < 0.3f) return put('/', mixc(GLASSC, BG, 0.4f));
+        float sh = (y - 0.3f) / 0.22f;
+        if (fmod(sh, 1.0f) < 0.15f) return solid(STEELD);                                      // shelves
+        if (!broken && fmod(sh, 1.0f) < 0.6f && fmod((x + 1) * 9, 1.0f) < 0.6f) {
+          int k = (int)floor((x + 1) * 9) * 3 + (int)sh;
+          const unsigned int goods[] = { 0xE24B4A, 0xFAC775, 0x97C459, 0x85B7EB, 0xF0997B, 0xD3D1C7 };
+          return solid(goods[(k % 6 + 6) % 6]);
+        }
+        return solid(mixc(DARK, GLASSC, 0.15f));
+      }
+      if (snack && box(0.18f, 0.34f, 0.75f, 1.05f)) return put(GL_MED, STEEL);                 // keypad
+      return solid(ax > hw - std::max(0.03f, pw) ? mixc(base, BG, 0.3f) : base);
+    }
+    case PR_DUMPSTER: {
+      float w = 0.44f + y * 0.05f;
+      if (y < 0.08f && (vl(-0.36f, 0.04f, 0, 0.08f) || vl(0.36f, 0.04f, 0, 0.08f))) return solid(DARK);
+      if (y >= 0.08f && y < 0.9f && ax < w) {
+        if (y > 0.82f) return solid(mixc(base, BG, 0.35f));                                    // the lid
+        if (fmod((x + 1) * 3, 1.0f) < 0.08f) return solid(mixc(base, BG, 0.3f));              // ribs
+        return solid(base);
+      }
+      return false;
+    }
+    case PR_TICKET: {
+      if (box(-0.18f, 0.18f, 0.7f, 1.22f)) return solid(box(-0.12f, 0.12f, 0.88f, 1.12f) ? 0x534AB7 : base);
+      if (box(-0.1f, 0.1f, 0, 0.7f)) return solid(mixc(base, BG, 0.25f));
+      return false;
+    }
+    case PR_MALLMAP: {
+      if (box(-0.42f, 0.42f, 0.45f, 1.38f)) {
+        if (ax > 0.38f || y < 0.49f || y > 1.34f) return solid(mixc(base, BG, 0.3f));
+        int k = (int)floor((x + 1) * 5) * 7 + (int)floor(y * 6);
+        const unsigned int blocks[] = { 0xD3D1C7, 0x85B7EB, 0xFAC775, 0x97C459, 0xF0997B };
+        return solid(fmod((x + 1) * 5, 1.0f) < 0.12f || fmod(y * 6, 1.0f) < 0.12f ? WHITE : blocks[k % 5]);
+      }
+      if (vl(-0.3f, 0.03f, 0, 0.45f) || vl(0.3f, 0.03f, 0, 0.45f)) return solid(STEELD);
+      return false;
+    }
+    case PR_PROJECTOR: {
+      if (box(-0.2f, 0.2f, 0.85f, 1.05f)) return solid(base);
+      if (el(x, y, 0.2f, 0.95f, std::max(0.06f, pw), std::max(0.06f, ph))) return solid(DARK);
+      if (vl(0, 0.025f, 0, 0.85f) || seg(x, y, 0, 0.15f, -0.2f, 0, std::max(0.02f, pw * 0.5f)) ||
+          seg(x, y, 0, 0.15f, 0.2f, 0, std::max(0.02f, pw * 0.5f))) return solid(STEELD);
+      return false;
+    }
+    case PR_FOUNTAIN: {
+      if (y > 0.45f && y < 0.95f && ax < 0.3f * (y - 0.45f) / 0.5f + 0.02f && rv < 0.35f) return put(GL_DOT, 0xB5D4F4);  // spray
+      if (el(x, y, 0, 0.6f, 0.25f, 0.07f)) return solid(STONE);                                // the bowl
+      if (vl(0, 0.05f, 0.3f, 0.6f)) return solid(STONED);
+      if (box(-0.48f, 0.48f, 0, 0.32f)) {
+        if (y > 0.25f && ax < 0.44f) return put('~', 0x378ADD);
+        return solid(ax > 0.45f || y > 0.28f ? STONE : STONED);
+      }
+      return false;
+    }
+    case PR_MACHINE: {
+      if (vl(0.32f, 0.05f, 1.1f, 1.3f) || hl(1.25f, 0.04f, 0.1f, 0.35f)) return solid(STEELD);   // a pipe
+      if (!box(-0.46f, 0.46f, 0, 1.1f)) return false;
+      if (el(x, y, -0.2f, 0.75f, 0.11f, 0.11f)) return solid(el(x, y, -0.2f, 0.75f, 0.08f, 0.08f) ? WHITE : DARK);
+      if (pw < 0.06f && (fmod((x + 1) * 5, 1.0f) < 0.06f) && (fmod(y * 5, 1.0f) < 0.12f)) return solid(STEEL);  // rivets
+      if (box(0.05f, 0.4f, 0.55f, 0.95f)) return put(GL_MED, mixc(base, BG, 0.3f));            // vents
+      return solid(ax > 0.43f ? mixc(base, BG, 0.3f) : base);
+    }
+    case PR_DRESSER: {
+      if (!box(-0.44f, 0.44f, 0.05f, 0.98f)) return vl(-0.38f, 0.03f, 0, 0.05f) || vl(0.38f, 0.03f, 0, 0.05f) ? solid(WOODD) : false;
+      float dr = (y - 0.05f) / 0.31f;
+      if (fmod(dr, 1.0f) < 0.08f || ax > 0.41f || y > 0.94f) return solid(mixc(base, BG, 0.35f));
+      if (pw < 0.06f && fabs(fmod(dr, 1.0f) - 0.55f) < 0.12f && fabs(ax - 0.2f) < 0.03f) return solid(GOLD);
+      return solid(base);
+    }
+    case PR_CANNON: {
+      if (el(x, y, 0, 0.24f, 0.22f, 0.24f)) {                                                 // a wheel
+        if (!el(x, y, 0, 0.24f, 0.17f, 0.19f)) return solid(WOODD);
+        if (seg(x, y, -0.17f, 0.24f, 0.17f, 0.24f, std::max(0.015f, ph * 0.5f)) ||
+            seg(x, y, 0, 0.05f, 0, 0.43f, std::max(0.015f, pw * 0.5f))) return solid(WOOD);
+      }
+      if (seg(x, y, -0.48f, 0.3f, 0.45f, 0.48f, std::max(0.08f, ph * 0.5f))) return solid(0x444441);   // barrel
+      if (seg(x, y, -0.45f, 0.02f, 0.05f, 0.3f, std::max(0.04f, pw * 0.5f))) return solid(WOOD);       // trail
+      return false;
+    }
+    case PR_SCULPTURE: {
+      if (box(-0.27f, 0.27f, 0, 0.5f)) return solid(y > 0.45f || y < 0.05f ? STONE : STONED);   // plinth
+      float u = x, v = y - 0.5f;
+      if (el(u, v, 0, 0.82f, 0.09f, 0.1f) || el(u, v, 0, 0.5f, 0.15f, 0.22f) ||
+          seg(u, v, -0.05f, 0.3f, -0.1f, 0, 0.05f) || seg(u, v, 0.05f, 0.3f, 0.12f, 0, 0.05f) ||
+          seg(u, v, 0.12f, 0.6f, 0.28f, 0.82f, 0.035f)) {
+        float lit = -x * 2 + v * 0.3f;
+        return solid(mixc(base, lit > 0 ? 0xF1EFE8 : BG, clampf(fabs(lit) * 0.4f, 0, 0.4f)));
+      }
+      return false;
+    }
+    case PR_SKELETON: {
+      float t = std::max(0.015f, pw * 0.5f);
+      if (el(x, y, 0.36f, 0.78f, 0.1f, 0.07f)) return solid(WHITE);                             // skull
+      if (seg(x, y, -0.4f, 0.62f, 0.28f, 0.7f, t)) return solid(WHITE);                         // spine
+      if (y < 0.66f && y > 0.38f && x > -0.25f && x < 0.18f && fmod((x + 1) * 12, 1.0f) < 0.3f) return solid(STONE);  // ribs
+      if (seg(x, y, -0.35f, 0.62f, -0.38f, 0, t) || seg(x, y, -0.3f, 0.62f, -0.22f, 0, t) ||
+          seg(x, y, 0.2f, 0.68f, 0.18f, 0, t) || seg(x, y, 0.25f, 0.68f, 0.3f, 0, t) ||
+          seg(x, y, -0.4f, 0.62f, -0.48f, 0.4f, t)) return solid(WHITE);
+      return false;
+    }
+    case PR_TRASH: {
+      if (box(-0.21f, 0.21f, 0.68f, 0.76f) || vl(0, 0.04f, 0.76f, 0.8f)) return solid(mixc(base, 0xF1EFE8, 0.15f));
+      if (y >= 0 && y < 0.68f && ax < 0.17f + y * 0.05f)
+        return solid(fmod((x + 1) * 12, 1.0f) < 0.2f ? mixc(base, BG, 0.3f) : base);
+      return false;
+    }
+    case PR_LOG: {
+      if (el(x, y, 0.36f, 0.18f, 0.11f, 0.17f)) return solid(el(x, y, 0.36f, 0.18f, 0.06f, 0.1f) ? 0xFAC775 : 0xBA7517);
+      if (box(-0.46f, 0.36f, 0, 0.35f)) return put(fmod(y * 14, 1.0f) < 0.25f ? '=' : GL_FULL, fmod(y * 14, 1.0f) < 0.25f ? WOODD : WOOD);
+      return false;
+    }
+    case PR_TENT: {
+      if (y < 0 || ax > 0.47f * (1 - y / 0.9f)) return false;
+      if (ax < 0.13f * (1 - y / 0.5f) && y < 0.5f) return solid(DARK);                           // the door
+      return solid(x < 0 ? base : mixc(base, BG, 0.25f));
+    }
+    case PR_BOTTLE: {
+      if (vl(0, 0.035f, 0, 0.08f)) return solid(base);
+      if (vl(0, 0.015f, 0.08f, 0.12f)) return solid(WOODL);
+      return false;
+    }
+    case PR_RAFT: {
+      if (vl(0.1f, 0.02f, 0.25f, 0.9f)) return solid(WOODD);                                     // a stick of a mast
+      if (box(0.12f, 0.4f, 0.5f, 0.85f) && x - 0.12f < (0.85f - y) * 0.8f) return solid(0xD3D1C7); // a rag of a sail
+      if (box(-0.48f, 0.48f, 0, 0.25f)) {
+        if (fabs(x - 0.3f) < 0.02f || fabs(x + 0.3f) < 0.02f) return solid(0xFAC775);           // lashings
+        return put(fmod(y * 12, 1.0f) < 0.3f ? '=' : GL_FULL, fmod(y * 12, 1.0f) < 0.3f ? WOODD : WOOD);
+      }
+      return false;
+    }
+    case PR_JOBBOARD: {
+      if (box(-0.45f, 0.45f, 0.65f, 1.45f)) {
+        if (ax > 0.41f || y < 0.69f || y > 1.41f) return solid(WOODD);
+        int k = (int)floor((x + 1) * 4.5f) * 5 + (int)floor(y * 6);
+        if (fmod((x + 1) * 4.5f, 1.0f) > 0.15f && fmod(y * 6, 1.0f) > 0.2f && k % 3)
+          return solid(k % 3 == 1 ? 0xF1EFE8 : 0xFAC775);                                         // notices
+        return solid(0x7A5634);
+      }
+      if (vl(-0.38f, 0.04f, 0, 1.55f) || vl(0.38f, 0.04f, 0, 1.55f)) return solid(WOOD);
+      return false;
+    }
+    case PR_FIREPIT: {
+      for (int i = 0; i < 7; i++) {                                                             // a ring of stones
+        float cx = -0.39f + i * 0.13f;
+        if (el(x, y, cx, 0, 0.07f, 0.1f + 0.06f * (i % 2 == 0) * (ax > 0.25f)))
+          return put(GL_FULL, mixc(STONED, i % 2 ? BG : 0xF1EFE8, 0.2f));
+      }
+      if (y < 0.1f && ax < 0.3f) return put(rv < 0.5f ? ':' : GL_MED, 0x444441);              // ash
+      return false;
+    }
+    case PR_RUBBLE: {
+      for (int i = 0; i < 5; i++) {
+        float cx = (h01(seed, i, 1) - 0.5f) * 0.7f, ry = 0.08f + h01(seed, i, 2) * 0.14f;
+        if (el(x, y, cx, 0, 0.1f + ry, ry * 1.8f))
+          return put(rv < 0.25f ? '%' : GL_FULL, mixc(base, i % 2 ? BG : 0xF1EFE8, 0.15f));
+      }
+      return false;
+    }
+    case PR_MOUND: {
+      if (y < 0 || !el(x, y, 0, 0, 0.48f, 0.22f)) return false;
+      return put(rv < 0.25f ? ':' : GL_FULL, rv < 0.25f ? 0xBA7517 : 0x7A5634);
+    }
+    case PR_COLUMN: {
+      if (box(-0.34f, 0.34f, 0, 0.1f) || box(-0.34f, 0.34f, WALL - 0.12f, WALL)) return solid(mixc(base, BG, 0.15f));
+      if (ax < 0.25f) {
+        float lit = -x / 0.25f;
+        return solid(mixc(base, lit > 0 ? 0xF1EFE8 : BG, fabs(lit) * 0.35f));
+      }
+      return false;
+    }
+    case PR_LADDERUP: case PR_LADDERDN: {
+      float top = id == PR_LADDERUP ? WALL : 0.45f;
+      if (vl(-0.2f, 0.025f, 0, top) || vl(0.2f, 0.025f, 0, top)) return solid(base);
+      if (ax < 0.2f && fmod(y, 0.25f) < std::max(0.025f, ph) && y < top) return solid(mixc(base, BG, 0.2f));
+      return false;
+    }
+    case PR_STAIRSUP: {
+      // steps rising away to the right, up to the floor above
+      float t = (x + 0.5f), step = floor(t * 6) / 6;
+      if (t < 0 || t >= 1 || y < 0 || y > step * WALL + WALL / 6) return false;
+      bool tread = y > step * WALL + WALL / 6 - std::max(0.04f, ph);
+      return solid(tread ? mixc(base, 0xF1EFE8, 0.2f) : mixc(base, BG, 0.25f + 0.25f * (1 - t)));
+    }
+    case PR_COUNTER: {
+      bool belt = n == "conveyor belt";
+      if (box(-0.5f, 0.5f, 0.85f, 0.95f)) return solid(belt ? DARK : mixc(base, 0xF1EFE8, 0.2f));
+      if (box(-0.5f, 0.5f, 0, 0.85f)) {
+        if (belt && y > 0.75f && fmod((x + 1) * 8, 1.0f) < 0.3f) return solid(STEEL);
+        if (fabs(x) > 0.48f || y < 0.05f) return solid(mixc(base, BG, 0.35f));
+        return solid(base);
+      }
+      return false;
+    }
+    case PR_CRATE: {
+      float hw, h;
+      prop_box(id, n, hw, h);
+      bool open = has(n, "open");
+      if (n == "floating crate" && y < 0.12f) return put('~', 0x378ADD);
+      if (!box(-0.4f, 0.4f, 0, h)) return false;
+      if (open && y > h - 0.08f && ax < 0.32f) return solid(DARK);
+      float e = std::max(0.05f, pw);
+      bool edge = ax > 0.4f - e || y < e || y > h - e;
+      bool brace = seg(x, y, -0.4f, 0, 0.4f, h, std::max(0.035f, pw * 0.5f));
+      bool slat = fmod(y * 7, 1.0f) < 0.1f;
+      return solid(edge || brace ? WOODD : slat ? mixc(WOODL, BG, 0.35f) : WOODL);
+    }
+  }
+  return false;
+}
+
 
 Tile_look classify(Tile* t)
 {
   Tile_look L;
   L.kind = T_FLOOR; L.h = 0; L.stops = false; L.rgb = 0x5F5E5A; L.ch = '.';
   L.water = 0; L.indoors = false; L.tree = 0; L.tex = 0;
+  L.prop = PR_NONE; L.prop_rgb = 0; L.tprop = false; L.fence = 0; L.frame_only = false;
+  L.broken = false;
   if (!t || !t->terrain) return L;
   Terrain* ter = t->terrain;
   const std::string &n = ter->name;
@@ -536,10 +1139,28 @@ Tile_look classify(Tile* t)
   L.rgb = nc_rgb(g.fg);
   L.ch = (g.symbol > 32 && g.symbol < 127) ? (unsigned char)g.symbol : '.';
   L.indoors = ter->has_flag(TF_INDOORS);
-  if (ter->has_flag(TF_WATER)) {
-    L.water = has(n, "deep") ? 2 : 1;
-    return L;
+  if (ter->has_flag(TF_WATER)) L.water = has(n, "deep") ? 2 : 1;
+// Snakeskin: furniture stands on the floor as a shape of its own, the floor still
+// the floor under it
+  if (t->furniture.is_real()) {
+    std::string fn = t->furniture.get_name();
+    int pid = prop_id(fn);
+    if (pid != PR_NONE) {
+      L.kind = T_PROP; L.prop = pid; L.pname = fn;
+      L.prop_rgb = nc_rgb(t->furniture.get_glyph().fg);
+      return L;
+    }
+    int fh = t->furniture.get_height();
+    if (fh > 0 && fh <= 100) {                  // something unknown: a box its height
+      L.kind = T_WALL;
+      L.h = fh / 100.0f * WALL;
+      L.rgb = nc_rgb(t->furniture.get_glyph().fg);
+      L.tex = 4;
+      L.stops = L.h > EYE + 0.1f && t->furniture.move_cost() == 0;
+      return L;
+    }
   }
+  if (L.water) return L;
   if (is_tree_name(n) || n == "cactus") {
     L.kind = T_TREE;
     L.tree = n == "small tree" ? 1 : n == "dead tree" ? 2 : n == "cactus" ? 3 : 0;
@@ -550,30 +1171,36 @@ Tile_look classify(Tile* t)
     L.h = n == "hedge" ? 0.7f : n == "tall grass" ? 0.55f : 0.4f;
     return L;
   }
-  int furn_h = 0;
-  if (t->furniture.is_real() && t->furniture.move_cost() == 0) {
-    furn_h = t->furniture.get_height();
-    if (furn_h <= 0 || furn_h > 100) furn_h = 50;
+  {
+    int pid = prop_id(n);
+    if (pid != PR_NONE) {
+      L.kind = T_PROP; L.prop = pid; L.pname = n; L.tprop = true;
+      L.prop_rgb = L.rgb;
+      if (pid == PR_TIMBER || pid == PR_COLUMN) L.stops = false;
+      return L;
+    }
   }
   bool solid = ter->movecost == 0;
-  if (!solid && furn_h > 0) {
-    L.kind = T_WALL;
-    L.h = furn_h / 100.0f * WALL;
-    glyph fg = t->furniture.get_glyph();
-    L.rgb = nc_rgb(fg.fg);
-    L.tex = 4;
-    return L;
-  }
-  if (!solid || has(n, "banner") || has(n, "pennant") || has(n, "flag") || has(n, "standard")) {
+// open doorways and empty window frames: the frame without what used to fill it
+  if (n == "open door" || n == "open broken door" || n == "open glass door" || n == "door frame" ||
+      n == "window frame") {
+    L.kind = T_GLASS; L.frame_only = true; L.h = WALL;
+    if (n == "open glass door" || n == "window frame") L.rgb = 0xD3D1C7;
     return L;
   }
   int h = ter->height;
+// low things you can climb over (short walls, field fences, railings) still stand up
+  if (!solid) {
+    if (h < 15 || h > 100 || ter->has_flag(TF_FLOOR)) return L;
+  }
   if (h <= 0 || h > 100) h = 100;
-  if (n == "boulder") h = 35;
-  if (n == "grave") h = 30;
   L.h = h / 100.0f * WALL;
-  if (has(n, "fence") || has(n, "railing")) {
+  if (has(n, "fence") && n != "stockade fence" || has(n, "railing")) {
     L.kind = T_FENCE;
+    L.fence = n == "picket fence" ? 1 : n == "churchyard fence" ? 2 : n == "chain-link fence" ? 3 :
+              n == "iron fence" ? 4 : has(n, "railing") ? 5 : 0;
+    if (n == "churchyard fence") L.rgb = 0xD3D1C7;
+    if (n == "iron fence") L.rgb = 0x444441;
     return L;
   }
   if (has(n, "glass") || n == "window") {
@@ -582,28 +1209,94 @@ Tile_look classify(Tile* t)
   }
   L.kind = T_WALL;
   bool structure = has(n, "wall") || has(n, "door") || has(n, "column") || has(n, "palisade") ||
-                   has(n, "stockade") || n == "boulder" || n == "grave" || has(n, "rubble");
-  if (!structure && (has(n, "shel") || has(n, "rack") || has(n, "bookcase"))) L.tex = 5;
+                   has(n, "stockade") || has(n, "rubble");
+  if (n == "stockade fence" || n == "log palisade") {
+    L.tex = 11;
+    L.rgb = n == "stockade fence" ? 0xBA7517 : 0x854F0B;
+  }
+  else if (has(n, "door") && !has(n, "glass")) { L.tex = 10; L.broken = has(n, "broken"); }
+  else if (!structure && (has(n, "shel") || has(n, "rack") || has(n, "bookcase"))) L.tex = 5;
   else if (!structure && L.indoors) L.tex = 4;
-  else if (has(n, "wood") || has(n, "log") || has(n, "plank") || has(n, "door") || has(n, "stockade")) L.tex = 1;
+  else if (has(n, "wood") || has(n, "log") || has(n, "plank") || has(n, "stockade")) L.tex = 1;
   else if (has(n, "packed earth") || has(n, "root-bound") || n == "buried stone" ||
-           n == "solid rock" || has(n, "vein") || has(n, "seam") || has(n, "gem pocket")) {
+           n == "solid rock" || has(n, "vein") || has(n, "seam") || has(n, "gem pocket") ||
+           n == "rock column") {
     L.tex = 6;                                  // Snakeskin: bare earth or rock, not masonry
     if (has(n, "earth")) L.rgb = 0x7A5634;
     else if (n == "buried stone") L.rgb = 0x8A7A68;
-    else if (n == "solid rock") L.rgb = 0x6E6B64;
+    else if (n == "solid rock" || n == "rock column") L.rgb = 0x6E6B64;
   }
-  else if (has(n, "stone") || n == "boulder" || has(n, "rock")) L.tex = 2;
+  else if (has(n, "stone") || has(n, "rock")) L.tex = 2;
   else if (has(n, "brick") || has(n, "concrete") || has(n, "wall")) L.tex = 3;
   L.stops = L.h > EYE + 0.1f && ter->has_flag(TF_OPAQUE);
-  if (n == "window frame") L.stops = false;
   return L;
+}
+
+// Snakeskin: things lying on the ground, seen from above where they lie - up to four
+// a tile, each at its own spot and angle, shaped by what kind of thing it is.
+// lx, ly: where in the tile (0..1); cw: how much ground a cell spans across
+bool item_decal(Tile &t, int tx, int ty, float lx, float ly, float cw, unsigned char &ch,
+                unsigned int &col)
+{
+  int n = std::min(4, (int)t.items.size());
+  for (int k = 0; k < n; k++) {
+    Item &it = t.items[t.items.size() - 1 - k];
+    float cx = k == 0 ? 0.5f + (h01(tx, ty, 31) - 0.5f) * 0.2f : 0.22f + h01(tx, ty, 32 + k) * 0.56f;
+    float cy = k == 0 ? 0.5f + (h01(tx, ty, 41) - 0.5f) * 0.2f : 0.22f + h01(tx, ty, 42 + k) * 0.56f;
+    float a = h01(tx, ty, 50 + k) * 3.14159265f, ca = cos(a), sa = sin(a);
+    float dx = lx - cx, dy = ly - cy;
+    if (fabs(dx) > 0.3f || fabs(dy) > 0.3f) continue;
+    float u = (dx * ca + dy * sa) / 1.3f, v = (-dx * sa + dy * ca) / 1.3f;   // a little larger than life
+    float tw = std::max(0.025f, cw * 0.5f);        // never thinner than a cell
+    glyph g = it.top_glyph();
+    unsigned int c = nc_rgb(g.fg);
+    if (c == 0x2C2C2A) c = 0x5F5E5A;                // black things still show on dark ground
+    bool in = false, dark = false;
+    switch (g.symbol) {
+      case ')': case '/': case '\\': case '|': case '(':     // tools, blades, poles: long and thin
+        in = fabs(u) < 0.17f && fabs(v) < tw;
+        dark = u < -0.06f;
+        break;
+      case '%':                                    // food: a lump
+        in = el(u, v, 0, 0, 0.09f, 0.07f);
+        dark = v > 0.03f;
+        break;
+      case '!':                                    // a bottle on its side
+        in = el(u, v, 0.03f, 0, 0.065f, std::max(0.045f, tw)) || (u < -0.02f && u > -0.11f && fabs(v) < tw * 0.8f);
+        dark = u < -0.04f;
+        break;
+      case '[': case ']':                          // clothes: a heap of cloth
+        in = fabs(u) < 0.14f && fabs(v) < 0.1f + 0.02f * sin(u * 40);
+        dark = fmod(u * 12 + 5, 1.0f) < 0.2f;
+        break;
+      case '?': case '"': case '_':                // paper, a book
+        in = fabs(u) < 0.08f && fabs(v) < 0.06f;
+        dark = fabs(u) < tw * 0.4f;
+        break;
+      case '*': case 'o': case '0': case ',':      // stones, ore, small round things
+        in = el(u, v, 0, 0, 0.06f, 0.06f);
+        dark = u + v > 0.03f;
+        break;
+      case '&':                                    // rope, wire: a coil
+        in = el(u, v, 0, 0, 0.11f, 0.11f) && !el(u, v, 0, 0, 0.06f, 0.06f);
+        break;
+      default:                                     // a box, a bundle
+        in = fabs(u) < 0.08f && fabs(v) < 0.08f;
+        dark = fabs(u) > 0.08f - tw || fabs(v) > 0.08f - tw;
+        break;
+    }
+    if (!in) continue;
+    ch = GL_FULL;
+    col = dark ? mixc(c, BG, 0.35f) : c;
+    return true;
+  }
+  return false;
 }
 
 } // namespace
 
 // ---- Rendering --------------------------------------------------------------
-Photo Game::render_photo()
+Photo Game::render_photo(float yaw, int pitch)
 {
   Photo ph;
   ph.w = PW;
@@ -621,6 +1314,11 @@ Photo Game::render_photo()
   if (fx == 0 && fy == 0) fy = -1;
   float fl = sqrt(fx * fx + fy * fy);
   fx /= fl; fy /= fl;
+  if (yaw != 0) {                    // Snakeskin: turned in the viewfinder (degrees, clockwise)
+    float a = yaw * 3.14159265f / 180.0f, ca = cos(a), sa = sin(a);
+    float nx = fx * ca - fy * sa, ny = fx * sa + fy * ca;
+    fx = nx; fy = ny;
+  }
   float plx = -fy * FOV, ply = fx * FOV;
   float face_deg = atan2(fx, -fy) * 180.0f / 3.14159265f;
   float camx = player->pos.x + 0.5f, camy = player->pos.y + 0.5f;
@@ -673,7 +1371,7 @@ Photo Game::render_photo()
     s.x = e->pos.x + 0.5f; s.y = e->pos.y + 0.5f; s.kind = 0;
     s.look = look_for(*this, e);
     s.id = e->uid;
-    s.tree = 0; s.leaf = 0;
+    s.tree = 0; s.leaf = 0; s.prop = PR_NONE;
     sprites.push_back(s);
     float inv = 1.0f / (plx * fy - fx * ply);
     float tx = inv * (fy * sx - fx * sy), ty = inv * (-ply * sx + plx * sy);
@@ -682,8 +1380,23 @@ Photo Game::render_photo()
       focus = s.look;
     }
   }
+// Snakeskin: so does a low prop straight ahead (a headstone, a stump, a stool)
+  for (float st = 0.6f; st < 8; st += 0.25f) {
+    int tx = (int)floor(camx + fx * st), ty = (int)floor(camy + fy * st);
+    Tile_look tl = classify(map->get_tile(tx, ty, z));
+    if (tl.stops || tl.kind == T_WALL || tl.kind == T_GLASS || tl.kind == T_FENCE) break;
+    if (tl.kind != T_PROP) continue;
+    float hw, h;
+    prop_box(tl.prop, tl.pname, hw, h);
+    float d = (tx + 0.5f - camx) * fx + (ty + 0.5f - camy) * fy;
+    if (h < 0.9f && d > 0.3f && d < best_d) { best_d = d; focus.h = h; }
+    break;
+  }
   int hz = PH / 2, tilt = 0;
-  if (best_d < INF && focus.h < 0.9f && hz + KP * EYE / best_d > PH - 1) {
+  if (pitch != 0) {                  // tilted in the viewfinder: up shows sky, down the ground
+    hz = std::max(2, std::min(PH - 3, PH / 2 + pitch));
+    tilt = PH / 2 - hz;
+  } else if (best_d < INF && focus.h < 0.9f && hz + KP * EYE / best_d > PH - 1) {
     hz = std::max(2, (int)floor(PH - 1.5f - KP * EYE / best_d + 0.5f));
     tilt = PH / 2 - hz;
   }
@@ -937,6 +1650,15 @@ Photo Game::render_photo()
   }
 
 // Walls, fences, glass: raycast per column; the ground cast below
+  Cloth cloth;                       // whose colours the banners here fly
+  cloth.have = false;
+  if (worldmap) {
+    int fac = faction_at(player->pos);
+    if (fac >= 0 && fac < (int)worldmap->history.factions.size()) {
+      faction_banner_design(worldmap->history, fac, cloth.field, cloth.ink, cloth.accent, cloth.mask);
+      cloth.have = true;
+    }
+  }
   std::vector<float> zbuf(PW, INF);
   struct Slab { float d; float h; Tile_look tl; int side; float u; };
   for (int c = 0; c < PW; c++) {
@@ -978,6 +1700,21 @@ Photo Game::render_photo()
           s.x = mx + 0.5f; s.y = my + 0.5f; s.kind = 1; s.tree = tl.tree;
           s.leaf = (t && t->terrain) ? nc_rgb(t->terrain->sym.fg) : 0x97C459;
           if (s.leaf == 0x639922) s.leaf = 0x97C459;
+          s.id = mx * 7919 + my;
+          s.prop = PR_NONE;
+          sprites.push_back(s);
+        }
+        continue;
+      }
+      if (tl.kind == T_PROP) {
+        bool dup = false;
+        for (int k = 0; k < sprites.size(); k++) {
+          if (sprites[k].kind == 3 && (int)sprites[k].x == mx && (int)sprites[k].y == my) dup = true;
+        }
+        if (!dup && d < 22) {
+          Sprite s;
+          s.x = mx + 0.5f; s.y = my + 0.5f; s.kind = 3; s.tree = 0;
+          s.prop = tl.prop; s.pname = tl.pname; s.leaf = tl.prop_rgb;
           s.id = mx * 7919 + my;
           sprites.push_back(s);
         }
@@ -1023,7 +1760,20 @@ Photo Game::render_photo()
         t = map->get_tile(tp);
         dropped = true;
       }
+      Tile* it_tile = dropped ? NULL : t;     // what lies here, drawn on the ground below
       Tile_look tl = classify(t);
+      if (tl.kind == T_PROP) {
+        if (tl.tprop) {                 // the ground round a headstone or a banner: its neighbours'
+          bool found = false;
+          for (int k = 0; k < 4 && !found; k++) {
+            Tile* t2 = map->get_tile(tx + (k == 0) - (k == 1), ty + (k == 2) - (k == 3), tp.z);
+            Tile_look l2 = classify(t2);
+            if (l2.kind == T_FLOOR && t2 && t2->terrain) { t = t2; tl = l2; found = true; }
+          }
+          if (!found) { tl.ch = '.'; tl.rgb = 0x5F5E5A; }
+        }
+        tl.kind = T_FLOOR;
+      }
       bool distant = rd > 9;
       unsigned char ch = tl.ch;
       unsigned int col = tl.rgb;
@@ -1053,6 +1803,13 @@ Photo Game::render_photo()
         ch = (((int)floor(wxp * 2) + (int)floor(wyp)) % 3) ? '_' : '.';
       } else if (tl.kind != T_FLOOR) {
         ch = '.';
+      }
+      if (it_tile && !it_tile->items.empty() && !tl.water && rd < 14) {
+        unsigned char ich;
+        unsigned int icol;
+        if (item_decal(*it_tile, tx, ty, wxp - tx, wyp - ty, 2 * FOV * rd / PW, ich, icol)) {
+          ch = ich; col = icol;
+        }
       }
       if (t && t->field.is_valid() && t->field.type && has(t->field.type->name, "fire")) {
         ch = h01(r, c, 3) < 0.5f ? '^' : '*';
@@ -1109,18 +1866,62 @@ Photo Game::render_photo()
         float hv = (bf - (r + 0.5f)) / std::max(0.01f, bf - tf);   // 0 bottom .. 1 top
         unsigned char ch = shade[lv];
         unsigned int col = base;
+        float cw = 2 * FOV * s.d / PW, chh = s.d / KP, wy = hv * s.h;   // a cell, world units
         if (s.tl.kind == T_FENCE) {
-          float ph = s.u * 3 - floor(s.u * 3);
-          bool post = ph < 0.28f;
-          bool rail = fabs(hv - 0.3f) < 0.07f || fabs(hv - 0.8f) < 0.07f;
-          if (!post && !rail) continue;
-          ch = post ? (lv < 2 ? GL_FULL : '|') : '=';
+          // Snakeskin: posts and rails a sensible thickness (never under a cell), by kind
+          auto posts = [&](float per, float w) {
+            float p = fmod(s.u + 8, per);
+            return fabs(p - per / 2) < std::max(w, cw * 0.5f);
+          };
+          auto rail = [&](float y0, float w) { return fabs(wy - y0) < std::max(w, chh * 0.5f); };
+          bool post = false, rl = false, mesh = false, tip = false;
+          switch (s.tl.fence) {
+            case 1: {                                       // picket: pointed white slats
+              float per = 1 / 6.0f, dd = fabs(fmod(s.u + 8, per) - per / 2), w = std::max(0.035f, cw * 0.5f);
+              post = dd < w && wy < s.h - 0.1f * dd / w;
+              rl = rail(s.h * 0.25f, 0.025f) || rail(s.h * 0.7f, 0.025f);
+              break;
+            }
+            case 2:                                         // churchyard: low posts, two rails
+              post = posts(0.5f, 0.03f);
+              rl = rail(s.h - 0.03f, 0.03f) || rail(s.h * 0.45f, 0.02f);
+              break;
+            case 3:                                         // chain-link: a post a tile, a mesh
+              post = posts(1.0f, 0.03f);
+              rl = rail(s.h - 0.02f, 0.02f);
+              mesh = (fmod((s.u + wy) * 7 + 50, 1.0f) < 0.1f || fmod((s.u - wy) * 7 + 50, 1.0f) < 0.1f) &&
+                     h01(r, c, 23) < (cw < 0.05f ? 0.8f : 0.35f);
+              break;
+            case 4:                                         // iron: thin bars, spear tips
+              post = posts(0.125f, 0.014f);
+              tip = post && wy > s.h - 0.07f;
+              rl = rail(s.h * 0.15f, 0.02f) || rail(s.h * 0.8f, 0.02f);
+              break;
+            case 5:                                         // a railing: a post a tile, a handrail
+              post = posts(1.0f, 0.035f) || posts(0.5f, 0.015f);
+              rl = rail(s.h - 0.03f, 0.035f) || rail(s.h * 0.45f, 0.02f);
+              break;
+            default:                                        // a field fence: posts and three rails
+              post = posts(1.0f, 0.05f);
+              rl = rail(s.h * 0.3f, 0.025f) || rail(s.h * 0.6f, 0.025f) || rail(s.h * 0.92f, 0.03f);
+              break;
+          }
+          if (!post && !rl && !mesh) continue;
+          if (tip) ch = '^';
+          else if (post) ch = cw < 0.06f ? GL_FULL : '|';
+          else if (rl) ch = chh < 0.04f ? GL_FULL : '=';
+          else { ch = cw < 0.05f ? 'x' : GL_DOT; col = mixc(base, BG, 0.55f); }
+          if (post && !tip && s.tl.fence != 1 && fmod(s.u + 8, 1.0f) > 0.5f) col = mixc(base, BG, 0.2f);
         } else if (s.tl.kind == T_GLASS) {
           // a slim frame: sill, head and jambs, the rest glass
           float jamb = std::max(0.03f, 0.5f / std::max(1.0f, KP / s.d));   // never under a cell
-          bool frame = hv < 0.12f || hv > 0.93f || s.u < jamb || s.u > 1 - jamb;
+          bool frame = (hv < 0.12f && !(s.tl.frame_only && s.tl.rgb != 0xD3D1C7)) || hv > 0.93f ||
+                       s.u < jamb || s.u > 1 - jamb;
           ch = lv < 3 ? GL_FULL : GL_DARK;          // painted frame
           col = mixc(s.side ? 0xB4B2A9 : 0xD3D1C7, BG, std::min(0.6f, s.d / 14));
+          if (s.tl.frame_only && frame) col = mixc(s.side ? mixc(s.tl.rgb, BG, 0.2f) : s.tl.rgb, BG,
+                                                    std::min(0.6f, s.d / 14));
+          if (!frame && s.tl.frame_only) continue;   // an open doorway, an empty frame
           if (!frame) {                            // the pane: what's beyond shows through
             Cell &k = CELL(r, c);
             float gl = s.u + hv * 0.6f;
@@ -1158,6 +1959,20 @@ Photo Game::render_photo()
           else { ch = GL_FULL; col = mixc(base, v2 < 0.5f ? BG : 0xF1EFE8, v2 < 0.5f ? 0.18f * v2 : 0.08f); }
           if (s.tl.rgb != 0x7A5634 && s.tl.rgb != 0x8A7A68 && s.tl.rgb != 0x6E6B64 &&
               h01(gx, gy, 18) < 0.3f) { ch = '*'; col = mixc(s.tl.rgb, 0xF1EFE8, 0.2f); }  // a vein's glint
+        } else if (s.tl.tex == 10) {                         // a door: frame, panels, a knob
+          bool fr = s.u < 0.07f || s.u > 0.93f || hv > 0.95f;
+          if (s.tl.broken && !fr && h01(floor(s.u * 5), floor(hv * 7), 21) < 0.35f) continue;   // smashed through
+          bool panel = ((s.u > 0.17f && s.u < 0.46f) || (s.u > 0.54f && s.u < 0.83f)) &&
+                       ((wy > 0.15f && wy < 0.7f) || (wy > 0.85f && wy < 1.4f));
+          bool knob = fabs(s.u - 0.82f) < std::max(0.03f, cw * 0.5f) && fabs(wy - 0.8f) < std::max(0.035f, chh * 0.5f);
+          if (knob) col = 0xE8C050;
+          else if (fr) col = mixc(base, BG, 0.4f);
+          else if (panel) col = mixc(base, BG, 0.18f);
+        } else if (s.tl.tex == 11) {                         // upright logs, pointed
+          float per = 0.22f, dd = fabs(fmod(s.u + 8, per) - per / 2) / (per / 2);
+          if (wy > s.h - 0.16f * dd) continue;
+          col = dd > 0.82f ? mixc(base, BG, 0.55f) : mixc(base, dd < 0.4f ? 0xF1EFE8 : BG, dd < 0.4f ? 0.1f : 0.2f * dd);
+          if (r == t0 && tf > 0) { Cell &k = CELL(r, c); k.ch = ch; k.fg = col; k.bg = BG; k.d = s.d; k.gd = INF; k.sky = false; continue; }
         } else if (s.tl.tex == 1 && fmod(hv * 7.0f, 1.0f) < 0.12f) {
           col = mixc(base, BG, 0.45f);                       // board seams
         } else if (s.tl.tex >= 2) {
@@ -1200,6 +2015,28 @@ Photo Game::render_photo()
       k.spr = ch > GL_DOT;
     };
     float rpu = KP / ty, cpu = PW / (2 * FOV * ty);
+    if (s.kind == 3) {                                   // a prop, standing on its tile
+      float hw, h;
+      prop_box(s.prop, s.pname, hw, h);
+      float dim = clampf((ty - 2.5f) * 0.03f, 0, 0.25f);
+      int top = (int)floor(botY - h * rpu), bot = (int)ceil(botY);
+      int left = (int)floor(scx - hw * cpu) - 1, right = (int)ceil(scx + hw * cpu) + 1;
+      for (int r = std::max(0, top); r <= std::min(PH - 1, bot); r++) {
+        for (int c = std::max(0, left); c <= std::min(PW - 1, right); c++) {
+          float x = (c + 0.5f - scx) / cpu, y = (botY - (r + 0.5f)) / rpu;
+          if (y < -0.5f / rpu) continue;
+          unsigned char pch;
+          unsigned int pcol;
+          if (prop_cell(s.prop, s.pname, s.leaf, x, y, 1 / cpu, 1 / rpu, h01(r, c, s.id % 89), s.id,
+                        cloth, pch, pcol)) {
+            if ((w_snow || winter) && !s.pname.empty() && y > h - 0.06f - 1 / rpu && h < 1.2f &&
+                s.prop != PR_BOTTLE) pcol = mixc(pcol, 0xF1EFE8, 0.6f);
+            set(r, c, pch, mixc(pcol, BG, dim));
+          }
+        }
+      }
+      continue;
+    }
     if (s.kind == 1) {
       float th = s.tree == 1 ? 1.1f : s.tree == 3 ? 0.9f : 2.0f;
       float hr = KP * th / ty;
@@ -1322,6 +2159,64 @@ Photo Game::render_photo()
     unsigned char gch = L.plan == P_BIPED ? (L.z ? 'Z' : '@') : L.plan == P_QUAD ? 'd' :
                         L.plan == P_RABBIT ? 'r' : L.plan == P_CRAB ? 'C' : 'b';
     set((int)floor(botY + 0.5f) - 1, (int)floor(scx + 0.5f), gch, mat_rgb(L, m));
+  }
+
+// Snakeskin: tilted all the way down - the ground at your feet, from above, and
+// whatever lies on it big enough to make out
+  if (pitch <= -PH / 2) {
+    const float CU = 40, RU = 20;                // cells a tile across, rows a tile up the frame
+    float rgx = -fy, rgy = fx;                   // the frame's right, on the ground
+    for (int r = 0; r < PH; r++) {
+      for (int c = 0; c < PW; c++) {
+        float a = (c + 0.5f - PW / 2.0f) / CU, b = (PH - 0.5f - r) / RU - 0.4f;
+        float wxp = camx + rgx * a + fx * b, wyp = camy + rgy * a + fy * b;
+        int tx = (int)floor(wxp), ty = (int)floor(wyp);
+        Tile* t = map->get_tile(tx, ty, z);
+        Tile_look tl = classify(t);
+        std::string nm = (t && t->terrain) ? t->terrain->name : "";
+        float lx = wxp - tx, ly = wyp - ty;
+        unsigned char ch = tl.ch;
+        unsigned int col = tl.rgb;
+        float hv = h01(floor(wxp * 9), floor(wyp * 9), 3);
+        if (tl.water) { ch = hv < 0.3f ? '.' : '~'; col = hv < 0.3f ? 0xB5D4F4 : 0x378ADD; }
+        else if (tl.kind == T_WALL || tl.kind == T_GLASS || tl.kind == T_FENCE) ch = GL_FULL;
+        else if (tl.kind == T_TREE || tl.kind == T_BUSH) { ch = hv < 0.5f ? '%' : '@'; }
+        else if (tl.kind == T_PROP) {
+          float hw, h;
+          prop_box(tl.prop, tl.pname, hw, h);
+          if (fabs(lx - 0.5f) < std::min(0.45f, hw) && fabs(ly - 0.5f) < std::min(0.45f, hw * 0.8f)) {
+            ch = GL_FULL; col = tl.prop_rgb;
+          } else { ch = '.'; col = tl.tprop ? 0x5F5E5A : tl.rgb; }
+        }
+        else if (has(nm, "grass") || nm == "grave plot" || nm == "wildflowers" || nm == "bluebells" ||
+                 nm == "heather") {
+          ch = hv < 0.2f ? '"' : hv < 0.6f ? ',' : '.';
+          if (hv < 0.2f) col = mixc(col, 0xF1EFE8, 0.25f);
+          if ((nm == "wildflowers" || nm == "bluebells") && hv > 0.93f) ch = '*';
+        }
+        else if (has(nm, "sand")) ch = hv < 0.5f ? ':' : '.';
+        else if (nm == "wooden pier" || has(nm, "wood floor")) ch = fmod(ly * 4 + 8, 1.0f) < 0.15f ? '_' : '=';
+        else if (has(nm, "floor") || has(nm, "pavement") || has(nm, "path")) ch = hv < 0.3f ? '_' : '.';
+        if (aboard && boat.exists && boat_occupies(Tripoint(tx, ty, z))) {
+          ch = fmod(a * 4 + 8, 1.0f) < 0.12f ? '|' : '#'; col = 0xBA7517;
+        }
+        if (t && !tl.water) {
+          unsigned char ich;
+          unsigned int icol;
+          if (item_decal(*t, tx, ty, lx, ly, 1 / CU, ich, icol)) { ch = ich; col = icol; }
+        }
+        if (t && t->field.is_valid() && t->field.type && has(t->field.type->name, "fire")) {
+          ch = h01(r, c, 3) < 0.5f ? '^' : '*';
+          col = h01(r, c, 4) < 0.5f ? 0xEF9F27 : 0xFAC775;
+        }
+        if (el(a, b, -0.09f, -0.3f, 0.055f, 0.11f) || el(a, b, 0.09f, -0.3f, 0.055f, 0.11f)) {   // your boots
+          ch = GL_FULL; col = 0x412402;
+        }
+        if ((winter || w_snow) && !tl.water && !tl.indoors && h01(r, c, 4) < 0.55f) col = mixc(col, 0xF1EFE8, 0.7f);
+        Cell &k = CELL(r, c);
+        k.ch = ch; k.fg = col; k.bg = BG; k.d = 1.0f; k.gd = INF; k.sky = false; k.spr = false;
+      }
+    }
   }
 
 // Haze, dark and flash
@@ -1601,7 +2496,30 @@ bool Game::take_photo(bool ask)
     add_msg("Your camera is full.");
     return false;
   }
-  Photo ph = render_photo();
+// Snakeskin: the viewfinder - turn and tilt before the shutter
+  float yaw = PHOTO_AIM_YAW;
+  int pitch = PHOTO_AIM_PITCH;
+  if (ask) {
+    yaw = 0;
+    pitch = 0;
+    while (true) {
+      Photo pv = render_photo(yaw, pitch);
+      pv.number = next_photo;
+      pv.when = time.get_text();
+      pv.name = photo_place_name();
+      draw_photo(pv, "left/right turn   up/down tilt   Enter take   Esc put it away");
+      long ch = input();
+      if (ch == KEY_LEFT || ch == 'h' || ch == '4') yaw -= 15;
+      else if (ch == KEY_RIGHT || ch == 'l' || ch == '6') yaw += 15;
+      else if (ch == KEY_UP || ch == 'k' || ch == '8') pitch = std::min(PH / 2 - 3, pitch + 3);
+      else if (ch == KEY_DOWN || ch == 'j' || ch == '2') pitch = std::max(-PH / 2, pitch - 3);   // the last: at your feet
+      else if (ch == '\n' || ch == ' ' || ch == 'a') break;
+      else if (ch == KEY_ESC || ch == 'q') return false;
+      if (yaw <= -180) yaw += 360;
+      if (yaw > 180) yaw -= 360;
+    }
+  }
+  Photo ph = render_photo(yaw, pitch);
   ph.number = next_photo;
   ph.when = time.get_text();
   ph.name = photo_place_name();

@@ -489,7 +489,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   `Worldmap::preview_start` (danger + roughness only) so the map shows the rings round that choice.
   Enter -> `role_screen` (a-g role, n name, s sex, w season: summer Easy / spring Normal / autumn
   Hard / winter Brutal; `START_CHOICE.season`, the game clock starts in it) ->
-  `Worldmap::set_start(s)`: `start_island`, then
+  `Worldmap::set_start(s)` (a world someone has lived in: `settle_start`, see 6.26): `start_island`, then
   compute_danger, apply_history, monsters, people, landmarks (old ones' ground restored from
   `Landmark::original`, unsaved), threats, roughness. Loaded world files run the picker in
   `setup_new_game`. The old stats/traits/profession screens are no longer used for new games.
@@ -1401,12 +1401,43 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Worlds screen (start menu `l` and `w`, `Game::worlds_menu` in savegame.cpp; replaces the old
   Load screen and Cataclysm II's cuss world screen): saved voyages (`save/saves/*.sav`) and kept
   worlds (`save/worlds/*.map`) in one list, plus "A new world each game". A voyage shows its
-  explored chart (never the whole map). Enter loads a voyage / makes a kept world the New Game
-  world (marked *, named on the start menu's bottom line, kept between games); `n` on a voyage
-  keeps its world as it stands (`save_to_name`) for new games; `c` runs
-  `worldgen_screen(world, false)` (Enter keeps the world, no start picker); `d` deletes (save,
-  world or both). `l` opens it on the first voyage, `w` on the New Game world. A new game in a
-  kept world takes a free name ("Berra 2") so its save and sector folder are its own.
+  explored chart (never the whole map). Enter loads a voyage; `n` on a voyage, or Enter/`n` on a
+  kept world, starts a new character there at once (worlds_menu returns 2, `starting_menu` calls
+  `setup_new_game(name)`; no bounce to the start menu) and marks that row * (the New Game world,
+  named on the start menu's bottom line, a static string kept between games; cleared if its save
+  or file is gone). `c` runs `worldgen_screen(world, false)` (Enter keeps the world, no start
+  picker); `d` deletes (save, world or both). `l` opens it on the first voyage, `w` on the New
+  Game world. See "New character in an old world" below.
+- **New character in an old world** (2026-12-19; `setup_new_game`, game.cpp; `read_world_carry`,
+  `copy_world_sectors`, `save_name_for`, savegame.cpp): from a voyage the world is taken exactly
+  as that save left it, not regenerated. World state carried: the save's Worldmap + history +
+  overrides (settlements fallen/grown, factions, wars, landmarks, footprints, map changes), its
+  sector files (the `.sectors` snapshot, else the live folder, mirrored into the new save's
+  folder: digs, buildings, graves, holes, items lying about, opened crates), and from the GAME
+  part (`World_carry`, found by token scan): the clock (`time` + `TIME_BASE_YEAR`; the game
+  starts at the next 8 AM, or the next start of the season picked on the role screen, which
+  defaults to the world's current season; skipped seasons are caught up by `season_tick`), item
+  and furniture uid counters (sector items keep their uids), `STORY`'s threat_relief + cleansed
+  islands, `SEARCHED` ruins, `PICKED`, `LIVE` (world_season, live_events, stale tiles),
+  `GRAVES`, `BURIED`, and every living creature in the save's monster list (islanders, guards,
+  the dead - placed like `load_game` does; the old map's spawns were spent). Not carried (the
+  old character's own): pack, wielded/worn, stats/skills, boat + lockers + `FLEET`, cash,
+  contracts, standing, grudges, story chapter, tribute, quests, goals, boards/markets (rebuilt),
+  chart, known harbors, tile memory, visited, people known, `BUILT`/`YOURS` (their things are
+  just things now), `DIGMARKS`, `ADRIFT`, photos. The start picker runs with `settled` =
+  true: Enter calls `Worldmap::settle_start` (start settlement/island + danger + roughness)
+  instead of `set_start`, which would re-place landmarks and monsters. Ruins of fallen places
+  show as castaway starts. The old save is untouched and still loads.
+  Naming: `save_name_for` = "<world> (<character>)" ("Kinuvia (Gil Salter)"), " 2".. if a
+  save, sector folder, snapshot or kept world has it. `Worldmap::title` (optional overrides tag
+  `WORLD`, after START) keeps the world's own name: `world_title()` (title or name, less an old
+  " 2") is shown in play (welcome back, save popup, death); `seed_name()` (title or name) seeds
+  the caves, so a new save keeps the old one's caves. A kept world's new game is named the same
+  way ("Berra (Name)"); fresh worlds have no title. Verified (scratch folder with its own
+  save/, data junctioned): seed 5 Kinuvia, two stone walls + `{fall:Windcove}`, `S y`, then
+  `w j n ~ ~`: straight into "Kinuvia (Test)", walls there, map dump identical (54 people, 2
+  zombies), Windcove still fallen, 3 stale tiles; the old Kinuvia still loads. A start at
+  Shellhead in autumn: clock +40 days, new random name.
 - Harbors face the open sea: `Worldmap::open_sea` (sea joined to the world's edge, lazy mask,
   cleared on generate/load); `found_settlement` only takes a coast tile beside it (a second pass
   allows any sea for an island with no such coast). Before, a pocket of sea shut inside an island
@@ -1566,6 +1597,28 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   `{names:r}` logs terrain names within r of you.
 - Test commands: `{photo:name}` takes one and screenshots it, `{face:dx,dy}`, `{mon:name,dx,dy}`
   spawns a creature, `{weather:n}` (0-7, 6000 turns), `{clock:h}` runs the clock to that hour.
+- Props (2026-12-19): `T_PROP` tiles (terrain or furniture named in `PROP_NAMES`: banners/
+  pennant/great flag/standard, grave (headstone), fresh grave (mound + cross), stump, boulder,
+  rubble, dirt mound, stalagmite, timber prop, columns, ladders/stairs up, every piece of
+  furniture, counters, beds, sinks, pumps, machines, stoves, forge, fireplace...) are billboards
+  like creatures: `prop_box` (half width, height) + `prop_cell` (what one cell shows, x/y in world
+  units, pw/ph = a cell's size so thin parts never vanish). Banner cloth = the faction holding
+  where you stand (`faction_banner_design`, motif from its 17x17 mask), else a grey rag. The ground
+  under a terrain prop is borrowed from a floor neighbour. Before, walk-over furniture was
+  invisible and banners were flat stripes on the ground; machines were full-tile flat boxes.
+  Fences by kind (`Tile_look::fence`: picket, churchyard, chain-link mesh, iron bars with tips,
+  railing, field fence), posts a fixed world width (not 28% of the tile). Stockade fence and log
+  palisade: `tex` 11 (upright pointed logs, solid). Doors `tex` 10 (frame, panels, knob; broken =
+  holes). Open doors, door frames, window frames: `frame_only` glass (no pane, doors no sill).
+  Low climbables with a height (short walls, field fence, railing) now stand up.
+  Audit: `{ter:name,dx,dy}` / `{furn:name,0,-3}` + `{photo:..}` per object on cleared grass.
+- Viewfinder (2026-12-19): taking a photo (`take_photo(true)`) first shows a live preview:
+  left/right turn 15 deg, up/down tilt 3 rows (`render_photo(yaw, pitch)`; pitch moves the
+  horizon, auto-tilt only when pitch 0), Enter/space/a takes it, Esc puts it away (no AP).
+  The lowest tilt (pitch -PH/2) is a straight-down shot of the ground at your feet (2.4 x 1.5
+  tiles, your boots at the bottom). Items on the ground are drawn where they lie
+  (`item_decal`: up to 4 a tile, shape by glyph - long tools, lumps, bottles, cloth, paper,
+  stones, coils, boxes) in both views. Test: `{aim:deg,rows}` for scripted photos.
 
 ### 6.30 Playtest fixes, 2026-12-19
 - World edge: `WORLD_EDGE` 3 (game.h). `Game::beyond_world_edge(local)` (boat_shape.cpp):
@@ -1642,6 +1695,40 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   snakeskin.rc -> objwin/snakeskin_res.o (windres) is linked into the exe; the window class
   loads it (catacurse.cpp, resource 1).
 
+### 6.31 Bug hunt fixes: crashes and save/load (2026-12-19)
+Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a content audit.
+- Crashes: (1) `launch_projectile`'s "already hit this entity" loop stepped one past the match
+  (no break), so a second pellet into the same target wrote past `total_damage`/`best_hit`:
+  heap corruption with shotguns/militiamen, that pellet's damage lost (the old "0 damage"
+  comment). (2) Projectile `end_point` was z 0: underground, acid/smoke and thrown items went
+  to the surface, or crashed two levels down (`add_field` on an unloaded level). Now the
+  shooter's z; `add_field`/`field_at`/`contains_field`/`field_uid_at` cope with a NULL tile;
+  `process_fields` drops points it can't reach. (3) `Map::generate` now rebuilds
+  `field_points` from the loaded tiles: the list kept stale local spots after every shift and
+  level change (a miner camp's hearth two levels down crashed you on climbing back up), and
+  fields loaded from a save were never processed.
+- Save: block `XTRA` ... `XEND` after LOCKERS (tag lines; unknown tags skipped so later ones
+  don't break older builds' reads): `serials` (contract serials + `next_cargo_serial`: crates on
+  the ground matched the wrong job after a reload), `ap` (a save is mid-turn: loading sets
+  `resume_turn`, and `main_loop` skips active items, AP gain, `start_turn`, healing once - before,
+  every load refilled AP and re-ran hunger/timers), `breath`, `mons` (per saved monster, same
+  order: has_post, post, asleep, angry, awake_until, shots_fired - guards left their posts and
+  everyone woke), `fleetlockers k nl nh` (moored boats' lockers and hold), `derelict ...` (+hold
+  items; `on_ship` restored if you stand on her). Older saves load unchanged and save in the
+  new form.
+- Load: `Item::load_data` now keeps `active` (lit things went out); carried active items are
+  re-registered after a load, and `active_items` is cleared (it held pointers into the last
+  game). Hull clamp re-applied after DECK's `recompute` (each reload added the plating bonus:
+  50 -> 62/72). `entities.clear()` before `map->generate` (creatures it spawned were thrown away
+  after their world-tile population was spent).
+- Test log: ship lines no longer index `factions[-1]` for your moored boats (the log stopped
+  there); they show `lockers n`.
+- Not changed (by design): AI ships and their crews aren't saved (they sail off).
+- Verified in isolated folders: the 3 crash repros (seeds 1-3, 2, 5, 7, 19) run clean; crate
+  contract after reload = no-reload control; hull 50/72 stays; moored lockers kept; flashlight
+  still on and draining; 21 asleep / guards posted kept; AP 50 kept; derelict + hold kept; an
+  old-format save loads and resaves.
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;
@@ -1658,7 +1745,7 @@ case in game.cpp. Rebinding a key already bound logs a debugmsg at startup.
 ## 8. Save format (`save/saves/<world>.sav`, `SAVE_VERSION` 1, text, tokens)
 
 Order: `SNAKESKIN_SAVE 1` / world data (`Worldmap::save_data`) / history (`History::save_data`) /
-overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`, optional `START island settlement`) / `GAME 1` / time / uids / player (name, pos,
+overrides (`OVERRIDES`, `FOOTPRINT`, optional `LANDMARKS`, optional `START island settlement`, optional `WORLD title`) / `GAME 1` / time / uids / player (name, pos,
 stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / contracts / standing /
 `GRUDGE` / `HOME` / `STORY` / `TRIBUTE` / monsters around you / `BOARDS` / `MARKETS` / `GOALS` / `VISITED` / `SEARCHED` (ruins) /
 `CHART` (run-length) / `HARBORS` / `MEMORY` / optional `MEMFURN` / `PAINT` / `DECK` / `QUESTS` / optional `PICKED` /

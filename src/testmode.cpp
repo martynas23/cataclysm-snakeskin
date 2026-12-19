@@ -206,7 +206,9 @@ void Game::script_report()
       const Ship_info &si = it->second;
       Tripoint lp = ship_local(si);
       out << "  ship " << it->first << ": " << kinds[si.kind] << " of " <<
-             worldmap->history.factions[si.faction].name << " at " << lp.x << "," << lp.y <<
+             (si.faction >= 0 && si.faction < (int)worldmap->history.factions.size() ?
+              worldmap->history.factions[si.faction].name : std::string(si.owned ? "yours" : "nobody")) <<
+             " lockers " << si.stored.lockers.size() << " at " << lp.x << "," << lp.y <<
              " d" << rl_dist(lp, player->pos) << " heading " << si.hx << "," << si.hy <<
              " hull " << si.hull << "/" << si.hull_max << " crew " << si.crew.size() <<
              " hold " << si.hold.size() << (ship_hostile(si) ? " hostile" : "") <<
@@ -862,6 +864,15 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
                     t->terrain->name + f);
       }
     }
+  }
+  if (cmd == "aim") {                      // {aim:30,-9}: scripted photos turned 30 deg, tilted down 9 rows
+    extern float PHOTO_AIM_YAW;
+    extern int PHOTO_AIM_PITCH;
+    float y = 0;
+    int p = 0;
+    sscanf(arg.c_str(), "%f,%d", &y, &p);
+    PHOTO_AIM_YAW = y;
+    PHOTO_AIM_PITCH = p;
   }
   if (cmd == "face") {                     // {face:-1,0}: the way the camera looks
     int x = 0, y = 0;

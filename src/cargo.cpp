@@ -166,8 +166,10 @@ void Game::reset_cargo_items()
     }
   }
   cargo_synced.clear();
+// Snakeskin: serials are saved now (crates left on the ground or deck carry
+// theirs); an older save has none and gets new ones
   for (int i = 0; i < contracts.size(); i++) {
-    contracts[i].serial = 0;
+    if (contracts[i].serial >= next_cargo_serial) next_cargo_serial = contracts[i].serial + 1;
   }
   sync_cargo();
 }

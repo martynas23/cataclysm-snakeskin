@@ -202,6 +202,136 @@ void load_ints(std::istream &in, std::vector<int> &v)
 
 } // namespace
 
+bool save_exists(const std::string &name)
+{
+  return file_exists(save_path(name));
+}
+
+// Snakeskin: a new character in an old voyage's world.  The world part of the
+// save as it stands (map, history - who fell, who grew, wars - and overrides),
+// then from the game part only what belongs to the world: the clock, item
+// numbering (the sector files hold items), cleansed islands, ruins searched,
+// fruit picked, live history and its stale tiles, graves' inscriptions and
+// burials.  The tags come in a fixed order after the player's things, so they
+// are found by scanning tokens, as peek_save does.
+bool read_world_carry(const std::string &save, Worldmap* wm, World_carry &c)
+{
+  c = World_carry();
+  std::ifstream in(save_path(save).c_str());
+  if (!in.is_open()) return false;
+  std::string tag;
+  int version;
+  in >> tag >> version;
+  std::getline(in, tag);
+  if (version != SAVE_VERSION) return false;
+  if (!wm->load_data(in) || !wm->history.load_data(in, wm) || !wm->load_overrides(in)) {
+    return false;
+  }
+  in >> tag >> version;
+  if (tag != "GAME") return false;
+  c.time.load_data(in);
+  in >> c.item_uid >> c.furniture_uid;
+  if (in.fail()) return false;
+  c.base_year = c.time.get_year();          // older saves: their first spring
+  bool home = false;
+  std::string t;
+  while (in >> t) {
+    if (t == "END") break;
+    if (!home) {                            // nothing to find before HOME
+      if (t != "HOME") continue;
+      home = true;
+      int hs, hf, hr;
+      in >> hs >> hf >> hr >> std::ws;
+      if (isdigit(in.peek())) in >> c.base_year;
+    } else if (t == "STORY") {
+      int ch, t1, t2, n;
+      in >> ch >> t1 >> t2 >> c.threat_relief >> n;
+      for (int i = 0; i < n && in; i++) { int id; in >> id; c.cleansed.insert(id); }
+    } else if (t == "TRIBUTE") {            // ...then the world's creatures
+      int n = 0;
+      in >> n;
+      for (int i = 0; i < 2 * n && in; i++) { int v; in >> v; }
+      in >> n;
+      for (int i = 0; i < n && in; i++) {
+        World_carry::Creature cr;
+        cr.type = load_str(in);
+        in >> cr.pos.x >> cr.pos.y >> cr.pos.z >> cr.hp;
+        c.creatures.push_back(cr);
+      }
+    } else if (t == "SEARCHED") {
+      int n = 0;
+      in >> n;
+      for (int i = 0; i < n && in; i++) { int s; in >> s; c.searched.insert(s); }
+    } else if (t == "PICKED") {
+      int n = 0;
+      in >> n;
+      for (int i = 0; i < n && in; i++) {
+        int x, y, k;
+        in >> x >> y >> k;
+        c.picked[Point(x, y)] = k;
+      }
+    } else if (t == "LIVE") {
+      int n = 0;
+      in >> c.world_season >> c.live_events >> n;
+      for (int i = 0; i < n && in; i++) { int k; in >> k; c.stale.insert(k); }
+    } else if (t == "GRAVES") {
+      int n = 0;
+      in >> n;
+      for (int i = 0; i < n && in; i++) {
+        Point p;
+        in >> p.x >> p.y;
+        c.grave_names[p] = load_str(in);
+      }
+    } else if (t == "BURIED") {
+      int n = 0;
+      in >> n;
+      for (int i = 0; i < n && in; i++) {
+        Point p;
+        int turn;
+        in >> p.x >> p.y >> turn;
+        c.grave_buried[p] = turn;
+      }
+      break;                                // the rest is the old character's
+    }
+  }
+  c.ok = home;
+  return c.ok;
+}
+
+// The old voyage's local map as it was saved (its snapshot; else its live
+// sector folder) becomes the new save's sector folder
+bool copy_world_sectors(const std::string &from_save, const std::string &to)
+{
+  std::string src = snapshot_dir(from_save);
+  if (!directory_exists(src)) src = sector_dir(from_save);
+  if (!directory_exists(src)) return true;  // never left her first sector
+  return mirror_sectors(src, sector_dir(to));
+}
+
+// "Cantoral (Joss Hale)": the world, and whose game this is - never a name a
+// save, sector folder or kept world already has
+std::string save_name_for(Worldmap* wm, const std::string &who,
+                          const std::vector<std::string> &kept)
+{
+  std::string w;
+  for (size_t i = 0; i < who.size(); i++) {
+    char ch = who[i];
+    if (isalnum((unsigned char)ch) || ch == ' ' || ch == '-' || ch == '\'') w += ch;
+  }
+  while (!w.empty() && w[w.size() - 1] == ' ') w.erase(w.size() - 1);
+  std::string base = wm->world_title() + (w.empty() ? "" : " (" + w + ")");
+  std::string name = base;
+  for (int k = 2; k < 500; k++) {
+    if (!directory_exists(sector_dir(name)) && !file_exists(save_path(name)) &&
+        !directory_exists(snapshot_dir(name)) &&
+        std::find(kept.begin(), kept.end(), name) == kept.end()) {
+      break;
+    }
+    name = base + " " + std::to_string(k);
+  }
+  return name;
+}
+
 bool Game::save_game()
 {
   if (!worldmap || !player || !map) {
@@ -573,6 +703,51 @@ bool Game::save_game()
       out << boat.lockers[i].save_data() << "\n";
     }
   }
+// Snakeskin (2026-12-19): what older saves lost, one tagged line (or group) each;
+// unknown tags are skipped, so later additions don't break this
+  out << "XTRA\n";
+  out << "serials " << contracts.size();
+  for (int i = 0; i < contracts.size(); i++) out << " " << contracts[i].serial;
+  out << " " << next_cargo_serial << "\n";
+  out << "ap " << player->action_points << "\n";
+  out << "breath " << swim_breath << "\n";
+  {
+    std::vector<Monster*> mons;               // the same ones, in the same order, as above
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      if (!(*it)->is_monster() || (*it)->dead || crew_ship.count((*it)->uid)) continue;
+      mons.push_back(static_cast<Monster*>(*it));
+    }
+    out << "mons " << mons.size() << "\n";
+    for (int i = 0; i < mons.size(); i++) {
+      Monster* m = mons[i];
+      out << (m->has_post ? 1 : 0) << " " << m->post.x << " " << m->post.y << " " << m->post.z <<
+             " " << (m->asleep ? 1 : 0) << " " << (m->angry ? 1 : 0) << " " << m->awake_until <<
+             " " << m->shots_fired << "\n";
+    }
+  }
+  {
+    int k = 0;                                // boats of yours left moored, as in FLEET
+    for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+      if (!it->second.owned) continue;
+      Ship_info &si = it->second;
+      if (!si.stored.lockers.empty() || !si.hold.empty()) {
+        out << "fleetlockers " << k << " " << si.stored.lockers.size() << " " << si.hold.size() << "\n";
+        for (int i = 0; i < si.stored.lockers.size(); i++) out << si.stored.lockers[i].save_data() << "\n";
+        for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
+      }
+      k++;
+    }
+  }
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    Ship_info &si = it->second;               // derelicts drift where they are, with their loot
+    if (si.owned || !si.derelict) continue;
+    out << "derelict " << si.kind << " " << si.cls << " " << si.pos.x << " " << si.pos.y << " " <<
+           si.pos.z << " " << si.hx << " " << si.hy << " " << si.hull << " " << si.hull_max << " " <<
+           si.faction << " " << si.home << " " << si.hold.size() << "\n";
+    for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
+  }
+  out << "XEND\n";
   out << "END\n";
   out.close();
   return true;
@@ -775,13 +950,15 @@ bool Game::load_game(std::string world_name)
   }
   SUBMAP_POOL.load_area_centered_on(wt.x, wt.y);
   map = new Map;
+  entities.clear();         // Snakeskin: before the map spawns what's due here (was after: lost)
+  active_items.clear();     // pointers into the game we're leaving
   map->generate(worldmap, wt.x - MAP_SIZE / 2, wt.y - MAP_SIZE / 2,
                 pa.z);   // Snakeskin: the level you saved on (upstairs, underground)
-  entities.clear();
   entities.add_entity(player);
   player->pos = to_local(pa);
 
 // Monsters
+  std::vector<Monster*> loaded_mons;        // in save order (XTRA "mons" follows them)
   in >> n;
   for (int i = 0; i < n; i++) {
     std::string type = load_str(in);
@@ -790,6 +967,7 @@ bool Game::load_game(std::string world_name)
     in >> a.x >> a.y >> a.z >> hp;
     Monster_type* mt = MONSTER_TYPES.lookup_name(type);
     Tripoint loc = to_local(a);
+    loaded_mons.push_back(NULL);
     if (!mt || entities.entity_at(loc)) {
       continue;
     }
@@ -797,6 +975,7 @@ bool Game::load_game(std::string world_name)
     mon->pos = loc;
     mon->current_hp = hp;
     entities.add_entity(mon);
+    loaded_mons.back() = mon;
   }
 // Job boards and markets (older saves don't have them; they rebuild)
   boards.clear();
@@ -954,6 +1133,7 @@ bool Game::load_game(std::string world_name)
         boat.deck.push_back(load_str(in));
       }
       boat.recompute();
+      boat.hull = std::min(hull, boat.hull_max);   // Snakeskin: the plating's share counts once
       in >> t;
     }
     quests.clear();
@@ -999,6 +1179,7 @@ bool Game::load_game(std::string world_name)
     weather_until = 0;
   }
   in >> std::ws;
+  std::vector<int> fleet_ids;               // in save order (XTRA "fleetlockers" follows them)
   if (in.peek() == 'F') {                    // optional: FLEET
     std::string ft;
     int n = 0;
@@ -1019,6 +1200,7 @@ bool Game::load_game(std::string world_name)
       si.fetch_stuck = 0;
       si.stuck = si.shore_quiet = 0;
       si.best_d = 999999;
+      fleet_ids.push_back(next_ship_id);
       ships[next_ship_id++] = si;
     }
   }
@@ -1215,6 +1397,77 @@ bool Game::load_game(std::string world_name)
       boat.lockers.push_back(it);
     }
   }
+  in >> std::ws;
+  int saved_ap = -1;
+  if (in.peek() == 'X') {                    // optional: XTRA (see save_game)
+    std::string tag;
+    in >> tag;
+    while (in >> tag && tag != "XEND") {
+      if (tag == "serials") {
+        int nc = 0;
+        in >> nc;
+        for (int i = 0; i < nc; i++) {
+          int s = 0;
+          in >> s;
+          if (i < contracts.size()) contracts[i].serial = s;
+        }
+        in >> next_cargo_serial;
+      } else if (tag == "ap") {
+        in >> saved_ap;
+      } else if (tag == "breath") {
+        in >> swim_breath;
+      } else if (tag == "mons") {
+        int nm = 0;
+        in >> nm;
+        for (int i = 0; i < nm; i++) {
+          int hp_, as, an, au, sf;
+          Tripoint p;
+          in >> hp_ >> p.x >> p.y >> p.z >> as >> an >> au >> sf;
+          Monster* m = i < loaded_mons.size() ? loaded_mons[i] : NULL;
+          if (!m) continue;
+          m->has_post = (hp_ != 0);
+          m->post = p;
+          m->asleep = (as != 0);
+          m->angry = (an != 0);
+          m->awake_until = au;
+          m->shots_fired = sf;
+        }
+      } else if (tag == "fleetlockers") {
+        int k = 0, nl = 0, nh = 0;
+        in >> k >> nl >> nh;
+        Ship_info* si = (k >= 0 && k < fleet_ids.size() && ships.count(fleet_ids[k])) ?
+                        &ships[fleet_ids[k]] : NULL;
+        for (int i = 0; i < nl + nh; i++) {
+          Item it;
+          if (!it.load_data(in)) break;
+          if (!si) continue;
+          if (i < nl) si->stored.lockers.push_back(it);
+          else si->hold.push_back(it);
+        }
+      } else if (tag == "derelict") {
+        Ship_info si;
+        int nh = 0;
+        in >> si.kind >> si.cls >> si.pos.x >> si.pos.y >> si.pos.z >> si.hx >> si.hy >>
+              si.hull >> si.hull_max >> si.faction >> si.home >> nh;
+        for (int i = 0; i < nh; i++) {
+          Item it;
+          if (!it.load_data(in)) break;
+          si.hold.push_back(it);
+        }
+        si.dest = Point(si.pos.x, si.pos.y);
+        si.goal = Point(-1, -1);
+        si.next_move = 0;
+        si.sated = si.angry = si.recall = si.owned = si.fetch = false;
+        si.derelict = true;
+        si.fetch_stuck = si.stuck = si.shore_quiet = 0;
+        si.best_d = 999999;
+        ships[next_ship_id++] = si;
+      } else {
+        std::string rest;                    // a tag from a later version: skip its line
+        std::getline(in, rest);
+      }
+    }
+  }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters
     if (story_marks[i].first >= 0 && story_marks[i].first < quests.size()) {
       quests[story_marks[i].first].story = story_marks[i].second;
@@ -1237,6 +1490,23 @@ bool Game::load_game(std::string world_name)
   new_messages = 0;
   game_over = false;
   reset_cargo_items();      // crate items are rebuilt from the contracts
+  on_ship = -1;             // Snakeskin: standing on a derelict's deck (XTRA keeps her)
+  if (!aboard) {
+    int sid = ship_covering(player->pos);
+    if (sid >= 0 && ships.count(sid)) on_ship = sid;
+  }
+  resume_turn = false;
+  if (saved_ap > 0) {       // Snakeskin: saved mid-turn - carry on with that turn
+    player->action_points = saved_ap;
+    resume_turn = true;
+  }
+  if (player->weapon.is_active()) add_active_item(&player->weapon);   // lit, still lit
+  for (int i = 0; i < player->inventory.size(); i++) {
+    if (player->inventory[i].is_active()) add_active_item(&player->inventory[i]);
+  }
+  for (int i = 0; i < player->items_worn.size(); i++) {
+    if (player->items_worn[i].is_active()) add_active_item(&player->items_worn[i]);
+  }
   relocate_boat();          // a hull from an older save may need more room
   throttle = 0;
   if (aboard && boat.exists) {
@@ -1247,7 +1517,7 @@ bool Game::load_game(std::string world_name)
     at_helm = false;
   }
   add_msg("<c=ltgreen>Welcome back to %s. It is %s.<c=/>",
-          worldmap->get_name().c_str(), time.get_text().c_str());
+          worldmap->world_title().c_str(), time.get_text().c_str());
   return true;
 }
 
@@ -1433,16 +1703,17 @@ void draw_save_chart(Window &w, Save_peek &pk, int px, int py, int pw, int ph)
 // Snakeskin: the start menu's Load and Manage worlds, one screen.  Saved
 // games and kept worlds (save/worlds) together on the left; the highlighted
 // one's world, date and explored chart on the right.  Enter loads a save;
-// n starts the next new game in that world (a save's world is kept for it);
-// the row marked * is the world New Game uses ("A new world each game": a
-// fresh one).  c makes a world, d deletes.  start_on_save: the cursor starts
-// on the first saved game (Load), else on the New Game world.  Returns true
-// if a game was loaded.
-bool Game::worlds_menu(int &current_world, bool start_on_save)
+// n on a save starts a new character in its world as it was left, Enter or n
+// on a kept world starts one there - straight into the start picker, and
+// that row becomes the one marked *, where New Game starts ("A new world each
+// game": a fresh one).  c makes a world, d deletes.  start_on_save: the cursor
+// starts on the first saved game (Load), else on the New Game world.  Returns
+// 1 if a game was loaded, 2 to start a new game in new_world, else 0.
+int Game::worlds_menu(std::string &new_world, bool start_on_save)
 {
   struct Row { std::string name; bool save, kept; };
-  std::string cur_name = (current_world >= 0 && current_world < worldmap_names.size()) ?
-                         worldmap_names[current_world] : "";
+  std::string cur_name = new_world;
+  bool start_new = false;
   std::vector<Row> rows;
   int sel = 0, top = 0;
   bool rebuild = true;
@@ -1512,7 +1783,7 @@ bool Game::worlds_menu(int &current_world, bool start_on_save)
     if (sel >= top + nrows) top = sel - nrows + 1;
     for (int i = top; i < rows.size() && i < top + nrows; i++) {
       bool on = (i == sel);
-      bool star = (i == 0) ? cur_name.empty() : (rows[i].kept && rows[i].name == cur_name);
+      bool star = (i == 0) ? cur_name.empty() : (rows[i].name == cur_name);
       std::string label = (i == 0) ? "A new world each game" : rows[i].name;
       std::string tag = (i == 0) ? "" : rows[i].save ? "voyage" : "world";
       std::string line = std::string(star ? "* " : "  ") + label;
@@ -1551,7 +1822,7 @@ bool Game::worlds_menu(int &current_world, bool start_on_save)
         }
         chart = (pk.wm != NULL);
       }
-      keys = "Enter: load   n: new game in this world   d: delete   c: create a world   Esc: back";
+      keys = "Enter: load   n: new character in this world   d: delete   c: create a world   Esc: back";
     } else {
       w.putstr_n(ix, 2, c_ltcyan, c_black, iw, "%s", r.name.c_str());
       if (!kept_wm) {
@@ -1572,7 +1843,7 @@ bool Game::worlds_menu(int &current_world, bool start_on_save)
         w.putstr_n(ix, 4, c_ltgray, c_black, iw, "%s", fs.str().c_str());
         w.putstr_n(ix, 6, c_dkgray, c_black, iw, "Nobody has sailed it yet.");
       }
-      keys = "Enter: New Game starts here   d: delete   c: create a world   Esc: back";
+      keys = "Enter: new game in this world   d: delete   c: create a world   Esc: back";
     }
     w.putstr_n(1, ydim - 1, c_dkgray, c_black, xdim - 2, "Up/Down: choose   %s", keys.c_str());
     w.refresh();
@@ -1612,23 +1883,17 @@ bool Game::worlds_menu(int &current_world, bool start_on_save)
         loaded = load_game(chosen);
         if (loaded) done = true;
       }
-    } else if ((ch == '\n' || ch == 'n' || ch == 'N') && sel > 0 && r.kept) {
-      cur_name = r.name;
-      done = true;
     } else if ((ch == 'n' || ch == 'N') && r.save) {
-// Keep this voyage's world (as it stands now) for new games
+// A new character in this voyage's world, as it was left (setup_new_game)
       if (!pk.wm || !pk.error.empty()) {
         popup("%s", pk.error.empty() ? "This save won't load." : pk.error.c_str());
       } else {
-        create_directory(SAVE_DIR + "/worlds");
-        pk.wm->set_name(r.name);
-        if (pk.wm->save_to_name()) {
-          worldmap_names.push_back(r.name);
-          std::sort(worldmap_names.begin(), worldmap_names.end());
-          cur_name = r.name;
-          done = true;
-        }
+        cur_name = r.name;
+        start_new = done = true;
       }
+    } else if ((ch == '\n' || ch == 'n' || ch == 'N') && sel > 0 && r.kept) {
+      cur_name = r.name;
+      start_new = done = true;
     } else if (ch == 'c' || ch == 'C') {
       Worldmap* nw = new Worldmap;
       if (worldgen_screen(nw, false)) {
@@ -1676,6 +1941,7 @@ bool Game::worlds_menu(int &current_world, bool start_on_save)
         rmdir(snap.c_str());
         std::remove(save_path(r.name).c_str());
         pk.name.clear();
+        if (cur_name == r.name && !r.kept) cur_name.clear();
       }
       if (del_world) {
         remove_file(SAVE_DIR + "/worlds/" + r.name + ".map");
@@ -1689,11 +1955,10 @@ bool Game::worlds_menu(int &current_world, bool start_on_save)
     }
   }
   delete kept_wm;
-  current_world = -1;
-  for (int i = 0; i < worldmap_names.size(); i++) {
-    if (worldmap_names[i] == cur_name) current_world = i;
-  }
-  return loaded;
+  delete pk.wm;
+  pk.wm = NULL;
+  new_world = cur_name;
+  return loaded ? 1 : start_new ? 2 : 0;
 }
 
 // Snakeskin: death.  A head or torso at zero (or thirst, or hunger) ends the
@@ -1754,10 +2019,10 @@ bool Game::check_player_death()
       }
     } else {
       ss << "The sea took your body, far out on the open water of " <<
-            worldmap->get_name() << ".\n\n";
+            worldmap->world_title() << ".\n\n";
     }
   } else if (worldmap) {
-    ss << "Your body lies somewhere in " << worldmap->get_name() << ".\n\n";
+    ss << "Your body lies somewhere in " << worldmap->world_title() << ".\n\n";
   }
   ss << "You had $" << cash;
   if (boat.exists) {

@@ -135,6 +135,22 @@ std::string Worldmap::get_name()
   return name;
 }
 
+std::string Worldmap::seed_name()
+{
+  return title.empty() ? name : title;
+}
+
+std::string Worldmap::world_title()
+{
+  std::string t = seed_name();
+  size_t sp = t.find_last_of(' ');      // "Berra 2": an older game's numbered save
+  if (sp != std::string::npos && sp > 0 && sp + 1 < t.size() &&
+      t.find_first_not_of("0123456789", sp + 1) == std::string::npos) {
+    t = t.substr(0, sp);
+  }
+  return t;
+}
+
 void Worldmap::set_name(std::string N)
 {
   name = N;
@@ -1288,6 +1304,11 @@ void Worldmap::save_overrides(std::ostream& out)
     }
   }
   out << "\nSTART " << start_island << " " << start_settlement;
+  if (!title.empty()) {                       // optional: the world's own name
+    std::string t = title;
+    for (size_t i = 0; i < t.size(); i++) if (t[i] == ' ') t[i] = '|';
+    out << "\nWORLD " << t;
+  }
   out << "\n";
 }
 
@@ -1343,6 +1364,12 @@ bool Worldmap::load_overrides(std::istream& in)
   in >> std::ws;              // peek, don't seek: text-mode seeks drift
   if (in.peek() == 'S') {
     in >> t2 >> start_island >> start_settlement;
+  }
+  title.clear();
+  in >> std::ws;
+  if (in.peek() == 'W') {                     // optional: WORLD title
+    in >> t2 >> title;
+    for (size_t i = 0; i < title.size(); i++) if (title[i] == '|') title[i] = ' ';
   }
   rough.clear();   // rebuilt round the start island when first asked
   return !in.fail();

@@ -1315,7 +1315,7 @@ int picker_hit(Worldmap* world, const std::vector<int> &starts, int top, int row
   return best;
 }
 
-bool start_picker(Worldmap* world)
+bool start_picker(Worldmap* world, bool settled)
 {
   History &h = world->history;
   struct Cand { int s, score; std::string why; };
@@ -1466,7 +1466,11 @@ bool start_picker(Worldmap* world)
       return false;
     } else if (ch == '\n') {
       if (role_screen(world, s)) {
-        world->set_start(s);
+        if (settled) {
+          world->settle_start(s);   // nothing re-placed: the world stays as it was left
+        } else {
+          world->set_start(s);
+        }
         return true;
       }
     } else if (ch == 'j' || ch == KEY_DOWN || ch == '2') {

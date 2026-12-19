@@ -135,6 +135,15 @@ public:
   int start_island, start_settlement;
   void set_start(int settlement);
   void preview_start(int settlement);
+// Snakeskin: a new character in a world someone has already lived in (an old
+// voyage's): only the rings move to the new start - nothing is re-placed
+  void settle_start(int settlement);
+// The world's own name, apart from the save's ("Cantoral (Joss Hale)" is a
+// save in Cantoral).  Saved (overrides, WORLD); empty for a world's first
+// game, whose save is named after the world.  Caves are seeded from it.
+  std::string title;
+  std::string world_title();   // for the player: title, or the name, less a " 2"
+  std::string seed_name();     // title, or the name
 
   Point random_tile_with_terrain(std::string name,       int island = -1);
   Point random_tile_with_terrain(World_terrain* terrain, int island = -1);

@@ -1337,6 +1337,7 @@ bool Item::load_data(std::istream& data)
                  int(ITEM_ACTIVE_MAX) - 1);
         return false;
       }
+      active = Item_active_type(tmpact);   // Snakeskin: was read and dropped (lit things went out)
       std::getline(data, junk);
 
     } else if (ident == "corpse:") {

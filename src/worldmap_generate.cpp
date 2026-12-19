@@ -287,6 +287,13 @@ void Worldmap::preview_start(int settlement)
   compute_roughness();
 }
 
+void Worldmap::settle_start(int settlement)
+{
+  if (settlement < 0 || settlement >= history.settlements.size()) return;
+  start_settlement = settlement;
+  preview_start(settlement);
+}
+
 void Worldmap::set_start(int settlement)
 {
   if (settlement < 0 || settlement >= history.settlements.size()) return;

@@ -46,8 +46,8 @@ bool WinCreate()
     WindowClassType.cbClsExtra = 0;
     WindowClassType.cbWndExtra = 0;
     WindowClassType.hInstance = WindowINST;// hInstance
-    WindowClassType.hIcon = LoadIcon(WindowINST, IDI_APPLICATION);//Default Icon
-    WindowClassType.hIconSm = LoadIcon(WindowINST, IDI_APPLICATION);//Default Icon
+    WindowClassType.hIcon = LoadIcon(WindowINST, MAKEINTRESOURCE(1));   // snakeskin.rc
+    WindowClassType.hIconSm = LoadIcon(WindowINST, MAKEINTRESOURCE(1));
     WindowClassType.hCursor = LoadCursor(NULL, IDC_ARROW);//Default Pointer
     WindowClassType.lpszMenuName = NULL;
     WindowClassType.hbrBackground = 0;//Thanks jday! Remove background brush

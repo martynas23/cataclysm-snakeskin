@@ -885,6 +885,20 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if (cmd == "raid" && player) {           // {raid}: the nearest gang sends a boat
     script_note(send_raiders(-1) ? "raid: sent" : "raid: none");
   }
+  if (cmd == "factionemblems" && worldmap) {   // {factionemblems:first}: 12 big emblems
+    erase();
+    refresh();
+    History &hh = worldmap->history;
+    int first = atoi(arg.c_str());
+    for (int k = 0; k < 12 && first + k < hh.factions.size(); k++) {
+      int id = first + k;
+      draw_faction_emblem(hh, id, 10 + (k % 4) * 236, 10 + (k / 4) * 210, 200);
+      script_note("emblem " + std::to_string(k) + ": " + hh.factions[id].name + " (" +
+                  emblem_description(hh, id) + ")");
+    }
+    present_screen();
+    script_shot("factionemblems" + arg);
+  }
   if (cmd == "emblems") {               // every motif, then a screenshot
     erase();
     refresh();

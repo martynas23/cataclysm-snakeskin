@@ -1624,6 +1624,10 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Landing parties (`land_crew`): from 24 tiles (was 10); they land on dry ground or wade in
   from shallows within 2 of the hull.
 - Start picker wraps the settlement/faction lines instead of cutting them at the emblem.
+- Program icon: gfx/icon/snakeskin.ico (a gold serpent on green - a faction emblem, rendered
+  with the test command `{factionemblems:first}`, which draws 12 big emblems and a shot).
+  snakeskin.rc -> objwin/snakeskin_res.o (windres) is linked into the exe; the window class
+  loads it (catacurse.cpp, resource 1).
 
 ## 7. Keybindings (data/keybindings.txt)
 

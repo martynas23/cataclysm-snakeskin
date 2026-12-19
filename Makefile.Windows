@@ -36,8 +36,12 @@ CUSSTEST_OBJS = $(patsubst %,$(ODIR)/%,$(_CUSSTEST_OBJS))
 all: $(TARGET) $(CUSSED_TARGET) $(CUSSTEST_TARGET)
 	@
 
-$(TARGET): $(ODIR) $(DDIR) $(OBJS)
-	$(CXX) -o $(TARGET) $(CFLAGS) $(OBJS) $(LDFLAGS) 
+$(TARGET): $(ODIR) $(DDIR) $(OBJS) $(ODIR)/snakeskin_res.o
+	$(CXX) -o $(TARGET) $(CFLAGS) $(OBJS) $(ODIR)/snakeskin_res.o $(LDFLAGS) 
+
+# Snakeskin: the program icon
+$(ODIR)/snakeskin_res.o: snakeskin.rc gfx/icon/snakeskin.ico
+	windres snakeskin.rc -O coff -o $@
 
 $(CUSSED_TARGET): $(ODIR) $(DDIR) $(CUSSED_OBJS)
 	$(CXX) -o $(CUSSED_TARGET) $(CFLAGS) $(CUSSED_OBJS) $(LDFLAGS) 

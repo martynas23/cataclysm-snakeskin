@@ -1,11 +1,24 @@
 # CLAUDE.md - Snakeskin technical handoff
 
 Audience: Claude (Claude Code agent). No human developer works on this code.
-This file describes the CURRENT state; `HANDOFF.md` is the older chronological changelog (cp1252,
+This file describes the CURRENT state; `docs/HANDOFF.md` is the older chronological changelog (cp1252,
 milestone by milestone) - consult it only for history/rationale.
 Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 
 ---
+
+## Folder layout (since 2026-12-19)
+
+- `src/` - all C++ sources and headers, plus `snakeskin.rc` (the icon resource). File names in
+  this document (`game.cpp`, `tiles.cpp`, ...) mean `src/<name>`; patch scripts must use `src/`.
+- Top level - what the game runs from (it loads by relative path from its working folder):
+  `snakeskin.exe` / `snakeskin_dev.exe` / `snakeskin_sdl.exe`, `data/`, `data_crazy/`, `gfx/`
+  (tileset, `gfx/icon/`), `cuss/` (UI layouts), `save/`, SDL DLLs, `window.cfg`; plus the build
+  files (`Makefile`, `Makefile.Windows`, `Makefile.emscripten`, `build.bat`), README, LICENSE,
+  this file.
+- `docs/` (notes, `HANDOFF.md` changelog), `tools/` (run.ps1 test harness, Python helpers),
+  `web/` (Emscripten shell), `objwin/` `objsdl/` `objweb/` (build output), `testout/`.
+- Makefiles compile `src/%.cpp` into `$(ODIR)/%.o`.
 
 ## 0. Project identity and standing directives
 
@@ -36,7 +49,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
     tileset lacks a good sprite (pier, stone wall, boats are tileset-based with procedural shaping).
 - Work style the user expects: implement, build, verify in game with screenshots, commit with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. One folder: work and commit in
-  `snakeskin\Deadwater`, and push to GitHub (`git push`) only when the user asks. Keep `HANDOFF.md` changelog appended
+  `snakeskin\Deadwater`, and push to GitHub (`git push`) only when the user asks. Keep `docs/HANDOFF.md` changelog appended
   (optional now that this file exists; update THIS file when architecture changes).
 
 ---
@@ -204,7 +217,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   guards, run it via PowerShell. Use raw strings (`r'''...'''`) or the Edit tool when C++ contains `\n`
   escapes (non-raw Python turns `\\n` into a real newline otherwise). After a failed partial patch,
   check which replacements already applied before re-running.
-- `HANDOFF.md` is cp1252: read/write with `encoding='cp1252'`; the Edit tool refuses it.
+- `docs/HANDOFF.md` is cp1252: read/write with `encoding='cp1252'`; the Edit tool refuses it.
 - Windows headers define `near` and `far` macros: never use them as identifiers.
 - C++17: `std::random_shuffle` is removed - use a manual Fisher-Yates with `rng()`.
 - Many helpers live in file-local anonymous namespaces (e.g. `count_items`/`take_items` in quests.cpp,

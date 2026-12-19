@@ -31,7 +31,7 @@ LDFLAGS = $(OTHERS) $(PORTS) \
 	--preload-file data@/data --preload-file gfx@/gfx --preload-file cuss@/cuss
 
 # catacurse.cpp is the Windows backend; cuss_editor/cusstest are side tools
-SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp catacurse.cpp, $(wildcard *.cpp))
+SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp catacurse.cpp, $(notdir $(wildcard src/*.cpp)))
 OBJS = $(patsubst %.cpp,$(ODIR)/%.o,$(SOURCES))
 ASSETS = $(shell find data gfx cuss -type f)
 
@@ -41,7 +41,7 @@ $(DIST)/index.html: $(OBJS) web/pre.js web/shell.html $(ASSETS) | $(DIST)
 	$(CXX) -o $(DIST)/snakeskin.html $(OBJS) $(LDFLAGS)
 	mv $(DIST)/snakeskin.html $@
 
-$(ODIR)/%.o: %.cpp | $(ODIR)
+$(ODIR)/%.o: src/%.cpp | $(ODIR)
 	$(CXX) $(CFLAGS) -c $< -o $@
 
 $(ODIR) $(DIST):

@@ -23,7 +23,7 @@ CFLAGS = $(OTHERS) $(WARNINGS) -fsigned-char -DSNAKESKIN_SDL $(SDL_CFLAGS) -MMD 
 LDFLAGS = $(SDL_LIBS)
 
 # catacurse.cpp is the Windows backend; cuss_editor/cusstest are side tools
-SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp catacurse.cpp, $(wildcard *.cpp))
+SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp catacurse.cpp, $(notdir $(wildcard src/*.cpp)))
 OBJS = $(patsubst %.cpp,$(ODIR)/%.o,$(SOURCES))
 
 all: $(TARGET)
@@ -31,7 +31,7 @@ all: $(TARGET)
 $(TARGET): $(OBJS)
 	$(CXX) -o $@ $(OBJS) $(LDFLAGS)
 
-$(ODIR)/%.o: %.cpp | $(ODIR)
+$(ODIR)/%.o: src/%.cpp | $(ODIR)
 	$(CXX) $(CFLAGS) -c $< -o $@
 
 $(ODIR):

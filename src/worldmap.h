@@ -53,6 +53,8 @@ public:
 
   void generate();
   void place_monsters();
+  int place_wildlife();          // crabs, rabbits, dogs and wolves (returns tiles stocked)
+  bool has_wildlife();           // any animal spawns pending (old worlds had none)
   void add_bonus(int x, int y, bool debug = false);
   void set_terrain(int x, int y, std::string terrain_name);
 

@@ -1729,6 +1729,24 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   still on and draining; 21 asleep / guards posted kept; AP 50 kept; derelict + hold kept; an
   old-format save loads and resaves.
 
+### 6.32 Wildlife (2026-12-19)
+- No animal ever spawned: biomes.dat lists `monsters:` only for the city biome (zombies), so
+  crabs, rabbits, dogs and wolves existed only through the debug menu; the "kill crabs" goal
+  couldn't be done and raw/crab meat recipes had no source.
+- `Worldmap::place_wildlife()` (worldmap_generate.cpp, by world terrain, not biome, so it
+  works on loaded worlds whose biome grid isn't saved): beach / salt marsh / mangrove 1 in 3
+  `crabs` 1-3; field, meadow, scrubland, wild orchard, moor, farm plot, burnt woods 1 in 4
+  `mutant rabbits` 1-3; forest / deep forest / pine woods 1 in 7 `canis` 1-2 (never on
+  `start_island`), else 1 in 6 rabbits. Not on the mainland or settlement footprints. Runs
+  after `place_people` in generate, `set_start` and `advance_history`. Worlds made before
+  (`has_wildlife()` false) get it on `load_game` and in `settle_start` (new game in an old
+  world). Seed 1: ~1700 crabs, ~1100 rabbits, ~390 canis waiting in the world.
+- Crab kinds weighted (monsters.dat `chance`): hermit 62, giant 30, gargantuan 8 (were even).
+  Wolves drop 3-4 raw meat (`drop_loot`; they dropped none).
+- Not done: animals don't come back once hunted out (spawns are spent when the area loads).
+- Test: `{wild:genus}` goes to the nearest other world tile where that genus waits; log.txt
+  `world animal spawns:` line.
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;

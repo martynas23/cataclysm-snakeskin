@@ -776,6 +776,9 @@ bool Game::load_game(std::string world_name)
     popup("The save file is damaged (world).");
     return false;
   }
+  if (!worldmap->has_wildlife()) {   // Snakeskin: worlds made before animals were placed
+    worldmap->place_wildlife();
+  }
 
   in >> tag >> version;
   if (tag != "GAME") {

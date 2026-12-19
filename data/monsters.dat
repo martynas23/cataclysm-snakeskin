@@ -344,6 +344,7 @@ done
 name: giant crab
   name_plural: giant crabs
   genus: crabs
+  chance: 30
   glyph: c ltred black
   size: large
   hp: 2d6 + 20
@@ -379,6 +380,7 @@ done
 name: gargantuan crab
   name_plural: gargantuan crabs
   genus: crabs
+  chance: 8
   glyph: C ltred black
   size: huge
   hp: 3d6 + 30
@@ -415,6 +417,7 @@ done
 name: hermit crab
   name_plural: hermit crabs
   genus: crabs
+  chance: 62
   glyph: c ltgray black
   size: medium
   hp: 2d6 + 20

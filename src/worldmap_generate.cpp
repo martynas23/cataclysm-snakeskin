@@ -202,6 +202,7 @@ void Worldmap::generate()
   apply_history();
   place_monsters();
   place_people();
+  place_wildlife();
   place_landmarks();
   island_threats();
   compute_roughness();
@@ -292,6 +293,7 @@ void Worldmap::settle_start(int settlement)
   if (settlement < 0 || settlement >= history.settlements.size()) return;
   start_settlement = settlement;
   preview_start(settlement);
+  if (!has_wildlife()) place_wildlife();   // a world made before animals were placed
 }
 
 void Worldmap::set_start(int settlement)
@@ -318,6 +320,7 @@ void Worldmap::set_start(int settlement)
   }
   place_monsters();
   place_people();
+  place_wildlife();
   place_landmarks();
   island_threats();
   compute_roughness();
@@ -336,6 +339,7 @@ void Worldmap::advance_history(int years)
   }
   place_monsters();
   place_people();
+  place_wildlife();
   island_threats();
   landmark_monsters();
 }
@@ -1503,6 +1507,63 @@ void Worldmap::place_monsters()
       }
     }
   }
+}
+
+// Snakeskin: animals. The biomes listed none (only cities had creatures, and
+// those were zombies), so crabs, rabbits, dogs and wolves never appeared and
+// crab meat / raw meat could only come from the debug menu. By world terrain:
+// crabs on beaches and marshes, rabbits in open country, wild dogs and wolves
+// in the woods - never on the home island, where a new character starts out.
+int Worldmap::place_wildlife()
+{
+  Monster_genus *crabs = MONSTER_GENERA.lookup_name("crabs"),
+                *rabbits = MONSTER_GENERA.lookup_name("mutant rabbits"),
+                *canis = MONSTER_GENERA.lookup_name("canis");
+  int placed = 0;
+  for (int x = 0; x < WORLDMAP_SIZE; x++) {
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      int i = idx(x, y);
+      World_terrain* t = tiles[x][y].terrain;
+      if (!t || altitude[i] <= 0 || footprint.count(i)) continue;
+      int isl = get_island_id(x, y);
+      if (isl == get_mainland_id()) continue;     // the dead have eaten everything there
+      const std::string &n = t->name;
+      Monster_spawn sp;
+      sp.genus = NULL;
+      if (n == "beach" || n == "salt marsh" || n == "mangrove") {
+        if (crabs && one_in(3)) { sp.genus = crabs; sp.population = rng(1, 3); }
+      } else if (n == "field" || n == "meadow" || n == "scrubland" || n == "wild orchard" ||
+                 n == "moor" || n == "farm plot" || n == "burnt woods") {
+        if (rabbits && one_in(4)) { sp.genus = rabbits; sp.population = rng(1, 3); }
+      } else if (n == "forest" || n == "deep forest" || n == "pine woods") {
+        if (canis && isl != start_island && one_in(7)) {
+          sp.genus = canis; sp.population = rng(1, 2);
+        } else if (rabbits && one_in(6)) {
+          sp.genus = rabbits; sp.population = rng(1, 2);
+        }
+      }
+      if (sp.genus) {
+        tiles[x][y].monsters.push_back(sp);
+        placed++;
+      }
+    }
+  }
+  return placed;
+}
+
+bool Worldmap::has_wildlife()
+{
+  for (int x = 0; x < WORLDMAP_SIZE; x++) {
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      std::vector<Monster_spawn> &m = tiles[x][y].monsters;
+      for (int k = 0; k < m.size(); k++) {
+        if (!m[k].genus) continue;
+        const std::string &g = m[k].genus->name;
+        if (g == "crabs" || g == "mutant rabbits" || g == "canis") return true;
+      }
+    }
+  }
+  return false;
 }
 
 void Worldmap::add_bonus(int x, int y, bool debug)

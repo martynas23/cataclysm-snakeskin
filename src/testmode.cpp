@@ -163,6 +163,26 @@ void Game::script_report()
         }
       }
     }
+    {
+      std::map<std::string, int> an, at;     // animals waiting in the world, by genus
+      for (int x = 0; x < WORLDMAP_SIZE; x++) {
+        for (int y = 0; y < WORLDMAP_SIZE; y++) {
+          std::vector<Monster_spawn>* s3 = worldmap->get_spawns(x, y);
+          for (int i = 0; s3 && i < s3->size(); i++) {
+            if (!(*s3)[i].genus) continue;
+            const std::string &g = (*s3)[i].genus->name;
+            if (g != "crabs" && g != "mutant rabbits" && g != "canis") continue;
+            an[g] += (*s3)[i].population;
+            at[g]++;
+          }
+        }
+      }
+      out << "world animal spawns:";
+      for (std::map<std::string, int>::iterator it = an.begin(); it != an.end(); it++) {
+        out << " " << it->first << " " << it->second << " on " << at[it->first] << " tiles;";
+      }
+      out << "\n";
+    }
     out << "world zombie spawns: " << zpop << " on " << zt << " tiles, " << znear <<
            " within 6 lg\n";
     out << "creatures on map: " << hostile << " hostile (nearest " <<
@@ -519,6 +539,23 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     }
     script_note("deep: " + std::to_string(n) + " " + arg + " in the world, nearest " +
                 std::to_string(bd) + " lg at " + std::to_string(got.x) + "," + std::to_string(got.y));
+  }
+// {wild:genus}: go to the nearest world tile (not your own) where that genus waits to spawn
+  if (cmd == "wild" && player && map && worldmap) {
+    Point me = player_world_tile(), got(-1, -1);
+    int bd = 999999;
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        int d = rl_dist(me, Point(x, y));
+        if (d == 0 || d >= bd) continue;
+        std::vector<Monster_spawn>* sp = worldmap->get_spawns(x, y);
+        for (int i = 0; sp && i < sp->size(); i++) {
+          if ((*sp)[i].genus && (*sp)[i].genus->name == arg) { bd = d; got = Point(x, y); }
+        }
+      }
+    }
+    if (got.x >= 0) debug_teleport_quiet(got);
+    script_note("wild: " + arg + " " + std::to_string(bd) + " lg away");
   }
   if (cmd == "cave" && player && map) {
 // {cave:far}: first go to the world tile with the nearest cave mouth

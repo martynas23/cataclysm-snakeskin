@@ -265,6 +265,7 @@ void Monster::drop_loot()
     int lo = 0, hi = 0;
     if (n.find("rabbit") != std::string::npos) { lo = 1; hi = 2; }
     else if (n == "dog" || n == "demented dog") { lo = 2; hi = 3; }
+    else if (n == "wolf") { lo = 3; hi = 4; }
     else if (n == "hermit crab") { lo = 1; hi = 1; }
     else if (n == "giant crab") { lo = 2; hi = 4; }
     else if (n == "gargantuan crab") { lo = 5; hi = 8; }

@@ -1793,7 +1793,12 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   bucket and cask take water in `fill_bottles` (paper boxes and bags used to). A watering can
   with water in it (`can_water`, farming.cpp) waters the plot and every growing crop in the 3x3
   round it under a day's moisture, a drink each, one action.
-- Not done: pests, islanders' fields; the camera draws plots as plain ground.
+- Camera (camera.cpp): tilled/planted soil shows as furrows ('='); young/growing/ripe crops are
+  PR_CROP props named "crop <kind> <stage>" (classify looks up the crop record), drawn per crop
+  and stage standing in their furrows - potato haulm (white flowers, then yellowing, tubers),
+  carrot fronds (orange shoulders when ripe), cabbage leaves then round heads, wheat stalks
+  going gold with ears. The rain barrel is PR_BARREL: staves, two iron hoops, a funnel.
+- Not done: pests, islanders' fields.
 - Test: `{farm:x}` logs crops (% grown, stage) and barrels; `{grow:days}` adds growing time to
   every crop and sets stages now; `{farmtime:hours}` runs the farm clock only (drying, rain,
   growth); `{rainfill:n}` sets every barrel.

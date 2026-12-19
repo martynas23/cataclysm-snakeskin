@@ -549,7 +549,7 @@ enum { PR_NONE = -1, PR_BANNER, PR_STANDARD, PR_PENNANT, PR_GREATFLAG, PR_HEADST
        PR_MALLMAP, PR_PROJECTOR, PR_FOUNTAIN, PR_MACHINE, PR_DRESSER, PR_CANNON, PR_SCULPTURE,
        PR_SKELETON, PR_TRASH, PR_LOG, PR_TENT, PR_BOTTLE, PR_RAFT, PR_JOBBOARD, PR_FIREPIT,
        PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_STAIRSUP, PR_COUNTER,
-       PR_CRATE };
+       PR_CRATE, PR_CROP, PR_BARREL };
 
 struct Prop_name { const char* n; int id; };
 const Prop_name PROP_NAMES[] = {
@@ -581,6 +581,7 @@ const Prop_name PROP_NAMES[] = {
   { "rocky slope up", PR_STAIRSUP }, { "counter", PR_COUNTER }, { "conveyor belt", PR_COUNTER },
   { "crate", PR_CRATE }, { "tall crate", PR_CRATE }, { "open crate", PR_CRATE },
   { "open tall crate", PR_CRATE }, { "floating crate", PR_CRATE },
+  { "rain barrel", PR_BARREL },     // crops are found by classify ("crop k s")
 };
 
 int prop_id(const std::string &n)
@@ -650,6 +651,15 @@ void prop_box(int id, const std::string &n, float &hw, float &h)
     case PR_STAIRSUP:   h = WALL; break;
     case PR_COUNTER:    h = 0.95f; break;
     case PR_CRATE:      hw = 0.42f; h = has(n, "tall") ? 1.3f : n == "floating crate" ? 0.5f : 0.8f; break;
+    case PR_BARREL:     hw = 0.3f;  h = 0.95f; break;
+    case PR_CROP: {                 // "crop k s": kind (farming.cpp CROPS), stage 1-3
+      static const float H[4][4] = { { 0, 0.15f, 0.4f, 0.32f }, { 0, 0.12f, 0.38f, 0.38f },
+                                     { 0, 0.1f, 0.28f, 0.34f }, { 0, 0.2f, 0.75f, 0.9f } };
+      int k = n.size() > 7 ? n[5] - '0' : 0, s = n.size() > 7 ? n[7] - '0' : 1;
+      k = std::max(0, std::min(3, k)); s = std::max(1, std::min(3, s));
+      hw = 0.5f; h = H[k][s];
+      break;
+    }
   }
 }
 
@@ -700,6 +710,72 @@ bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y
     return solid(mixc(c, BG, dark_by / 100.0f));
   };
   switch (id) {
+    case PR_BARREL: {                                        // staves, iron hoops, a funnel
+      if (y < 0) return false;
+      if (y >= 0.8f) {
+        float fw = 0.06f + (y - 0.8f) * 1.1f;
+        if (y < 0.95f && ax < fw + pw * 0.3f) return put(y > 0.93f - ph ? '_' : GL_FULL,
+                                                         y > 0.9f ? 0xB4B2A9 : 0x888780);
+        return false;
+      }
+      float w = 0.22f + 0.035f * sin(3.14159f * y / 0.8f);
+      if (ax >= w) return false;
+      if (fabs(y - 0.16f) < std::max(0.03f, ph * 0.5f) || fabs(y - 0.62f) < std::max(0.03f, ph * 0.5f))
+        return solid(0x4A4A48);                              // hoops
+      if (y > 0.8f - std::max(0.03f, ph)) return solid(WOODD);   // the rim
+      bool stave = fmod((x + 0.3f) * 12, 1.0f) < 0.18f;
+      float lit = -x * 0.8f;
+      return put(stave ? '|' : GL_FULL, stave ? WOODD : mixc(WOOD, lit > 0 ? 0xF1EFE8 : BG, fabs(lit) * 0.5f));
+    }
+    case PR_CROP: {
+      int k = n.size() > 7 ? n[5] - '0' : 0, s = n.size() > 7 ? n[7] - '0' : 1;
+      float hw_, h;
+      prop_box(id, n, hw_, h);
+      if (y < 0 || y >= h) return false;
+      float u = x + 0.5f;
+      int per = (k == 3) ? 9 : 3;                            // plants across the tile
+      float lx = (fmod(u * per, 1.0f) - 0.5f) / per;         // across this plant, world units
+      float pr = 0.5f / per;                                 // its half width
+      auto ell = [&](float cy, float rx, float ry) {
+        float dx = lx / std::max(rx, pw * 0.5f), dy = (y - cy) / std::max(ry, ph * 0.5f);
+        return dx * dx + dy * dy < 1.0f;
+      };
+      if (k == 0) {                                          // potatoes
+        if (s == 1) return ell(0.06f, 0.07f, 0.08f) ? put(rv < 0.3f ? ',' : GL_FULL, 0x6DB043) : false;
+        if (s == 2) {
+          if (!ell(0.19f, pr * 0.95f, 0.2f)) return false;
+          if (y > 0.28f && rv < 0.12f) return put('*', 0xF1EFE8);   // flowers
+          return put(rv < 0.2f ? '%' : GL_FULL, mixc(0x3F8A34, BG, rv * 0.3f));
+        }
+        if (y < 0.06f && ax < 0.45f && rv < 0.18f) return put('o', 0xC8A26C);   // tubers
+        if (!ell(0.15f, pr * 0.9f, 0.16f)) return false;
+        return put(rv < 0.25f ? '%' : GL_FULL, rv < 0.5f ? 0xA89040 : 0x8C7A38);
+      }
+      if (k == 1) {                                          // carrots
+        if (s == 3 && y < 0.08f && fabs(lx) < 0.07f) return put('v', 0xE8832A);   // orange shoulders
+        if (!ell(h * 0.5f, pr * (s == 1 ? 0.55f : 0.9f), h * 0.5f) || rv > 0.85f) return false;
+        return put(lx < -0.02f ? '\\' : lx > 0.02f ? '/' : '|', s == 1 ? 0x8CD060 : 0x6CB84C);
+      }
+      if (k == 2) {                                          // cabbage
+        if (s == 1) return ell(0.05f, 0.09f, 0.06f) ? put('*', 0x8CC878) : false;
+        if (s == 2) {
+          if (!ell(0.13f, pr * 0.85f, 0.14f)) return false;
+          return solid(fabs(lx) > pr * 0.6f ? 0x4E8C62 : 0x76B070);
+        }
+        if (ell(0.16f, pr * 0.78f, 0.16f)) {                 // a round head
+          float lit = (y - 0.16f) * 2 - lx * 3;
+          return put(rv < 0.12f ? '@' : GL_FULL, mixc(0xA8D4A0, lit > 0 ? 0xF1EFE8 : 0x4E8C62, fabs(lit) * 0.4f));
+        }
+        if (y < 0.09f && ell(0.04f, pr * 0.98f, 0.07f)) return solid(0x4E8C62);   // outer leaves
+        return false;
+      }
+// wheat: close stalks, green, then gold with ears
+      if (fabs(lx) > std::max(0.012f, pw * 0.45f)) return false;
+      if (s == 1) return put('|', 0x7CC050);
+      if (s == 2) return put(y > h - 0.12f ? '"' : '|', 0x6AAE48);
+      if (y > h - 0.2f) return put(rv < 0.5f ? '%' : '#', 0xE8C060);
+      return put('|', 0xC8A040);
+    }
     case PR_BANNER: case PR_STANDARD: {
       bool steel = id == PR_STANDARD;
       if (el(x, y, 0, 1.95f, std::max(0.05f, pw * 0.6f), std::max(0.05f, ph * 0.6f))) return solid(GOLD);
@@ -1169,6 +1245,21 @@ Tile_look classify(Tile* t)
   if (n == "tall grass" || n == "underbrush" || n == "hedge" || n == "blueberry bush") {
     L.kind = T_BUSH;
     L.h = n == "hedge" ? 0.7f : n == "tall grass" ? 0.55f : 0.4f;
+    return L;
+  }
+  if (n == "planted soil" || n == "tilled soil") {           // farm.cpp: furrows
+    L.ch = '='; L.rgb = 0x7A5530;
+    return L;
+  }
+  if (n == "young crop" || n == "growing crop" || n == "ripe crop") {
+    int kind = 0;                                            // which crop: find its record
+    for (std::map<Tripoint, Game::Crop, Tripointcomp>::iterator it = GAME.crops.begin();
+         it != GAME.crops.end(); it++) {
+      if (GAME.map->get_tile(GAME.to_local(it->first)) == t) { kind = it->second.kind; break; }
+    }
+    int s = n == "young crop" ? 1 : n == "growing crop" ? 2 : 3;
+    L.kind = T_PROP; L.prop = PR_CROP; L.tprop = true; L.prop_rgb = L.rgb;
+    L.pname = "crop " + std::to_string(kind) + " " + std::to_string(s);
     return L;
   }
   {
@@ -1763,7 +1854,9 @@ Photo Game::render_photo(float yaw, int pitch)
       Tile* it_tile = dropped ? NULL : t;     // what lies here, drawn on the ground below
       Tile_look tl = classify(t);
       if (tl.kind == T_PROP) {
-        if (tl.tprop) {                 // the ground round a headstone or a banner: its neighbours'
+        if (tl.prop == PR_CROP) {       // a crop stands in its own furrows
+          tl.ch = '='; tl.rgb = 0x7A5530;
+        } else if (tl.tprop) {          // the ground round a headstone or a banner: its neighbours'
           bool found = false;
           for (int k = 0; k < 4 && !found; k++) {
             Tile* t2 = map->get_tile(tx + (k == 0) - (k == 1), ty + (k == 2) - (k == 3), tp.z);

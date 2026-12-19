@@ -233,6 +233,8 @@ std::string quality_name(const std::string &q)
 
 int item_amount(Item &it, const std::string &name)
 {
+  if (it.is_rotten()) return 0;                 // Snakeskin: spoiled food is no ingredient
+  if (!it.contents.empty() && it.contents[0].is_rotten()) return 0;
   if (it.get_name() == name) {
     if (it.get_item_class() == ITEM_CLASS_AMMO) return std::max(1, it.charges);
     return std::max(1, it.count);
@@ -313,6 +315,7 @@ bool Game::near_station(const std::string &what)
       bool fire = t->field.is_valid() && t->field.type &&
                   (t->field.type->name == "hearth fire" || t->field.type->name == "fire");
       if (what == "fire" && fire) return true;
+      if (what == "sea water") return near_sea_water();      // Snakeskin: curing.cpp
       if (what == "lit forge" && ter == "forge" && fire) return true;
       if (what == ter || what == furn) return true;
     }
@@ -322,6 +325,10 @@ bool Game::near_station(const std::string &what)
 
 namespace {
 
+// Snakeskin: the oldest food used up by the last job (0..1), so what's made of
+// it is as old (salting meat that's on the turn doesn't make it fresh)
+float TAKEN_ROT = 0;
+
 // Use up n of something from a list of items; returns how many are left
 int take_from(std::vector<Item> &items, const std::string &name, int n)
 {
@@ -329,6 +336,8 @@ int take_from(std::vector<Item> &items, const std::string &name, int n)
     Item &it = items[i];
     int have = item_amount(it, name);
     if (have == 0) continue;
+    TAKEN_ROT = std::max(TAKEN_ROT, it.rot_fraction());
+    if (!it.contents.empty()) TAKEN_ROT = std::max(TAKEN_ROT, it.contents[0].rot_fraction());
     if (it.get_name() == name && it.get_item_class() == ITEM_CLASS_AMMO &&
         it.charges > n) {
       it.charges -= n;
@@ -406,6 +415,7 @@ bool Game::job_ready(const Job &job, std::vector<std::string> *lines)
       good = good || has;
       std::string n = job.nears[g][k] == "fire" ? "a lit fire" :
                       job.nears[g][k] == "lit forge" ? "a lit forge" :
+                      job.nears[g][k] == "sea water" ? "the sea" :
                       "a " + job.nears[g][k];
       text += (k ? " or " : "") + std::string(has ? "<c=ltgreen>" : "<c=ltgray>") +
               n + "<c=/>";
@@ -1107,6 +1117,7 @@ void Game::finish_work()
               miss.empty() ? "something you needed is gone." : ("missing " + miss + ".").c_str());
       return;
     }
+    TAKEN_ROT = 0;
     use_job_components(j);
     Item_type* type = ITEM_TYPES.lookup_name(j.result);
     if (!type) {
@@ -1116,6 +1127,10 @@ void Game::finish_work()
     int dropped = 0;
     for (int k = 0; k < j.result_count; k++) {
       Item it(type);
+      if (it.perishable()) {               // Snakeskin: as old as what went into it
+        it.set_rot_fraction(std::min(0.95f, TAKEN_ROT));
+        it.rot_turn = time.get_turn();
+      }
       it.prep_for_generation();
       if (!player->add_item(it)) {
         map->add_item(it, player->pos);
@@ -1172,6 +1187,8 @@ void Game::finish_work()
       Terrain* ter = TERRAIN.lookup_name(tn);
       if (ter && t) t->set_terrain(ter);
       if (tn == "rain barrel") rain_barrel_built(work.target);   // Snakeskin: farming.cpp
+      if (tn == "drying rack") rack_built(work.target, 0);      // curing.cpp
+      if (tn == "smoking rack") rack_built(work.target, 1);
     }
     if (flooded) {
       add_msg("<c=ltblue>Water seeps in as you break through.<c=/>");
@@ -2277,6 +2294,24 @@ void Game::finish_mend()
 }
 
 // Snakeskin test command {build}: a construction by name, as the menu starts it
+// Snakeskin test: {craft:recipe name} - as the crafting menu would
+std::string Game::test_craft(std::string name)
+{
+  ensure_jobs();
+  for (int i = 0; i < RECIPES.size(); i++) {
+    if (RECIPES[i].name != name) continue;
+    std::vector<std::string> lines;
+    if (!job_ready(RECIPES[i], &lines)) {
+      std::string miss;
+      for (int k = 0; k < lines.size(); k++) miss += " | " + lines[k];
+      return "craft: can't make " + name + miss;
+    }
+    start_work(WORK_CRAFT, i, player->pos, -1, "", RECIPES[i].minutes, "making " + name);
+    return "craft: started " + name;
+  }
+  return "craft: no recipe " + name;
+}
+
 std::string Game::test_build(std::string name, Tripoint p)
 {
   ensure_jobs();

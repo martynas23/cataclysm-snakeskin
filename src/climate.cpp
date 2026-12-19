@@ -140,6 +140,23 @@ int Game::weather_now()
   return w;
 }
 
+// Snakeskin: the air at a world tile and turn, before weather (curing.cpp);
+// below ground a cellar's steady cool
+float Game::air_at(int wx, int wy, int z, int turn)
+{
+  if (z < 0) return 8.0f;
+  if (!worldmap) return 15.0f;
+  Time tm(turn);
+  float t = worldmap->get_temperature(wx, wy) + season_offset(tm);
+  float hour = tm.get_hour() + tm.get_minute() / 60.0f;
+  float day = cosf(2.0f * K_PI * (hour - 15.0f) / 24.0f);
+  float amp = 4.0f;
+  World_terrain* ter = worldmap->get_tile(wx, wy)->terrain;
+  if (ter && ter->name == "desert") { t += 5.0f; amp = 9.0f; }
+  else if (ter && ter->name == "scrubland") { t += 2.0f; amp = 6.0f; }
+  return t + amp * day;
+}
+
 float Game::air_temperature()
 {
   float t = base_air_temperature();

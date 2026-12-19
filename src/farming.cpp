@@ -95,7 +95,8 @@ bool crop_terrain(const std::string &ter)
 
 bool farm_terrain(const std::string &ter)
 {
-  return ter == "tilled soil" || ter == "rain barrel" || crop_terrain(ter);
+  return ter == "tilled soil" || ter == "rain barrel" || crop_terrain(ter) ||
+         ter == "drying rack" || ter == "smoking rack";
 }
 
 // Open soil a plot can be dug in (site_ok, needs "soil")

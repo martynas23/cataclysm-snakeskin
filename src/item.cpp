@@ -18,6 +18,8 @@ Item::Item(Item_type* T)
   subcharges = 0;
   fire_mode = 0;
   wear = 0;
+  rot = 0;
+  rot_turn = -1;
   hp = 100;   // TODO: Use Item_type durability instead
   corpse = NULL;
   active = ITEM_ACTIVE_OFF;
@@ -54,6 +56,8 @@ Item::Item(const Item &rhs)
   corpse      = rhs.corpse;
   hp          = rhs.hp;
   wear        = rhs.wear;
+  rot         = rhs.rot;
+  rot_turn    = rhs.rot_turn;
   custom_name = rhs.custom_name;
 // Note lack of UID copy - is this correct?
 
@@ -81,6 +85,8 @@ Item& Item::operator=(const Item& rhs)
   corpse      = rhs.corpse;
   hp          = rhs.hp;
   wear        = rhs.wear;
+  rot         = rhs.rot;
+  rot_turn    = rhs.rot_turn;
   custom_name = rhs.custom_name;
 
   contents.clear();
@@ -345,6 +351,9 @@ std::string Item::get_name_full()
   if (count > 1) {
     ret << " <c=ltblue>x" << count << "<c=/>";
   }
+  int fr = freshness();                 // Snakeskin: spoiling food
+  if (fr == 1) ret << " <c=yellow>(old)<c=/>";
+  else if (fr == 2) ret << " <c=brown>(rotten)<c=/>";
     
   if (is_active()) {
     ret << " <c=yellow>[on]<c=/>";
@@ -411,6 +420,13 @@ std::string Item::get_description_full()
     ret << ", range " << ra.range << std::endl;
   }
   ret << type->get_property_description();
+  if (perishable()) {                   // Snakeskin
+    float f = rot_fraction();
+    int fr = freshness();
+    ret << "<c=brown>Freshness: <c=/>" <<
+           (fr == 2 ? "<c=brown>rotten - eating it will likely make you ill<c=/>" :
+            fr == 1 ? "<c=yellow>getting old<c=/>" : f < 0.25f ? "fresh" : "still good") << std::endl;
+  }
 
 // If we're a corpse, then we need a special description based on the monster
   if (get_item_class() == ITEM_CLASS_CORPSE && corpse) {
@@ -819,6 +835,18 @@ bool Item::combine_with(const Item& rhs)
   }
   if (custom_name != rhs.custom_name) {   // Snakeskin: named things stay apart
     return false;
+  }
+// Snakeskin: food stacks only with food as fresh (fresh / old / rotten), and the
+// stack takes the average age - so rotten meat can be picked out and thrown away
+  Item r = rhs;
+  if (perishable()) {
+    if (freshness() != r.freshness()) {
+      return false;
+    }
+    int a = combine_by_charges() ? std::max(1, charges) : std::max(1, count);
+    int b = combine_by_charges() ? std::max(1, r.charges) : std::max(1, r.count);
+    rot = (int)(((long long)rot * a + (long long)r.rot * b) / (a + b));
+    rot_turn = std::max(rot_turn, r.rot_turn);
   }
   if (contents.size() != rhs.contents.size()) {
     return false;
@@ -1229,6 +1257,9 @@ std::string Item::save_data()
   if (wear != 0) {
     ret << "Wear: " << wear << std::endl;
   }
+  if (rot_turn >= 0 && perishable()) {
+    ret << "Rot: " << rot << " " << rot_turn << std::endl;
+  }
   if (!custom_name.empty()) {
     ret << "Named: " << custom_name << std::endl;
   }
@@ -1311,6 +1342,10 @@ bool Item::load_data(std::istream& data)
 
     } else if (ident == "wear:") {
       data >> wear;
+      std::getline(data, junk);
+
+    } else if (ident == "rot:") {
+      data >> rot >> rot_turn;
       std::getline(data, junk);
 
     } else if (ident == "named:") {
@@ -1441,4 +1476,35 @@ std::string list_items(std::vector<Item> *items)
   }
   ret << ".";
   return ret.str();
+}
+
+// ---- Snakeskin: spoiling food (curing.cpp ages it) ------------------------
+
+int Item::spoil_minutes()
+{
+  if (!type || get_item_class() != ITEM_CLASS_FOOD) return 0;
+  return static_cast<Item_type_food*>(type)->spoils * 60;
+}
+
+float Item::rot_fraction()
+{
+  int m = spoil_minutes();
+  if (m <= 0) return 0;
+  return rot / (float)m;
+}
+
+int Item::freshness()
+{
+  int m = spoil_minutes();
+  if (m <= 0) return 0;
+  if (rot >= m) return 2;
+  if (rot * 4 >= m * 3) return 1;       // the last quarter of its life
+  return 0;
+}
+
+void Item::set_rot_fraction(float f)
+{
+  int m = spoil_minutes();
+  if (f < 0) f = 0;
+  rot = (int)(f * m);
 }

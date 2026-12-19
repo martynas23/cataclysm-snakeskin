@@ -796,24 +796,6 @@ recipe: cook crab
   component: crab meat 1
 done
 
-recipe: smoke fish
-  category: food
-  result: smoked fish 1
-  time: 120
-  skill: cooking 1
-  near: fire
-  component: raw fish 2
-done
-
-recipe: smoke meat
-  category: food
-  result: smoked meat 1
-  time: 120
-  skill: cooking 1
-  near: fire
-  component: raw meat 2
-done
-
 recipe: fried fish
   category: food
   result: fried fish 1
@@ -1335,4 +1317,40 @@ recipe: wooden cask
   quality: hammering 2
   component: wood plank 6
   component: scrap metal 2
+done
+
+# Snakeskin: curing (smoking and drying are racks: constructions)
+recipe: boil sea water for salt
+  category: food
+  result: salt 2
+  time: 120
+  quality: boiling 1
+  near: fire
+  near: sea water
+done
+
+recipe: salt meat
+  category: food
+  result: salted meat 2
+  time: 15
+  component: raw meat 2
+  component: salt 1
+done
+
+recipe: salt fish
+  category: food
+  result: salted fish 2
+  time: 15
+  component: raw fish 2
+  component: salt 1
+done
+
+recipe: soak salted meat and cook it
+  category: food
+  result: cooked meat 1
+  time: 40
+  quality: boiling 1
+  near: fire
+  component: salted meat 1
+  component: water 1
 done

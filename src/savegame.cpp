@@ -748,6 +748,7 @@ bool Game::save_game()
     for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
   }
   farm_save(out);                             // crops, rain barrels (farming.cpp)
+  curing_save(out);                           // racks (curing.cpp)
   out << "XEND\n";
   out << "END\n";
   out.close();
@@ -1420,6 +1421,8 @@ bool Game::load_game(std::string world_name)
         in >> saved_ap;
       } else if (tag == "crops" || tag == "crops2" || tag == "rain") {
         farm_load(in, tag);
+      } else if (tag == "racks") {
+        curing_load(in);
       } else if (tag == "breath") {
         in >> swim_breath;
       } else if (tag == "mons") {

@@ -373,6 +373,9 @@ public:
   std::string get_range_text(); // For debugging purposes.
 
   int posx, posy, posz; // Worldmap coordinates of the upper-left submap.
+  Submap* loaded_submap(int i, int j, int k)   // Snakeskin: [x][y][level], may be NULL
+  { return (i < 0 || j < 0 || k < 0 || i >= MAP_SIZE || j >= MAP_SIZE ||
+            k >= VERTICAL_MAP_SIZE * 2 + 1) ? NULL : submaps[i][j][k]; }
 
 private:
   Submap* submaps[MAP_SIZE][MAP_SIZE][VERTICAL_MAP_SIZE * 2 + 1];

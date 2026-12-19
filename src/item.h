@@ -140,6 +140,15 @@ public:
   std::string condition_word();     // "reinforced", "good", "worn", ...
   float condition_damage();         // melee and gun damage multiplier
   float condition_spread();         // gun spread multiplier
+// Snakeskin: spoiling food.  rot = minutes of spoiling at 15 C; rot_turn = the
+// turn it was last brought up to date (-1: not yet - starts when first ticked)
+  int rot, rot_turn;
+  int spoil_minutes();              // the kind's shelf life (0: keeps)
+  bool perishable() { return spoil_minutes() > 0; }
+  float rot_fraction();             // 0 fresh .. 1 rotten
+  int freshness();                  // 0 fresh, 1 old, 2 rotten
+  bool is_rotten() { return freshness() == 2; }
+  void set_rot_fraction(float f);
   int fire_mode;  // Only applies to launchers (for now?) - it's an index for
                   // the type's std::vector<int> modes
 private:

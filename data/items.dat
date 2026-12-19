@@ -5001,6 +5001,12 @@ food
   food: 12
   water: 2
   charges: 1
+  spoils: 24
+  effect:
+    type: food_poisoning
+    duration: 1800
+  done
+  effect_chance: 10
 done
 
 food
@@ -5014,6 +5020,7 @@ food
   food: 30
   water: 1
   charges: 1
+  spoils: 48
 done
 
 tool
@@ -5230,6 +5237,7 @@ food
   volume:  2
   food:   10
   water:   6
+  spoils: 720
 done
 
 food
@@ -5243,6 +5251,7 @@ food
   volume:  2
   food:   10
   water:   7
+  spoils: 600
 done
 
 food
@@ -5256,6 +5265,7 @@ food
   food:   6
   water:   4
   flags: plural
+  spoils: 168
 done
 
 food
@@ -5269,6 +5279,7 @@ food
   food:   8
   water:   5
   flags: plural
+  spoils: 240
 done
 
 food
@@ -5283,6 +5294,7 @@ food
   food:   1
   water:   1
   flags: plural
+  spoils: 168
 done
 
 food
@@ -5314,6 +5326,7 @@ food
   food:   6
   water:   3
   flags: plural
+  spoils: 120
 done
 
 food
@@ -5327,6 +5340,7 @@ food
   volume:  2
   food:   8
   water:   8
+  spoils: 360
 done
 
 # Snakeskin: weather gear
@@ -6211,6 +6225,12 @@ food
   charges: 1
   verb: choke down
   flags: plural
+  spoils: 36
+  effect:
+    type: food_poisoning
+    duration: 1800
+  done
+  effect_chance: 25
 done
 
 food
@@ -6225,6 +6245,7 @@ food
   food: 35
   charges: 1
   flags: plural
+  spoils: 72
 done
 
 food
@@ -6239,8 +6260,9 @@ food
   volume: 3
   food: 30
   water: -2
-  charges: 2
+  charges: 1
   flags: plural
+  spoils: 600
 done
 
 food
@@ -6257,6 +6279,12 @@ food
   charges: 1
   verb: choke down
   flags: plural
+  spoils: 18
+  effect:
+    type: food_poisoning
+    duration: 1800
+  done
+  effect_chance: 30
 done
 
 food
@@ -6271,6 +6299,7 @@ food
   food: 28
   charges: 1
   flags: plural
+  spoils: 48
 done
 
 food
@@ -6284,8 +6313,9 @@ food
   volume: 4
   food: 28
   water: -2
-  charges: 2
+  charges: 1
   flags: plural
+  spoils: 480
 done
 
 food
@@ -6300,6 +6330,7 @@ food
   food: 40
   charges: 1
   flags: plural
+  spoils: 48
 done
 
 food
@@ -6315,6 +6346,7 @@ food
   food: 30
   water: 15
   charges: 2
+  spoils: 48
 done
 
 food
@@ -6329,6 +6361,7 @@ food
   food: 45
   water: 12
   charges: 2
+  spoils: 72
 done
 
 food
@@ -6344,6 +6377,7 @@ food
   water: 2
   charges: 2
   flags: plural
+  spoils: 48
 done
 
 food
@@ -6359,6 +6393,7 @@ food
   water: 2
   charges: 2
   flags: plural
+  spoils: 48
 done
 
 food
@@ -6372,6 +6407,7 @@ food
   food: 18
   water: -1
   charges: 2
+  spoils: 168
 done
 
 food
@@ -6401,6 +6437,7 @@ food
   food: 35
   water: 2
   charges: 2
+  spoils: 96
 done
 
 food
@@ -6484,6 +6521,7 @@ food
   volume: 2
   food: 10
   water: 2
+  spoils: 1440
 done
 
 food
@@ -6496,6 +6534,7 @@ food
   weight: 2
   volume: 2
   food: 28
+  spoils: 72
 done
 
 food
@@ -6509,6 +6548,7 @@ food
   volume: 1
   food: 8
   water: 4
+  spoils: 720
 done
 
 food
@@ -6522,6 +6562,7 @@ food
   volume: 6
   food: 22
   water: 10
+  spoils: 600
 done
 
 food
@@ -6574,6 +6615,7 @@ food
   food: 30
   water: 18
   charges: 2
+  spoils: 72
 done
 
 tool
@@ -6671,3 +6713,131 @@ container
   capacity: 1000
 done
 
+# Snakeskin: curing (curing.cpp).  Salt, and what salting, drying and smoking make.
+weapon
+  name: salt
+  plural: salt
+  description:
+    A twist of coarse grey salt.  Rubbed into meat or fish, it keeps.
+  done
+  glyph: , white black
+  weight: 1
+  volume: 1
+  flags: plural
+done
+
+food
+  name: salted meat
+  plural: salted meat
+  description:
+    Meat packed in coarse salt.  Too salty to enjoy, but it keeps for weeks,
+    and hung up to dry it keeps for months.
+  done
+  glyph: % ltred black
+  weight: 3
+  volume: 4
+  food: 12
+  water: -4
+  charges: 1
+  spoils: 1080
+  flags: plural
+done
+
+food
+  name: salted fish
+  plural: salted fish
+  description:
+    Split fish rubbed with salt.  It keeps a good while, and dried it keeps
+    longer still.
+  done
+  glyph: % ltgray black
+  weight: 3
+  volume: 4
+  food: 10
+  water: -4
+  charges: 1
+  spoils: 960
+  flags: plural
+done
+
+food
+  name: dried meat
+  plural: dried meat
+  description:
+    Thin strips of meat dried hard in sun and wind.  Chewy, light, and it
+    keeps.
+  done
+  glyph: % brown black
+  weight: 1
+  volume: 2
+  food: 22
+  water: -2
+  charges: 1
+  spoils: 1440
+  flags: plural
+done
+
+food
+  name: dried fish
+  plural: dried fish
+  description:
+    Fish split and dried stiff on a rack.  It keeps for weeks.
+  done
+  glyph: % yellow black
+  weight: 1
+  volume: 3
+  food: 20
+  water: -2
+  charges: 1
+  spoils: 1440
+  flags: plural
+done
+
+food
+  name: cured meat
+  plural: cured meat
+  description:
+    Salted meat dried hard - dark, salty strips that keep for months.
+  done
+  glyph: % brown black
+  weight: 1
+  volume: 2
+  food: 24
+  water: -3
+  charges: 1
+  spoils: 2400
+  flags: plural
+done
+
+food
+  name: salt fish
+  plural: salt fish
+  description:
+    Salted fish dried board-stiff.  It keeps for months, if you can stand
+    the salt.
+  done
+  glyph: % ltgray black
+  weight: 1
+  volume: 3
+  food: 22
+  water: -3
+  charges: 1
+  spoils: 2400
+  flags: plural
+done
+
+food
+  name: dried fruit
+  plural: dried fruit
+  description:
+    Slices of fruit dried leathery and sweet.
+  done
+  glyph: % magenta black
+  weight: 1
+  volume: 1
+  food: 14
+  water: 0
+  charges: 1
+  spoils: 1920
+  flags: plural
+done

@@ -207,6 +207,7 @@ public:
   Status_effect effect; // Special effect inflicted; see status_effect.h
   int charges;  // So that you can partially consume a food item
   std::string verb; // Verb for consuming this.  "You ____ your <name>"
+  int spoils;   // Snakeskin: hours it keeps at 15 C (0 = never spoils)
 
 };
 

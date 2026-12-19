@@ -719,3 +719,26 @@ construction: rain barrel
   needs: open_sky
   terrain: rain barrel
 done
+
+# Snakeskin: curing racks (curing.cpp; `e` hangs things on them)
+construction: drying rack
+  category: furniture
+  time: 40
+  quality: cutting 1
+  component: tree branch 4
+  component: rope 1 | cordage 3
+  needs: ground
+  terrain: drying rack
+  practice: survival
+done
+
+construction: smoking rack
+  category: furniture
+  time: 60
+  quality: cutting 1
+  component: tree branch 6
+  component: rope 1 | cordage 3
+  needs: ground
+  terrain: smoking rack
+  practice: survival
+done

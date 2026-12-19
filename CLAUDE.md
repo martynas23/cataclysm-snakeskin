@@ -750,7 +750,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   hearth (and spreading fire) was processed once more per turn per merge.
 - Cooking (category food, 16 recipes): animals drop `raw meat` / `crab meat`
   (`Monster::drop_loot`); `cooking pot` (boiling) and `frying pan` (frying) qualities;
-  smoked fish/meat, fried fish, fish soup, meat stew, rice, pasta, flatbread, hardtack,
+  fried fish (smoked fish/meat now come off a smoking rack, 6.34), fish soup, meat stew, rice, pasta, flatbread, hardtack,
   fruit pie, tea, coffee. Food items have no `fun:` field (books only - it fails to load).
 
 ### 6.17b Learning by doing (practice)
@@ -1807,6 +1807,62 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - Test: `{farm:x}` logs crops (% grown, stage) and barrels; `{grow:days}` adds growing time to
   every crop and sets stages now; `{farmtime:hours}` runs the farm clock only (drying, rain,
   growth); `{rainfill:n}` sets every barrel.
+
+### 6.34 Spoiling food and curing it (curing.cpp, 2026-12-19)
+- Food with `spoils: <hours>` (items.dat; hours it keeps at 15 C) rots. `Item::rot` = minutes
+  of spoiling at 15 C, `Item::rot_turn` = turn last brought up to date (-1: unset, starts when
+  first ticked; old saves' food starts fresh). Saved as `Rot: rot turn`. Rate `rot_rate(c)`:
+  0 at or below 0 C (frozen keeps), 0.15-0.4 under 5 C, 0.4-1.0 to 15 C, then +6%/C (cap 3).
+  `Game::air_at(wx, wy, z, turn)` (climate.cpp): the place's air without weather; below
+  ground a steady 8 C (a cellar keeps food ~1.7x longer). `freshness()` 0 fresh, 1 old (last
+  quarter, "(old)" yellow), 2 rotten ("(rotten)", >= 100%). Shelf lives: raw fish 24 h, raw
+  meat 36, crab 18, cooked dishes 48-96, fruit 5-30 days, potato 60, salted 40-45, smoked
+  20-25, dried 60, cured meat / salt fish 100, dried fruit 80. Packaged food and grain keep.
+- `food_tick` (main loop): every hour `age_all_food` - pack, wielded, boat lockers, owned
+  boats' lockers, derelict holds, and every item on every loaded submap by its own world tile
+  and level; a stack whose clock is more than 2 h behind (an area just loaded) catches up in
+  3-hour steps of that tile's day/season warmth. Measured < 1 ms.
+- Rotten food: eating asks first ("It's rotten. Eat it anyway?", both `E` and the item
+  screen), gives half its food and 85% `STATUS_FOOD_POISON` 4-8 h (speed -15, Str -2, Dex/Per
+  -1; every 15 min 1 in 4 you throw up: stomach emptied, thirst +25, any activity stops).
+  Raw meat 25%, raw fish 10%, crab meat 30% give it too (data `effect:`). Rotten food is no
+  ingredient (`item_amount` in workshop.cpp counts 0), no quest hand-in (quests.cpp), worth
+  nothing at an outfitter ("Nobody wants that - it's rotten."); old is half price. Food
+  stacks only with food as fresh (fresh/old/rotten), averaging age by quantity. Crafted
+  food takes the oldest ingredient's age fraction (`TAKEN_ROT`, capped 95%).
+- Salt (`salt`, misc): outfitters (traders, nomads, faith, military, medics $3), settler/
+  trader/nomad crates, food shelves; recipe `boil sea water for salt` (boiling 1, beside a
+  fire and `near: sea water` = `near_sea_water()`: a water tile whose world tile or a
+  neighbour is salty, not a lake/river/pond tile) -> 2. `salt meat` / `salt fish`: 2 raw + 1
+  salt -> 2 salted (keep ~45 days, salty: water -4). `soak salted meat and cook it`.
+- Racks (constructions, furniture: `drying rack` 4 tree branches + rope, `smoking rack` 6 +
+  rope; cutting 1; terrains with movecost 0, debris branches). `racks` (abs tile -> kind +
+  `Rack_item {Item, done 0..1000}`, max 12 pieces; save tag `racks` in XTRA, items in
+  save_data form). `e` on one (`rack_interact`): a menu headed by its conditions and what
+  hangs there; hang a stack (raw/salted meat or fish; fruit on the drying rack), take down
+  what's ready or spoiled, take everything down (unfinished starts over, asks). Every 10 min
+  `rack_tick_now`: drying ~28 h in clear sun (x1.6 day, x0.5 night, cloud x1/0.4, fog 0.15,
+  indoors 0.5, below 8 C x0.6, freezing x0.3, over 25 C x1.3, underground barely), rain or
+  snow outdoors sets it back 8 a tick; smoking ~10 h with a `fire`/`hearth fire` field in the
+  3x3 round the rack (only while it's on the loaded map), none without. Salted pieces cure
+  x1.5 faster and spoil far slower; hanging slows spoiling (drying x0.6, smoke x0.3, halved
+  again past half done). Done -> drying: dried meat / dried fish / cured meat (salted) / salt
+  fish (salted) / dried fruit; smoking: smoked meat / smoked fish (charges now 1 a piece).
+  Output keeps the piece's age fraction. A rack that's gone (smashed, taken apart) drops what
+  hung there on its tile on the next tick. The old quick `smoke meat`/`smoke fish` recipes are
+  gone. Racks aren't carried into a new character's game in an old world.
+- Drawing: tiles `t_dirt+draw_rack` (`draw_rack_tile`: posts and rails, sooty for smoking,
+  up to 6 strips - raw red, cured brown, a spoiled one grey-green; `rack_look`), camera
+  `PR_RACK` (pname "rack kind pieces cured rotten").
+- Fixed on the way: `Entity::remove_item` took 1 off a stack whatever count was asked (now
+  the count; 0 = all); the item screen's drop removed one and dropped the whole stack
+  (duplication) - now removes the stack; `Player::add_item`/`Entity::add_item` dropped an
+  item on the ground when it failed to stack with the first of its kind (named items too) -
+  now tries every stack, else a new one; `menu_vec` takes a several-line title and escapes
+  `%` (putstr_raw printf's twice).
+- Test commands: `{curing:x}` (racks and carried food with rot %), `{spoil:hours}` (winds
+  perishable clocks back - pack and 25 tiles round - and catches up; logs ms), `{racktime:h}`,
+  `{rot:name=pct}`, `{temp:x}` (air, cellar, poisoned?, stomach, thirst), `{craft:recipe}`.
 
 ## 7. Keybindings (data/keybindings.txt)
 

@@ -196,10 +196,12 @@ bool Player::add_item(Item item)
   if (!(weapon.is_real() && item.get_uid() == weapon.get_uid())) {   // not sheathing it
     GAME.add_msg("You pick up %s.", item.get_name_indefinite().c_str());
   }
+// Snakeskin: any stack it goes with, else its own (see Entity::add_item)
   if (item.combines()) {
-    Item* added = ref_item_of_type(item.get_type());
-    if (added) {
-      return (*added).combine_with(item);
+    for (int i = 0; i < inventory.size(); i++) {
+      if (inventory[i].get_type() == item.get_type() && inventory[i].combine_with(item)) {
+        return true;
+      }
     }
   }
   inventory.push_back(item);

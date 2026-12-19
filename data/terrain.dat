@@ -1965,3 +1965,32 @@ name: rain barrel
   done
   debris: 2-3 wood plank / 0-4 nails
 done
+
+# Snakeskin: curing racks (curing.cpp keeps what hangs on them)
+name: drying rack
+  glyph: # brown black
+  movecost: 0
+  height: 30
+  hp: 20
+  destroy: dirt
+  smash:
+    failure_sound: "creak."
+    success_sound: "snap!"
+    armor: bash 3
+  done
+  debris: 2-3 tree branch
+done
+
+name: smoking rack
+  glyph: # dkgray black
+  movecost: 0
+  height: 35
+  hp: 25
+  destroy: dirt
+  smash:
+    failure_sound: "creak."
+    success_sound: "snap!"
+    armor: bash 3
+  done
+  debris: 2-4 tree branch
+done

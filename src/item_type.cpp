@@ -202,6 +202,7 @@ Item_type_food::Item_type_food()
   charges = 1;
   verb = "eat";
   effect_chance = 100;
+  spoils = 0;
 }
 
 std::string Item_type_food::get_property_description()
@@ -209,6 +210,12 @@ std::string Item_type_food::get_property_description()
   std::stringstream ret;
   ret << "<c=green>Nutrition: <c=/>" << food << std::endl;
   ret << "<c=ltblue>Water: <c=/>" << water << std::endl;
+  if (spoils > 0) {
+    ret << "<c=brown>Keeps: <c=/>";
+    if (spoils < 48) ret << "about " << spoils << " hours";
+    else ret << "about " << (spoils + 12) / 24 << " days";
+    ret << " in mild weather; longer in the cold, not at all frozen" << std::endl;
+  }
   return ret.str();
 }
 
@@ -634,6 +641,10 @@ bool Item_type_food::handle_data(std::string ident, std::istream &data)
     if (!effect.load_data(data, name)) {
       return false;
     }
+
+  } else if (ident == "spoils:") {         // Snakeskin: "spoils: 36" (hours)
+    data >> spoils;
+    std::getline(data, junk);
 
   } else if (ident == "charges:") {
     data >> charges;

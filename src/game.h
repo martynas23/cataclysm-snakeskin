@@ -544,6 +544,7 @@ public:
   Entity* property_crime(Tripoint where, int kind);   // the witness, or NULL
   int surface_kind(Tripoint above, std::string &why);   // workshop.cpp: dig up
   void break_through_above(Tripoint p);
+  std::string test_craft(std::string name);
   std::string test_build(std::string name, Tripoint p);
 // What you carry, by uid -> (count, charges), to give back what was stolen
   std::map<int, std::pair<int, int> > carried_snapshot();
@@ -671,6 +672,22 @@ public:
   void farm_save(std::ostream &out);
   void farm_load(std::istream &in, const std::string &tag);
   std::string farm_report();
+// Snakeskin: spoiling food and curing it (curing.cpp)
+  struct Rack_item { Item it; int done; };             // done: 0..1000 cured
+  struct Rack { int kind; std::vector<Rack_item> items; };   // kind 0 drying, 1 smoking
+  std::map<Tripoint, Rack, Tripointcomp> racks;        // abs tile -> what hangs there
+  float air_at(int wx, int wy, int z, int turn);       // climate.cpp: no weather
+  void age_food(Item &it, int wx, int wy, int z, int now);
+  void age_all_food(int now);                          // everything loaded, carried, stowed
+  void food_tick();                                    // hourly ageing, racks every 10 min
+  void rack_tick_now();
+  bool rack_interact(Tripoint local);
+  void rack_built(Tripoint local, int kind);
+  void food_poison_heave();
+  void curing_save(std::ostream &out);
+  void curing_load(std::istream &in);
+  std::string curing_report();
+  bool near_sea_water();                               // near_station("sea water")
   bool crime_colours;                        // property_crime: you're at their flag
   void finish_repair();
   void smith_menu(int s);

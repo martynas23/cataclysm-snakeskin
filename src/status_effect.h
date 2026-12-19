@@ -20,6 +20,7 @@ enum Status_effect_type
   STATUS_PAINKILL_LONG, // "painkill_long"  - lift painkill to 40 & stay there
   STATUS_PAINKILL_HEAVY,// "painkill_heavy" - lift painkill to 100
   STATUS_DRUNK,     // "drunk" - stat loss, mild painkiller
+  STATUS_FOOD_POISON, // "food_poisoning" - Snakeskin: weak, slow, throwing up
   STATUS_MAX
 };
 

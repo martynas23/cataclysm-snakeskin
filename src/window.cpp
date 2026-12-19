@@ -767,22 +767,41 @@ int menu_vec(const char *mes, std::vector<std::string> options)
   debugmsg("0-length menu (\"%s\")", mes);
   return -1;
  }
- std::string title = mes;
- int height = 3 + options.size(), width = title.length() + 2;
+ // Snakeskin: a title of several lines ("\n"), the first in white
+ std::vector<std::string> title;
+ std::string all = mes;
+ size_t a = 0;
+ while (true) {
+  size_t b = all.find('\n', a);
+  title.push_back(all.substr(a, b == std::string::npos ? std::string::npos : b - a));
+  if (b == std::string::npos) break;
+  a = b + 1;
+ }
+ int th = title.size();
+ int height = 2 + th + options.size(), width = 0;
+ for (int i = 0; i < th; i++) width = std::max(width, (int)title[i].length() + 2);
  for (int i = 0; i < options.size(); i++) {
   if (options[i].length() + 6 > width)
    width = options[i].length() + 6;
  }
  Window w(10, 6, width, height);
  w.outline();
- w.putstr(1, 1, c_white, c_black, title);
+// putstr_raw goes through printf twice: a "%" must be "%%%%"
+ auto esc = [](const std::string &s) {
+  std::string o;
+  for (size_t i = 0; i < s.size(); i++) o += (s[i] == '%') ? std::string("%%%%") : std::string(1, s[i]);
+  return o;
+ };
+ for (int i = 0; i < th; i++) {
+  w.putstr_raw(1, 1 + i, i == 0 ? c_white : c_ltgray, c_black, esc(title[i]));
+ }
  
  int sel = 0;              // Snakeskin: up/down and Enter as well as the letters
  while (true) {
   for (int i = 0; i < options.size(); i++) {
    std::string line = std::string(1, char('a' + i)) + ": " + options[i];
    line.resize(std::max(0, width - 2), ' ');
-   w.putstr_raw(1, i + 2, i == sel ? c_black : c_white, i == sel ? c_ltgray : c_black, line);
+   w.putstr_raw(1, i + 1 + th, i == sel ? c_black : c_white, i == sel ? c_ltgray : c_black, esc(line));
   }
   w.refresh();
   long ch = getch();

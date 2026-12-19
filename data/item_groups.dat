@@ -147,7 +147,7 @@ name: items_fridge
 done
 
 name: items_food_shelves
-  items: w:20 beans / w:12 tomatoes / w:10 potato chips / w:24 dry pasta / w:3 dry tea / w:5 dry coffee / w:12 dry rice / w:10 flour
+  items: w:20 beans / w:12 tomatoes / w:10 potato chips / w:24 dry pasta / w:3 dry tea / w:5 dry coffee / w:12 dry rice / w:10 flour / w:6 salt
 done
 
 name: items_snacks
@@ -458,7 +458,7 @@ done
 
 ### Snakeskin: what a settlement keeps in its crates, by kind of people
 name: crate_settlers
-  items: w:20 dry rice / w:15 beef jerky / w:10 water / w:10 rope / w:10 nails / w:8 rag / w:6 wood plank / w:5 hammer / w:4 sewing kit / w:4 cooking pot / w:3 lighter / w:3 .22 LR / w:2 hatchet / w:1 lock pick / w:8 potato / w:4 carrot seeds / w:4 cabbage seeds / w:4 wheat / w:2 watering can / w:2 wooden bucket
+  items: w:20 dry rice / w:15 beef jerky / w:10 water / w:10 rope / w:10 nails / w:8 rag / w:6 wood plank / w:5 hammer / w:4 sewing kit / w:4 cooking pot / w:3 lighter / w:3 .22 LR / w:2 hatchet / w:1 lock pick / w:8 potato / w:4 carrot seeds / w:4 cabbage seeds / w:4 wheat / w:2 watering can / w:2 wooden bucket / w:5 salt
 done
 
 name: crate_military
@@ -470,7 +470,7 @@ name: crate_faith
 done
 
 name: crate_traders
-  items: w:12 batteries / w:10 rope / w:10 tarp / w:10 nails / w:8 scrap metal / w:6 steel bar / w:6 flashlight / w:6 lighter / w:5 MRE (meat) / w:5 tin of red paint / w:4 sewing kit / w:4 5.56 NATO / w:3 hand saw / w:3 whetstone / w:2 permanent marker
+  items: w:12 batteries / w:10 rope / w:10 tarp / w:10 nails / w:8 scrap metal / w:6 steel bar / w:6 flashlight / w:6 lighter / w:5 MRE (meat) / w:5 tin of red paint / w:4 sewing kit / w:4 5.56 NATO / w:3 hand saw / w:3 whetstone / w:2 permanent marker / w:6 salt
 done
 
 name: crate_bandits
@@ -478,7 +478,7 @@ name: crate_bandits
 done
 
 name: crate_nomads
-  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap
+  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap / w:5 salt
 done
 
 name: crate_medics

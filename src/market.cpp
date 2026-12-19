@@ -395,6 +395,8 @@ const Ware WARES[] = {
   { "funnel",         4, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) |
                          (1 << FACTION_TRADERS) },
   { "watering can",  20, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) },
+  { "salt",           3, (1 << FACTION_TRADERS) | (1 << FACTION_NOMADS) |
+                         (1 << FACTION_FAITH) | (1 << FACTION_MILITARY) | (1 << FACTION_MEDICS) },
   { "wooden bucket", 12, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
   { "5 L water tank", 30, (1 << FACTION_TRADERS) | (1 << FACTION_MILITARY) |
                           (1 << FACTION_NOMADS) },
@@ -511,11 +513,20 @@ const Ware CLOTHES[] = {
 const int NUM_CLOTHES = sizeof(CLOTHES) / sizeof(CLOTHES[0]);
 
 // What a buyer gives for one of your items
+int item_value_fresh(Item &it);
 int Game::item_value(Item &it)
 {
   if (!it.is_real()) {
     return 0;
   }
+  int fr = it.freshness();                 // Snakeskin: spoiling food
+  if (fr == 2) return 0;
+  int v = item_value_fresh(it);
+  return fr == 1 ? std::max(1, v / 2) : v;
+}
+
+int item_value_fresh(Item &it)
+{
   std::string n = it.get_name();
   int each = std::max(1, it.get_item_class() == ITEM_CLASS_AMMO ? 1 : it.count);
   for (int i = 0; i < NUM_WARES; i++) {
@@ -668,6 +679,11 @@ void Game::outfitter_menu(int s)
       note_col = c_ltgreen;
     } else if (ch >= 'A' && ch < 'A' + (int)inv.size()) {
       int k = ch - 'A';
+      if (inv[k].is_rotten()) {
+        note = "Nobody wants that - it's rotten.";
+        note_col = c_yellow;
+        continue;
+      }
       int p = item_value(inv[k]);
       std::string n = inv[k].get_name_full();
       inv.erase(inv.begin() + k);

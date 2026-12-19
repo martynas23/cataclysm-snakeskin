@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "worldmap.h"
 #include "catacurse.h"
+#include "catacurse_plat.h"
 #include <fstream>
 #include <sstream>
 #include <cstdio>
@@ -552,6 +553,57 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if (cmd == "farmtime" && player && map) {    // {farmtime:hours}: farm ticks only, weather as it is
     for (int i = atoi(arg.c_str()) * 6; i > 0; i--) farm_tick_now();
   }
+// Snakeskin curing: {curing:x} logs racks and carried food; {spoil:hours} winds
+// every perishable thing's clock back that far and lets it catch up (the way an
+// area does when it loads); {racktime:hours} runs the racks; {rot:name=pct} sets
+// carried food's age; {temp:x} logs the air here
+  if (cmd == "curing" && player && map) script_note("curing: " + curing_report());
+  if (cmd == "spoil" && player && map) {
+    int back = HOURS(atoi(arg.c_str()));
+    int now = time.get_turn();
+    struct W {
+      static void wind(Item &it, int back, int now) {
+        for (int i = 0; i < it.contents.size(); i++) wind(it.contents[i], back, now);
+        if (it.perishable()) it.rot_turn = (it.rot_turn < 0 ? now : it.rot_turn) - back;
+      }
+    };
+    for (int i = 0; i < player->inventory.size(); i++) W::wind(player->inventory[i], back, now);
+    for (int dx = -12; dx <= 12; dx++) {
+      for (int dy = -12; dy <= 12; dy++) {
+        for (int dz = -2; dz <= 2; dz++) {
+          Tile* t = map->get_tile(player->pos.x + dx, player->pos.y + dy, player->pos.z + dz);
+          if (!t) continue;
+          for (int i = 0; i < t->items.size(); i++) W::wind(t->items[i], back, now);
+        }
+      }
+    }
+    unsigned int t0 = plat_ticks();
+    age_all_food(now);
+    script_note("spoil: aged everything in " + std::to_string(plat_ticks() - t0) + " ms");
+  }
+  if (cmd == "racktime" && player && map) {
+    for (int i = atoi(arg.c_str()) * 6; i > 0; i--) rack_tick_now();
+  }
+  if (cmd == "rot" && player) {
+    size_t eq = arg.find('=');
+    std::string nm = arg.substr(0, eq);
+    float f = eq == std::string::npos ? 1.0f : atoi(arg.substr(eq + 1).c_str()) / 100.0f;
+    for (int i = 0; i < player->inventory.size(); i++) {
+      if (player->inventory[i].get_name() == nm) {
+        player->inventory[i].set_rot_fraction(f);
+        player->inventory[i].rot_turn = time.get_turn();
+      }
+    }
+  }
+  if (cmd == "temp" && player && worldmap) {
+    Point w = player_world_tile();
+    script_note("temp: air " + std::to_string(air_temperature()) + " here(no weather) " +
+                std::to_string(air_at(w.x, w.y, player->pos.z, time.get_turn())) +
+                " cellar " + std::to_string(air_at(w.x, w.y, -1, time.get_turn())) +
+                " status " + (player->has_status_effect(STATUS_FOOD_POISON) ? "POISONED" : "well") +
+                " stomach " + std::to_string(player->stomach_food) + " thirst " +
+                std::to_string(player->thirst));
+  }
   if (cmd == "rainfill" && player && map) {
     for (std::map<Tripoint, int, Tripointcomp>::iterator it = rain_water.begin(); it != rain_water.end(); it++) {
       it->second = atoi(arg.c_str());
@@ -999,6 +1051,7 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     script_note("tile " + arg + ": " + (t && t->terrain ? t->terrain->name : std::string("NULL")) +
                 (t && t->furniture.is_real() ? " + " + t->furniture.get_name() : ""));
   }
+  if (cmd == "craft" && player) script_note(test_craft(arg));
   if (cmd == "build" && player) {        // {build:dig steps up,1,0}: as the menu would
     std::vector<std::string> a;
     std::stringstream as(arg);

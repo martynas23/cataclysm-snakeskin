@@ -17,6 +17,9 @@
 #include <cmath>
 #include <sstream>
 #include <algorithm>
+#include <cstdio>
+
+bool rack_look(int ax, int ay, int az, int &kind, int &pieces, int &cured, bool &rotten);  // curing.cpp
 
 extern int TERM_COLS, TERM_ROWS;
 std::string save_str(const std::string &s);
@@ -549,7 +552,7 @@ enum { PR_NONE = -1, PR_BANNER, PR_STANDARD, PR_PENNANT, PR_GREATFLAG, PR_HEADST
        PR_MALLMAP, PR_PROJECTOR, PR_FOUNTAIN, PR_MACHINE, PR_DRESSER, PR_CANNON, PR_SCULPTURE,
        PR_SKELETON, PR_TRASH, PR_LOG, PR_TENT, PR_BOTTLE, PR_RAFT, PR_JOBBOARD, PR_FIREPIT,
        PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_STAIRSUP, PR_COUNTER,
-       PR_CRATE, PR_CROP, PR_BARREL };
+       PR_CRATE, PR_CROP, PR_BARREL, PR_RACK };
 
 struct Prop_name { const char* n; int id; };
 const Prop_name PROP_NAMES[] = {
@@ -652,6 +655,7 @@ void prop_box(int id, const std::string &n, float &hw, float &h)
     case PR_COUNTER:    h = 0.95f; break;
     case PR_CRATE:      hw = 0.42f; h = has(n, "tall") ? 1.3f : n == "floating crate" ? 0.5f : 0.8f; break;
     case PR_BARREL:     hw = 0.3f;  h = 0.95f; break;
+    case PR_RACK:       hw = 0.45f; h = 1.3f;  break;
     case PR_CROP: {                 // "crop k s": kind (farming.cpp CROPS), stage 1-3
       static const float H[4][4] = { { 0, 0.15f, 0.4f, 0.32f }, { 0, 0.12f, 0.38f, 0.38f },
                                      { 0, 0.1f, 0.28f, 0.34f }, { 0, 0.2f, 0.75f, 0.9f } };
@@ -710,6 +714,28 @@ bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y
     return solid(mixc(c, BG, dark_by / 100.0f));
   };
   switch (id) {
+    case PR_RACK: {                  // "rack k pieces cured rotten": posts, rails, strips
+      int k = 0, pieces = 0, cured = 0, rot = 0;
+      sscanf(n.c_str(), "rack %d %d %d %d", &k, &pieces, &cured, &rot);
+      unsigned int W = k ? 0x5A4634 : WOOD, WL = k ? 0x6E5640 : WOODL;
+      if (y < 0) return false;
+      if (vl(-0.4f, 0.03f, 0, 1.25f) || vl(0.4f, 0.03f, 0, 1.25f)) return solid(W);
+      if (hl(1.2f, 0.025f, -0.45f, 0.45f)) return solid(WL);
+      if (hl(0.7f, 0.02f, -0.42f, 0.42f)) return solid(W);
+      if (k && vl(0.0f, 0.025f, 0, 1.2f) && rv < 0.7f) return solid(W);   // the smoking rack's middle pole
+      int show = std::min(6, pieces);
+      for (int i = 0; i < show; i++) {
+        float cx = -0.3f + i * 0.12f;
+        bool done = i < cured;
+        float len = done ? 0.3f : 0.36f;
+        if (fabs(x - cx) < std::max(0.035f, pw * 0.5f) && y < 1.18f && y > 1.18f - len) {
+          unsigned int col = done ? 0x70402A : 0xB03430;
+          if (rot && i == show - 1) col = 0x687848;
+          return put(rv < 0.25f ? '|' : GL_FULL, col);
+        }
+      }
+      return false;
+    }
     case PR_BARREL: {                                        // staves, iron hoops, a funnel
       if (y < 0) return false;
       if (y >= 0.8f) {
@@ -1249,6 +1275,21 @@ Tile_look classify(Tile* t)
   }
   if (n == "planted soil" || n == "tilled soil") {           // farm.cpp: furrows
     L.ch = '='; L.rgb = 0x7A5530;
+    return L;
+  }
+  if (n == "drying rack" || n == "smoking rack") {          // curing.cpp: what hangs there
+    int kind = n == "smoking rack", pieces = 0, cured = 0;
+    bool rotten = false;
+    for (std::map<Tripoint, Game::Rack, Tripointcomp>::iterator it = GAME.racks.begin();
+         it != GAME.racks.end(); it++) {
+      if (GAME.map->get_tile(GAME.to_local(it->first)) == t) {
+        rack_look(it->first.x, it->first.y, it->first.z, kind, pieces, cured, rotten);
+        break;
+      }
+    }
+    L.kind = T_PROP; L.prop = PR_RACK; L.tprop = true; L.prop_rgb = L.rgb;
+    L.pname = "rack " + std::to_string(kind) + " " + std::to_string(pieces) + " " +
+              std::to_string(cured) + " " + std::to_string(rotten ? 1 : 0);
     return L;
   }
   if (n == "young crop" || n == "growing crop" || n == "ripe crop") {

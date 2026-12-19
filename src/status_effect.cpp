@@ -176,6 +176,15 @@ std::string Status_effect::get_description()
       ret << "<c=ltred>Perception   - " << 1 + (level / 4) << "<c=/>";
       break;
 
+    case STATUS_FOOD_POISON:
+      ret << "Something you ate is fighting back.  You're weak and slow, and" << std::endl
+          << "you keep throwing up what you eat and drink." << std::endl;
+      ret << "<c=ltred>Speed        - 15<c=/>" << std::endl;
+      ret << "<c=ltred>Strength     - 2<c=/>" << std::endl;
+      ret << "<c=ltred>Dexterity    - 1<c=/>" << std::endl;
+      ret << "<c=ltred>Perception   - 1<c=/>";
+      break;
+
     case STATUS_DRUNK:
       if (level >= 10) {
         ret << "The world is spinning and you want to puke." << std::endl;
@@ -261,6 +270,9 @@ int Status_effect::speed_mod()
     case STATUS_CAFFEINE:
       return 3;
 
+    case STATUS_FOOD_POISON:
+      return -15;
+
     case STATUS_STIMULANT:
       if (level >= 5) {
         return 15;
@@ -318,6 +330,12 @@ Stats Status_effect::stats_mod()
       ret.perception -= 1 + level      / 4;
       break;
 
+    case STATUS_FOOD_POISON:
+      ret.strength -= 2;
+      ret.dexterity -= 1;
+      ret.perception -= 1;
+      break;
+
     case STATUS_DRUNK:
       if (level == 1) {
 // Is this just silly?  I mean, in my experience it kinda makes sense...
@@ -362,6 +380,7 @@ std::string status_effect_name(Status_effect_type type)
     case STATUS_PAINKILL_LONG:  return "painkill_long";
     case STATUS_PAINKILL_HEAVY: return "painkill_heavy";
     case STATUS_DRUNK:          return "drunk";
+    case STATUS_FOOD_POISON:    return "food_poisoning";
     case STATUS_MAX:            return "BUG - STATUS_MAX";
     default:                    return "BUG - Unnamed Status_effect_type";
   }
@@ -382,6 +401,7 @@ std::string status_effect_display_name(Status_effect_type type)
     case STATUS_PAINKILL_LONG:  return "Long-acting Painkiller";
     case STATUS_PAINKILL_HEAVY: return "Heavy Painkiller";
     case STATUS_DRUNK:          return "Drunk";
+    case STATUS_FOOD_POISON:    return "Food poisoning";
     case STATUS_MAX:            return "BUG - STATUS_MAX";
     default:                    return "BUG - Unnamed Status_effect_type";
   }

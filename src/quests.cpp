@@ -78,6 +78,7 @@ int count_items(Player* p, const std::string &name)
   int n = 0;
   for (int i = 0; i < p->inventory.size(); i++) {
     Item &it = p->inventory[i];
+    if (it.is_rotten() || (!it.contents.empty() && it.contents[0].is_rotten())) continue;
     if (it.get_name() == name) {
       n += item_qty(it);
     } else if (!it.contents.empty() && it.contents[0].get_name() == name) {
@@ -98,6 +99,7 @@ void take_items(Player* p, const std::string &name, int n)
     bool inside = !direct && !it.contents.empty() && it.contents[0].get_name() == name;
     if (!direct && !inside) continue;
     Item &thing = direct ? it : it.contents[0];
+    if (thing.is_rotten()) continue;           // Snakeskin: they don't want it spoiled
     bool charges = thing.get_type() && thing.get_type()->uses_charges();
     int have = item_qty(thing);
     if (have > n) {

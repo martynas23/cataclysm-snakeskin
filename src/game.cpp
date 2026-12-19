@@ -663,7 +663,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); }
   { Perf_timer pt(PERF_SEA); sea_update(); }
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
   {
@@ -963,12 +963,15 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
         case IACT_DROP:
           add_msg( player->drop_item_message(it) );
-          player->remove_item_uid(it.get_uid());
+          player->remove_item_uid(it.get_uid(), 0);   // Snakeskin: the whole stack (it left one less, and dropped them all)
 // TODO: Dropping may fail sometimes(?), so don't automatically add the item
           map->add_item(it, player->pos);
           break;
 
         case IACT_EAT:
+          if (it.is_rotten() || (!it.contents.empty() && it.contents[0].is_rotten())) {
+            if (!query_yn("It's rotten.  Eat it anyway?")) break;    // Snakeskin
+          }
           add_msg( player->eat_item_message(it) );
           player->eat_item_uid(it.get_uid());
           break;
@@ -1098,6 +1101,9 @@ there.<c=/>", map->get_name(player->pos).c_str());
           break;
 
         case IACT_EAT:
+          if (it.is_rotten() || (!it.contents.empty() && it.contents[0].is_rotten())) {
+            if (!query_yn("It's rotten.  Eat it anyway?")) break;    // Snakeskin
+          }
           add_msg( player->eat_item_message(it) );
           player->eat_item_uid(it.get_uid());
           break;
@@ -1245,6 +1251,9 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_EAT: {
       Item it = player->inventory_single("Eat or drink what?");
+      if (it.is_real() && (it.is_rotten() || (!it.contents.empty() && it.contents[0].is_rotten()))) {
+        if (!query_yn("It's rotten.  Eat it anyway?")) break;    // Snakeskin
+      }
       add_msg( player->eat_item_message(it) );
       player->eat_item_uid(it.get_uid());
     } break;
@@ -4302,6 +4311,7 @@ void Game::interact_adjacent()
   }
 // Fruit in season; then a tree: chop it down for a log and branches (the
 // construction job)
+  if (rack_interact(t)) return;            // Snakeskin: drying / smoking racks
   if (farm_interact(t)) {                   // Snakeskin: soil, crops, a rain barrel
     return;
   }

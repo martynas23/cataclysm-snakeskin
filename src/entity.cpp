@@ -346,6 +346,18 @@ void Entity::process_status_effects()
         }
         break;
 
+      case STATUS_FOOD_POISON:      // Snakeskin: up it comes, now and then
+        if (GAME.minute_timer(15) && one_in(4)) {
+          stomach_food = 0;
+          stomach_water = 0;
+          thirst += 25;
+          if (is_you()) {
+            GAME.add_msg("<c=ltred>You double over and throw up.<c=/>");
+            GAME.food_poison_heave();
+          }
+        }
+        break;
+
       case STATUS_PAINKILL_MILD: {
         int pkill = (level > 2 ? 20 : 10 * level);
         if (GAME.turn_timer(24 - level * 4) && painkill < pkill) {
@@ -1387,10 +1399,15 @@ bool Entity::add_item(Item item)
   if (!item.is_real()) {
     return false;
   }
+// Snakeskin: any stack it goes with; else a stack of its own (a fresh fish
+// beside a rotten one, a named knife beside a plain one).  Before, a failed
+// combine with the first of its kind returned false - "no room", and it went
+// on the ground.
   if (item.combines()) {
-    Item* added = ref_item_of_type(item.get_type());
-    if (added) {
-      return (*added).combine_with(item);
+    for (int i = 0; i < inventory.size(); i++) {
+      if (inventory[i].get_type() == item.get_type() && inventory[i].combine_with(item)) {
+        return true;
+      }
     }
   }
   inventory.push_back(item);
@@ -1516,7 +1533,7 @@ Item Entity::remove_item(Item* it, int uid, int count)
         ret_count = inventory[i].count;
       }
       ret = inventory[i];
-      inventory[i].count--;
+      inventory[i].count -= ret_count;      // Snakeskin: was count-- (took 1 whatever was asked)
       ret.count = ret_count;
       if (count == 0 || inventory[i].count <= 0) {
         inventory.erase(inventory.begin() + i);
@@ -1534,7 +1551,7 @@ Item Entity::remove_item(Item* it, int uid, int count)
         }
         ret = (*content);
         ret.count = ret_count;
-        content->count--;
+        content->count -= ret_count;        // Snakeskin: was count--
         if (count == 0 || content->count <= 0) {
           inventory[i].contents.erase( inventory[i].contents.begin() + n );
         }
@@ -1861,7 +1878,15 @@ bool Entity::eat_item_uid(int uid)
   }
   bool can_add_message = is_you();
   Item_type_food* food = static_cast<Item_type_food*>(it->get_type());
-  stomach_food += food->food;
+// Snakeskin: rotten food is half the meal and most likely makes you ill
+  bool rotten = it->is_rotten();
+  stomach_food += rotten ? food->food / 2 : food->food;
+  if (rotten) {
+    if (is_you()) GAME.add_msg("<c=brown>It tastes foul.<c=/>");
+    if (rng(1, 100) <= 85) {
+      add_status_effect(Status_effect(STATUS_FOOD_POISON, HOURS(rng(4, 8))));
+    }
+  }
   if (stomach_food > get_stomach_maximum()) {
     stomach_food = get_stomach_maximum();
     if (can_add_message) {

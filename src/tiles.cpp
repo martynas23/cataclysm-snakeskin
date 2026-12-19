@@ -10,6 +10,7 @@
 #include <set>
 #include <cmath>
 bool crop_look(int ax, int ay, int &kind, int &stage, bool &wet);   // farming.cpp
+bool rack_look(int ax, int ay, int az, int &kind, int &pieces, int &cured, bool &rotten);  // curing.cpp
 
 /* Snakeskin: tiles.
  *
@@ -357,6 +358,48 @@ void draw_stone_wall_tile(int px, int py, int mask, bool half)
 // with tubers showing; carrots as rows of feathery fronds, orange shoulders when
 // ripe; cabbages as rosettes closing into round heads; wheat as close green
 // blades, then tall stalks, then gold ears.
+
+// Snakeskin: a drying or smoking rack - two posts and rails of branches, and
+// what hangs on it: red raw strips, brown cured ones, green-grey if spoiled
+void draw_rack_tile(int px, int py)
+{
+  int kind = 0, pieces = 0, cured = 0;
+  bool rotten = false;
+  rack_look(TILE_AT.x, TILE_AT.y, GAME.player ? GAME.player->pos.z : 0, kind, pieces, cured, rotten);
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  float sc = T / 24.0f;
+  auto put = [&](int x, int y, int r, int g, int b) {
+    int xx = px + x, yy = py + y;
+    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
+    buf[yy * bw + xx] = (std::max(0, std::min(255, r)) << 16) |
+                        (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
+  };
+  auto rect = [&](float x0, float y0, float x1, float y1, int r, int g, int b) {
+    for (int y = (int)(y0 * sc); y < (int)(y1 * sc + 0.5f); y++)
+      for (int x = (int)(x0 * sc); x < (int)(x1 * sc + 0.5f); x++) put(x, y, r, g, b);
+  };
+  int wr = kind ? 70 : 120, wg = kind ? 52 : 84, wb = kind ? 38 : 48;     // smoked wood is sooty
+// shadow, posts, rails
+  rect(4, 20, 21, 22, 30, 24, 18);
+  rect(3, 4, 5, 21, wr, wg, wb);
+  rect(19, 4, 21, 21, wr, wg, wb);
+  rect(2, 4, 22, 6, wr + 25, wg + 18, wb + 10);
+  rect(3, 11, 21, 12, wr - 10, wg - 8, wb - 6);
+  if (kind) rect(11.5f, 6, 12.5f, 20, wr, wg, wb);  // the smoking rack's middle pole
+// what hangs there (up to 6 strips under the top rail)
+  int show = std::min(6, pieces);
+  for (int i = 0; i < show; i++) {
+    float x = 6.0f + i * 2.4f;
+    bool done = i < cured;
+    int r = done ? 168 : 214, g = done ? 92 : 64, b = done ? 46 : 58;
+    if (rotten && i == show - 1) { r = 128; g = 150; b = 80; }
+    float len = done ? 10.0f : 11.0f;
+    rect(x, 6, x + 1.6f, 6 + len, r, g, b);
+    rect(x, 6 + len - 1, x + 1.6f, 6 + len, r * 3 / 4, g * 3 / 4, b * 3 / 4);
+  }
+}
 
 void draw_crop_tile(int px, int py)
 {
@@ -752,6 +795,10 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   if (id_in == "draw_crop") {             // Snakeskin: farming
     draw_crop_tile(px, py);
+    return;
+  }
+  if (id_in == "draw_rack") {             // Snakeskin: curing racks
+    draw_rack_tile(px, py);
     return;
   }
   if (id_in == "draw_grave" || id_in == "draw_fresh_grave") {
@@ -2077,7 +2124,8 @@ bool standing_object(const std::string &ter)
 {
   return ter == "boulder" || ter == "forge" || ter == "anvil" || ter == "stone anvil" ||
          ter == "workbench" || ter == "faction banner" || ter == "faction pennant" ||
-         ter == "faction standard" || ter == "great flag" || ter == "rain barrel";
+         ter == "faction standard" || ter == "great flag" || ter == "rain barrel" ||
+         ter == "drying rack" || ter == "smoking rack";
 }
 
 // Snakeskin: anything drawn see-through over the ground of its neighbours:

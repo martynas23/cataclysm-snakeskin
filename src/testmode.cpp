@@ -543,6 +543,22 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   }
 // {farm:x}: log crops and rain barrels; {grow:days}: run every crop on that many days
   if (cmd == "farm" && player && map) script_note(farm_report());
+  if (cmd == "traps" && player && map) script_note(trap_report());   // {traps:x}
+// {clearmon:r}: every creature within r of you is taken off the map (a quiet test bench)
+  if (cmd == "clearmon" && player && map) {
+    int r = atoi(arg.c_str());
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); ) {
+      Entity* e = *it;
+      if (e != player && e->is_monster() && rl_dist(e->pos, player->pos) <= r &&
+          !crew_ship.count(e->uid)) {
+        it = entities.erase(it);
+        delete e;
+      } else {
+        it++;
+      }
+    }
+  }
   if (cmd == "grow" && player && map) {
     int days = atoi(arg.c_str());
     for (std::map<Tripoint, Crop, Tripointcomp>::iterator it = crops.begin(); it != crops.end(); it++) {

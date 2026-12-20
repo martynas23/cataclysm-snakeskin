@@ -1994,3 +1994,144 @@ name: smoking rack
   done
   debris: 2-4 tree branch
 done
+
+# Snakeskin: traps (src/traps.cpp).  Every trap is walked into: monsters don't
+# path round them, so movecost stays 100 while it's set.
+
+name: snare
+  glyph: ^ brown black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: sprung snare
+  glyph: _ brown black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: tripwire
+  glyph: ^ ltgray black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: snapped tripwire
+  glyph: _ ltgray black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: stake pit
+  glyph: ^ brown black
+  movecost: 100
+  flags: mutable
+done
+
+name: nail board
+  glyph: ^ ltgray black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: broken glass
+  glyph: ^ ltcyan black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: deadfall
+  glyph: ^ ltred black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: sprung deadfall
+  glyph: = brown black
+  movecost: 150
+  flags: floor mutable
+done
+
+name: net trap
+  glyph: ^ white black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: sprung net trap
+  glyph: # white black
+  movecost: 120
+  flags: floor mutable
+done
+
+name: covered spike pit
+  glyph: ^ green black
+  movecost: 100
+  flags: mutable
+done
+
+name: spike pit
+  glyph: ^ ltred black
+  movecost: 100
+  flags: mutable
+done
+
+name: fire trench
+  glyph: ^ yellow black
+  movecost: 100
+  flags: mutable flammable
+done
+
+name: burning trench
+  glyph: ^ red black
+  movecost: 100
+  flags: mutable
+done
+
+name: spring spear
+  glyph: ^ yellow black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: sprung spring spear
+  glyph: / yellow black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: swinging log
+  glyph: ^ brown black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: swung log
+  glyph: | brown black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: covered iron spike pit
+  glyph: ^ ltgreen black
+  movecost: 100
+  flags: mutable
+done
+
+name: iron spike pit
+  glyph: ^ ltgray black
+  movecost: 100
+  flags: mutable
+done
+
+name: leg-hold trap
+  glyph: ^ dkgray black
+  movecost: 100
+  flags: floor mutable
+done
+
+name: sprung leg-hold trap
+  glyph: _ dkgray black
+  movecost: 100
+  flags: floor mutable
+done

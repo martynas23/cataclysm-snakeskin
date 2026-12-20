@@ -279,6 +279,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
 | `climate.cpp` | Weather (`weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
+| `traps.cpp` | Traps you build: `trap_step` (who steps in, effects, faction attack), `trap_interact` (`e`: reset, bodies, cover, stakes, light, take apart), `trap_tick` (fire trenches), save/load, `trap_report` (6.35) |
 | `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
 | `cargo.cpp` | Cargo crates mirrored as inventory items |
@@ -1863,6 +1864,65 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - Test commands: `{curing:x}` (racks and carried food with rot %), `{spoil:hours}` (winds
   perishable clocks back - pack and 25 tiles round - and catches up; logs ms), `{racktime:h}`,
   `{rot:name=pct}`, `{temp:x}` (air, cellar, poisoned?, stomach, thirst), `{craft:recipe}`.
+
+### 6.35 Traps (traps.cpp, 2026-12-20)
+- Construction category `traps`, 13 kinds (needs: `ground`, `pit_site` = soil to dig in or a
+  `hole`, `by_tree` = open ground beside a tree, `hole` for the fire trench). Skill gates (user's
+  request: easier and harder traps by level): survival 1 snare (fibre/rope), tripwire (rope + 3
+  bottles/cans), stake pit (6 `wooden stake`, digging 1); construction 1 nail board, broken glass;
+  survival 2 deadfall (log, branches), net trap (`fishing net`, by a tree); construction 2 covered
+  spike pit (8 stakes + cover, digging 2), fire trench (on a dug pit: 1 bottle of `lamp oil`, or
+  vodka/rum 10, + 4 branches); survival 3 spring spear (by a tree); construction 3 swinging log
+  (by a tree), covered iron spike pit (+ mechanics 2, 6 `iron spike`); `set a leg-hold trap`
+  (the forged item; no digging, so it can go on their ground unseen).
+- New items: wooden stake (recipe from a branch, cutting 1), iron spike (smithing x3, mechanics 2),
+  leg-hold trap (smithing, mechanics 3, anvil + tongs), lamp oil (liquid in a glass bottle, 2
+  portions; garages, hardware, nomad crates, the lamp oil cargo crate; poisons if drunk).
+- Each trap is a terrain (armed / second state: sprung, uncovered or burning) plus a record
+  `Game::traps` (abs Tripoint -> kind, uses left, burn turns, ground it was set on), saved in XTRA
+  as `traps n` (x y z kind uses burn under, spaces in `under` as `_`). `trap_at` makes a record for
+  a trap terrain that lacks one and drops one whose square is no longer a trap (never for an
+  unloaded square). Trap terrains keep movecost 100: nothing paths round them.
+- Who steps in (user's rule): everything - zombies, animals and islanders. `Entity::move_to` calls
+  `trap_step(this, was)` after any move. An islander or a ship's crewman caught (held or hurt) is
+  YOUR attack: `trap_provokes` -> `provoke_islanders` / `ship_provoked` (verified: a settler fell
+  into a stake pit in Windstead and the Free Families turned on the player). Damage is dealt with
+  `player_acting` set, so kills count as yours (`Monster::trap_kill` -> survival practice in
+  `kill_practice`). Tripwire is harmless and never an attack.
+- Effects (`trap_step` switch): damage dice, `Monster::trapped` turns held (`trap_pinned`: pit or
+  net, can't fight; snare/leg-hold: still attacks what's in reach - Monster::take_turn), size
+  rules (tiny creatures don't set off tripwire, spear, log, leg-hold or a covered pit; snares
+  hold small game 20-40 turns, snag people 1, large tear free; huge tear nets apart and wrench
+  out of leg-holds), wear (`uses`: stake pit 3, nail board 8, glass 12, spike pit 6, spear 5;
+  spent pits go back to `hole`, the rest to the ground they were set on), the swinging log knocks
+  its victim back a square. Pits fill: corpses on the square >= 2 (stake) / 3 (spike, iron) and
+  it's walked across.
+- Tripwire: 30-volume clatter (`make_sound` only when unseen, else `wake_sleepers`), sets
+  `trap_alarm` which `sleep_interrupted` / `work_interrupted` / `danger_near` turn into "your
+  tripwire rattled", and lights every fire trench within 3. Fire trench: `e` lights it (fire
+  quality or a nearby fire); burns 80 turns as a `fire` field kept alive by `trap_tick`, 1d6 a
+  turn to what's in it, 2d6 stepping in; then back to `hole`. Creatures path round a lit one.
+- You step round your own traps (+50 AP) unless light <= 3 (night), then 1 in 3 you're caught
+  (the same effects, "your own ..."). `e` on a trap (`trap_interact`): set it again, haul out the
+  bodies, cover a pit again (4 branches, 3 fibre), fit new stakes, set it alight, take it apart
+  (some materials back), pick up a leg-hold trap. Site check refuses building anything on a trap.
+- Tiles: tileset sprites where they exist (`tr_light_snare`, `tr_snare`, `tr_tripwire`,
+  `tr_nailboard`, `glass_shard`, `t_pit_spiked(_covered)`, `tr_blade`, `tr_boobytrap`,
+  `tr_beartrap`, `beartrap`); `tr_*` keep their picture in `bg`, so `blit_ref` now draws an upper
+  layer's bg when it has no fg. Hand-drawn `draw_trap_<kind>` (tiles.cpp `draw_trap_tile`):
+  snapped tripwire, deadfall set/fallen, net spread/heaped, brushwood in a trench, log slung up /
+  swung down, iron spikes.
+- Camera: `PR_TRAP` props named by terrain (`prop_box` / `prop_cell`): peg and noose, stakes and
+  wire with bottles, plank with nails, glass glints, propped / fallen log, net on the ground with
+  its line into the tree, net heap, bent sapling with lashed stakes, slung log on ropes, steel jaws
+  open/shut, brushwood in a trench; open pits are a dark hole with an earth rim and stakes or iron
+  spikes standing up; covered pits a mat of brush (`#`). Burning trenches show the fire field.
+- Not done: monsters' `trapped` isn't saved (a reload frees them); islanders don't set traps of
+  their own; nobody but you knows where your traps are.
+- Test: `{traps:x}` logs every trap (state, uses, burn, under, bodies, light level);
+  `{clearmon:r}` takes every creature within r off the map (quiet test bench). Recipe used:
+  `{goto:200,50}{clearmon:40}` + grass cleared with `{ter:grass,..}`, `{ter:<trap>,0,-2}`,
+  `{mon:zombie,0,-4}`, `........` (seed 1).
 
 ## 7. Keybindings (data/keybindings.txt)
 

@@ -92,7 +92,7 @@ name: items_misc_construction
 done
 
 name: items_hardware
-  items: w:30 nails / w:15 steel pipe / w:10 wood plank / w:4 rope / w:1 showerhead / w:8 scrap metal / w:3 watering can / w:2 5 L water tank / w:5 pane of glass
+  items: w:30 nails / w:15 steel pipe / w:10 wood plank / w:4 rope / w:1 showerhead / w:8 scrap metal / w:4 lamp oil / w:3 watering can / w:2 5 L water tank / w:5 pane of glass
 done
 
 name: items_cleaning
@@ -130,7 +130,7 @@ done
 
 # General garage junk
 name: items_garage
-  items: w:40 work gloves / w:50 nails / w:10 baseball bat / w:10 golf club / w:1 machete / w:50 hammer / w:12 whetstone / w:45 wrench / w:5 sledgehammer / w:8 steel pipe / w:60 screwdriver / w:30 crowbar / w:30 shovel / w:15 hatchet / w:12 large axe / w:12 nail gun / w:18 rake / w:2 pitchfork / w:5 pruner / w:25 scrap metal / w:6 pickaxe
+  items: w:40 work gloves / w:50 nails / w:10 baseball bat / w:10 golf club / w:1 machete / w:50 hammer / w:12 whetstone / w:45 wrench / w:5 sledgehammer / w:8 steel pipe / w:60 screwdriver / w:30 crowbar / w:30 shovel / w:15 hatchet / w:12 large axe / w:12 nail gun / w:18 rake / w:2 pitchfork / w:5 pruner / w:25 scrap metal / w:6 pickaxe / w:6 lamp oil / w:2 leg-hold trap
 done
 
 # Items for a car mechanic's garage
@@ -478,7 +478,7 @@ name: crate_bandits
 done
 
 name: crate_nomads
-  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap / w:5 salt
+  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap / w:5 salt / w:4 lamp oil / w:2 leg-hold trap
 done
 
 name: crate_medics

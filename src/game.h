@@ -672,6 +672,23 @@ public:
   void farm_save(std::ostream &out);
   void farm_load(std::istream &in, const std::string &tag);
   std::string farm_report();
+// Snakeskin: traps you build (traps.cpp)
+  struct Trap { int kind; int uses; int burn; std::string under; };  // catches left; turns
+                                             // left burning; ground it was set on
+  std::map<Tripoint, Trap, Tripointcomp> traps;          // abs tile -> your trap
+  bool trap_busy;                            // a trap is going off (no traps inside traps)
+  bool trap_alarm;                           // a tripwire rattled within earshot
+  Trap* trap_at(Tripoint local, int *kind = NULL, bool *second = NULL);
+  void trap_built(Tripoint local, const std::string &under);
+  void trap_spent(Tripoint local, int kind);
+  void trap_provokes(Monster* m);
+  bool trap_step(Entity* who, Tripoint from);
+  void trap_light(Tripoint local);
+  void trap_tick();
+  bool trap_interact(Tripoint local);
+  void trap_save(std::ostream &out);
+  void trap_load(std::istream &in);
+  std::string trap_report();
 // Snakeskin: spoiling food and curing it (curing.cpp)
   struct Rack_item { Item it; int done; };             // done: 0..1000 cured
   struct Rack { int kind; std::vector<Rack_item> items; };   // kind 0 drying, 1 smoking

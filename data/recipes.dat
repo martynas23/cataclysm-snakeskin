@@ -1354,3 +1354,39 @@ recipe: soak salted meat and cook it
   component: salted meat 1
   component: water 1
 done
+
+# Snakeskin: traps (src/traps.cpp)
+recipe: wooden stakes
+  category: primitive
+  result: wooden stake 2
+  time: 10
+  quality: cutting 1
+  component: tree branch 1
+  practice: survival
+done
+
+recipe: iron spikes
+  category: smithing
+  result: iron spike 3
+  time: 40
+  skill: mechanics 2
+  quality: hammering 2
+  near: lit forge
+  near: anvil | stone anvil
+  component: steel bar 1 | scrap metal 3
+  component: charcoal 1 | chunk of wood 2
+done
+
+recipe: leg-hold trap
+  category: smithing
+  result: leg-hold trap 1
+  time: 120
+  skill: mechanics 3
+  quality: hammering 2
+  quality: tongs 1
+  near: lit forge
+  near: anvil
+  component: steel bar 2
+  component: scrap metal 2
+  component: charcoal 2 | chunk of wood 3
+done

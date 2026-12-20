@@ -532,6 +532,20 @@ void Monster::take_turn()
     pause();
     return;
   }
+// Snakeskin: held by one of your traps (traps.cpp).  In a pit or a net there's
+// nothing to do but struggle; caught by the leg, it still fights what's in reach
+  if (trapped > 0) {
+    trapped--;
+    if (!trap_pinned) {
+      make_plans();
+      if (plan.target_entity && can_attack(plan.target_entity)) {
+        attack(plan.target_entity);
+        return;
+      }
+    }
+    pause();
+    return;
+  }
 // Snakeskin: a ship's crew keep to her deck (she carries them); they fight
 // from where they stand
   if (GAME.crew_ship.count(uid) && GAME.crew_ashore(uid)) {

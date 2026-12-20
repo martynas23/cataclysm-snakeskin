@@ -229,6 +229,8 @@ void crate_contents(const std::string &cargo, std::vector<std::string> &out)
     out.push_back(rifle_ammo[k]);
     out.push_back(rifle_ammo[k]);
   } else if (cargo == "lamp oil") {
+    out.push_back("lamp oil");
+    out.push_back("lamp oil");
     out.push_back("lighter");
     out.push_back("flashlight");
     out.push_back("batteries");

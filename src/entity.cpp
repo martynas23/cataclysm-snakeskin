@@ -1254,6 +1254,8 @@ void Entity::move_to(Map* map, int x, int y, int z)
       t->items.insert(t->items.end(), drag_items[i].begin(), drag_items[i].end());
     }
   }
+// Snakeskin: onto one of your traps (traps.cpp)
+  if (map && !(pos == was)) GAME.trap_step(this, was);
 }
 
 void Entity::smash(Map* map, Tripoint sm)

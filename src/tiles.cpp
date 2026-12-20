@@ -177,7 +177,9 @@ Point TILE_AT(0, 0);    // Snakeskin: absolute x,y of the tile being drawn (seam
 
 void blit_ref(const Tile_ref &r, int px, int py, int rot)
 {
-  if (r.bg >= 0 && !TILE_UPPER) tiles_blit(SHEET_TILES, r.bg, TS.tw, TS.th, px, py,
+// (an upper layer drawn with its background only when that's all it has: the
+// tileset's traps, tr_snare and the rest, keep their sprite there)
+  if (r.bg >= 0 && (!TILE_UPPER || r.fg < 0)) tiles_blit(SHEET_TILES, r.bg, TS.tw, TS.th, px, py,
                                            TW_DRAW, TH_DRAW, 0);
   if (r.fg >= 0) tiles_blit(SHEET_TILES, r.fg, TS.tw, TS.th, px, py,
                             TW_DRAW, TH_DRAW, rot);
@@ -398,6 +400,134 @@ void draw_rack_tile(int px, int py)
     float len = done ? 10.0f : 11.0f;
     rect(x, 6, x + 1.6f, 6 + len, r, g, b);
     rect(x, 6 + len - 1, x + 1.6f, 6 + len, r * 3 / 4, g * 3 / 4, b * 3 / 4);
+  }
+}
+
+// Snakeskin: traps the tileset has no sprite for (traps.cpp), drawn over the
+// ground: a sprung tripwire, a deadfall set and fallen, a net trap set and
+// sprung, brushwood in a fire trench, a log slung up in a tree and swung down,
+// and iron spikes in a pit.  kind: what follows "draw_trap_" in tiles_map.txt.
+void draw_trap_tile(const std::string &kind, int px, int py)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  float sc = T / 24.0f;
+  auto put = [&](int x, int y, int r, int g, int b) {
+    int xx = px + x, yy = py + y;
+    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
+    buf[yy * bw + xx] = (std::max(0, std::min(255, r)) << 16) |
+                        (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
+  };
+  auto shade = [&](int x, int y, int a) {         // darken what's there (shadows)
+    int xx = px + x, yy = py + y;
+    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
+    unsigned int &d = buf[yy * bw + xx];
+    int r = ((d >> 16) & 255) * (255 - a) / 255, g = ((d >> 8) & 255) * (255 - a) / 255,
+        b = (d & 255) * (255 - a) / 255;
+    d = (r << 16) | (g << 8) | b;
+  };
+  auto rect = [&](float x0, float y0, float x1, float y1, int r, int g, int b) {
+    for (int y = (int)(y0 * sc); y < (int)(y1 * sc + 0.5f); y++)
+      for (int x = (int)(x0 * sc); x < (int)(x1 * sc + 0.5f); x++) put(x, y, r, g, b);
+  };
+  // a thick line, in 24-pixel units
+  auto line = [&](float x0, float y0, float x1, float y1, float w, int r, int g, int b) {
+    float len = std::max(1.0f, std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
+    int steps = (int)(len * sc * 2) + 1;
+    float hw = std::max(0.5f, w * sc * 0.5f);
+    for (int i = 0; i <= steps; i++) {
+      float t = (float)i / steps, cx = (x0 + (x1 - x0) * t) * sc, cy = (y0 + (y1 - y0) * t) * sc;
+      for (int y = (int)(cy - hw); y <= (int)(cy + hw); y++)
+        for (int x = (int)(cx - hw); x <= (int)(cx + hw); x++)
+          if ((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy) <= hw * hw + 0.3f)
+            put(x, y, r, g, b);
+    }
+  };
+  auto oval_shadow = [&](float cx, float cy, float rx, float ry, int a) {
+    for (int y = 0; y < T; y++)
+      for (int x = 0; x < T; x++) {
+        float fx = (x + 0.5f - cx * sc) / (rx * sc), fy = (y + 0.5f - cy * sc) / (ry * sc);
+        if (fx * fx + fy * fy <= 1.0f) shade(x, y, a);
+      }
+  };
+  // a log lying from (x0,y0) to (x1,y1): bark, a lighter top, the cut end
+  auto log = [&](float x0, float y0, float x1, float y1, float w) {
+    line(x0, y0 + 1, x1, y1 + 1, w, 70, 44, 22);
+    line(x0, y0, x1, y1, w, 120, 80, 42);
+    line(x0, y0 - w * 0.25f, x1, y1 - w * 0.25f, w * 0.35f, 150, 104, 58);
+    line(x1, y1, x1 + 0.1f, y1 + 0.1f, w * 1.05f, 196, 160, 100);   // cut end
+    line(x1, y1, x1 + 0.1f, y1 + 0.1f, w * 0.45f, 150, 112, 64);
+  };
+  const int RR = 196, RG = 172, RB = 120;          // rope
+  if (kind == "snapped") {
+    rect(2, 9, 4, 17, 110, 74, 40);                // stakes
+    rect(20, 9, 22, 17, 110, 74, 40);
+    line(3, 11, 9, 15, 1, 170, 170, 165);          // the wire, broken and hanging
+    line(21, 11, 16, 16, 1, 170, 170, 165);
+    rect(10, 16, 12, 19, 90, 160, 170);            // bottles lying where they fell
+    rect(13, 18, 16, 20, 90, 160, 170);
+    rect(6, 18, 8, 20, 150, 150, 150);
+  } else if (kind == "deadfall") {
+    oval_shadow(12, 18, 10, 3, 90);
+    line(16, 10, 16, 19, 1.4f, 150, 112, 64);      // the prop stick
+    line(15, 19, 20, 19, 1.2f, 150, 112, 64);      // the trigger bar
+    log(3, 19, 19, 7, 4.5f);                       // the log, propped up
+    rect(12, 18, 14, 20, 200, 60, 50);             // bait
+  } else if (kind == "fallen") {
+    oval_shadow(12, 18, 11, 3, 90);
+    log(2, 15, 21, 15, 5);
+    line(17, 19, 21, 18, 1.2f, 150, 112, 64);      // the prop, knocked aside
+  } else if (kind == "net" || kind == "netheap") {
+    bool heap = kind == "netheap";
+    if (!heap) {
+      line(12, 0, 12, 8, 1, RR, RG, RB);           // the line up into the tree
+      for (int i = 0; i < 7; i++) {                // spread flat over the ground
+        float o = 5 + i * 2.4f;
+        line(o, 8, o, 21, 0.8f, 200, 200, 190);
+        line(4, o + 2, 20, o + 2, 0.8f, 200, 200, 190);
+      }
+    } else {
+      oval_shadow(12, 17, 9, 5, 70);
+      line(12, 0, 12, 10, 1, RR, RG, RB);
+      for (int i = 0; i < 6; i++) {                // gathered up in a heap
+        float a = i * 0.52f;
+        line(12 - 7 * std::cos(a), 16 - 4 * std::sin(a), 12 + 7 * std::cos(a), 16 + 4 * std::sin(a),
+             0.8f, 210, 210, 200);
+      }
+      for (int i = 0; i < 4; i++) line(6 + i * 3.5f, 11, 7 + i * 3, 20, 0.8f, 180, 180, 172);
+    }
+  } else if (kind == "brush") {
+    oval_shadow(12, 13, 9, 7, 60);
+    rect(7, 12, 17, 16, 130, 112, 40);             // oil gleaming in the bottom
+    rect(9, 13, 13, 14, 200, 180, 90);
+    for (int i = 0; i < 5; i++) {                  // brushwood heaped along the trench
+      float y = 7 + i * 2.6f, tilt = (i % 2) ? 2.0f : -1.5f;
+      line(4 + (i % 3), y - tilt, 20 - (i % 2) * 2, y + tilt, 1.5f, 104 + i * 6, 70 + i * 4, 38);
+      line(9 + i * 2, y, 11 + i * 2, y - 2.5f, 0.8f, 130, 92, 50);   // twigs
+    }
+  } else if (kind == "log" || kind == "swung") {
+    bool swung = kind == "swung";
+    if (!swung) {
+      oval_shadow(12, 20, 9, 2.5f, 60);
+      line(1, 0, 6, 4, 1, RR, RG, RB);              // slung up to one side
+      line(14, 0, 18, 4, 1, RR, RG, RB);
+      log(4, 5, 19, 4, 4.5f);
+      line(12, 4, 12, 21, 0.7f, 170, 170, 165);    // the trip line down to the ground
+      rect(9, 20, 15, 21, 150, 150, 145);
+    } else {
+      oval_shadow(12, 21, 10, 2.5f, 100);
+      line(5, 0, 6, 11, 1, RR, RG, RB);            // swung down, hanging low
+      line(18, 0, 18, 11, 1, RR, RG, RB);
+      log(3, 13, 20, 13, 5);
+    }
+  } else if (kind == "iron") {
+    for (int i = 0; i < 9; i++) {                  // barbed iron points, glinting
+      float x = 5 + (i % 3) * 6 + (i / 3 % 2) * 2, y = 8 + (i / 3) * 5;
+      line(x, y + 4, x, y, 1.6f, 90, 94, 100);
+      line(x - 0.3f, y + 1.5f, x - 0.3f, y, 0.7f, 200, 206, 214);
+      put((int)(x * sc), (int)((y - 0.6f) * sc), 235, 240, 245);
+    }
   }
 }
 
@@ -795,6 +925,10 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   if (id_in == "draw_crop") {             // Snakeskin: farming
     draw_crop_tile(px, py);
+    return;
+  }
+  if (id_in.compare(0, 10, "draw_trap_") == 0) {   // Snakeskin: traps.cpp
+    draw_trap_tile(id_in.substr(10), px, py);
     return;
   }
   if (id_in == "draw_rack") {             // Snakeskin: curing racks

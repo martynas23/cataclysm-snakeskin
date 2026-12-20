@@ -742,3 +742,156 @@ construction: smoking rack
   terrain: smoking rack
   practice: survival
 done
+
+# Snakeskin: traps (src/traps.cpp).  needs: pit_site = soil to dig in, or a
+# pit already dug; by_tree = open ground beside a tree.
+
+construction: snare
+  category: traps
+  time: 10
+  skill: survival 1
+  component: plant fibre 2 | rope 1
+  needs: ground
+  terrain: snare
+  practice: survival
+done
+
+construction: tripwire
+  category: traps
+  time: 15
+  skill: survival 1
+  component: rope 1
+  component: glass bottle 3 | can 3
+  needs: ground
+  terrain: tripwire
+  practice: survival
+done
+
+construction: stake pit
+  category: traps
+  time: 90
+  skill: survival 1
+  quality: digging 1
+  component: wooden stake 6
+  needs: pit_site
+  terrain: stake pit
+  practice: survival
+done
+
+construction: nail board
+  category: traps
+  time: 20
+  skill: construction 1
+  quality: hammering 1
+  component: wood plank 1
+  component: nails 10
+  needs: ground
+  terrain: nail board
+  practice: construction
+done
+
+construction: broken glass
+  category: traps
+  time: 10
+  skill: construction 1
+  quality: hammering 1
+  component: pane of glass 1 | glass bottle 3
+  needs: ground
+  terrain: broken glass
+  practice: construction
+done
+
+construction: deadfall
+  category: traps
+  time: 45
+  skill: survival 2
+  quality: chopping 1
+  component: log 1
+  component: tree branch 3
+  component: plant fibre 2 | rope 1
+  needs: ground
+  terrain: deadfall
+  practice: survival
+done
+
+construction: net trap
+  category: traps
+  time: 30
+  skill: survival 2
+  component: fishing net 1
+  component: rope 1
+  needs: by_tree
+  terrain: net trap
+  practice: survival
+done
+
+construction: covered spike pit
+  category: traps
+  time: 150
+  skill: construction 2
+  quality: digging 2
+  component: wooden stake 8
+  component: tree branch 4
+  component: plant fibre 3
+  needs: pit_site
+  terrain: covered spike pit
+  practice: construction
+done
+
+construction: fire trench
+  category: traps
+  time: 30
+  skill: construction 2
+  component: lamp oil 2 | vodka 10 | rum 10
+  component: tree branch 4
+  needs: hole
+  terrain: fire trench
+  practice: construction
+done
+
+construction: spring spear
+  category: traps
+  time: 40
+  skill: survival 3
+  quality: cutting 1
+  component: wooden stake 4
+  component: rope 1
+  needs: by_tree
+  terrain: spring spear
+  practice: survival
+done
+
+construction: swinging log
+  category: traps
+  time: 90
+  skill: construction 3
+  quality: chopping 1
+  component: log 2
+  component: rope 2
+  needs: by_tree
+  terrain: swinging log
+  practice: construction
+done
+
+construction: covered iron spike pit
+  category: traps
+  time: 180
+  skill: construction 3
+  skill: mechanics 2
+  quality: digging 2
+  component: iron spike 6
+  component: tree branch 4
+  component: plant fibre 3
+  needs: pit_site
+  terrain: covered iron spike pit
+  practice: construction
+done
+
+construction: set a leg-hold trap
+  category: traps
+  time: 5
+  component: leg-hold trap 1
+  needs: ground
+  terrain: leg-hold trap
+  practice: survival
+done

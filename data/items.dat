@@ -6841,3 +6841,64 @@ food
   spoils: 1920
   flags: plural
 done
+
+# Snakeskin: traps (src/traps.cpp)
+weapon
+  name: wooden stake
+  description:
+    A length of branch whittled to a hard point at one end.  Set point-up in
+    the bottom of a pit, it does the rest.
+  done
+  glyph: / brown black
+  weight: 4
+  volume: 4
+  bash:    2
+  pierce:  6
+  to_hit:  0
+  flags: flammable
+done
+
+weapon
+  name: iron spike
+  description:
+    A spike of forged iron as long as your forearm, with a barbed point.
+  done
+  glyph: / ltgray black
+  weight: 6
+  volume: 2
+  pierce:  8
+  to_hit:  0
+done
+
+tool
+  name: leg-hold trap
+  description:
+    Two toothed steel jaws on a stiff spring, with a pan between them.  Set it
+    on the ground; whatever steps on the pan isn't going anywhere.
+  done
+  glyph: ^ ltgray black
+  weight: 30
+  volume: 6
+done
+
+food
+  name: lamp oil
+  description:
+    Thin, clear oil for lamps.  It catches easily and burns long.  Not for
+    drinking.
+  done
+  glyph: $ yellow black
+  weight:  4
+  volume: 10
+  food:   0
+  water: -10
+  charges: 2
+  verb: drink
+  container: glass bottle
+  effect:
+    type: food_poisoning
+    duration: 1800
+  done
+  effect_chance: 100
+  flags: liquid flammable
+done

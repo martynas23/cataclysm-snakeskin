@@ -20,6 +20,7 @@
 #include <cstdio>
 
 bool rack_look(int ax, int ay, int az, int &kind, int &pieces, int &cured, bool &rotten);  // curing.cpp
+bool trap_terrain(const std::string &ter);   // traps.cpp
 
 extern int TERM_COLS, TERM_ROWS;
 std::string save_str(const std::string &s);
@@ -552,7 +553,7 @@ enum { PR_NONE = -1, PR_BANNER, PR_STANDARD, PR_PENNANT, PR_GREATFLAG, PR_HEADST
        PR_MALLMAP, PR_PROJECTOR, PR_FOUNTAIN, PR_MACHINE, PR_DRESSER, PR_CANNON, PR_SCULPTURE,
        PR_SKELETON, PR_TRASH, PR_LOG, PR_TENT, PR_BOTTLE, PR_RAFT, PR_JOBBOARD, PR_FIREPIT,
        PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_STAIRSUP, PR_COUNTER,
-       PR_CRATE, PR_CROP, PR_BARREL, PR_RACK };
+       PR_CRATE, PR_CROP, PR_BARREL, PR_RACK, PR_TRAP };
 
 struct Prop_name { const char* n; int id; };
 const Prop_name PROP_NAMES[] = {
@@ -656,6 +657,25 @@ void prop_box(int id, const std::string &n, float &hw, float &h)
     case PR_CRATE:      hw = 0.42f; h = has(n, "tall") ? 1.3f : n == "floating crate" ? 0.5f : 0.8f; break;
     case PR_BARREL:     hw = 0.3f;  h = 0.95f; break;
     case PR_RACK:       hw = 0.45f; h = 1.3f;  break;
+    case PR_TRAP:                   // your traps (traps.cpp), by terrain name
+      if (n == "snare")                    { hw = 0.2f;  h = 0.35f; }
+      else if (n == "sprung snare")        { hw = 0.22f; h = 0.3f; }
+      else if (has(n, "tripwire"))         { hw = 0.5f;  h = 0.3f; }
+      else if (n == "nail board")          { hw = 0.38f; h = 0.12f; }
+      else if (n == "broken glass")        { hw = 0.42f; h = 0.05f; }
+      else if (n == "deadfall")            { hw = 0.47f; h = 0.62f; }
+      else if (n == "sprung deadfall")     { hw = 0.47f; h = 0.28f; }
+      else if (n == "net trap")            { hw = 0.45f; h = 2.3f; }
+      else if (n == "sprung net trap")     { hw = 0.42f; h = 0.45f; }
+      else if (n == "spring spear")        { hw = 0.5f;  h = 1.25f; }
+      else if (n == "sprung spring spear") { hw = 0.5f;  h = 1.5f; }
+      else if (n == "swinging log")        { hw = 0.5f;  h = 2.4f; }
+      else if (n == "swung log")           { hw = 0.5f;  h = 2.4f; }
+      else if (n == "leg-hold trap")       { hw = 0.24f; h = 0.1f; }
+      else if (n == "sprung leg-hold trap") { hw = 0.2f; h = 0.13f; }
+      else if (has(n, "trench"))           { hw = 0.45f; h = 0.22f; }
+      else                                 { hw = 0.4f;  h = 0.26f; }    // stakes, spikes in a pit
+      break;
     case PR_CROP: {                 // "crop k s": kind (farming.cpp CROPS), stage 1-3
       static const float H[4][4] = { { 0, 0.15f, 0.4f, 0.32f }, { 0, 0.12f, 0.38f, 0.38f },
                                      { 0, 0.1f, 0.28f, 0.34f }, { 0, 0.2f, 0.75f, 0.9f } };
@@ -752,6 +772,113 @@ bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y
       bool stave = fmod((x + 0.3f) * 12, 1.0f) < 0.18f;
       float lit = -x * 0.8f;
       return put(stave ? '|' : GL_FULL, stave ? WOODD : mixc(WOOD, lit > 0 ? 0xF1EFE8 : BG, fabs(lit) * 0.5f));
+    }
+    case PR_TRAP: {                  // your traps: what sticks up off the ground
+      const unsigned int ROPE = 0xC4AC78, STEELL = 0xC8CED6;
+      if (y < 0) return false;
+      if (n == "snare" || n == "sprung snare") {
+        if (vl(-0.12f, 0.025f, 0, 0.32f)) return solid(WOOD);                       // the peg
+        if (n == "snare") {                                                         // the noose, held open
+          float d = sqrt((x - 0.04f) * (x - 0.04f) + (y - 0.16f) * (y - 0.16f) * 1.4f);
+          if (fabs(d - 0.11f) < std::max(0.018f, pw * 0.5f)) return solid(ROPE);
+        } else if (y < std::max(0.03f, ph) && x > -0.12f && x < 0.2f) return put('~', ROPE);   // lying slack
+        return false;
+      }
+      if (has(n, "tripwire")) {
+        if (vl(-0.45f, 0.025f, 0, 0.28f) || vl(0.45f, 0.025f, 0, 0.28f)) return solid(WOOD);
+        if (n == "tripwire") {
+          if (hl(0.15f, 0.006f, -0.45f, 0.45f)) return put('-', 0xB4B2A9);          // the wire
+          for (int i = 0; i < 3; i++) {                                             // bottles hung on it
+            float cx = -0.22f + i * 0.22f;
+            if (el(x, y, cx, 0.09f, 0.035f, 0.055f)) return solid(i == 1 ? 0x888780 : GLASSC);
+          }
+        } else {
+          if (y < std::max(0.03f, ph) && ax < 0.3f) return put(rv < 0.5f ? 'o' : '_', GLASSC);
+        }
+        return false;
+      }
+      if (n == "nail board") {
+        if (box(-0.36f, 0.36f, 0, 0.06f)) return put(y > 0.04f ? '=' : GL_FULL, y > 0.04f ? WOODL : WOOD);
+        if (y < 0.12f && fmod(x + 1, 0.12f) < std::max(0.015f, pw * 0.5f) && ax < 0.33f)
+          return put('\'', STEEL);                                                   // nails, points up
+        return false;
+      }
+      if (n == "broken glass") {
+        if (y < std::max(0.04f, ph) && h01(seed, floor(x * 14), 5) < 0.45f)
+          return put(rv < 0.5f ? '\'' : ',', rv < 0.3f ? 0xF1EFE8 : GLASSC);
+        return false;
+      }
+      if (n == "deadfall" || n == "sprung deadfall") {
+        if (n == "deadfall") {
+          float ly = 0.04f + (x + 0.45f) * 0.55f;                                  // the log, propped
+          if (x > -0.46f && x < 0.42f && fabs(y - ly) < 0.09f)
+            return put(fabs(y - ly) < 0.03f ? '=' : GL_FULL, fabs(y - ly) > 0.06f ? WOODD : WOOD);
+          if (el(x, y, 0.42f, ly, 0.05f, 0.09f)) return solid(0xFAC775);           // its cut end
+          if (vl(0.25f, 0.02f, 0, 0.42f)) return solid(WOODL);                      // the prop stick
+          if (hl(0.02f, 0.015f, 0.18f, 0.4f)) return solid(WOODL);                  // the trigger bar
+          return false;
+        }
+        if (box(-0.46f, 0.4f, 0, 0.2f)) return put(fmod(y * 14, 1.0f) < 0.25f ? '=' : GL_FULL, WOOD);
+        if (el(x, y, 0.4f, 0.1f, 0.05f, 0.1f)) return solid(0xFAC775);
+        return false;
+      }
+      if (n == "net trap") {
+        if (vl(0.0f, 0.008f, 0.05f, 2.3f)) return put('|', ROPE);                  // the line up into the tree
+        if (y < std::max(0.03f, ph) && ax < 0.44f) return put('#', 0xD3D1C7);       // spread on the ground
+        return false;
+      }
+      if (n == "sprung net trap") {
+        if (!el(x, y, 0, 0, 0.42f, 0.42f)) return false;
+        bool knot = fmod((x + 1) * 9 + y * 9, 1.0f) < 0.3f || fmod((x + 1) * 9 - y * 9 + 9, 1.0f) < 0.3f;
+        return put(knot ? '#' : '+', knot ? 0xD3D1C7 : 0x888780);
+      }
+      if (n == "spring spear" || n == "sprung spring spear") {
+        bool set = n == "spring spear";
+        // the sapling: bent back and tied down, or sprung up straight
+        float bx = set ? -0.45f + 0.5f * (y / 1.2f) * (y / 1.2f) : -0.42f;
+        if (y < (set ? 1.2f : 1.5f) && fabs(x - bx) < std::max(0.03f, pw * 0.5f)) return solid(WOODD);
+        float sy = set ? 1.0f : 1.35f, sx = set ? 0.02f : -0.42f;
+        for (int i = 0; i < 3; i++) {                                               // stakes lashed across it
+          if (hl(sy - i * 0.08f, 0.015f, sx, sx + 0.45f)) return solid(WOODL);
+          if (ax < 0.5f && fabs(y - (sy - i * 0.08f)) < 0.03f && x > sx + 0.45f && x < sx + 0.5f)
+            return solid(0xF1EFE8);
+        }
+        if (set && vl(0.3f, 0.006f, 0, 0.95f)) return put('|', ROPE);              // the trigger cord
+        return false;
+      }
+      if (n == "swinging log" || n == "swung log") {
+        bool set = n == "swinging log";
+        float ly = set ? 1.4f : 0.75f;                                             // up in the tree, or swung down
+        if (box(-0.42f, 0.42f, ly - 0.15f, ly + 0.15f))
+          return put(fmod(y * 14, 1.0f) < 0.25f ? '=' : GL_FULL, fabs(y - ly) > 0.1f ? WOODD : WOOD);
+        if (vl(-0.3f, 0.01f, ly + 0.15f, 2.4f) || vl(0.3f, 0.01f, ly + 0.15f, 2.4f)) return put('|', ROPE);
+        if (set && vl(0.05f, 0.005f, 0, ly - 0.15f)) return put('|', 0xB4B2A9);    // the trip line
+        return false;
+      }
+      if (n == "leg-hold trap" || n == "sprung leg-hold trap") {
+        if (n == "leg-hold trap") {                                                 // jaws laid open
+          if (y < std::max(0.025f, ph) && ax < 0.22f) return put(ax < 0.06f ? 'o' : '=', STEEL);
+          if (y < 0.08f && fabs(ax - 0.17f) < std::max(0.015f, pw * 0.5f)) return put('^', STEELL);   // teeth
+          return false;
+        }
+        if (ax < 0.15f && y < 0.12f) return put(y > 0.09f ? 'w' : GL_FULL, y > 0.09f ? STEELL : STEEL);   // shut
+        return false;
+      }
+      if (has(n, "trench")) {                                                       // brushwood heaped in it
+        if (y < 0.2f && ax < 0.44f && h01(seed, floor(x * 10), floor(y * 18)) < 0.55f)
+          return put(rv < 0.4f ? '/' : rv < 0.7f ? '\\' : '-', rv < 0.5f ? WOOD : WOODD);
+        return false;
+      }
+      // a pit: stakes or iron spikes standing up out of the dark
+      bool iron = has(n, "iron");
+      for (int i = 0; i < 6; i++) {
+        float cx = -0.33f + i * 0.13f, top = 0.12f + 0.1f * h01(seed, i, 7);
+        float w = 0.03f * (1 - y / top);
+        if (y < top && fabs(x - cx) < std::max(w, pw * 0.4f))
+          return put(y > top - 0.05f ? '^' : '|', iron ? (y > top - 0.05f ? STEELL : STEEL) :
+                                                  (y > top - 0.05f ? WOODL : WOOD));
+      }
+      return false;
     }
     case PR_CROP: {
       int k = n.size() > 7 ? n[5] - '0' : 0, s = n.size() > 7 ? n[7] - '0' : 1;
@@ -1301,6 +1428,16 @@ Tile_look classify(Tile* t)
     int s = n == "young crop" ? 1 : n == "growing crop" ? 2 : 3;
     L.kind = T_PROP; L.prop = PR_CROP; L.tprop = true; L.prop_rgb = L.rgb;
     L.pname = "crop " + std::to_string(kind) + " " + std::to_string(s);
+    return L;
+  }
+  if (trap_terrain(n)) {                                     // your traps (traps.cpp)
+    bool pit = has(n, "pit") || has(n, "trench");
+    if (has(n, "covered")) {                                 // brush and leaves over the hole
+      L.ch = '#'; L.rgb = 0x6E6030;
+      return L;
+    }
+    L.kind = T_PROP; L.prop = PR_TRAP; L.pname = n; L.tprop = !pit; L.prop_rgb = L.rgb;
+    if (pit) { L.ch = GL_FULL; L.rgb = 0x24190F; }           // the dark of the hole
     return L;
   }
   {
@@ -1937,6 +2074,11 @@ Photo Game::render_photo(float yaw, int pitch)
         ch = (((int)floor(wxp * 2) + (int)floor(wyp)) % 3) ? '_' : '.';
       } else if (tl.kind != T_FLOOR) {
         ch = '.';
+      }
+      if ((has(nm, "pit") || has(nm, "trench")) && !has(nm, "covered") && trap_terrain(nm)) {
+        float fx = fabs(wxp - tx - 0.5f), fy = fabs(wyp - ty - 0.5f);   // traps.cpp: an open pit
+        if (std::max(fx, fy) > 0.38f) { ch = distant ? '.' : ':'; col = 0x7A5634; }
+        else { ch = std::max(fx, fy) > 0.3f ? GL_MED : GL_FULL; col = 0x24190F; }
       }
       if (it_tile && !it_tile->items.empty() && !tl.water && rd < 14) {
         unsigned char ich;

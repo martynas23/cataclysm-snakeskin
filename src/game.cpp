@@ -1,5 +1,6 @@
 #include "game.h"
 bool farm_terrain(const std::string &ter);   // farming.cpp
+bool trap_terrain(const std::string &ter);   // traps.cpp
 #include <chrono>
 #include "starts.h"
 #include "worldgen_ui.h"
@@ -76,6 +77,8 @@ Game::Game()
   last_sea_spawn = -1;
   next_cargo_serial = 1;
   player_acting = false;
+  trap_busy = false;
+  trap_alarm = false;
   tile_cursor_on = false;
   cash      = 0;
   last_port = -1;
@@ -663,7 +666,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); trap_tick(); }
   { Perf_timer pt(PERF_SEA); sea_update(); }
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
   {
@@ -1419,6 +1422,10 @@ void Game::kill_practice(Monster* mon)
 {
   if (!mon || (mon->type && mon->type->name == "merchant lugger")) return;
   int pts = std::max(3, std::min(30, mon->max_hp / 6));
+  if (mon->trap_kill) {                     // Snakeskin: caught in one of your traps
+    player->practice_skill(SKILL_SURVIVAL, pts / 2);
+    return;
+  }
   if (last_throw_turn == time.get_turn()) {  // Snakeskin: brought down by something thrown
     player->practice_skill(SKILL_THROWING, pts);
     return;
@@ -4312,6 +4319,7 @@ void Game::interact_adjacent()
 // Fruit in season; then a tree: chop it down for a log and branches (the
 // construction job)
   if (rack_interact(t)) return;            // Snakeskin: drying / smoking racks
+  if (trap_interact(t)) return;            // Snakeskin: your traps (traps.cpp)
   if (farm_interact(t)) {                   // Snakeskin: soil, crops, a rain barrel
     return;
   }
@@ -4700,6 +4708,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       if (is_tree_name(ter) || fruit_season(ter) >= 0 || is_hearth(ter)) return true;
       if (ter == "grave" || ter == "fresh grave") return true;
       if (farm_terrain(ter)) return true;
+      if (trap_terrain(ter)) return true;
       if (t == player->pos && forage_spot(t)) return true;     // herbs underfoot
       if (t != player->pos && climb_target(t, Point(t.x - player->pos.x, t.y - player->pos.y))) return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;

@@ -87,6 +87,9 @@ public:
   bool night_turn(); // true if the night took this turn
   bool opens_doors(); // Snakeskin: people and bandits work a door handle
   bool level_step_blocked(Tripoint to);   // Snakeskin: stairs, hatches
+  int  trapped = 0;          // Snakeskin: turns held by one of your traps (traps.cpp)
+  bool trap_pinned = false;  //   held so it can't fight back (a pit, a net)
+  bool trap_kill = false;    //   it died of your trap
 
 };
 

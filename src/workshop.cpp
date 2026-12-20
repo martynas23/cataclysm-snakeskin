@@ -1,5 +1,7 @@
 #include "game.h"
 bool tillable_terrain(const std::string &ter);   // farming.cpp
+bool trap_terrain(const std::string &ter);       // traps.cpp
+bool pit_ground(const std::string &ter);
 #include "window.h"
 #include "rng.h"
 #include "item_type.h"
@@ -485,6 +487,10 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     why = "Your boat's in the way.";
     return false;
   }
+  if (trap_terrain(ter)) {                   // Snakeskin: traps.cpp
+    why = "One of your traps is there.";
+    return false;
+  }
   if (job.needs == "raft") {
     if (boat.exists) {
       why = "You've a boat already.";
@@ -733,6 +739,28 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+  if (job.needs == "pit_site") {             // Snakeskin: a trap pit (traps.cpp)
+    if (ter == "hole") return true;
+    if (map->has_flag(TF_INDOORS, p) || map->has_flag(TF_WATER, p) || !pit_ground(ter) ||
+        t->furniture.is_real() || map->has_flag(TF_STAIRS_UP, p) ||
+        map->has_flag(TF_STAIRS_DOWN, p)) {
+      why = "That needs open soil to dig in, or a pit.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "by_tree") {              // Snakeskin: rigged from a tree (traps.cpp)
+    bool tree = false;
+    for (int dx = -1; dx <= 1 && !tree; dx++) {
+      for (int dy = -1; dy <= 1 && !tree; dy++) {
+        if ((dx || dy) && is_tree_name(map->get_name(p.x + dx, p.y + dy, p.z))) tree = true;
+      }
+    }
+    if (!tree) {
+      why = "That has to be rigged beside a tree.";
+      return false;
+    }
+  }
   if (job.needs == "hole" || job.needs == "rubble") {
     if (ter != job.needs) {
       why = "That needs " + std::string(job.needs == "hole" ? "a pit" : "rubble") +
@@ -876,6 +904,9 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "root-bound earth" ? "on roots in the earth" :
                          j.needs == "dig_up" ? "on earth, below ground" :
                          j.needs == "dig_up_rock" ? "on rock, in the caves" :
+                         j.needs == "pit_site" ? "on open soil, or in a pit" :
+                         j.needs == "by_tree" ? "on open ground beside a tree" :
+                         j.needs == "soil" ? "on open soil, outdoors" :
                                                        "on open ground";
         std::string res = j.needs == "raft" ? "a raft of your own" :
                           j.needs == "deconstruct" ? "what it was made of" :
@@ -1185,8 +1216,10 @@ void Game::finish_work()
         tn = "earth floor";         // a flooded square underground, filled
       }
       Terrain* ter = TERRAIN.lookup_name(tn);
+      std::string was_ter = t && t->terrain ? t->terrain->name : "";
       if (ter && t) t->set_terrain(ter);
       if (tn == "rain barrel") rain_barrel_built(work.target);   // Snakeskin: farming.cpp
+      if (trap_terrain(tn)) trap_built(work.target, was_ter);    // traps.cpp
       if (tn == "drying rack") rack_built(work.target, 0);      // curing.cpp
       if (tn == "smoking rack") rack_built(work.target, 1);
     }
@@ -1402,6 +1435,11 @@ void Game::launch_raft(Tripoint where)
 // A hostile in sight stops the work (nothing's used up)
 bool Game::work_interrupted()
 {
+  if (trap_alarm) {                         // Snakeskin: a tripwire of yours (traps.cpp)
+    trap_alarm = false;
+    add_msg("<c=yellow>You stop %s - your tripwire rattled.<c=/>", work.what.c_str());
+    return true;
+  }
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end(); it++) {
     Entity* e = *it;
@@ -1890,6 +1928,11 @@ bool Game::sleep_interrupted()
     add_msg("<c=ltred>You wake with a start - you're hurt!<c=/>");
     return true;
   }
+  if (trap_alarm) {                         // Snakeskin: a tripwire of yours (traps.cpp)
+    trap_alarm = false;
+    add_msg("<c=yellow>The rattle of your tripwire wakes you.<c=/>");
+    return true;
+  }
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end(); it++) {
     Entity* e = *it;
@@ -1909,6 +1952,11 @@ bool Game::sleep_interrupted()
 
 bool Game::danger_near(int range, const char* doing)
 {
+  if (trap_alarm) {                         // Snakeskin: a tripwire of yours (traps.cpp)
+    trap_alarm = false;
+    add_msg("<c=yellow>You stop %s - your tripwire rattled.<c=/>", doing);
+    return true;
+  }
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end(); it++) {
     Entity* e = *it;

@@ -1917,9 +1917,12 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   its line into the tree, net heap, bent sapling with lashed stakes, slung log on ropes, steel jaws
   open/shut, brushwood in a trench; open pits are a dark hole with an earth rim and stakes or iron
   spikes standing up; covered pits a mat of brush (`#`). Burning trenches show the fire field.
-- Not done: monsters' `trapped` isn't saved (a reload frees them); islanders don't set traps of
-  their own; nobody but you knows where your traps are.
-- Test: `{traps:x}` logs every trap (state, uses, burn, under, bodies, light level);
+- Reload: XTRA `montraps n` (index into the `mons` order, turns held, pinned, action points)
+  for every creature held or below zero AP; `ap` is restored whatever its sign. A trench doused
+  by rain is re-lit each turn while it has burn left (`trap_tick` checks `field.is_valid()`).
+- Not done: islanders don't set traps of their own; nobody but you knows where your traps are.
+- Test: `{traps:x}` logs every trap (state, uses, burn, under, bodies, light level) and every
+  held creature;
   `{clearmon:r}` takes every creature within r off the map (quiet test bench). Recipe used:
   `{goto:200,50}{clearmon:40}` + grass cleared with `{ter:grass,..}`, `{ter:<trap>,0,-2}`,
   `{mon:zombie,0,-4}`, `........` (seed 1).

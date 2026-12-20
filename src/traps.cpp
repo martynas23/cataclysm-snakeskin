@@ -458,7 +458,7 @@ void Game::trap_tick()
       out.push_back(l);
       continue;
     }
-    if (fire && (!t->field.type || t->field.type != fire)) {
+    if (fire && (!t->field.is_valid() || t->field.type != fire)) {   // (rain puts it out)
       map->add_field(Field(fire, 1, "your fire trench"), l);
     }
     Entity* e = entities.entity_at(l);
@@ -651,6 +651,15 @@ std::string Game::trap_report()
          " (" + (t && t->terrain ? t->terrain->name : std::string("?")) + ", uses " +
          std::to_string(it->second.uses) + ", burn " + std::to_string(it->second.burn) +
          ", under " + it->second.under + ", bodies " + std::to_string(t ? corpses_at(l) : 0) + ")";
+  }
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    if (!(*it)->is_monster() || (*it)->dead) continue;
+    Monster* m = static_cast<Monster*>(*it);
+    if (m->trapped <= 0) continue;
+    s += "; held: " + m->get_name() + " at " + std::to_string(m->pos.x - player->pos.x) + "," +
+         std::to_string(m->pos.y - player->pos.y) + " for " + std::to_string(m->trapped) +
+         (m->trap_pinned ? " pinned" : "");
   }
   return s;
 }

@@ -725,6 +725,20 @@ bool Game::save_game()
              " " << (m->asleep ? 1 : 0) << " " << (m->angry ? 1 : 0) << " " << m->awake_until <<
              " " << m->shots_fired << "\n";
     }
+// Held in a trap, or still paying for one: "montraps n" then index, turns held,
+// pinned, action points (2026-12-20; a separate tag, so older saves still load)
+    std::vector<int> held;
+    for (int i = 0; i < mons.size(); i++) {
+      if (mons[i]->trapped > 0 || mons[i]->action_points < 0) held.push_back(i);
+    }
+    if (!held.empty()) {
+      out << "montraps " << held.size() << "\n";
+      for (int j = 0; j < held.size(); j++) {
+        Monster* m = mons[held[j]];
+        out << held[j] << " " << m->trapped << " " << (m->trap_pinned ? 1 : 0) << " " <<
+               m->action_points << "\n";
+      }
+    }
   }
   {
     int k = 0;                                // boats of yours left moored, as in FLEET
@@ -1404,7 +1418,8 @@ bool Game::load_game(std::string world_name)
     }
   }
   in >> std::ws;
-  int saved_ap = -1;
+  int saved_ap = 0;
+  bool have_ap = false;
   if (in.peek() == 'X') {                    // optional: XTRA (see save_game)
     std::string tag;
     in >> tag;
@@ -1420,6 +1435,7 @@ bool Game::load_game(std::string world_name)
         in >> next_cargo_serial;
       } else if (tag == "ap") {
         in >> saved_ap;
+        have_ap = true;
       } else if (tag == "crops" || tag == "crops2" || tag == "rain") {
         farm_load(in, tag);
       } else if (tag == "traps") {
@@ -1443,6 +1459,18 @@ bool Game::load_game(std::string world_name)
           m->angry = (an != 0);
           m->awake_until = au;
           m->shots_fired = sf;
+        }
+      } else if (tag == "montraps") {
+        int nm = 0;
+        in >> nm;
+        for (int i = 0; i < nm; i++) {
+          int idx = -1, tr = 0, pin = 0, ap = 0;
+          in >> idx >> tr >> pin >> ap;
+          Monster* m = (idx >= 0 && idx < loaded_mons.size()) ? loaded_mons[idx] : NULL;
+          if (!m) continue;
+          m->trapped = tr;
+          m->trap_pinned = (pin != 0);
+          m->action_points = ap;
         }
       } else if (tag == "fleetlockers") {
         int k = 0, nl = 0, nh = 0;
@@ -1508,7 +1536,7 @@ bool Game::load_game(std::string world_name)
     if (sid >= 0 && ships.count(sid)) on_ship = sid;
   }
   resume_turn = false;
-  if (saved_ap > 0) {       // Snakeskin: saved mid-turn - carry on with that turn
+  if (have_ap) {   // Snakeskin: saved mid-turn - carry on (below zero: still caught in a trap)
     player->action_points = saved_ap;
     resume_turn = true;
   }

@@ -327,6 +327,8 @@ struct World_carry
 bool read_world_carry(const std::string &save, Worldmap* wm, World_carry &c);
 bool copy_world_sectors(const std::string &from_save, const std::string &to);
 bool save_exists(const std::string &name);
+// Why a new world can't be called this ("" = it can)
+std::string world_name_problem(const std::string &name);
 std::string save_name_for(Worldmap* wm, const std::string &who,
                           const std::vector<std::string> &kept);
 

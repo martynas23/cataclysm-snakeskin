@@ -204,8 +204,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   creature list from `{map:..}`: `Z` hostile, `p` other. log.txt shows creatures on the map, pending
   spawns, and world zombie spawn totals.
 - New game in scripts: title `n`, worldgen `~` (opens the start picker), picker `~` (cursor starts on
-  the island-0 settlement, NOT the top: send `k` x60 first for absolute positions), role screen `~`.
-  `--new` does `n~~~` with the name Test. Test mode (`--test`) generates the same world for a seed as
+  the island-0 settlement, NOT the top: send `k` x60 first for absolute positions), role screen `~`,
+  world name `~` (blank = skip, random name; or type one first). `--new` does `n~~~~` with the name Test. Test mode (`--test`) generates the same world for a seed as
   normal mode. The `home` line in log.txt names the start settlement, faction kind and story chapter.
 - `c` (talk) goes straight to the menu when the nearest islander is off-screen (e.g. aboard at the
   helm), else opens a cursor (then Enter). Script accordingly.

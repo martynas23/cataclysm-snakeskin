@@ -717,6 +717,45 @@ bool yn_select(const std::string &text, bool deliberate)
  }
 }
 
+// Snakeskin: name a new world before play starts.  Type a name, or skip; the
+// highlight sits on "Skip" until there is a name.  `error`: why the last one
+// wouldn't do.
+bool world_name_popup(std::string &name, const std::string &error)
+{
+ const int WIDTH = 46, MAX_NAME = 24;
+ if (SCRIPT_MODE) script_note("[world name] " + name + (error.empty() ? "" : " - " + error));
+ Window w((TERM_COLS - WIDTH) / 2, (TERM_ROWS - 8) / 2, WIDTH, 8);
+ bool use = !name.empty(), first = true;
+ while (true) {
+  w.clear();
+  w.outline();
+  w.putstr_raw(2, 1, c_white, c_black, "Name this world");
+  w.putstr_raw(2, 3, c_yellow, c_black, name);
+  w.putch(2 + name.size(), 3, c_ltgray, c_blue, '_');
+  if (!error.empty()) w.putstr_raw(2, 4, c_ltred, c_black, error);
+  w.putstr_raw(2, 6, use ? c_black : c_ltgray, use ? c_ltgreen : c_black, " Use this name ");
+  w.putstr_raw(20, 6, !use ? c_black : c_ltgray, !use ? c_yellow : c_black,
+               " Skip (random name) ");
+  w.refresh();
+  long ch = first ? deliberate_key() : getch();
+  first = false;
+  if (ch == ERR) continue;
+  if (ch == KEY_ESC) return false;
+  if (ch == '\n' || ch == '\r') return use && !name.empty();
+  if (ch == KEY_LEFT || ch == KEY_RIGHT || ch == '\t' || ch == KEY_UP || ch == KEY_DOWN) {
+   use = !use && !name.empty();
+  } else if (ch == KEY_BACKSPACE || ch == 127 || ch == 8) {
+   if (!name.empty()) name.erase(name.size() - 1);
+   use = !name.empty();
+  } else if (((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == ' ' || ch == '-' || ch == '\'') &&
+             name.size() < MAX_NAME && !(ch == ' ' && name.empty())) {
+   name += (char)ch;              // only what a folder name can hold
+   use = true;
+  }
+ }
+}
+
 bool query_yn(const char *mes, ...)
 {
  va_list ap;

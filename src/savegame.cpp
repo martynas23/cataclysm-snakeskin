@@ -308,6 +308,35 @@ bool copy_world_sectors(const std::string &from_save, const std::string &to)
   return mirror_sectors(src, sector_dir(to));
 }
 
+// Snakeskin: a world's name is also its sector folder and save file, and a new
+// game wipes that folder - so never one that's in use, or that can't be a file
+std::string world_name_problem(const std::string &name)
+{
+  if (name.empty()) return "It needs a name.";
+  for (size_t i = 0; i < name.size(); i++) {
+    char ch = name[i];
+    if (!isalnum((unsigned char)ch) && ch != ' ' && ch != '-' && ch != '\'') {
+      return "Letters, numbers, spaces, - and ' only.";
+    }
+  }
+  if (name[0] == ' ' || name[name.size() - 1] == ' ') return "No spaces at the ends.";
+  std::string low = no_caps(name);
+  static const char* reserved[] = { "saves", "worlds", "con", "prn", "aux", "nul" };
+  for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++) {
+    if (low == reserved[i]) return "That name can't be used.";
+  }
+  if (low.size() == 4 && (low.compare(0, 3, "com") == 0 || low.compare(0, 3, "lpt") == 0) &&
+      isdigit((unsigned char)low[3])) {
+    return "That name can't be used.";
+  }
+  if (directory_exists(sector_dir(name)) || file_exists(save_path(name)) ||
+      directory_exists(snapshot_dir(name)) ||
+      file_exists(SAVE_DIR + "/worlds/" + name + ".map")) {
+    return "There is already a world of that name.";
+  }
+  return "";
+}
+
 // "Cantoral (Joss Hale)": the world, and whose game this is - never a name a
 // save, sector folder or kept world already has
 std::string save_name_for(Worldmap* wm, const std::string &who,

@@ -49,6 +49,8 @@ int         int_input_popup   (const char *mes, ...);
 long        popup_getkey      (const char *mes, ...);
 bool        query_yn          (const char *mes, ...);
 bool        yn_select         (const std::string &text, bool deliberate);
+// Name a new world: false if the player skips (or leaves it blank)
+bool        world_name_popup  (std::string &name, const std::string &error);
 
 int  menu_vec(const char *mes, std::vector<std::string> options);
 int  menu    (const char *mes, ...);

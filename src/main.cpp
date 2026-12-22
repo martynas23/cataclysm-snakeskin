@@ -216,7 +216,7 @@ bool parse_options(int argc, char* argv[])
 
   if (QUICK_NEW) {
 // New game from the title screen: accept the world, default character "Test"
-    script_keys = "n~~~" + script_keys;
+    script_keys = "n~~~~" + script_keys;   // (the last ~ skips naming the world)
     START_CHOICE.name = "Test";
     START_CHOICE.male = true;
     SCRIPT_MODE = 1;

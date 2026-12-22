@@ -291,14 +291,22 @@ bool Game::setup_new_game(const std::string &world)
  * minimap showed this one.  Give it a scratch folder and wipe it (and any
  * stale sectors left in SAVE_DIR) before play starts.
  */
-    if (worldmap->get_name().empty()) {
-// Every new world gets its own name (and so its own sector folder and save)
-      for (int tries = 0; tries < 50; tries++) {
-        worldmap->randomize_name();
-        if (!directory_exists(SAVE_DIR + "/" + worldmap->get_name()) &&
-            !file_exists(SAVE_DIR + "/saves/" + worldmap->get_name() + ".sav")) {
-          break;
+// Every new world gets its own name (and so its own sector folder and save):
+// the player's, or a random one if they skip
+    std::string wname = worldmap->get_name(), problem;   // set if renamed at worldgen
+    while (true) {
+      if (!world_name_popup(wname, problem)) {
+        for (int tries = 0; tries < 50; tries++) {
+          worldmap->randomize_name();
+          if (world_name_problem(worldmap->get_name()).empty()) break;
         }
+        break;
+      }
+      while (!wname.empty() && wname[wname.size() - 1] == ' ') wname.erase(wname.size() - 1);
+      problem = world_name_problem(wname);
+      if (problem.empty()) {
+        worldmap->set_name(wname);
+        break;
       }
     }
     SUBMAP_POOL.reset();   // nothing from an earlier game in this session

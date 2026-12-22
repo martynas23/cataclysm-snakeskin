@@ -1773,15 +1773,14 @@ void draw_save_chart(Window &w, Save_peek &pk, int px, int py, int pw, int ph)
 // games and kept worlds (save/worlds) together on the left; the highlighted
 // one's world, date and explored chart on the right.  Enter loads a save;
 // n on a save starts a new character in its world as it was left, Enter or n
-// on a kept world starts one there - straight into the start picker, and
-// that row becomes the one marked *, where New Game starts ("A new world each
-// game": a fresh one).  c makes a world, d deletes.  start_on_save: the cursor
-// starts on the first saved game (Load), else on the New Game world.  Returns
+// on a kept world starts one there - straight into the start picker.  c makes a
+// world, d deletes.  start_on_save: the cursor starts on the first saved game
+// (Load), else at the top.  Returns
 // 1 if a game was loaded, 2 to start a new game in new_world, else 0.
 int Game::worlds_menu(std::string &new_world, bool start_on_save)
 {
   struct Row { std::string name; bool save, kept; };
-  std::string cur_name = new_world;
+  std::string cur_name;
   bool start_new = false;
   std::vector<Row> rows;
   int sel = 0, top = 0;
@@ -1799,7 +1798,7 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
     if (rebuild) {
       rebuild = false;
       std::string keep_sel = !focus.empty() ? focus :
-                             (sel > 0 && sel < rows.size()) ? rows[sel].name : "";
+                             (sel < rows.size()) ? rows[sel].name : "";
       focus.clear();
       std::set<std::string> saves, kept(worldmap_names.begin(), worldmap_names.end());
       std::vector<std::string> files = files_in(SAVE_DIR + "/saves", ".sav");
@@ -1811,9 +1810,6 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
       std::set<std::string> all = saves;
       all.insert(kept.begin(), kept.end());
       rows.clear();
-      Row fresh;
-      fresh.save = fresh.kept = false;
-      rows.push_back(fresh);
       for (std::set<std::string>::iterator it = all.begin(); it != all.end(); it++) {
         Row r;
         r.name = *it;
@@ -1822,16 +1818,16 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
         rows.push_back(r);
       }
       if (!keep_sel.empty()) {
-        for (int i = 1; i < rows.size(); i++) if (rows[i].name == keep_sel) sel = i;
+        for (int i = 0; i < rows.size(); i++) if (rows[i].name == keep_sel) sel = i;
       } else if (start_on_save) {
-        for (int i = rows.size() - 1; i >= 1; i--) if (rows[i].save) sel = i;
+        for (int i = rows.size() - 1; i >= 0; i--) if (rows[i].save) sel = i;
         start_on_save = false;
-      } else if (!cur_name.empty()) {
-        for (int i = 1; i < rows.size(); i++) if (rows[i].name == cur_name) sel = i;
       }
     }
     sel = std::max(0, std::min(sel, (int)rows.size() - 1));
-    Row &r = rows[sel];
+    Row r;                            // the highlighted one (neither: the list's empty)
+    r.save = r.kept = false;
+    if (!rows.empty()) r = rows[sel];
     if (r.save && pk.name != r.name) {
       peek_save(r.name, pk);
     }
@@ -1846,21 +1842,18 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
     }
     w.clear();
     w.putstr(1, 0, c_white, c_black, "Worlds");
-    w.putstr_n(1, 1, c_dkgray, c_black, listw - 2, "* New Game starts there");
-    int nrows = ydim - 5;
+    int nrows = ydim - 4;
     if (sel < top) top = sel;
     if (sel >= top + nrows) top = sel - nrows + 1;
     for (int i = top; i < rows.size() && i < top + nrows; i++) {
       bool on = (i == sel);
-      bool star = (i == 0) ? cur_name.empty() : (rows[i].name == cur_name);
-      std::string label = (i == 0) ? "A new world each game" : rows[i].name;
-      std::string tag = (i == 0) ? "" : rows[i].save ? "voyage" : "world";
-      std::string line = std::string(star ? "* " : "  ") + label;
+      std::string tag = rows[i].save ? "voyage" : "world";
+      std::string line = rows[i].name;
       int room = listw - 3 - (int)tag.size();
       if ((int)line.size() > room) line = line.substr(0, room);
       line += std::string(room - line.size(), ' ') + tag;
-      nc_color fg = on ? c_black : star ? c_yellow : (i > 0 && !rows[i].save) ? c_ltcyan : c_ltgray;
-      w.putstr_n(1, 3 + i - top, fg, on ? c_ltgray : c_black, listw - 2, " %s", line.c_str());
+      nc_color fg = on ? c_black : !rows[i].save ? c_ltcyan : c_ltgray;
+      w.putstr_n(1, 2 + i - top, fg, on ? c_ltgray : c_black, listw - 2, " %s", line.c_str());
     }
     for (int y = 2; y < ydim - 2; y++) {
       w.putch(listw, y, c_dkgray, c_black, LINE_XOXO);
@@ -1869,10 +1862,9 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
     int map_y = 8;
     bool chart = false;
     std::string keys;
-    if (sel == 0) {
-      w.putstr_n(ix, 2, c_ltcyan, c_black, iw, "A new world each game");
-      w.putstr_n(ix, 4, c_ltgray, c_black, iw, "New Game makes a fresh world every time.");
-      keys = "Enter: choose   c: create a world   Esc: back";
+    if (rows.empty()) {
+      w.putstr_n(1, 2, c_dkgray, c_black, listw - 2, " None yet.");
+      keys = "c: create a world   Esc: back";
     } else if (r.save) {
       w.putstr_n(ix, 2, c_ltcyan, c_black, iw, "%s", r.name.c_str());
       if (!pk.error.empty()) {
@@ -1886,9 +1878,6 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
               "%% of the world), " << pk.harbors.size() << " harbor" <<
               (pk.harbors.size() == 1 ? "" : "s") << " known";
         w.putstr_n(ix, 5, c_ltgray, c_black, iw, "%s", cs.str().c_str());
-        if (r.kept) {
-          w.putstr_n(ix, 6, c_dkgray, c_black, iw, "Kept as a world: New Game can start here.");
-        }
         chart = (pk.wm != NULL);
       }
       keys = "Enter: load   n: new character in this world   d: delete   c: create a world   Esc: back";
@@ -1914,7 +1903,8 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
       }
       keys = "Enter: new game in this world   d: delete   c: create a world   Esc: back";
     }
-    w.putstr_n(1, ydim - 1, c_dkgray, c_black, xdim - 2, "Up/Down: choose   %s", keys.c_str());
+    w.putstr_n(1, ydim - 1, c_dkgray, c_black, xdim - 2, "%s%s",
+               rows.empty() ? "" : "Up/Down: choose   ", keys.c_str());
     w.refresh();
     if (chart) {
       draw_save_chart(w, pk, ix, map_y, iw + 10, ydim - 2 - map_y);
@@ -1930,14 +1920,12 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
       }
     }
     long ch = input();
+    int n = std::max(1, (int)rows.size());
     if (ch == KEY_UP || ch == 'k' || ch == '8') {
-      sel = (sel + rows.size() - 1) % rows.size();
+      sel = (sel + n - 1) % n;
     } else if (ch == KEY_DOWN || ch == 'j' || ch == '2') {
-      sel = (sel + 1) % rows.size();
+      sel = (sel + 1) % n;
     } else if (ch == KEY_ESC || ch == 'q' || ch == 'Q') {
-      done = true;
-    } else if (ch == '\n' && sel == 0) {
-      cur_name.clear();
       done = true;
     } else if ((ch == '\n' || ch == 'l') && r.save) {
       if (!pk.error.empty()) {
@@ -1960,7 +1948,7 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
         cur_name = r.name;
         start_new = done = true;
       }
-    } else if ((ch == '\n' || ch == 'n' || ch == 'N') && sel > 0 && r.kept) {
+    } else if ((ch == '\n' || ch == 'n' || ch == 'N') && r.kept) {
       cur_name = r.name;
       start_new = done = true;
     } else if (ch == 'c' || ch == 'C') {
@@ -1986,7 +1974,7 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
       delete nw;
       get_screen_dims(xdim, ydim);
       kept_name.clear();
-    } else if ((ch == 'd' || ch == 'D') && sel > 0) {
+    } else if ((ch == 'd' || ch == 'D') && !rows.empty()) {
       bool del_save = false, del_world = false;
       if (r.save && r.kept) {
         long k = popup_getkey("Delete what of %s?\n\n  a) the saved voyage\n  b) the kept "
@@ -2010,14 +1998,12 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
         rmdir(snap.c_str());
         std::remove(save_path(r.name).c_str());
         pk.name.clear();
-        if (cur_name == r.name && !r.kept) cur_name.clear();
       }
       if (del_world) {
         remove_file(SAVE_DIR + "/worlds/" + r.name + ".map");
         std::vector<std::string>::iterator it =
           std::find(worldmap_names.begin(), worldmap_names.end(), r.name);
         if (it != worldmap_names.end()) worldmap_names.erase(it);
-        if (cur_name == r.name) cur_name.clear();
         kept_name.clear();
       }
       if (del_save || del_world) rebuild = true;

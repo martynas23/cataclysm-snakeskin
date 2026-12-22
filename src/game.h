@@ -345,7 +345,7 @@ public:
   bool setup_ui();
   bool starting_menu(); // Choose from create character, load character, etc.
 /* setup_new_game() creates the Worldmap, Map, and Player objects.
- * Snakeskin: `world` names where New Game starts - a saved voyage (the new
+ * Snakeskin: `world` names where the game starts - a saved voyage (the new
  * character takes over its world as it was left: World_carry), a kept world
  * (save/worlds/<name>.map), or "" for a fresh world.
  */

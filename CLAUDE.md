@@ -1410,14 +1410,12 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 ### 6.26 Playtest fixes, 2026-12-01
 - Worlds screen (start menu `l` and `w`, `Game::worlds_menu` in savegame.cpp; replaces the old
   Load screen and Cataclysm II's cuss world screen): saved voyages (`save/saves/*.sav`) and kept
-  worlds (`save/worlds/*.map`) in one list, plus "A new world each game". A voyage shows its
+  worlds (`save/worlds/*.map`) in one list (no "new world" row or New Game marker: `n`
+  on the start menu always makes a fresh world, 2026-12-22). A voyage shows its
   explored chart (never the whole map). Enter loads a voyage; `n` on a voyage, or Enter/`n` on a
   kept world, starts a new character there at once (worlds_menu returns 2, `starting_menu` calls
-  `setup_new_game(name)`; no bounce to the start menu) and marks that row * (the New Game world,
-  named on the start menu's bottom line, a static string kept between games; cleared if its save
-  or file is gone). `c` runs `worldgen_screen(world, false)` (Enter keeps the world, no start
-  picker); `d` deletes (save, world or both). `l` opens it on the first voyage, `w` on the New
-  Game world. See "New character in an old world" below.
+  `setup_new_game(name)`; no bounce to the start menu). `c` runs `worldgen_screen(world, false)` (Enter keeps the world, no start
+  picker); `d` deletes (save, world or both). `l` opens it on the first voyage, `w` at the top. See "New character in an old world" below.
 - **New character in an old world** (2026-12-19; `setup_new_game`, game.cpp; `read_world_carry`,
   `copy_world_sectors`, `save_name_for`, savegame.cpp): from a voyage the world is taken exactly
   as that save left it, not regenerated. World state carried: the save's Worldmap + history +
@@ -1445,7 +1443,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   the caves, so a new save keeps the old one's caves. A kept world's new game is named the same
   way ("Berra (Name)"); fresh worlds have no title. Verified (scratch folder with its own
   save/, data junctioned): seed 5 Kinuvia, two stone walls + `{fall:Windcove}`, `S y`, then
-  `w j n ~ ~`: straight into "Kinuvia (Test)", walls there, map dump identical (54 people, 2
+  `w n ~ ~`: straight into "Kinuvia (Test)", walls there, map dump identical (54 people, 2
   zombies), Windcove still fallen, 3 stale tiles; the old Kinuvia still loads. A start at
   Shellhead in autumn: clock +40 days, new random name.
 - Harbors face the open sea: `Worldmap::open_sea` (sea joined to the world's edge, lazy mask,

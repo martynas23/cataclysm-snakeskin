@@ -514,7 +514,6 @@ bool Game::starting_menu()
 
   i_menu.set_data("text_motd", motd);
 
-  static std::string new_world;   // Snakeskin: where New Game starts, kept between games
   static const char* START_ITEMS[] = { "N: New Character", "L: Load Character",
                                        "W: Manage Worlds", "H: Help / Manual", "Q: Quit" };
   static const char START_KEYS[] = { 'n', 'l', 'w', 'h', 'q' };
@@ -530,19 +529,6 @@ bool Game::starting_menu()
     }
     i_menu.draw(&w_menu);
     w_menu.refresh();
-    if (!new_world.empty() && !save_exists(new_world) &&
-        std::find(worldmap_names.begin(), worldmap_names.end(), new_world) ==
-        worldmap_names.end()) {
-      new_world.clear();                // deleted, or a voyage that ended in death
-    }
-    if (!new_world.empty()) {
-      int xd, yd;                       // Snakeskin: which world New Game uses
-      get_screen_dims(xd, yd);
-      Window note(0, yd - 1, xd, 1);
-      note.putstr_n(1, 0, c_ltgray, c_black, xd - 2, "New Game world: %s",
-                    new_world.c_str());
-      note.refresh();
-    }
     {                         // Snakeskin: the highlighted choice (up/down, Enter)
       Window bar(1, 12 + start_sel * 2, 20, 1);
       bar.putstr_raw(0, 0, c_black, c_ltgray, std::string(" ") + START_ITEMS[start_sel] +
@@ -563,12 +549,13 @@ bool Game::starting_menu()
     }
 
     if (ch == 'n' || ch == 'N') {
-      if (setup_new_game(new_world)) {
+      if (setup_new_game("")) {             // always a fresh world
         return true;
       }
 
     } else if (ch == 'l' || ch == 'L' || ch == 'w' || ch == 'W') {
 // Snakeskin: load a saved game, or start a new one in a world - one screen
+      std::string new_world;
       int r = worlds_menu(new_world, ch == 'l' || ch == 'L');
       if (r == 1 || (r == 2 && setup_new_game(new_world))) {
         return true;

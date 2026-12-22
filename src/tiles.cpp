@@ -1500,11 +1500,10 @@ void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
   }
 }
 
-// Snakeskin: a boat built from the tileset's vehicle sprites, tile by tile,
-// the way CDDA draws vehicles: deck planking (wood, tarred, plate, armour, or
-// painted), a pointed bow on the front row, a rail round the edge, and each
-// fitted part on its own tile.  At a diagonal heading the tiles stay square
-// and step, as CDDA's vehicles do.  (dcx, dcy): pixel centre of the deck
+// Snakeskin: a boat, one planked hull with a pointed bow and a gunwale, the same
+// shape at every heading (her tiles lie further apart on a diagonal, so she's
+// drawn that much bigger all round there), and each fitted part, a tileset
+// vehicle sprite, on its own tile.  (dcx, dcy): pixel centre of the deck
 // tile.  style: 0 yours, 1 raider, 2 patrol (a single tile, no deck), 3 a ship
 // about her business (full hull, wood deck, rails in her owners' paint).
 void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
@@ -1522,16 +1521,9 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
   } else {
     off.push_back(Point(0, 0));
   }
-  std::set<long long> in;
-  for (int i = 0; i < off.size(); i++) in.insert((long long)off[i].x * 1000 + off[i].y);
   bool cardinal = (hx == 0 || hy == 0);
-  int maxu = -999;
-  for (int i = 0; i < off.size(); i++) {
-    maxu = std::max(maxu, off[i].x * hx + off[i].y * hy);
-  }
-  int dir = (hx > 0) ? 0 : (hy > 0) ? 1 : (hx < 0) ? 2 : 3;   // E S W N
 // Planking and its colour
-  const char* base = "vp_frame_wood_cover";
+  bool wood = true;                          // else painted or plated: no brown in it
   int tr = 100, tg = 100, tb = 100;
   Hull_paint hp = paint_for(style == 1 ? HULL_RAIDER : style == 2 ? HULL_PATROL :
                             HULL_PLAYER, plating, paint);
@@ -1540,40 +1532,23 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
     hp.er = 44; hp.eg = 32; hp.eb = 20;
   }
   if (style == 1) { tr = 62; tg = 52; tb = 48; }
-  else if (style == 2) { base = "vp_trunk_floor"; tr = 96; tg = 100; tb = 106; }
+  else if (style == 2) { wood = false; tr = 96; tg = 100; tb = 106; }
   else if (ambient) { tr = 104; tg = 98; tb = 92; }      // weathered wood
   else if (paint > 0) {
-    base = "vp_trunk_floor";
+    wood = false;
     tr = std::max(20, std::min(200, hp.r * 100 / 150));
     tg = std::max(20, std::min(200, hp.g * 100 / 150));
     tb = std::max(20, std::min(200, hp.b * 100 / 150));
   } else if (plating == 1) { tr = 60; tg = 52; tb = 48; }
-  else if (plating == 2) { base = "vp_trunk_floor"; tr = 66; tg = 88; tb = 120; }
-  else if (plating >= 3) { base = "vp_trunk_floor"; }
-  std::map<std::string, Tile_ref>::iterator bi = TS.ids.find(base);
-  int base_idx = (bi == TS.ids.end()) ? -1 :
-                 (bi->second.fg >= 0 ? bi->second.fg : bi->second.bg);
-  float px_ = -hy, py_ = hx;                 // across the deck (unnormalised)
-  float plen = std::sqrt(px_ * px_ + py_ * py_);
-  float centre_v = (beam == 2) ? 0.5f : 0.0f;
-// Snakeskin: at a diagonal heading a hull of square tiles reads as a staircase
-// of crates; she's drawn as one long planked shape instead (proc)
-  bool proc = !cardinal && cls != BOAT_RAFT;
-// Shadow
-  for (int i = 0; i < off.size() && !proc; i++) {
-    int x0 = (int)(dcx - T / 2.0f) + off[i].x * T + 3;
-    int y0 = (int)(dcy - T / 2.0f) + off[i].y * T + 3;
-    for (int y = y0; y < y0 + T; y++) {
-      for (int x = x0; x < x0 + T; x++) cv.darken(x, y, 70);
-    }
-  }
+  else if (plating == 2) { wood = false; tr = 66; tg = 88; tb = 120; }
+  else if (plating >= 3) { wood = false; }
   if (cls == BOAT_RAFT) {
 // A raft: logs lying fore and aft, rope lashings across, square ends
     float hl = std::sqrt((float)(hx * hx + hy * hy));
     float ux = hx / hl, uy = hy / hl, vx = -uy, vy = ux;
     float s = T / 24.0f;
     float half_len = (BOAT_CLASSES[cls].length / 2) * T * hl + T * 0.46f;
-    float half_w = T * 0.46f, lw = T / 4.0f;
+    float half_w = T * (cardinal ? 0.46f : 0.59f), lw = half_w / 2;
     int r = (int)(half_len + half_w) + 2;
     for (int y = (int)dcy - r; y <= (int)dcy + r; y++) {
       for (int x = (int)dcx - r; x <= (int)dcx + r; x++) {
@@ -1599,7 +1574,7 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
         cv.blend(x, y, col, 255);
       }
     }
-  } else if (proc) {
+  } else {
     float hl = std::sqrt((float)(hx * hx + hy * hy));
     float ux = hx / hl, uy = hy / hl, vx = -uy, vy = ux;
     float amin = 1e9f, amax = -1e9f, bmin = 1e9f, bmax = -1e9f;
@@ -1608,10 +1583,12 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
       amin = std::min(amin, a); amax = std::max(amax, a);
       bmin = std::min(bmin, b); bmax = std::max(bmax, b);
     }
-    float stern = amin - T * 0.62f, bowbase = amax + T * 0.05f, tip = amax + T * 0.95f;
-    float bc = (bmin + bmax) / 2, hw = (bmax - bmin) / 2 + T * 0.48f;
-    int br = std::min(255, 150 * tr / 100), bg = std::min(255, 108 * tg / 100),
-        bb = std::min(255, 64 * tb / 100);
+    float big = cardinal ? 1.0f : 1.27f;
+    float stern = amin - T * 0.5f * big, tip = amax + T * 0.5f * big;
+    float bowbase = tip - T * 1.05f * big;
+    float bc = (bmin + bmax) / 2, hw = (bmax - bmin) / 2 + T * 0.49f * big;
+    int br = std::min(255, 150 * tr / 100), bg = std::min(255, (wood ? 108 : 150) * tg / 100),
+        bb = std::min(255, (wood ? 64 : 150) * tb / 100);
     int rw = std::max(2, T / 9);
     int rad = (int)(std::max(fabsf(stern), fabsf(tip)) + hw) + 6;
     for (int pass = 0; pass < 2; pass++) {            // 0 shadow, 1 hull
@@ -1622,7 +1599,10 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
           float a = rx * ux + ry * uy, b = rx * vx + ry * vy - bc;
           if (a < stern || a > tip) continue;
           float half = hw;
-          if (a > bowbase) half = hw * (tip - a) / (tip - bowbase);   // the bow comes to a point
+          if (a > bowbase) {                       // the bow curves in to a point
+            float f = (a - bowbase) / (tip - bowbase);
+            half = hw * (1 - f * f);
+          }
           if (fabsf(b) > half) continue;
           if (pass == 0) { cv.darken(x, y, 70); continue; }
           float e = std::min(half - fabsf(b), a - stern);
@@ -1633,7 +1613,7 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
           } else if (e < rw * 1.4f) {
             col = rgb(hp.rr, hp.rg, hp.rb);                 // gunwale
           } else {
-            float pw_ = T / 4.0f;                           // planks fore and aft
+            float pw_ = T * big / 4.0f;                           // planks fore and aft
             float pa = (b + hw) / pw_;
             int pk = (int)floor(pa);
             float f = pa - pk;
@@ -1651,67 +1631,7 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
         }
       }
     }
-  } else {
-// Deck tiles
-  for (int i = 0; i < off.size(); i++) {
-    int x0 = (int)(dcx - T / 2.0f) + off[i].x * T;
-    int y0 = (int)(dcy - T / 2.0f) + off[i].y * T;
-    if (!cv.visible(x0 + T / 2, y0 + T / 2)) continue;
-    int taper = 0, k2 = 0;
-    int u = off[i].x * hx + off[i].y * hy;
-    if (cardinal && u == maxu) {
-// The tile's offset from the centreline, along the screen axis the taper
-// cuts across (y for east/west, x for north/south), in half tiles
-      taper = 1;
-      float cx = centre_v * px_ / plen, cy = centre_v * py_ / plen;
-      float k = (dir == 0 || dir == 2) ? off[i].y - cy : off[i].x - cx;
-      k2 = (int)floor(k * 2 + 0.5f);
-    }
-    tiles_style(tr, tg, tb, taper, dir, k2, beam);
-    if (base_idx >= 0) {
-      tiles_blit(SHEET_TILES, base_idx, TS.tw, TS.th, x0, y0, T, T, 0);
-    }
-    tiles_unstyle();
-// The rail along open edges (not on the shaped bow; not at a diagonal,
-// where the hull's tiles meet only at their corners - those are filled below)
-    if (taper || !cardinal) continue;
-    int rail = std::max(1, T / 12);
-    const int nx[4] = { 0, 1, 0, -1 }, ny[4] = { -1, 0, 1, 0 };
-    for (int d = 0; d < 4; d++) {
-      if (in.count((long long)(off[i].x + nx[d]) * 1000 + off[i].y + ny[d])) continue;
-      for (int k = 0; k < T; k++) {
-        for (int w = 0; w < rail * 2; w++) {
-          int x = (d == 1) ? x0 + T - 1 - w : (d == 3) ? x0 + w : x0 + k;
-          int y = (d == 2) ? y0 + T - 1 - w : (d == 0) ? y0 + w : y0 + k;
-          unsigned int col = (w < rail) ? rgb(hp.er, hp.eg, hp.eb) :
-                                          rgb(hp.rr, hp.rg, hp.rb);
-          cv.blend(x, y, col, 255);
-        }
-      }
-    }
   }
-// At a diagonal heading, fill the corners where hull tiles meet, so she reads
-// as one hull and not a row of crates
-  if (!cardinal) {
-    unsigned int plank = rgb(std::min(255, 150 * tr / 100), std::min(255, 108 * tg / 100),
-                             std::min(255, 64 * tb / 100));
-    int dirs[2][2] = { { hx, hy }, { -hy, hx } };
-    for (int i = 0; i < off.size(); i++) {
-      for (int d = 0; d < 2; d++) {
-        long long key = (long long)(off[i].x + dirs[d][0]) * 1000 + off[i].y + dirs[d][1];
-        if (!in.count(key)) continue;
-        float cx = dcx + (off[i].x + dirs[d][0] / 2.0f) * T;
-        float cy = dcy + (off[i].y + dirs[d][1] / 2.0f) * T;
-        int h2 = T / 3;
-        for (int y = (int)cy - h2; y < (int)cy + h2; y++) {
-          for (int x = (int)cx - h2; x < (int)cx + h2; x++) {
-            if (abs(x - (int)cx) + abs(y - (int)cy) <= h2) cv.blend(x, y, plank, 255);
-          }
-        }
-      }
-    }
-  }
-  }   // not a raft
 // Fittings on their own tiles
   if (deck && style == 0) {
     std::vector<Point> slots = deck_slots(cls);
@@ -2526,6 +2446,11 @@ void Game::draw_tiles_view()
 
   int range = player->sight_range(get_light_level());
   int z = player->pos.z;
+// Snakeskin: weather stays out of doors - which squares have a roof over them,
+// worked out as they're asked for
+  std::vector<char> roofs;
+  bool roof_me = under_roof(player->pos, roofs);
+  int room_range = roof_me ? player->sight_range(light_no_weather()) : range;
   int x0 = player->pos.x - cols / 2, y0 = player->pos.y - rows / 2;
   if (SCRIPT_VIEW.x >= 0) {             // scripted runs: look somewhere else
     Tripoint v = to_local(SCRIPT_VIEW);
@@ -2561,7 +2486,12 @@ void Game::draw_tiles_view()
       int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
       bool visible = SCRIPT_SEE_ALL ||
                      map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
-                                 range, SENSE_SIGHT);
+                                 range, SENSE_SIGHT) ||
+                     (room_range > range &&
+                      rl_dist(player->pos, Tripoint(tx, ty, z)) <= room_range &&
+                      under_roof(Tripoint(tx, ty, z), roofs) &&
+                      map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
+                                  room_range, SENSE_SIGHT));
       Tripoint abs_pos = to_absolute(Tripoint(tx, ty, z));
       TILE_AT = Point(abs_pos.x, abs_pos.y);
       Tile* t = map->get_tile(tx, ty, z);
@@ -2810,9 +2740,43 @@ void Game::draw_tiles_view()
     if (lp.z != z) continue;
     float cxp = ox + (lp.x - x0 + 0.5f) * TW_DRAW, cyp = oy + (lp.y - y0 + 0.5f) * TH_DRAW;
     int paint = si.owned ? si.stored.paint : (si.kind == SHIP_BANDIT) ? 7 : ship_paint(si.faction);
-    draw_vessel(cv, cxp, cyp, si.hx, si.hy, si.cls, 0, paint, NULL, 3);
     float ux = si.hx, uy = si.hy;
     normalize(ux, uy);
+    bool swamped = ship_swamped(si);
+    std::vector<unsigned int> sea;             // the water before she's drawn on it
+    int hr = (BOAT_CLASSES[si.cls].length + 2) * TW_DRAW;
+    int bx0 = std::max(0, (int)cxp - hr), by0 = std::max(0, (int)cyp - hr);
+    int bx1 = std::min(cv.clip_w, (int)cxp + hr), by1 = std::min(cv.clip_h, (int)cyp + hr);
+    if (swamped && bx0 < bx1) {
+      for (int y = by0; y < by1; y++) {
+        sea.insert(sea.end(), cv.px + y * cv.w + bx0, cv.px + y * cv.w + bx1);
+      }
+    }
+    draw_vessel(cv, cxp, cyp, si.hx, si.hy, si.cls, 0, paint, NULL, 3);
+// Heeled over and going down by the stern: the sea comes back over that side
+// of her, with a line of foam where it laps the deck
+    if (!sea.empty()) {
+      float hl = BOAT_CLASSES[si.cls].length * TW_DRAW * 0.5f;
+      float hb = boat_beam(si.cls) * TW_DRAW * 0.5f;
+      float mid = (boat_beam(si.cls) == 2) ? 0.5f * TW_DRAW : 0;
+      for (int y = by0; y < by1; y++) {
+        for (int x = bx0; x < bx1; x++) {
+          unsigned int under = sea[(y - by0) * (bx1 - bx0) + x - bx0];
+          unsigned int &d = cv.px[y * cv.w + x];
+          if (d == under) continue;            // no hull here
+          float rx = x + 0.5f - cxp, ry = y + 0.5f - cyp;
+          float along = (rx * ux + ry * uy) / hl, across = (-rx * uy + ry * ux - mid) / hb;
+          float lap = 0.06f * sinf(along * 14 + turn * 0.5f);
+          float deep = across * 0.6f - along * 0.8f + lap;
+          if (deep < 0) continue;
+          int a = std::min(235, 120 + (int)(deep * 170));
+          int r = (d >> 16) & 255, g = (d >> 8) & 255, b = d & 255;
+          int ur = (under >> 16) & 255, ug = (under >> 8) & 255, ub = under & 255;
+          if (deep < 0.09f) { ur = 214; ug = 228; ub = 234; a = 170; }
+          d = rgb(r + (ur - r) * a / 256, g + (ug - g) * a / 256, b + (ub - b) * a / 256);
+        }
+      }
+    }
     if (!si.derelict) {
       Hull_paint fp = paint_for(HULL_PLAYER, 0, paint);
       float back = (BOAT_CLASSES[si.cls].length / 2) * TW_DRAW;
@@ -2940,6 +2904,17 @@ void Game::draw_tiles_view()
       case WEATHER_BLIZZARD: dim = 220; break;
     }
     bool flash = (wn == WEATHER_THUNDER && hash3(turn, 3, 11) % 37 == 0);
+    std::vector<char> dry(cols * rows, 0);         // squares the weather can't reach
+    for (int cx = 0; cx < cols; cx++) {
+      for (int cy = 0; cy < rows; cy++) {
+        dry[cx * rows + cy] = seen[cx * rows + cy] &&
+                              under_roof(Tripoint(x0 + cx, y0 + cy, z), roofs);
+      }
+    }
+    auto is_dry = [&](int x, int y) {
+      int cx = (x - ox) / TW_DRAW, cy = (y - oy) / TH_DRAW;
+      return x >= ox && y >= oy && cx < cols && cy < rows && dry[cx * rows + cy];
+    };
     int pcx = ox + (player->pos.x - x0) * TW_DRAW + TW_DRAW / 2;
     int pcy = oy + (player->pos.y - y0) * TH_DRAW + TH_DRAW / 2;
     if (dim < 256 || wn == WEATHER_FOG || wn == WEATHER_BLIZZARD || flash) {
@@ -2954,7 +2929,8 @@ void Game::draw_tiles_view()
           int scx = (x - ox) / TW_DRAW, scy = (y - oy) / TH_DRAW;
           bool in_sight = x >= ox && y >= oy && scx < cols && scy < rows &&
                           seen[scx * rows + scy];
-          if ((wn == WEATHER_FOG || wn == WEATHER_BLIZZARD) && in_sight) {
+          if ((wn == WEATHER_FOG || wn == WEATHER_BLIZZARD) && in_sight &&
+              !(roof_me && dry[scx * rows + scy])) {   // none inside the room you're in
             float d = sqrtf((float)((x - pcx) * (x - pcx) + (y - pcy) * (y - pcy))) /
                       TW_DRAW;
             int a = std::min(230, (int)(d * (wn == WEATHER_FOG ? 38 : 30)));
@@ -2983,21 +2959,22 @@ void Game::draw_tiles_view()
       int x = h % pw, y = (h >> 11) % ph;
       int cx = (x - ox) / TW_DRAW, cy = (y - oy) / TH_DRAW;
       if (cx < 0 || cy < 0 || cx >= cols || cy >= rows || !seen[cx * rows + cy]) continue;
-      if (map->has_flag(TF_INDOORS, Tripoint(x0 + cx, y0 + cy, z))) continue;
+      if (dry[cx * rows + cy]) continue;
       if (snow) {
         int s = (wn == WEATHER_BLIZZARD && (h >> 28) % 2) ? 3 : 2;
         for (int dx = 0; dx < s; dx++) {              // a faint shadow, so flakes
-          cv.blend(x + dx + 1, y + s, 0x404858, 120);  // show against the snow
+          if (!is_dry(x + dx + 1, y + s)) cv.blend(x + dx + 1, y + s, 0x404858, 120);  // show against the snow
         }
         for (int dy = 0; dy < s; dy++) {
           for (int dx = 0; dx < s; dx++) {
-            cv.blend(x + dx - (wn == WEATHER_BLIZZARD ? dy * 2 : 0), y + dy, 0xF2F6FF, 210);
+            int fx = x + dx - (wn == WEATHER_BLIZZARD ? dy * 2 : 0);
+            if (!is_dry(fx, y + dy)) cv.blend(fx, y + dy, 0xF2F6FF, 210);
           }
         }
       } else {
         int len = 5 + (h >> 24) % 5;
         for (int k = 0; k < len; k++) {
-          cv.blend(x - k / 3, y + k, 0xB4C4DC, 110);
+          if (!is_dry(x - k / 3, y + k)) cv.blend(x - k / 3, y + k, 0xB4C4DC, 110);
         }
       }
     }

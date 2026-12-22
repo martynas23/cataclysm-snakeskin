@@ -1044,7 +1044,8 @@ bool Entity::can_sense(Entity* entity)
     return true;
   }
 // Snakeskin: the player sees as far as the light (and fog) allows
-  int sight = is_player() ? sight_range(GAME.get_light_level()) : 15;
+  int sight = is_you() ? GAME.sight_to(entity->pos) :
+              is_player() ? sight_range(GAME.get_light_level()) : 15;
   if (has_sense(SENSE_SIGHT) &&
       GAME.map->senses(pos, entity->pos, sight, SENSE_SIGHT)) {
     return true;
@@ -1071,7 +1072,7 @@ bool Entity::can_see(Map* map, int x, int y, int z)
   if (!map || !has_sense(SENSE_SIGHT)) {
     return false;
   }
-  int range = sight_range( GAME.get_light_level() );
+  int range = is_you() ? GAME.sight_to(Tripoint(x, y, z)) : sight_range(GAME.get_light_level());
   return map->senses(pos.x, pos.y, pos.z, x, y, z, range, SENSE_SIGHT);
 }
 

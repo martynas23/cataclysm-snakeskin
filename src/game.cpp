@@ -3186,11 +3186,9 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
   };
   int minx, miny, maxx, maxy;
   if (range == -1) {  // Range defaults to -1, "no limit"
-    range = get_light_level();
+    range = 9999;
   }
-  if (range > get_light_level()) {
-    range = get_light_level();
-  }
+  range = std::min(range, under_roof(player->pos) ? light_no_weather() : get_light_level());
   minx = startx - range;
   miny = starty - range;
   maxx = startx + range;
@@ -3474,7 +3472,7 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
   std::vector<std::string> ret;
   std::string where = "<c=dkgray>[" + compass(pos.x - player->pos.x,
                                               pos.y - player->pos.y) + "]<c=/> ";
-  if (!map->senses(player->pos, pos, range, SENSE_SIGHT)) {
+  if (!map->senses(player->pos, pos, sight_to(pos), SENSE_SIGHT)) {
     ret.push_back(where + "<c=dkgray>You can't see there.<c=/>");
     return ret;
   }
@@ -3652,7 +3650,7 @@ void Game::look_around(bool examine, bool talk)
     std::string keys = "<c=dkgray>move: cursor  Tab: next creature  ";
     Entity* under = entities.entity_at(cur);
     bool can_talk = (under && is_islander(under) &&
-                     map->senses(player->pos, cur, range, SENSE_SIGHT));
+                     map->senses(player->pos, cur, sight_to(cur), SENSE_SIGHT));
     if (can_talk) {
       keys += "<c=yellow>t<c=dkgray>: talk  ";
     }
@@ -3815,12 +3813,106 @@ int Game::ambient_light()
   return time.get_light_level();
 }
 
+int Game::light_no_weather()
+{
+  return std::max(ambient_light(), temp_light_level);
+}
+
+// Walls, doors and windows: what shuts a room in
+static bool room_edge(const std::string &n)
+{
+  if (n.find("short") != std::string::npos || n.find("half") != std::string::npos) return false;
+  return n.find("wall") != std::string::npos || n.find("door") != std::string::npos ||
+         n.find("window") != std::string::npos;
+}
+
+// Snakeskin: is this square out of the weather?  Most floors say so themselves
+// (indoors).  Concrete and dirt lie outside as well as in, so those count when
+// walls close them in; walls, doors, counters and stairs go with the floor
+// beside them.  known: 0 not worked out, 1 open, 2 roofed (whole local map).
+bool Game::under_roof(Tripoint p, std::vector<char> &known)
+{
+  const int N = MAP_SIZE * SUBMAP_SIZE;
+  if (p.z < 0) return true;
+  if (!map || p.x < 0 || p.y < 0 || p.x >= N || p.y >= N) return false;
+  if (known.size() != (size_t)(N * N)) known.assign(N * N, 0);
+  char &mine = known[p.x * N + p.y];
+  if (mine) return mine == 2;
+  Tile* t = map->get_tile(p);
+  if (!t || !t->terrain) return false;
+  if (t->terrain->has_flag(TF_INDOORS)) { mine = 2; return true; }
+  if (t->terrain->has_flag(TF_WATER) || t->terrain->has_flag(TF_OPEN_SPACE)) {
+    mine = 1;
+    return false;
+  }
+  if (room_edge(t->terrain->name) || !t->terrain->has_flag(TF_FLOOR)) {
+    mine = 1;                                    // (stops two of these asking each other)
+    bool roof = false;
+    for (int dx = -1; dx <= 1 && !roof; dx++) {
+      for (int dy = -1; dy <= 1 && !roof; dy++) {
+        Tile* n = map->get_tile(p.x + dx, p.y + dy, p.z);
+        if ((!dx && !dy) || !n || !n->terrain || room_edge(n->terrain->name) ||
+            (!n->terrain->has_flag(TF_FLOOR) && !room_edge(t->terrain->name))) continue;
+        roof = under_roof(Tripoint(p.x + dx, p.y + dy, p.z), known);
+      }
+    }
+    known[p.x * N + p.y] = roof ? 2 : 1;
+    return roof;
+  }
+// A bare floor: spread out to the walls; grass, water or too much room is outside
+  const int ROOM_MAX = 150;
+  std::vector<Point> room(1, Point(p.x, p.y));
+  std::set<int> in;
+  in.insert(p.x * N + p.y);
+  bool open = false;
+  for (size_t i = 0; i < room.size() && !open; i++) {
+    const int ddx[4] = { 0, 1, 0, -1 }, ddy[4] = { -1, 0, 1, 0 };
+    for (int d = 0; d < 4 && !open; d++) {
+      int x = room[i].x + ddx[d], y = room[i].y + ddy[d];
+      Tile* n = map->get_tile(x, y, p.z);
+      if (x < 0 || y < 0 || x >= N || y >= N || !n || !n->terrain) { open = true; break; }
+      const std::string &nn = n->terrain->name;
+      if (n->terrain->has_flag(TF_INDOORS) || room_edge(nn) || in.count(x * N + y)) continue;
+      if (n->terrain->has_flag(TF_WATER) || n->terrain->has_flag(TF_OPEN_SPACE) ||
+          nn.find("grass") != std::string::npos || room.size() >= ROOM_MAX ||
+          (n->terrain->has_flag(TF_FLOOR) && known[x * N + y] == 1)) {
+        open = true;
+        break;
+      }
+      in.insert(x * N + y);
+      room.push_back(Point(x, y));
+    }
+  }
+  for (size_t i = 0; i < room.size(); i++) {
+    char &k = known[room[i].x * N + room[i].y];
+    if (k == 0) k = open ? 1 : 2;
+  }
+  return !open;
+}
+
+bool Game::under_roof(Tripoint p)
+{
+  Tile* t = (map && p.z >= 0) ? map->get_tile(p) : NULL;
+  if (p.z < 0 || (t && t->terrain && t->terrain->has_flag(TF_INDOORS))) return true;
+  if (!t || !t->terrain || t->terrain->has_flag(TF_WATER)) return false;
+  std::vector<char> known;
+  return under_roof(p, known);
+}
+
+// Fog, rain and snow close the view in outdoors, not across a room
+int Game::sight_to(Tripoint target)
+{
+  int near_ = player->sight_range(get_light_level());
+  if (rl_dist(player->pos, target) <= near_) return near_;
+  int clear_ = player->sight_range(light_no_weather());
+  if (clear_ <= near_ || rl_dist(player->pos, target) > clear_ ||
+      !under_roof(player->pos) || !under_roof(target)) return near_;
+  return clear_;
+}
+
 int Game::get_light_level()
 {
-  int ret = ambient_light();
-  if (temp_light_level > ret) {
-    ret = temp_light_level;
-  }
+  int ret = light_no_weather();
   if (player && player->pos.z < 0) {
     return ret;                 // no weather down here
   }
@@ -4426,7 +4518,7 @@ void Game::arson_burned(Tripoint local)
 
 int Game::rain_on_fire(Tripoint local)
 {
-  if (map->has_flag(TF_INDOORS, local)) return 0;
+  if (under_roof(local)) return 0;
   switch (weather_now()) {
     case WEATHER_DRIZZLE:  return 2;
     case WEATHER_RAIN:     return 6;
@@ -4647,7 +4739,7 @@ void Game::list_around()
     for (int dy = -range; dy <= range; dy++) {
       Tripoint t(player->pos.x + dx, player->pos.y + dy, player->pos.z);
       if (map->item_count(t) == 0) continue;
-      if (!map->senses(player->pos, t, range, SENSE_SIGHT)) continue;
+      if (!map->senses(player->pos, t, sight_to(t), SENSE_SIGHT)) continue;
       std::vector<Item>* its = map->items_at(t);
       for (int i = 0; its && i < its->size(); i++) {
         Seen s;

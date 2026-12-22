@@ -1608,7 +1608,7 @@ Photo Game::render_photo(float yaw, int pitch)
   float dusk = clampf(1.0f - fabs(dl - 0.45f) / 0.3f, 0, 1);
   if (time.get_hour() < 12) dusk *= 0.6f;
   Tile* here = map->get_tile(player->pos);
-  bool inside = here && here->terrain && here->terrain->has_flag(TF_INDOORS);
+  bool inside = under_roof(player->pos);
   bool flash = night;
 // Snakeskin: below ground there's no sky, no weather and no daylight - the flash
 // lights what's near and rock or earth hangs overhead
@@ -1955,7 +1955,7 @@ Photo Game::render_photo(float yaw, int pitch)
       bool own_hull = aboard && boat.exists && boat_occupies(tp);
       int ship = ship_covering(tp);
       if (!own_hull && (ship >= 0 && ship != on_ship) && tl.kind == T_FLOOR) {
-        tl.kind = T_WALL; tl.h = 0.45f; tl.rgb = 0x854F0B; tl.stops = false;
+        tl.kind = T_WALL; tl.h = ship_swamped(ships[ship]) ? 0.22f : 0.45f; tl.rgb = 0x854F0B; tl.stops = false;
       } else if (!aboard && boat.exists && boat_occupies(tp) && tl.kind == T_FLOOR) {
         tl.kind = T_WALL; tl.h = 0.45f; tl.rgb = 0xBA7517; tl.stops = false;
       }

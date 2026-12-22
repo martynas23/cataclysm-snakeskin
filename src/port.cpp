@@ -402,8 +402,7 @@ void Game::port_menu(int s)
           line += " (" + num(c.lost) + " lost)";
         }
         if (c.to == s && c.crates > 0) {
-          line += "  - deliver here!";
-          col = c_ltgreen;
+          col = c_ltgreen;                       // Enter delivers it
         } else if (c.thief) {
           line += "  - overdue, now stolen";
           col = c_ltred;
@@ -415,7 +414,8 @@ void Game::port_menu(int s)
         } else {
           line += ", due in " + turns_text(c.deadline - time.get_turn());
         }
-        if (i < 9) pick.add(3, y, std::min(90, (int)line.size()), '1' + i, line);
+        long key = (c.to == s && c.crates > 0) ? 'd' : '1' + i;
+        if (i < 9 || key == 'd') pick.add(3, y, std::min(90, (int)line.size()), key, line);
         put(w, 3, y++, col, line);
       }
     }
@@ -467,6 +467,10 @@ void Game::port_menu(int s)
     long ch = pick.key(input());
     if (ch == 0) continue;
     note = "";
+    if (ch >= '1' && ch <= '9' && ch - '1' < (int)contracts.size()) {
+      Contract &c = contracts[ch - '1'];         // meant for here: hand it over
+      if (c.faction >= 0 && c.to == s && c.crates > 0 && !c.thief) ch = 'd';
+    }
     if (ch == KEY_ESC || ch == 'q') {
       return;
     }
@@ -659,12 +663,6 @@ void Game::port_menu(int s)
       Contract c = contracts[i];
       if (c.crates == 0) {
         note = "There's nothing left of that load to sell.";
-        note_col = c_yellow;
-        continue;
-      }
-      if (c.faction >= 0 && c.to == s && !c.thief) {
-        note = "That cargo is meant for here - press d to deliver it and "
-               "get paid.";
         note_col = c_yellow;
         continue;
       }

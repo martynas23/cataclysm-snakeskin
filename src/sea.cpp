@@ -8,6 +8,7 @@
 #include "monster.h"
 #include <sstream>
 #include <algorithm>
+#include <cmath>
 
 /* Snakeskin: dangers at sea - all of them happen on the map.
  *
@@ -248,62 +249,18 @@ void Game::sea_encounter()
   }
 
   if ((roll -= w_castaway) <= 0) {
-    Tripoint p = find_sea_spot(5, 9);
-    Furniture_type* raft = FURNITURE_TYPES.lookup_name("castaway raft");
-    if (p.x != -1 && raft) {
-      Furniture f;
-      f.set_type(raft);
-      f.set_uid(get_furniture_uid());
-      map->add_furniture(f, p);
-      if (player_sees(p)) {
-        add_msg("<c=ltcyan>Someone's waving from a raft lashed out of doors and "
-                "barrels. A castaway!<c=/>");
-      } else {
-        add_msg("<c=ltcyan>Somewhere %s, someone is shouting for help.<c=/>",
-                toward(p).c_str());
-      }
+    if (drift_in(DRIFT_RAFT)) {
+      add_msg("<c=ltcyan>Somewhere %s, someone is shouting for help.<c=/>",
+              toward(to_local(drifters.back().pos)).c_str());
     }
     return;
   }
   if ((roll -= w_bottle) <= 0) {
-    Tripoint p = find_sea_spot(3, 7);
-    Furniture_type* bottle = FURNITURE_TYPES.lookup_name("message bottle");
-    if (p.x != -1 && bottle) {
-      Furniture f;
-      f.set_type(bottle);
-      f.set_uid(get_furniture_uid());
-      map->add_furniture(f, p);
-      if (player_sees(p)) {
-        add_msg("Something glints on the swell - a corked bottle with paper "
-                "inside.");
-      }
-    }
+    drift_in(DRIFT_BOTTLE);
     return;
   }
   if ((roll -= w_derelict) <= 0) {
-    Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
-    Tripoint c = find_sea_spot(6, 9);
-    if (c.x == -1 || !crate) return;
-    int made = 0, want = rng(1, 2);      // Snakeskin: was 2-4
-    for (int i = 0; i < 12 && made < want; i++) {
-      Tripoint p(c.x + rng(-2, 2), c.y + rng(-2, 2), c.z);
-      if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) ||
-          entities.entity_at(p) || boat_occupies(p)) continue;
-      Furniture f;
-      f.set_type(crate);
-      f.set_uid(get_furniture_uid());
-      map->add_furniture(f, p);
-      made++;
-    }
-    bool dead = one_in(2);
-    if (dead) {
-      for (int i = 0; i < rng(1, 2); i++) spawn_sea_monster("drowned", 6, 9);
-    }
-    if (player_sees(c)) {
-      add_msg("<c=yellow>A fishing boat wallows on her side, half sunk, her "
-              "cargo spilled across the water.%s<c=/>",
-              dead ? " Her crew are still aboard - and still moving." : "");
-    }
+    drift_in(DRIFT_WRECK);
     return;
   }
   if ((roll -= w_shoal) <= 0) {
@@ -392,17 +349,153 @@ void Game::sea_encounter()
     return;
   }
 
-  Tripoint p = find_sea_spot(4, 8);
-  Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
-  if (p.x != -1 && crate) {
-    Furniture f;
-    f.set_type(crate);
-    f.set_uid(get_furniture_uid());
-    map->add_furniture(f, p);
-    if (player_sees(p)) {
-      add_msg("Wreckage drifts past - and something square bobs among it. A "
-              "sealed crate!");
+  drift_in(DRIFT_CRATE);
+}
+
+// ---------------------------------------------------------------------------
+// Things adrift: they're out there before you see them.  Each is put down past
+// the edge of the view, somewhere ahead of the bow, and you hear of it only
+// when it comes into sight.
+
+// Open water off the view and roughly ahead, with `clear` tiles free all round
+Tripoint Game::find_drift_spot(int clear)
+{
+  const int N = MAP_SIZE * SUBMAP_SIZE;
+  int cols, rows;
+  view_cells(cols, rows);
+  int hx = cols / 2 + 1, hy = rows / 2 + 1;
+  float bl = std::sqrt((float)(boat.headx * boat.headx + boat.heady * boat.heady));
+  for (int tries = 0; tries < 600; tries++) {
+    int dx = rng(-(hx + 14), hx + 14), dy = rng(-(hy + 14), hy + 14);
+    if (std::max(abs(dx) - hx, abs(dy) - hy) < clear + 2) continue;   // on screen
+    float dl = std::sqrt((float)(dx * dx + dy * dy));
+    if (tries < 400 && bl > 0 &&
+        (dx * boat.headx + dy * boat.heady) / (dl * bl) < 0.85f) continue;
+    Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+    if (p.x < 12 || p.y < 12 || p.x >= N - 12 || p.y >= N - 12) continue;
+    bool ok = true;
+    for (int x = -clear; x <= clear && ok; x++) {
+      for (int y = -clear; y <= clear && ok; y++) {
+        Tripoint q(p.x + x, p.y + y, p.z);
+        ok = map->has_flag(TF_WATER, q) && map->get_name(q) != "reef" &&
+             !map->furniture_at(q) && !entities.entity_at(q) && !boat_occupies(q) && !ship_at(q);
+      }
     }
+    if (ok) return p;
+  }
+  return Tripoint(-1, -1, -1);
+}
+
+bool Game::drift_in(int kind)
+{
+  const char* names[] = { "floating crate", "castaway raft", "message bottle", "floating crate" };
+  Furniture_type* type = FURNITURE_TYPES.lookup_name(names[kind]);
+  Tripoint p = find_drift_spot(kind == DRIFT_WRECK ? 3 : 0);
+  if (p.x == -1 || !type) {
+    return false;
+  }
+  Drifter dr;
+  dr.pos = to_absolute(p);
+  dr.kind = kind;
+  dr.ship = -1;
+  auto float_one = [&](Tripoint at) {
+    Furniture f;
+    f.set_type(type);
+    f.set_uid(get_furniture_uid());
+    map->add_furniture(f, at);
+  };
+  if (kind != DRIFT_WRECK) {
+    float_one(p);
+    drifters.push_back(dr);
+    return true;
+  }
+// A fishing boat on her side: a real hull, nobody at the helm, almost full of
+// water, with what was on her deck floating round her
+  Ship_info si;
+  si.faction = si.home = -1;
+  si.kind = SHIP_FISHER;
+  si.cls = one_in(3) ? 0 : 2;
+  si.pos = dr.pos;
+  bool ew = one_in(2);
+  si.hx = ew ? (one_in(2) ? 1 : -1) : 0;
+  si.hy = ew ? 0 : (one_in(2) ? 1 : -1);
+  si.dest = Point(si.pos.x, si.pos.y);
+  si.goal = Point(-1, -1);
+  si.next_move = 0;
+  si.sated = si.angry = si.owned = si.fetch = si.recall = false;
+  si.derelict = true;
+  si.stuck = si.fetch_stuck = si.shore_quiet = 0;
+  si.best_d = 999999;
+  si.hull_max = si.cls == 2 ? 90 : 40;
+  si.hull = si.hull_max / 6;
+  const char* stores[] = { "raw fish", "rope", "rag", "water" };
+  for (int k = 0; k < 4; k++) {
+    Item_type* it = ITEM_TYPES.lookup_name(stores[k]);
+    if (!it || !one_in(2)) continue;
+    Item item(it);
+    item.prep_for_generation();
+    si.hold.push_back(item);
+  }
+  dr.ship = next_ship_id++;
+  ships[dr.ship] = si;
+  int made = 0, want = rng(1, 2);
+  for (int i = 0; i < 40 && made < want; i++) {
+    Tripoint c(p.x + rng(-3, 3), p.y + rng(-3, 3), p.z);
+    if (!map->has_flag(TF_WATER, c) || map->furniture_at(c) || ship_at(c)) continue;
+    float_one(c);
+    made++;
+  }
+  if (one_in(2)) {                       // her crew never left her
+    Monster_type* mt = MONSTER_TYPES.lookup_name("drowned");
+    std::vector<Tripoint> hull = ship_tiles(p, si, si.hx, si.hy);
+    int n = rng(1, 2);
+    for (int i = 0; mt && i < n; i++) {
+      Tripoint at = hull[rng(0, hull.size() - 1)];
+      if (entities.entity_at(at)) continue;
+      Monster* mon = new Monster(mt);
+      mon->pos = at;
+      entities.add_entity(mon);
+    }
+  }
+  drifters.push_back(dr);
+  return true;
+}
+
+void Game::drift_sighted()
+{
+  if (drifters.empty()) return;
+  int cols, rows;
+  view_cells(cols, rows);
+  for (int i = 0; i < (int)drifters.size(); i++) {
+    Drifter dr = drifters[i];
+    Tripoint p = to_local(dr.pos);
+    int d = rl_dist(player->pos, p);
+    bool gone = d > 120;
+    if (dr.kind == DRIFT_WRECK) gone = gone || !ships.count(dr.ship);
+    else gone = gone || (d < 100 && !map->furniture_at(p));
+    if (!gone) {
+      if (abs(p.x - player->pos.x) > cols / 2 || abs(p.y - player->pos.y) > rows / 2 ||
+          (dr.kind == DRIFT_BOTTLE && d > 10) || !player_sees(p)) continue;
+      if (dr.kind == DRIFT_WRECK) {
+        bool dead = false;
+        for (std::list<Entity*>::iterator it = entities.instances.begin();
+             it != entities.instances.end() && !dead; it++) {
+          dead = type_name(*it) == "drowned" && !(*it)->dead && ship_covering((*it)->pos) == dr.ship;
+        }
+        add_msg("<c=yellow>A fishing boat wallows on her side, half sunk, her cargo "
+                "spilled across the water.%s<c=/>",
+                dead ? " Her crew are still aboard - and still moving." : "");
+      } else if (dr.kind == DRIFT_RAFT) {
+        add_msg("<c=ltcyan>Someone's waving from a raft lashed out of doors and "
+                "barrels. A castaway!<c=/>");
+      } else if (dr.kind == DRIFT_BOTTLE) {
+        add_msg("Something glints on the swell - a corked bottle with paper inside.");
+      } else {
+        add_msg("A sealed crate rides low on the swell.");
+      }
+    }
+    drifters.erase(drifters.begin() + i);
+    i--;
   }
 }
 
@@ -414,6 +507,7 @@ void Game::sea_update()
   if (!worldmap || !player || game_over) {
     return;
   }
+  drift_sighted();
   if (fog_left > 0 && --fog_left == 0) {
     add_msg("The fog thins and lifts.");
   }
@@ -533,8 +627,8 @@ void Game::haul_flotsam()
     return;
   }
   if (one_in(5)) {
-    add_msg("It isn't a crate. It's the swollen body of whoever was on the "
-            "raft. You push it away with the boathook.");
+    add_msg("It's stove in and empty, and a swollen body is tangled in its ropes. "
+            "You let them both drift.");
     return;
   }
 // Snakeskin: most of what floats is worthless by the time you reach it, and

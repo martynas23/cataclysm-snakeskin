@@ -1246,7 +1246,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   wait a turn after it before working (the map re-centres).
 
 - Flotsam (2026-11-30, sea.cpp): a lone floating crate is sea-encounter weight 5 (was 16); a
-  wreck leaves 1-2 crates (was 2-4). Hauling one (`haul_flotsam`): 1 in 5 a body, then 40% junk
+  wreck leaves 1-2 crates (was 2-4; now a real hull, 6.36). Hauling one (`haul_flotsam`): 1 in 5 a body, then 40% junk
   (nothing), else salvage 40 / food 30 / fuel 15 / liquor 10 / medical 5 (was even odds).
   Measured by script: 3 of 9 hooked crates were worth keeping.
 
@@ -1930,6 +1930,26 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   `{clearmon:r}` takes every creature within r off the map (quiet test bench). Recipe used:
   `{goto:200,50}{clearmon:40}` + grass cleared with `{ter:grass,..}`, `{ter:<trap>,0,-2}`,
   `{mon:zombie,0,-4}`, `........` (seed 1).
+
+### 6.36 Roofs, things adrift, one hull shape (2026-12-22)
+- `Game::under_roof(local[, known])` (game.cpp) is what "out of the weather" means now, not bare
+  `TF_INDOORS`: concrete/dirt floors have no `indoors` flag because they're used outside too, so
+  those count when walls/doors/windows close them in (flood fill, max 150 squares, any grass,
+  water or open air = outside); walls, doors, counters, stairs follow the floor beside them. Pass
+  a `known` vector to share answers over one map. Used by the tiles weather pass (rain/snow
+  clipped per pixel, no fog inside the room you're in), body_tick, rain_on_fire, the camera's `inside`.
+- `Game::sight_to(target)`: fog/rain/snow cap your sight outdoors, not across the room you're in
+  (`light_no_weather`). Used by the player's can_see/can_sense, look, V list and the tiles view.
+- Things adrift (sea.cpp): crates, rafts, bottles and wrecks are put down past the view's edge,
+  ahead of the bow (`drift_in(Drift_kind)`, `find_drift_spot`), and announced by `drift_sighted`
+  when they come into view (`drifters`, not saved). A wreck is a real derelict fishing boat with
+  1-2 crates round her, half the time drowned crew. `ship_swamped(si)` = derelict, not yours,
+  hull <= 1/4: drawn heeled and half under, can be searched/stripped, can't be claimed; needs
+  no save field.
+- `draw_vessel`: every hull but the raft is the same procedural planked shape at all 8 headings
+  (1.27x on diagonals, where her tiles lie further apart). The old deck-tile path is gone.
+- Harbor: Enter or the number on cargo bound for that harbor delivers it.
+- Test commands: `{drift:0-3}` (crate raft bottle wreck), `{head:dx,dy}`, `{wetroof:r}`.
 
 ## 7. Keybindings (data/keybindings.txt)
 

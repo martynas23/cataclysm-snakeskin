@@ -61,6 +61,11 @@ const char* ship_kind_name(int k)
   return (k >= 0 && k < SHIP_KIND_MAX) ? SHIP_NAME[k] : "ship";
 }
 
+bool ship_swamped(const Ship_info &si)
+{
+  return si.derelict && !si.owned && si.hull * 4 <= si.hull_max;
+}
+
 Tripoint Game::ship_local(const Ship_info &si)
 {
   return to_local(si.pos);
@@ -290,7 +295,7 @@ void Game::ship_sink(int id, bool by_you)
     change_standing(si.faction, -20, false);
     add_grudge(si.faction, GRUDGE_BLOOD);
   }
-  if (by_you && si.kind != SHIP_BANDIT) {
+  if (by_you && si.kind != SHIP_BANDIT && si.home >= 0) {
     quest_event(QUEST_RAID, "");
   }
 }
@@ -498,7 +503,7 @@ void Game::ships_tick()
       d = std::min(d, aboard ? hull_distance(cur[i]) : rl_dist(cur[i], player->pos));
     }
     if ((lp.x < 8 || lp.y < 8 || lp.x >= N - 8 || lp.y >= N - 8 ||
-         d > sight + (si.ashore.empty() ? 30 : 70)) && on_ship != id && !si.owned &&
+         d > (ship_swamped(si) ? 90 : sight + (si.ashore.empty() ? 30 : 70))) && on_ship != id && !si.owned &&
         !si.fetch && !(si.lugger && !si.hailed && d <= 60)) {
       remove_ship(id);                        // over the horizon
       continue;
@@ -784,7 +789,7 @@ void Game::ships_tick()
 std::string Game::ship_label(const Ship_info &si)
 {
   if (si.owned) return "the " + si.stored.name;
-  return std::string("the abandoned ") + ship_word(si);
+  return std::string(ship_swamped(si) ? "the wrecked " : "the abandoned ") + ship_word(si);
 }
 
 // ---- Landing parties

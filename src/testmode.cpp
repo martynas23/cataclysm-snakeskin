@@ -1298,6 +1298,41 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   if (cmd == "wear" && player && player->weapon.is_real()) {
     player->weapon.wear = std::max(-1, std::min(4, atoi(arg.c_str())));
   }
+// {drift:0-3}: a crate, raft, bottle or wreck ahead of the bow, off the view
+  if (cmd == "drift" && player) {
+    bool ok = drift_in(std::max(0, std::min(3, atoi(arg.c_str()))));
+    std::stringstream ds;
+    ds << "drift: " << ok;
+    if (ok) {
+      Tripoint dp = to_local(drifters.back().pos);
+      ds << " at " << dp.x - player->pos.x << "," << dp.y - player->pos.y;
+    }
+    script_note(ds.str());
+  }
+// {head:dx,dy}: your boat's heading, for pictures
+  if (cmd == "head") {
+    int x = 0, y = 0;
+    if (sscanf(arg.c_str(), "%d,%d", &x, &y) == 2 && (x || y)) { boat.headx = x; boat.heady = y; }
+  }
+// {wetroof:r}: squares within r by terrain, with a roof or without
+  if (cmd == "wetroof" && player) {
+    int r = atoi(arg.c_str());
+    std::map<std::string, int> n;
+    std::vector<char> known;
+    for (int x = -r; x <= r; x++) {
+      for (int y = -r; y <= r; y++) {
+        Tripoint q(player->pos.x + x, player->pos.y + y, player->pos.z);
+        Tile* t = map->get_tile(q);
+        if (t && t->terrain) n[t->terrain->name + (under_roof(q, known) ? " +roof" : " open")]++;
+      }
+    }
+    std::stringstream rs;
+    rs << "roofs:";
+    for (std::map<std::string, int>::iterator i = n.begin(); i != n.end(); i++) {
+      rs << " " << i->first << " " << i->second << ";";
+    }
+    script_note(rs.str());
+  }
 // {crate:dx,dy}: a floating crate that far from you
   if (cmd == "crate" && player && arg.find(',') != std::string::npos) {
     Tripoint p(player->pos.x + atoi(arg.c_str()),

@@ -227,6 +227,7 @@ Point slot_of_offset(int cls, Point off, int hx, int hy);
 const int GRUDGE_THEFT = 1, GRUDGE_BLOOD = 2, GRUDGE_DAMAGE = 4;
 
 // ships.cpp: vessels about their business at sea (kinds are saved)
+enum Drift_kind { DRIFT_CRATE = 0, DRIFT_RAFT, DRIFT_BOTTLE, DRIFT_WRECK };   // sea.cpp
 enum Ship_kind { SHIP_FISHER = 0, SHIP_TRADER, SHIP_PATROL, SHIP_NOMAD, SHIP_BANDIT,
                  SHIP_KIND_MAX };
 struct Ship_info
@@ -255,6 +256,8 @@ struct Ship_info
   bool hailed = false;            // ...and has, or has been caught
   bool sighted = false;           // you've seen her
 };
+
+bool ship_swamped(const Ship_info &si);   // ships.cpp: a wreck, half under water
 
 // Snakeskin: where the time goes in a turn (test reports read it)
 enum Perf_phase { PERF_DRAW = 0, PERF_FIELDS, PERF_MONSTERS, PERF_SEA, PERF_SHIPS,
@@ -422,6 +425,10 @@ public:
   bool minute_timer(int minutes); // Returns true once every $minutes minutes
   bool turn_timer(int turns);     // Returns true once every $turns turns
   int get_light_level();          // Current light distance, based on the time
+  int light_no_weather();         // ...without fog, rain or snow closing it in
+  bool under_roof(Tripoint local);   // indoors, or a floor/doorway/counter of a closed room
+  bool under_roof(Tripoint local, std::vector<char> &known);   // known: one map's answers so far
+  int sight_to(Tripoint target);  // how far you see toward it (no fog inside a room)
 
 /* is_empty() returns true if and only if the specified tile has a move_cost > 0
  * and there are no entities there.
@@ -806,6 +813,9 @@ public:
   bool spawn_sea_monster(std::string name, int min_d, int max_d);
   Tripoint find_sea_spot_offscreen();   // Snakeskin: past the view's edge, out of sight
   bool spawn_sea_monster_offscreen(std::string name);   // things that sail in
+  Tripoint find_drift_spot(int clear);   // off the edge of the view, ahead of the bow
+  bool drift_in(int kind);              // Drift_kind: something floating, ahead of you
+  void drift_sighted();                 // ...and what you say when it comes into view
   bool send_raiders(int bandit_fac);    // a gang's boat from over the horizon
   void haul_flotsam();
   void check_flotsam(Tripoint local);  // haul a floating crate if one's here
@@ -923,6 +933,8 @@ public:
   void track_goals();
   int last_port;                     // for "you come alongside" messages
   int nav_target;                    // settlement marked on the chart, or -1
+  struct Drifter { Tripoint pos; int kind, ship; };   // abs tile, Drift_kind, ship id
+  std::vector<Drifter> drifters;     // floating things you haven't seen yet (not saved)
   int last_sea_spawn;                // uid of the last spawn_sea_monster()
   std::map<int, int> cutter_faction; // patrol cutter uid -> its faction
   std::map<int, int> cutter_asked;   // cutter uid -> turn it may ask again

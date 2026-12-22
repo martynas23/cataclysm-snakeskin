@@ -218,6 +218,10 @@ void Game::hail_for_help()
 bool Game::claim_ship(int id)
 {
   if (!ships.count(id) || !ships[id].derelict) return false;
+  if (ship_swamped(ships[id])) {
+    add_msg("She's half under water. She'll never sail again.");
+    return true;
+  }
   Ship_info si = ships[id];
   std::string kind = ship_kind_name(si.kind);
   bool had = boat.exists;

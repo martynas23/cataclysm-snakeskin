@@ -293,7 +293,7 @@ void Game::body_tick()
   }
   float air = air_temperature();
   int w = weather_now();
-  bool indoors = map->has_flag(TF_INDOORS, player->pos);
+  bool indoors = under_roof(player->pos);
   bool in_water = !aboard && on_ship < 0 && map->has_flag(TF_WATER, player->pos);
   bool swimming = in_water && map->move_cost(player->pos) == 0;
   Point wt = player_world_tile();

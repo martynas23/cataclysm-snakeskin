@@ -359,6 +359,10 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | nomads | relocate over history; chart shop `r` sea-roads (harbors + landmarks within 70 lg, $110); repair $2/pt; rope/tarp/bottles/planks/nails 60% |
 | medics | port `h` clinic: full heal $2/missing HP ($1 if trusted); medical 60% |
 - Names/titles per type in `faction_name()` / `title_for()`; NPC guard looks per type in tiles.cpp.
+- Place names (history.cpp): settlements `PLACE_WHOLE` 1 in 6, else `PLACE_PRE`+`PLACE_SUF`; islands
+  40% `REAL_ISLANDS` (real world), else prefix/surname + `ISLAND_KIND`, `ISLAND_SUF`, `ISLAND_WHOLE`.
+  `join_name` drops ugly joins. Lists: ASCII, <= 20 chars; no bare common words ("Man", "Rum"): the
+  rename screen and legends match names as substrings of the chronicle.
 
 ### 6.4 Landmarks (abandoned places, `landmarks.cpp`)
 - 10-20 per world on WILD/RUINS islands (not home/mainland); up to 3 quiet ones reserved in calm waters

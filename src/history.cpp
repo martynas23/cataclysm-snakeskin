@@ -1,6 +1,7 @@
 #include "history.h"
 #include "worldmap.h"
 #include "rng.h"
+#include "stringfunc.h"
 #include "time.h"     // STARTING_YEAR
 #include <sstream>
 #include <algorithm>
@@ -47,20 +48,120 @@ const char* PLACE_PRE[] = {
   "Gull", "Salt", "Drift", "Kelp", "Tide", "Gray", "Storm", "Brine", "Heron",
   "Rook", "Wreck", "Lantern", "Anchor", "Fog", "Mist", "Pike", "Cod", "Eel",
   "Oyster", "Seal", "Tern", "Crane", "Ash", "Cinder", "Black", "Red", "White",
-  "Long", "Low", "High", "Cold", "Bitter", "Rust", "Shell", "Gannet", "Skerry",
-  "Wind", "Bell", "Crow", "Whale"
+  "Long", "Low", "High", "Cold", "Bitter", "Rust", "Shell", "Gannet",
+  "Skerry", "Wind", "Bell", "Crow", "Whale", "Puffin", "Plover", "Curlew",
+  "Osprey", "Petrel", "Cormorant", "Raven", "Swan", "Otter", "Herring",
+  "Mackerel", "Sturgeon", "Crab", "Limpet", "Mussel", "Barnacle", "Coral",
+  "Pearl", "Amber", "Copper", "Iron", "Tin", "Silver", "Slate", "Flint",
+  "Chalk", "Granite", "Sand", "Driftwood", "Pine", "Thorn", "Bramble",
+  "Heather", "Fern", "Moss", "Reed", "Willow", "Birch", "Alder", "Rowan",
+  "Frost", "Ice", "Snow", "Rain", "Thunder", "Squall", "Gale", "Ember",
+  "Smoke", "Dusk", "Dawn", "Moon", "Star", "Sun", "North", "South", "East",
+  "West", "Far", "Deep", "Broad", "Stone", "Green", "Blue", "Gold", "Hollow",
+  "Lone", "Lost", "Still", "Silent", "Grim", "Widow", "Pilot", "Mast", "Sail",
+  "Oar", "Keel", "Rope", "Net", "Hook", "Harpoon", "Beacon", "Barrel", "Tar"
 };
 const char* PLACE_SUF[] = {
   "haven", "port", "ford", "wick", "holm", "rock", "mouth", "point", "reach",
-  "hold", "watch", "cove", "stead", "mere", "gate", "landing", "bay", "head"
+  "hold", "watch", "cove", "stead", "mere", "gate", "landing", "bay", "head",
+  "ness", "wall", "bridge", "quay", "pier", "strand", "shore", "sound",
+  "fell", "cliff", "bluff", "ridge", "field", "wood", "ton", "bury", "well",
+  "light", "fall", "harbor", "moor", "march", "end", "rest", "wharf", "hithe",
+  "combe", "garth", "thorpe", "by", "burn", "brook", "hollow", "crest",
+  "ferry"
 };
 const char* PLACE_WHOLE[] = {
-  "Last Landing", "Mercy Point", "Fort Hope", "Little Refuge", "Second Chance",
-  "Saint Elmo", "New Dawn", "Lighthouse Rock", "Quarantine", "Keepsafe",
-  "Shelter Bay", "Good Harbor", "Deliverance", "Patience", "Low Tide"
+  "Last Landing", "Mercy Point", "Fort Hope", "Little Refuge",
+  "Second Chance", "Saint Elmo", "New Dawn", "Lighthouse Rock", "Quarantine",
+  "Keepsafe", "Shelter Bay", "Good Harbor", "Deliverance", "Patience",
+  "Low Tide", "Journeys End", "Safe Harbor", "High Water", "Slack Water",
+  "Fair Wind", "Lee Shore", "New Hope", "Hard Bargain", "World End",
+  "Providence", "Perseverance", "Endurance", "Concord", "Resolution",
+  "Fortitude", "Temperance", "Prosperity", "Solace", "Respite", "Reprieve",
+  "Sanctuary", "Salvation", "Redemption", "Homecoming", "Landfall", "Leeward",
+  "Windward", "Halfway", "The Moorings", "The Breakwater", "The Narrows",
+  "Dry Dock", "Ferry Landing", "Pilot Station", "Customs House",
+  "Signal Hill", "Lookout Point", "Cape Sorrow", "Cape Comfort",
+  "Cape Farewell", "Point Despair", "Point Relief", "Port Mercy",
+  "Port Plenty", "Port Sorrow", "Fort Defiance", "Fort Resolve",
+  "Fort Lantern", "Camp Hopeful", "Saint Brendan", "Saint Nicholas",
+  "Saint Clement", "Saint Piran", "Hangman Bay", "Smugglers Cove",
+  "Dead Calm", "Seven Boats", "Three Anchors", "Nine Fathoms", "Candlewick",
+  "Tidewater", "Bell Harbor", "Cold Comfort", "Better Days", "Tomorrow",
+  "Plenty", "Small Mercy", "Long Wait", "First Light", "Last Light"
 };
 const char* ISLAND_KIND[] = {
-  "Island", "Isle", "Key", "Cay", "Holm", "Skerry", "Rock"
+  "Island", "Isle", "Key", "Cay", "Holm", "Skerry", "Rock", "Islet", "Atoll",
+  "Reef", "Head", "Stack", "Ledge", "Shoal", "Bank", "Point", "Ness"
+};
+const char* ISLAND_SUF[] = {
+  "holm", "ey", "ay", "oe", "say", "ness", "skerry"
+};
+const char* ISLAND_WHOLE[] = {
+  "Dead Man Rock", "Widow Island", "Hangman Island", "Drowned Man Key",
+  "Skeleton Key", "Gallows Rock", "Coffin Island", "Parson Island",
+  "Smuggler Isle", "Pirate Cay", "Deserter Island", "Hermit Isle",
+  "Convict Rock", "Lepers Isle", "Kings Island", "Queens Isle", "Bishop Rock",
+  "Three Sisters", "Two Brothers", "Old Man Rock", "Devils Island",
+  "Angel Rock", "Wolf Rock", "Goat Island", "Sheep Isle", "Hog Island",
+  "Horse Island", "Rabbit Island", "Rat Island", "Snake Island",
+  "Turtle Island", "Bird Island", "Bone Island", "Powder Island",
+  "Treasure Cay", "Shipwreck Isle", "Anvil Rock", "Needle Rock",
+  "Table Island", "Saddle Island", "Sugarloaf", "Crescent Island",
+  "Ragged Island", "Broken Isle", "Split Rock", "Forgotten Isle", "Far Isle",
+  "Farewell Island", "Desolation", "Disappointment", "Inaccessible",
+  "Deception Island", "Danger Island", "Lonely Isle"
+};
+// Snakeskin: islands of the old world that kept their names after the Fall
+const char* REAL_ISLANDS[] = {
+  "Alderney", "Sark", "Herm", "Jethou", "Guernsey", "Jersey", "Lundy",
+  "Lindisfarne", "Anglesey", "Bardsey", "Caldey", "Skomer", "Skokholm",
+  "Ramsey", "Flat Holm", "Steep Holm", "Brownsea", "Tresco", "Bryher",
+  "Saint Agnes", "Annet", "Samson", "Isle of Man", "Isle of Wight",
+  "Isle of Skye", "Isle of Mull", "Isle of Rum", "Isle of Muck",
+  "Isle of Eigg", "Canna", "Coll", "Tiree", "Iona", "Staffa", "Ulva", "Jura",
+  "Islay", "Colonsay", "Oronsay", "Gigha", "Arran", "Ailsa Craig", "Raasay",
+  "Scalpay", "Harris", "Lewis", "Barra", "Vatersay", "Mingulay", "Berneray",
+  "Eriskay", "Benbecula", "Saint Kilda", "Rockall", "North Rona", "Hoy",
+  "Rousay", "Westray", "Stronsay", "Sanday", "Shapinsay", "Papa Westray",
+  "Fair Isle", "Foula", "Unst", "Yell", "Fetlar", "Whalsay", "Bressay",
+  "Mousa", "Achill", "Inishmore", "Inishmaan", "Inisheer", "Inishbofin",
+  "Clare Island", "Rathlin", "Tory Island", "Valentia", "Skellig Michael",
+  "Great Blasket", "Heligoland", "Sylt", "Amrum", "Borkum", "Norderney",
+  "Texel", "Vlieland", "Terschelling", "Ameland", "Bornholm", "Anholt",
+  "Samso", "Gotland", "Oland", "Hven", "Saaremaa", "Hiiumaa", "Vardo",
+  "Senja", "Hitra", "Froya", "Jan Mayen", "Bear Island", "Svalbard",
+  "Surtsey", "Grimsey", "Heimaey", "Ushant", "Belle Ile", "Groix", "Oleron",
+  "Noirmoutier", "Capri", "Ischia", "Procida", "Elba", "Giglio",
+  "Montecristo", "Stromboli", "Lipari", "Vulcano", "Pantelleria", "Lampedusa",
+  "Gozo", "Comino", "Hvar", "Vis", "Korcula", "Corfu", "Ithaca", "Paxos",
+  "Zakynthos", "Kythira", "Hydra", "Naxos", "Paros", "Milos", "Santorini",
+  "Patmos", "Samos", "Lemnos", "Lesbos", "Skyros", "Rhodes", "Tenedos",
+  "Minorca", "Formentera", "Lanzarote", "La Gomera", "El Hierro", "Madeira",
+  "Porto Santo", "Flores", "Corvo", "Faial", "Pico", "Terceira", "Nantucket",
+  "Cuttyhunk", "Block Island", "Fishers Island", "Plum Island", "Monhegan",
+  "Matinicus", "Vinalhaven", "Isle au Haut", "Deer Isle", "Swans Island",
+  "Grand Manan", "Campobello", "Sable Island", "Cape Breton", "Fogo",
+  "Anticosti", "Belle Isle", "Mackinac", "Manitoulin", "Beaver Island",
+  "Isle Royale", "Alcatraz", "Angel Island", "Farallon", "Catalina",
+  "San Nicolas", "Whidbey", "Orcas Island", "Lopez Island", "Vashon",
+  "Bainbridge", "Salt Spring", "Galiano", "Kodiak", "Unalaska", "Attu",
+  "Kiska", "Adak", "Nunivak", "Ocracoke", "Hatteras", "Roanoke", "Assateague",
+  "Chincoteague", "Tangier", "Sapelo", "Tybee", "Sanibel", "Captiva",
+  "Key Largo", "Dry Tortugas", "Bimini", "Eleuthera", "Inagua", "Tortuga",
+  "Anegada", "Tortola", "Virgin Gorda", "Saba", "Nevis", "Montserrat",
+  "Barbuda", "Bequia", "Mustique", "Carriacou", "Roatan", "Providencia",
+  "Cozumel", "Saint Helena", "Ascension", "Tristan da Cunha", "Gough Island",
+  "Bouvet", "South Georgia", "Kerguelen", "Heard Island", "Macquarie",
+  "Robben Island", "Zanzibar", "Pemba", "Lamu", "Socotra", "Rodrigues",
+  "Aldabra", "Diego Garcia", "Christmas Island", "Lombok", "Komodo",
+  "Ternate", "Tidore", "Banda", "Rottnest", "Kangaroo Island", "King Island",
+  "Flinders Island", "Bruny", "Lord Howe", "Norfolk Island", "Stewart Island",
+  "Great Barrier", "Chatham", "Pitcairn", "Easter Island", "Juan Fernandez",
+  "Chiloe", "Tahiti", "Moorea", "Bora Bora", "Rarotonga", "Niue", "Tuvalu",
+  "Nauru", "Yap", "Pohnpei", "Wake Island", "Midway", "Molokai", "Lanai",
+  "Niihau", "Kauai", "Sado", "Tsushima", "Iki", "Yakushima", "Hashima",
+  "Miyajima", "Jeju", "Ulleung", "Lamma", "Lantau", "Olkhon", "Sakhalin"
 };
 const char* HOLY[] = {
   "Rising Water", "Last Lantern", "Drowned Saint", "Second Flood",
@@ -77,6 +178,18 @@ const char* ILLNESS[] = {
 };
 
 #define PICK(arr) arr[rng(0, sizeof(arr) / sizeof(arr[0]) - 1)]
+
+// "Gull" + "haven"; empty if the two don't join well ("Gulllanding",
+// "Hollowhollow")
+std::string join_name(const std::string &pre, const std::string &suf)
+{
+  int n = pre.size();
+  if (n >= 2 && pre[n - 1] == suf[0] && pre[n - 2] == suf[0]) return "";
+  std::string low = no_caps(pre);
+  if ((low.size() >= suf.size() && low.substr(low.size() - suf.size()) == suf) ||
+      (is_vowel(pre[n - 1]) && is_vowel(suf[0]))) return "";
+  return pre + suf;
+}
 
 const nc_color FACTION_COLORS[] = {
   c_ltcyan, c_yellow, c_ltgreen, c_magenta, c_pink, c_ltblue, c_white,
@@ -322,7 +435,8 @@ std::string History::place_name()
     if (one_in(6)) {
       ret = PICK(PLACE_WHOLE);
     } else {
-      ret = std::string(PICK(PLACE_PRE)) + PICK(PLACE_SUF);
+      ret = join_name(PICK(PLACE_PRE), PICK(PLACE_SUF));
+      if (ret.empty()) continue;
     }
     if (!name_taken(ret)) {
       break;
@@ -335,12 +449,19 @@ std::string History::island_name()
 {
   std::string ret;
   for (int tries = 0; tries < 50; tries++) {
-    std::string pre = PICK(PLACE_PRE);
-    switch (rng(1, 4)) {
-      case 1:  ret = pre + " " + PICK(ISLAND_KIND); break;
-      case 2:  ret = std::string(PICK(SURNAMES)) + " " + PICK(ISLAND_KIND); break;
-      case 3:  ret = pre + "holm"; break;
-      default: ret = pre + " " + PICK(ISLAND_KIND); break;
+// 40% real islands, 25% prefix + kind, 15% surname + kind, 10% one word, 10% whole
+    int r = rng(1, 100);
+    if (r <= 40) {
+      ret = PICK(REAL_ISLANDS);
+    } else if (r <= 65) {
+      ret = std::string(PICK(PLACE_PRE)) + " " + PICK(ISLAND_KIND);
+    } else if (r <= 80) {
+      ret = std::string(PICK(SURNAMES)) + " " + PICK(ISLAND_KIND);
+    } else if (r <= 90) {
+      ret = join_name(PICK(PLACE_PRE), PICK(ISLAND_SUF));
+      if (ret.empty()) continue;
+    } else {
+      ret = PICK(ISLAND_WHOLE);
     }
     if (!name_taken(ret)) {
       break;

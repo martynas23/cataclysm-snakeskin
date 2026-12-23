@@ -942,8 +942,10 @@ void cave_item(Tile &t, const char* group)
 {
   Item_group* g = ITEM_GROUPS.lookup_name(group);
   if (!g) return;
-  Item_type* it = g->pick_type();
-  if (it) t.items.push_back(Item(it));
+  for (int k = loot_copies(); k > 0; k--) {
+    Item_type* it = g->pick_type();
+    if (it) t.items.push_back(Item(it));
+  }
 }
 
 } // namespace
@@ -1358,16 +1360,20 @@ void Submap::generate_upper_floors(Submap* below)
           if (i < (int)spots.size() / 3 && crate) {
             t.add_furniture(one_in(3) && tall ? tall : crate, GAME.get_furniture_uid());
             if (g && one_in(2)) {
-              Item_type* it = g->pick_type();
-              if (it) t.items.push_back(Item(it));
+              for (int k = loot_copies(); k > 0; k--) {
+                Item_type* it = g->pick_type();
+                if (it) t.items.push_back(Item(it));
+              }
             }
           }
         } else {
           if (i < 2 && bed) t.set_terrain(bed);
           else if (i == 2 && table) t.add_furniture(table, GAME.get_furniture_uid());
           else if (g && one_in(8)) {
-            Item_type* it = g->pick_type();
-            if (it) t.items.push_back(Item(it));
+            for (int k = loot_copies(); k > 0; k--) {
+              Item_type* it = g->pick_type();
+              if (it) t.items.push_back(Item(it));
+            }
           }
         }
       }
@@ -1625,10 +1631,12 @@ void Submap::generate(Mapgen_spec* spec)
     area->reset();
     while (area && area->place_item()) {
       Point p = area->pick_location();
-      Item item( area->pick_type(spec->get_name()) );
-      if (item.get_type()) {
-        item.prep_for_generation();
-        add_item(item, p.x, p.y);
+      for (int k = loot_copies(); k > 0; k--) {
+        Item item( area->pick_type(spec->get_name()) );
+        if (item.get_type()) {
+          item.prep_for_generation();
+          add_item(item, p.x, p.y);
+        }
       }
     }
   }
@@ -1643,9 +1651,11 @@ void Submap::generate(Mapgen_spec* spec)
     int amount = group.amount.roll();
     for (int i = 0; i < amount; i++) {
       Point p = area->pick_location();
-      Item item( group.group->pick_type() );
-      item.prep_for_generation();
-      add_item(item, p.x, p.y);
+      for (int k = loot_copies(); k > 0; k--) {
+        Item item( group.group->pick_type() );
+        item.prep_for_generation();
+        add_item(item, p.x, p.y);
+      }
     }
   }
 
@@ -1659,9 +1669,11 @@ void Submap::generate(Mapgen_spec* spec)
     int amount = item_amt.amount.roll();
     for (int i = 0; i < amount; i++) {
       Point p = area->pick_location();
-      Item item( item_amt.item );
-      item.prep_for_generation();
-      add_item(item, p.x, p.y);
+      for (int k = loot_copies(); k > 0; k--) {
+        Item item( item_amt.item );
+        item.prep_for_generation();
+        add_item(item, p.x, p.y);
+      }
     }
   }
 }

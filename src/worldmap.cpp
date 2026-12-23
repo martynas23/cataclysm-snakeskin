@@ -92,11 +92,6 @@ void Worldmap_tile::load_data(std::istream& data)
 }
 
 Worldmap::Worldmap() :
-  altitude   (WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
-  temperature(WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
-  rainfall   (WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
-  danger     (WORLDMAP_SIZE * WORLDMAP_SIZE, 0),
-  island_id  (WORLDMAP_SIZE * WORLDMAP_SIZE, -1),
   mainland_id (-1),
   mainland_side (0),
   start_island (0),
@@ -107,11 +102,7 @@ Worldmap::Worldmap() :
   chart_known = NULL;
   chart_harbors = NULL;
   chart_accepted = false;
-  for (int x = 0; x < WORLDMAP_SIZE; x++) {
-    for (int y = 0; y < WORLDMAP_SIZE; y++) {
-      tiles[x][y].terrain = NULL;
-    }
-  }
+  reset_layers();
 
   for (std::list<World_terrain*>::iterator it = WORLD_TERRAIN.instances.begin();
        it != WORLD_TERRAIN.instances.end();
@@ -1143,11 +1134,36 @@ bool Worldmap::save_to_name()
   return true;
 }
 
+void Worldmap::make_current()
+{
+  WORLDMAP_SIZE = params[WP_SIZE];
+  DAYS_IN_SEASON = params[WP_SEASON];
+  WORLD_RULES = params;
+}
+
+void Worldmap::reset_layers()
+{
+  make_current();
+  const int n = WORLDMAP_SIZE * WORLDMAP_SIZE;
+  tiles.reset(WORLDMAP_SIZE, Worldmap_tile());
+  biomes.reset(WORLDMAP_SIZE, NULL);
+  altitude.assign(n, 0);
+  temperature.assign(n, 0);
+  rainfall.assign(n, 0);
+  danger.assign(n, 0);
+  island_id.assign(n, -1);
+  rough.clear();
+  open_sea_mask.clear();
+  sea_river_mask.clear();
+}
+
 std::string Worldmap::save_data()
 {
   std::stringstream ret;
 // First, save name
   ret << name << std::endl;
+// Snakeskin: then its settings (its size among them)
+  ret << params.save_data() << std::endl;
 // Next, islands
   std::map< int, std::vector<Point> >::iterator it;
   ret << islands.size() << " ";
@@ -1221,13 +1237,22 @@ bool Worldmap::load_from_file(std::string filename)
 
 bool Worldmap::load_data(std::istream& data)
 {
-  open_sea_mask.clear();                // Snakeskin: worked out again for this world
-  sea_river_mask.clear();
 // Name's the first line
   std::getline(data, name);
 
+// Snakeskin: its settings; a world from before there were any starts straight
+// off with its islands, and is a normal one
+  params = World_params();
+  data >> std::ws;
+  if (data.peek() == 'W') {
+    std::string settings;
+    data >> settings;
+    params.load_data(data);
+  }
+  reset_layers();
+
 // Then islands...
-  int num_islands;
+  int num_islands = 0;
   data >> num_islands;
   for (int i = 0; i < num_islands; i++) {
     int island_key, num_points;
@@ -1365,14 +1390,18 @@ bool Worldmap::load_overrides(std::istream& in)
   if (in.peek() == 'S') {
     in >> t2 >> start_island >> start_settlement;
   }
+  bool ok = !in.fail();
   title.clear();
-  in >> std::ws;
+// A kept world's file ends here: running out isn't damage (every kept world
+// was reported damaged)
+  if (!in.eof()) in >> std::ws;
   if (in.peek() == 'W') {                     // optional: WORLD title
     in >> t2 >> title;
     for (size_t i = 0; i < title.size(); i++) if (title[i] == '|') title[i] = ' ';
   }
   rough.clear();   // rebuilt round the start island when first asked
-  return !in.fail();
+  if (ok && in.eof()) in.clear();
+  return ok && !in.fail();
 }
 
 // Snakeskin: the chart only shows what you've seen, been told or bought

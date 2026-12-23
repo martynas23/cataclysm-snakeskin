@@ -11,6 +11,8 @@
 #include "item.h"
 #include "item_type.h"
 #include "globals.h"
+#include "world_params.h"
+#include "game.h"
 #include <sstream>
 #include <cstring>
 #include <map>
@@ -714,7 +716,7 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
   put(w, PANEL_X + 4, y++, c_ltgray, PANEL_W - 5, "where you start");
 // The latest history, as much as fits
   y++;
-  int last = SCREEN_Y - 10;
+  int last = SCREEN_Y - 11;
   if (y < last - 2) {
     put(w, PANEL_X + 2, y++, c_ltblue, PANEL_W - 3, "Lately");
     std::vector<std::string> recent;
@@ -730,6 +732,8 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
       put(w, PANEL_X + 2, y++, c_ltgray, PANEL_W - 3, recent[k]);
     }
   }
+  put(w, PANEL_X + 2, SCREEN_Y - 9, c_dkgray, PANEL_W - 3,
+      "Seed " + num(world->params.seed) + ", " + world->params.text(WP_SIZE));
   y = SCREEN_Y - 8;
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3,
       GEN_KEEP ? "Enter  keep this world" : "Enter  choose where you start");
@@ -738,7 +742,7 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "l      read the legends");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "p      political map");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "n      rename anything");
-  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Esc    back");
+  put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Esc    back to the settings");
 }
 
 void gen_progress(Worldmap* world, std::string stage, int year)
@@ -1045,13 +1049,181 @@ void draw_world_overview(Window &w, Worldmap* world, int ox, int oy,
   }
 }
 
+// Snakeskin: the settings a world is made with: its name, the kind of world
+// (presets), the seed, then the sliders in two columns, the one picked
+// explained at the foot.  A blank name or seed is rolled.  False if the player
+// backs out.
+bool world_settings_screen(Worldmap* world)
+{
+  World_params &p = world->params;
+  std::string name = world->get_name(), problem;
+  fit_screen();
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  const int ROW_NAME = 0, ROW_PRESET = 1, ROW_SEED = 2, ROW_FIRST = 3,
+            ROWS = ROW_FIRST + WP_MAX, HALF = (WP_MAX + 1) / 2;
+  const int COLW = (SCREEN_X - 4) / 2, BAR = COLW - 22;
+  int sel = ROW_PRESET;
+  while (true) {
+    int preset = -1;
+    for (int i = 0; i < NUM_WORLD_PRESETS; i++) {
+      if (p.same_settings(world_preset(i).p)) preset = i;
+    }
+    w.clear();
+    w.outline();
+    put(w, SCREEN_X / 2 - 8, 0, c_white, 17, "< Create World >");
+
+    const char* heads[ROW_FIRST] = { "World name:", "Kind of world:", "Seed:" };
+    for (int r = 0; r < ROW_FIRST; r++) {
+      bool on = (r == sel);
+      std::string v = (r == ROW_NAME) ? name :
+                      (r == ROW_PRESET) ? (preset < 0 ? "Custom" : world_preset(preset).name) :
+                      (p.seed < 0) ? "" : num(p.seed);
+      nc_color fg = (r == ROW_NAME) ? c_magenta : c_ltgray;
+      if (v.empty() && !on) {
+        v = "random";
+        fg = c_dkgray;
+      }
+      if (on) v = (r == ROW_PRESET) ? "< " + v + " >" : v + "_";
+      put(w, 4, 2 + r, on ? c_white : c_ltgray, 15, heads[r]);
+      w.putstr_n(20, 2 + r, on ? c_white : fg, on ? c_blue : c_black, 30, v);
+    }
+
+    for (int k = 0; k < WP_MAX; k++) {
+      const World_param_def &d = WORLD_PARAM_DEFS[k];
+      bool on = (sel == ROW_FIRST + k);
+      nc_color bg = on ? c_blue : c_black;
+      int x = 4 + (k / HALF) * COLW, y = 6 + (k % HALF) * 3;
+      int at = (p[k] - d.lo) * (BAR - 1) / (d.hi - d.lo),
+          normal = (d.normal - d.lo) * (BAR - 1) / (d.hi - d.lo);
+      put(w, x, y, on ? c_white : c_ltgray, COLW - 2, d.name);
+      for (int i = 0; i < BAR; i++) {
+        w.putch(x + i, y + 1, on ? c_white : c_ltgray, bg, i == normal ? '+' : '-');
+      }
+      if (at > 0)       w.putch(x + at - 1, y + 1, c_yellow, bg, '<');
+      w.putch(x + at, y + 1, c_yellow, bg, '|');
+      if (at < BAR - 1) w.putch(x + at + 1, y + 1, c_yellow, bg, '>');
+      if (on) {
+        w.putch(x - 2, y + 1, c_yellow, c_blue, '<');
+        w.putch(x - 1, y + 1, c_yellow, c_blue, ' ');
+        w.putch(x + BAR, y + 1, c_yellow, c_blue, ' ');
+        w.putch(x + BAR + 1, y + 1, c_yellow, c_blue, '>');
+      }
+// putstr_n prints through printf twice: %% -> %
+      std::string v = p.text(k);
+      if (v[v.size() - 1] == '%') v += "%";
+      put(w, x + BAR + 3, y + 1, p[k] == d.normal ? c_ltgray : c_white, 17, v);
+    }
+
+    const char* keys = "fra";
+    const char* words[3] = { "Finish", "Reset", "Randomize" };
+    int x = SCREEN_X / 2 - 27;
+    const int by = 6 + HALF * 3 + 1;
+    for (int i = 0; i < 3; i++) {
+      w.putstr(x, by, c_yellow, c_black, "[ ][");
+      w.putch(x + 1, by, c_ltgreen, c_black, keys[i]);
+      w.putstr(x + 5, by, c_white, c_black, words[i]);
+      w.putch(x + 6 + std::string(words[i]).size(), by, c_yellow, c_black, ']');
+      x += 20;
+    }
+
+    for (int i = 1; i < SCREEN_X - 1; i++) w.putch(i, by + 2, c_dkgray, c_black, LINE_OXOX);
+    std::string about, usual;
+    if (sel == ROW_NAME) {
+      about = "What this world is called. Left blank, it names itself.";
+    } else if (sel == ROW_PRESET) {
+      about = preset < 0 ? "Your own mix." : world_preset(preset).about;
+    } else if (sel == ROW_SEED) {
+      about = "The same seed and settings make the same world. Left blank, it's rolled.";
+    } else {
+      World_params n = p;
+      int k = sel - ROW_FIRST;
+      n.set(k, WORLD_PARAM_DEFS[k].normal);
+      about = WORLD_PARAM_DEFS[k].about;
+      usual = "Normally " + n.text(k);
+      if (usual[usual.size() - 1] == '%') usual += "%";
+    }
+    put(w, 4, by + 4, c_ltgray, SCREEN_X - 6, about);
+    put(w, 4, by + 5, c_dkgray, SCREEN_X - 6, usual);
+    if (!problem.empty()) put(w, 4, by + 6, c_ltred, SCREEN_X - 6, problem);
+    put(w, 4, SCREEN_Y - 3, c_dkgray, SCREEN_X - 6,
+        sel == ROW_NAME ? "Type a name   Up/Down: choose   Enter: finish   Esc: back" :
+        sel == ROW_SEED ? "Type a number   Up/Down: choose   Enter: finish   Esc: back" :
+        "Up/Down: choose   Left/Right: change   Tab: other side   Enter: finish   Esc: back");
+    w.refresh();
+
+    long ch = input();
+    problem = "";
+    if (sel == ROW_NAME) {
+      if (ch == KEY_BACKSPACE || ch == 127 || ch == 8) {
+        if (!name.empty()) name.erase(name.size() - 1);
+        continue;
+      }
+      if (((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+           ch == '-' || ch == '\'' || (ch == ' ' && !name.empty()))) {
+        if (name.size() < 24) name += (char)ch;      // only what a folder name can hold
+        continue;
+      }
+    } else if (sel == ROW_SEED) {
+      if (ch >= '0' && ch <= '9') {
+        int s = std::max(0, p.seed);
+        if (s < 100000000) p.seed = s * 10 + (ch - '0');
+        continue;
+      }
+      if (ch == KEY_BACKSPACE || ch == 127 || ch == 8) {
+        p.seed = (p.seed >= 10) ? p.seed / 10 : -1;
+        continue;
+      }
+    }
+    int step = 0;
+    if (ch == KEY_ESC) {
+      return false;
+    } else if (ch == '\n' || ch == 'f' || ch == 'F') {
+      while (!name.empty() && name[name.size() - 1] == ' ') name.erase(name.size() - 1);
+      if (!name.empty()) problem = world_name_problem(name);
+      if (problem.empty()) {
+        world->set_name(name);
+        return true;
+      }
+      sel = ROW_NAME;
+    } else if (ch == 'r' || ch == 'R') {
+      p = World_params();
+    } else if (ch == 'a' || ch == 'A') {
+      p.randomize();
+    } else if (ch == KEY_DOWN || ch == 'j' || ch == '2') {
+      sel = (sel + 1) % ROWS;
+    } else if (ch == KEY_UP || ch == 'k' || ch == '8') {
+      sel = (sel + ROWS - 1) % ROWS;
+    } else if (ch == '\t') {
+      sel = (sel < ROW_FIRST) ? ROW_FIRST : ROW_FIRST + (sel - ROW_FIRST + HALF) % WP_MAX;
+    } else if (ch == KEY_LEFT || ch == 'h' || ch == '4') {
+      step = -1;
+    } else if (ch == KEY_RIGHT || ch == 'l' || ch == '6') {
+      step = 1;
+    }
+    if (step && sel == ROW_PRESET) {
+      int seed = p.seed;
+      p = world_preset(preset < 0 ? 0 : (preset + step + NUM_WORLD_PRESETS) %
+                                        NUM_WORLD_PRESETS).p;
+      p.seed = seed;
+    } else if (step && sel >= ROW_FIRST) {
+      int k = sel - ROW_FIRST;
+      p.set(k, p[k] + step * WORLD_PARAM_DEFS[k].step);
+    }
+  }
+}
+
 bool worldgen_screen(Worldmap* world, bool pick_start)
 {
+// Snakeskin: the settings first; they start as they were left last time
+  world->params = NEW_WORLD;
+  if (!world_settings_screen(world)) return false;
   GEN_KEEP = !pick_start;
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   gen_win = &w;
   while (true) {
+    NEW_WORLD = world->params;
+    NEW_WORLD.seed = -1;
     gen_skip = false;
     gen_seen = 0;
     gen_log.clear();
@@ -1080,10 +1252,17 @@ bool worldgen_screen(Worldmap* world, bool pick_start)
           return true;
         }
       } else if (ch == KEY_ESC) {
+// Back to the settings, this world's seed among them: the same world again
+// with something changed, or a new one with the seed rubbed out
         gen_win = NULL;
-        GEN_KEEP = false;
-        return false;
+        if (!world_settings_screen(world)) {
+          GEN_KEEP = false;
+          return false;
+        }
+        gen_win = &w;
+        reroll = true;
       } else if (ch == 'r' || ch == 'R') {
+        world->params.seed = -1;
         reroll = true;
       } else if (ch == 'l' || ch == 'L') {
         legends_browser(world);

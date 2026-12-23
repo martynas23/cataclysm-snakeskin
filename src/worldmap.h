@@ -10,14 +10,16 @@
 #include "pathfind.h"
 #include "monster_spawn.h"
 #include "history.h"
+#include "world_params.h"
 #include <string>
 #include <istream>
 
-#define WORLDMAP_SIZE 255   // must be a multiple of SECTOR_SIZE (15)
+// WORLDMAP_SIZE, the side of the current world, is a variable: world_params.h
 #define BONUS_SPACING   8
 
 struct Worldmap_tile
 {
+  Worldmap_tile() : terrain(NULL) { }
   World_terrain *terrain;
   std::vector<Monster_spawn> monsters;
 
@@ -41,11 +43,30 @@ extern Worldgen_progress WORLDGEN_PROGRESS;
 
 std::string landmark_danger_word(int difficulty);  // quiet / dangerous / deadly
 
+// Snakeskin: a square of T, read as g[x][y]
+template <class T> struct World_grid
+{
+  std::vector<T> cells;
+  int side;
+  World_grid() : side(0) { }
+  void reset(int n, const T &empty) { side = n; cells.assign(n * n, empty); }
+  T* operator[](int x) { return &cells[x * side]; }
+};
+
 class Worldmap
 {
 public:
   Worldmap();
   ~Worldmap();
+
+// Snakeskin: the settings this world was made with (world_params.h).
+// make_current puts them in force everywhere - the map's side, the length of
+// a season, loot, trouble at sea; making or loading a world does it for you,
+// so it's only needed when two are held at once (the worlds screen).
+  World_params params;
+  void make_current();
+  void seed_dice(int salt);    // the world's own dice: the same seed, the same world
+  void free_dice();            // ... and back to chance
 
   std::string get_name();
   void set_name(std::string N);
@@ -198,8 +219,11 @@ private:
   int  idx(int x, int y) { return x * WORLDMAP_SIZE + y; }
   void add_point_to_island(Point p, int id);
 
-  Worldmap_tile tiles[WORLDMAP_SIZE][WORLDMAP_SIZE];
-  Biome*       biomes[WORLDMAP_SIZE][WORLDMAP_SIZE];
+  void reset_layers();         // empty layers of params' size, and make_current
+  int  the_dead(int n);        // n zombies off the mainland, by WP_DEAD
+
+  World_grid<Worldmap_tile> tiles;
+  World_grid<Biome*>        biomes;
 
   Worldmap_tile tile_oob;
 

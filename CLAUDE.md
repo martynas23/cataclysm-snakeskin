@@ -203,9 +203,9 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   Talking: `c~dy{esc}{esc}cdy{esc}{esc}` covers both the cursor case and the direct-talk case. A
   creature list from `{map:..}`: `Z` hostile, `p` other. log.txt shows creatures on the map, pending
   spawns, and world zombie spawn totals.
-- New game in scripts: title `n`, worldgen `~` (opens the start picker), picker `~` (cursor starts on
-  the island-0 settlement, NOT the top: send `k` x60 first for absolute positions), role screen `~`,
-  world name `~` (blank = skip, random name; or type one first). `--new` does `n~~~~` with the name Test. Test mode (`--test`) generates the same world for a seed as
+- New game in scripts: title `n`, settings `~`, worldgen `~` (opens the start picker), picker `~` (cursor starts on
+  the island-0 settlement, NOT the top: send `k` x60 first for absolute positions), role screen `~`.
+  `--new` does `n~~~~` with the name Test. Test mode (`--test`) generates the same world for a seed as
   normal mode. The `home` line in log.txt names the start settlement, faction kind and story chapter.
 - `c` (talk) goes straight to the menu when the nearest islander is off-screen (e.g. aboard at the
   helm), else opens a cursor (then Enter). Script accordingly.
@@ -244,7 +244,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 
 ## 4. Coordinates and core loop
 
-- World map: `WORLDMAP_SIZE` 255x255 world tiles ("leagues"); must be a multiple of `SECTOR_SIZE` 15.
+- World map: `WORLDMAP_SIZE` (a variable, 165-450, normally 255; 6.0) world tiles ("leagues") a side; must be a multiple of `SECTOR_SIZE` 15.
 - Local map: submaps of `SUBMAP_SIZE` 25x25 tiles; `Map` holds `MAP_SIZE` 13x13 submaps around the player,
   shifting as you move. One world tile == one submap.
 - Absolute tile coords = world tile * 25 + offset. `Game::to_absolute(local)` / `to_local(abs)` use
@@ -289,7 +289,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `worldmap.cpp/.h` | Worldmap: terrain grid, sea chart UI (`get_point`), chart state hooks (`chart_known`, `chart_harbors`, `charted`), roughness, save/load incl. overrides/footprints/landmarks |
 | `worldmap_generate.cpp` | Worldgen pipeline (section 6.1), `separate_mainland`, `compute_danger`, `place_people`, `island_threats`, `advance_history` |
 | `landmarks.cpp` | Abandoned places: kinds table, `place_landmarks`, `landmark_monsters`, `landmark_at`, `landmark_name`, `landmark_danger_word` |
-| `worldgen_ui.cpp/.h` | Worldgen screen (pixel map + live history), legends browser, political map, rename screen |
+| `world_params.cpp/.h` | World settings: table, presets, save line, `WORLDMAP_SIZE`, loot copies (6.0) |
+| `worldgen_ui.cpp/.h` | Settings screen, worldgen screen (pixel map + live history), legends browser, political map, rename screen |
 | `navdraw.cpp/.h` | Pixel nav rendering: `world_pixel()`, `Pix` primitives, `draw_chart_pixels()` |
 | `navgame.cpp` | `draw_pixel_minimap()`, `reveal_island()` |
 | `tiles.cpp` | Tileset loading (`tiles.idx`), alias lookup (`data/tiles_map.txt`), multitile joining, tiles view (`draw_tiles_view`), `draw_vessel`, `draw_pier_tile`, `draw_stone_wall_tile`, paper dolls / NPC looks, zoom, boat gallery |
@@ -309,13 +310,39 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 
 ## 6. Systems reference
 
+### 6.0 World settings (world_params.cpp, 2026-12-23)
+- `World_params` (int per `World_param` + seed) lives on each `Worldmap::params`. Table
+  `WORLD_PARAM_DEFS` (key, name, lo, hi, step, normal, foot-of-screen text): size 165-450 step 15,
+  land, heat, rain, years, factions, bandits (indices into range tables), calm, dead (not the
+  mainland), trouble (sea encounters), season (days), loot. Everything at normal gives exactly the world the
+  code made before there were settings (checked against dumps); keep it so: draw no extra `rng` at
+  normal values.
+- `WORLDMAP_SIZE`, `DAYS_IN_SEASON` and `WORLD_RULES` are globals set by `Worldmap::make_current()`
+  (called by generate, load_data, and the Worlds screen, which holds two worlds at once). Never use
+  them for static arrays or cache them across worlds. `tiles`/`biomes` are `World_grid`s.
+- Scaling with size: flotillas, gangs and late arrivals with the side; lairs and landmarks with the
+  area; danger rings with the side (x calm). A* grids are on the heap (a big map overflowed the stack).
+- Seed: `params.seed` (typed, else `--seed` for the first world, else rolled). `seed_dice(salt)` /
+  `free_dice()` bracket generate, set_start, advance_history and the random name (caves come from
+  the name). `rand()` differs between Windows and Linux/web, so a seed only repeats on the same kind of build.
+- Saved as one line after the name: `WORLD_SETTINGS n key value...`; missing = all normal, unknown
+  keys skipped. New settings: append to the enum and table.
+- Screen: `world_settings_screen` (worldgen_ui.cpp), CDDA "Create World" style (the user's pick):
+  name, kind of world (`world_preset`), seed, two columns of sliders, `f` finish, `r` reset, `a`
+  randomize, Tab other column. Esc on the finished world returns to it. It replaced the
+  name popup (still shown if a world was renamed to something unusable).
+- Storylines: `story_pick_targets` looks at any distance if nothing lies in the usual range (settlers:
+  then a ruined island too). Medics need a landmark, which a small crowded map may not have.
+- Tests: `--set size=450,land=30` (run.ps1 `-Set`), `{storycheck:1}` (targets found per faction kind),
+  `{lootcount:1}`, `{seachance:1}`.
+
 ### 6.1 Worldgen pipeline (`Worldmap::generate`)
 1. `generate_landforms` (fbm noise + ridges; mainland band on one random edge; sea level = 80th percentile
    of open-sea elevation; region noise weight 0.08; home island bump near centre; stores `COASTLINE[along]`).
 2. `separate_mainland`: mainland = land within `COASTLINE+0.5` reached from the edge; other land within 4
    tiles of mainland sinks (channel); islands opened with radius-2 disc (removes spits/necks < 5 wide;
    islets that vanish entirely and are <= 16 tiles are kept).
-3. `find_islands` (reroll up to 20x until home island is 40-300 tiles and not mainland). Ids: 0 home,
+3. `find_islands` (reroll up to 60x until home island is 40-300 tiles and not mainland). Ids: 0 home,
    1 mainland, rest by size.
 4. climate, hydrology, biomes (`assign_biomes`, section 6.14), `place_cities` (mainland), bonuses.
 5. `compute_danger`: mainland 100, home 3; else `ring=(d+24)/144 + 0.10*noise` from home centre,

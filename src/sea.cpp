@@ -61,6 +61,17 @@ bool is_sea_thing(const std::string &name)
 // ---------------------------------------------------------------------------
 // Encounters
 
+// Chance of trouble in 10000 for a league sailed here (world_params: WP_TROUBLE)
+int Game::sea_trouble_chance(Point here)
+{
+  int chance = 900 + worldmap->get_danger(here.x, here.y) * 10;    // one in 8 or so
+  chance = chance * WORLD_RULES[WP_TROUBLE] / 100;
+  if (TESTING_MODE) {
+    chance *= 15;                     // --test: trouble finds you fast
+  }
+  return chance;
+}
+
 void Game::sea_tick()
 {
   if (!aboard || !worldmap) {
@@ -76,12 +87,7 @@ void Game::sea_tick()
       sea_calm < 3) {
     return;   // no trouble in harbor, over shallows, or right after trouble
   }
-  int danger = worldmap->get_danger(here.x, here.y);
-  int chance = 900 + danger * 10;     // per 10000: roughly one in 8 leagues
-  if (TESTING_MODE) {
-    chance *= 15;                     // --test: trouble finds you fast
-  }
-  if (rng(1, 10000) > chance) {
+  if (rng(1, 10000) > sea_trouble_chance(here)) {
     return;
   }
   sea_calm = 0;

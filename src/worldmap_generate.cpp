@@ -4,6 +4,8 @@
 #include "globals.h"
 #include "window.h"
 #include <math.h>
+#include <ctime>
+#include <cstdlib>
 #include <sstream>
 #include <queue>
 #include <algorithm>
@@ -31,7 +33,7 @@ Worldgen_progress WORLDGEN_PROGRESS = NULL;
 
 namespace {
 
-const int W = WORLDMAP_SIZE;
+const int &W = WORLDMAP_SIZE;     // the side of the world being made
 
 void progress(Worldmap* world, std::string stage)
 {
@@ -146,20 +148,46 @@ std::vector<int> bfs_distance(const std::vector<bool> &src,
 
 } // namespace
 
+// Snakeskin: a world's own dice.  The same seed and settings make the same
+// world, the same history if it's let run on, and the same places round the
+// same start.  Afterwards the game goes back to chance (except under --seed,
+// where everything is meant to repeat).
+void Worldmap::seed_dice(int salt)
+{
+  if (params.seed < 0) return;
+  srand(salt == 0 ? (unsigned int)params.seed :
+                    stir((unsigned int)params.seed + (unsigned int)salt * 1000003u));
+}
+
+void Worldmap::free_dice()
+{
+  static unsigned int calls = 0;
+  if (FIXED_SEED < 0) srand((unsigned int)time(NULL) * 31u + ++calls * 7919u);
+}
+
+int Worldmap::the_dead(int n)
+{
+  int pct = params[WP_DEAD];
+  if (pct == 100 || n <= 0) return n;
+  return n * pct / 100 + (rng(1, 100) <= n * pct % 100 ? 1 : 0);
+}
+
 void Worldmap::generate()
 {
-// Snakeskin: forget the last world's stamped settlements (a reroll)
-  port_original.clear();
-  open_sea_mask.clear();
-  sea_river_mask.clear();
-  footprint.clear();
-  for (int x = 0; x < W; x++) {
-    for (int y = 0; y < W; y++) {
-      biomes[x][y] = NULL;
-      tiles[x][y].terrain = NULL;
-      tiles[x][y].monsters.clear();
+  static bool fixed_used = false;
+  if (params.seed < 0) {
+    if (FIXED_SEED >= 0 && !fixed_used) {
+      params.seed = FIXED_SEED;
+      fixed_used = true;
+    } else {
+      params.seed = 1 + (rng(0, 9999) * 100 + rng(0, 99)) % 999999;
     }
   }
+  seed_dice(0);
+// Snakeskin: forget the last world's stamped settlements (a reroll)
+  port_original.clear();
+  footprint.clear();
+  reset_layers();
 
   history.clear();
   start_island = 0;
@@ -167,11 +195,12 @@ void Worldmap::generate()
   std::fill(altitude.begin(), altitude.end(), -100);
   progress(this, "Raising the land from the sea");
 // The home island must not be joined to the mainland; reroll if it is.
-  for (int attempt = 1; attempt <= 20; attempt++) {
+  const int TRIES = 60;
+  for (int attempt = 1; attempt <= TRIES; attempt++) {
     Point home;
     generate_landforms(home);
     separate_mainland(home);
-    if (find_islands(home, attempt < 20)) {
+    if (find_islands(home, attempt < TRIES)) {
       break;
     }
   }
@@ -209,6 +238,7 @@ void Worldmap::generate()
   if (!history.islands.empty()) {
     start_settlement = history.islands[0].settlement;
   }
+  free_dice();
 }
 
 std::vector<Point> Worldmap::history_changed(const std::vector<int> &sets)
@@ -261,7 +291,7 @@ std::vector<Point> Worldmap::history_changed(const std::vector<int> &sets)
       sp.population = people_target(s, Point(x, y));
     } else if (set.state != SETTLEMENT_ABANDONED) {
       sp.genus = zombies;
-      sp.population = (set.state == SETTLEMENT_OVERRUN) ? rng(3, 7) : rng(0, 2);
+      sp.population = the_dead((set.state == SETTLEMENT_OVERRUN) ? rng(3, 7) : rng(0, 2));
     }
     if (sp.population > 0) m.push_back(sp);
   }
@@ -299,6 +329,7 @@ void Worldmap::settle_start(int settlement)
 void Worldmap::set_start(int settlement)
 {
   if (settlement < 0 || settlement >= history.settlements.size()) return;
+  seed_dice(100000 + settlement);
   start_settlement = settlement;
   Point p = history.settlements[settlement].pos;
   start_island = get_island_id(p.x, p.y);
@@ -324,10 +355,12 @@ void Worldmap::set_start(int settlement)
   place_landmarks();
   island_threats();
   compute_roughness();
+  free_dice();
 }
 
 void Worldmap::advance_history(int years)
 {
+  seed_dice(history.present_year);
   history.advance(this, years);
 // Danger and monsters depend on who holds what, so rebuild them
   compute_danger();
@@ -342,6 +375,7 @@ void Worldmap::advance_history(int years)
   place_wildlife();
   island_threats();
   landmark_monsters();
+  free_dice();
 }
 
 // Islanders in villages and at harbors, bandits in camps, the dead (or not)
@@ -372,8 +406,8 @@ void Worldmap::island_threats()
       } else if (threat == 2 && rng(1, 100) <= 70) {
         Monster_spawn sp;
         sp.genus = zombies;
-        sp.population = rng(2, 4);
-        m.push_back(sp);
+        sp.population = the_dead(rng(2, 4));
+        if (sp.population > 0) m.push_back(sp);
       }
     }
   }
@@ -439,10 +473,10 @@ void Worldmap::place_people()
       spawn.population = people_target(it->second, Point(it->first / W, it->first % W));
     } else if (set.state == SETTLEMENT_OVERRUN) {
       spawn.genus = zombies;
-      spawn.population = rng(3, 7);
+      spawn.population = the_dead(rng(3, 7));
     } else if (set.state == SETTLEMENT_RAZED) {
       spawn.genus = zombies;
-      spawn.population = rng(0, 2);
+      spawn.population = the_dead(rng(0, 2));
     } else {
       t.monsters.clear();      // abandoned: just empty
     }
@@ -612,7 +646,8 @@ void Worldmap::generate_landforms(Point &home)
     }
   }
   std::sort(sample.begin(), sample.end());
-  float sea = sample.empty() ? 0.5f : sample[(int)(sample.size() * 0.80f)];
+  float sea = sample.empty() ? 0.5f : sample[(int)(sample.size() *
+                                        ((100 - params[WP_LAND]) / 100.0f))];
 
 // The home island: a guaranteed rise near the middle of the map
   int center = W / 2, shift = W / 15;
@@ -945,10 +980,10 @@ void Worldmap::generate_climate()
       int alt = altitude[i] > 0 ? altitude[i] : 0;
 // North is cold, south is warm; height cools.
       float t = 4.0f + 23.0f * y / (W - 1) - alt / 110.0f +
-                3.0f * heat.fbm(x, y, 1 / 30.0f, 2);
+                3.0f * heat.fbm(x, y, 1 / 30.0f, 2) + params[WP_HEAT];
       temperature[i] = (int)floor(t + 0.5f);
 
-      float r = 52.0f + 45.0f * rain.fbm(x, y, 1 / 42.0f, 3);
+      float r = 52.0f + params[WP_RAIN] + 45.0f * rain.fbm(x, y, 1 / 42.0f, 3);
       int cd = coastdist[i] == 9999 ? 0 : coastdist[i];
       if (cd < 5) {
         r += (5 - cd) * 3;         // sea air
@@ -1441,6 +1476,8 @@ void Worldmap::compute_danger()
     if (island_id[i] == start_island) { hx += i / W; hy += i % W; hn++; }
   }
   if (hn) { hx /= hn; hy /= hn; } else { hx = hy = W / 2; }
+// The rings lie as wide as the world is (and as the settings ask)
+  const float wide = params.scale() * params[WP_CALM] / 100.0f;
   Value_noise wobble;
   for (int i = 0; i < W * W; i++) {
     int x = i / W, y = i % W;
@@ -1453,7 +1490,7 @@ void Worldmap::compute_danger()
       continue;
     }
     float d = sqrt((float)(x - hx) * (x - hx) + (float)(y - hy) * (y - hy));
-    float ring = (d + 24.0f) / 144.0f + 0.10f * wobble.fbm(x, y, 1 / 26.0f, 3);
+    float ring = (d / wide + 24.0f) / 144.0f + 0.10f * wobble.fbm(x, y, 1 / 26.0f, 3);
     ring = std::max(0.0f, std::min(1.0f, ring));
     float m = 0.0f;
     if (dist[i] <= home_dist) m = 1.0f - (float)dist[i] / home_dist;
@@ -1476,6 +1513,9 @@ void Worldmap::place_monsters()
           for (int i = 0; i < gens.size(); i++) {
             Monster_genus* genus = gens[i];
             int population = biomes[x][y]->monster_population.roll() / placed;
+            if (genus == zombies && get_island_id(x, y) != get_mainland_id()) {
+              population = the_dead(population);
+            }
             if (genus && population > 0) {
               Monster_spawn tmpspawn;
               tmpspawn.genus = genus;
@@ -1502,8 +1542,10 @@ void Worldmap::place_monsters()
           if (biomes[x][y] && biomes[x][y]->has_flag(BIOME_FLAG_CITY)) {
             tmpspawn.population += rng(10, 20);
           }
+        } else {
+          tmpspawn.population = the_dead(tmpspawn.population);
         }
-        tiles[x][y].monsters.push_back(tmpspawn);
+        if (tmpspawn.population > 0) tiles[x][y].monsters.push_back(tmpspawn);
       }
     }
   }

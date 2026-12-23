@@ -3,6 +3,8 @@
 #include <cmath>
 #include "stringfunc.h"
 
+int DAYS_IN_SEASON = 20;
+
 Time::Time()
 {
   year = STARTING_YEAR;
@@ -230,9 +232,8 @@ int Time::get_year() const
 
 Moon_phase Time::get_moon_phase() const
 {
-  int phase_time = DAYS_IN_SEASON / 4;
-  int ret = day / phase_time;
-  return Moon_phase(ret);
+  int ret = day * 4 / DAYS_IN_SEASON;       // a season needn't divide by four
+  return Moon_phase(ret < 0 ? 0 : ret > 3 ? 3 : ret);
 }
 
 // Snakeskin: day length by the day of the year (4 seasons of DAYS_IN_SEASON)

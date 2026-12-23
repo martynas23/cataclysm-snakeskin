@@ -1840,6 +1840,8 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
         kept_wm = NULL;
       }
     }
+    if (r.save && pk.wm) pk.wm->make_current();     // the one on show
+    else if (r.kept && kept_wm) kept_wm->make_current();
     w.clear();
     w.putstr(1, 0, c_white, c_black, "Worlds");
     int nrows = ydim - 4;

@@ -28,7 +28,8 @@ enum Moon_phase
 // Light during daytime - also, the max sight distance!
 #define DAY_LIGHT 30
 // Days in a season - 1/4 of this is a moon cycle!
-#define DAYS_IN_SEASON 20
+// Snakeskin: the current world's (world_params.h, WP_SEASON); 20 normally
+extern int DAYS_IN_SEASON;
 // Seconds per turn; changing this will wildly alter gameplay!
 #define SECONDS_IN_TURN 6
 // The year the game starts in

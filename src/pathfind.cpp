@@ -497,10 +497,18 @@ Path Pathfinder::path_a_star(Tripoint start, Tripoint end)
   }
 
   std::vector<Tripoint> open_points;
-  A_star_status status[x_size][y_size][z_size];
-  int           gscore[x_size][y_size][z_size];
-  int           hscore[x_size][y_size][z_size];
-  Tripoint      parent[x_size][y_size][z_size];
+// Snakeskin: on the heap - a big world's roads overflowed the stack
+  const size_t cells = (size_t)x_size * y_size * z_size;
+  std::vector<A_star_status> status_mem(cells);
+  std::vector<int> gscore_mem(cells), hscore_mem(cells);
+  std::vector<Tripoint> parent_mem(cells);
+  typedef A_star_status Status_plane[y_size][z_size];
+  typedef int           Score_plane[y_size][z_size];
+  typedef Tripoint      Parent_plane[y_size][z_size];
+  Status_plane* status = (Status_plane*)&status_mem[0];
+  Score_plane*  gscore = (Score_plane*)&gscore_mem[0];
+  Score_plane*  hscore = (Score_plane*)&hscore_mem[0];
+  Parent_plane* parent = (Parent_plane*)&parent_mem[0];
 
   if (border > 0) {
     int x0 = (start.x < end.x ? start.x : end.x);

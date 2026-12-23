@@ -88,7 +88,10 @@ void Worldmap::place_landmarks()
   for (int i = quiet.size() - 1; i > 0; i--) {
     std::swap(quiet[i], quiet[rng(0, i)]);
   }
-  int want = std::max(10, std::min(20, (int)(pool.size() + quiet.size()) / 4));
+// 10 to 20 in a normal world, more or fewer with the sea's area
+  float area = params.scale() * params.scale();
+  int want = std::max((int)(10 * area), std::min((int)(20 * area),
+                      (int)(pool.size() + quiet.size()) / 4));
   for (int i = std::min(3, (int)quiet.size()) - 1; i >= 0; i--) {
     pool.insert(pool.begin(), quiet[i]);
   }
@@ -166,7 +169,8 @@ void Worldmap::landmark_monsters()
       sp.genus = zombies;
       sp.population = L.difficulty == 1 ? rng(1, 3) :
                       L.difficulty == 2 ? rng(4, 8) : rng(9, 15);
-      m.push_back(sp);
+      sp.population = the_dead(sp.population);
+      if (sp.population > 0) m.push_back(sp);
     }
   }
 }

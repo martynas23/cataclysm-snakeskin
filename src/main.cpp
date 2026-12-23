@@ -12,6 +12,7 @@
 #include <string>
 #include <algorithm>
 #include <fstream>
+#include <sstream>
 #include <cstdlib>
 #include <new>      // placement new: a fresh Game after a run ends
 
@@ -26,7 +27,6 @@ void print_version();
 bool prep_folders();
 static int DUMP_WORLD = 0;
 static void dump_world();
-static int RNG_SEED = -1;
 static std::string LOAD_SAVE;
 static int QUICK_NEW = 0;
 void game_script_report();   // testmode.cpp
@@ -39,7 +39,7 @@ int main(int argc, char* argv[])
     return 1;
   }
 
-  srand(RNG_SEED >= 0 ? RNG_SEED : time(NULL));
+  srand(FIXED_SEED >= 0 ? FIXED_SEED : time(NULL));
   if (SCRIPT_MODE) {
     SCRIPT_END_HOOK = game_script_report;
     SCRIPT_CMD_HOOK = game_script_command;
@@ -125,6 +125,7 @@ bool parse_options(int argc, char* argv[])
     { "script",   required_argument,  0, 'f' },
     { "out",      required_argument,  0, 'o' },
     { "seed",     required_argument,  0, 'r' },
+    { "set",      required_argument,  0, 'p' },
     { "load",     required_argument,  0, 'l' },
 // These options do not set a flag.
     { "data-dir", required_argument,  0, 'd' },
@@ -190,8 +191,21 @@ bool parse_options(int argc, char* argv[])
         break;
 
       case 'r': // --seed <n>: the same world (and dice) every run
-        RNG_SEED = atoi(optarg);
+        FIXED_SEED = atoi(optarg);
         break;
+
+      case 'p': { // --set size=450,land=30: world settings (world_params.cpp)
+        std::stringstream list(optarg);
+        std::string one;
+        while (std::getline(list, one, ',')) {
+          size_t eq = one.find('=');
+          if (eq == std::string::npos ||
+              !NEW_WORLD.set(one.substr(0, eq), atoi(one.c_str() + eq + 1))) {
+            printf("No world setting '%s'.\n", one.c_str());
+            return false;
+          }
+        }
+      } break;
 
       case 'l': // --load <world>: straight into a saved game
         LOAD_SAVE = optarg;
@@ -216,7 +230,7 @@ bool parse_options(int argc, char* argv[])
 
   if (QUICK_NEW) {
 // New game from the title screen: accept the world, default character "Test"
-    script_keys = "n~~~~" + script_keys;   // (the last ~ skips naming the world)
+    script_keys = "n~~~~" + script_keys;   // settings, world, start, role
     START_CHOICE.name = "Test";
     START_CHOICE.male = true;
     SCRIPT_MODE = 1;
@@ -243,6 +257,8 @@ Options:\n\
   --data-dir <directory>    Use <directory> as a source for game data\n\
   --cuss-dir <directory>    Use <directory> as a source for interface data\n\
   --seed <n>                Fixed random seed (same world every run)\n\
+  --set <name=n,...>        World settings: size, land, heat, rain, years,\n\
+                            factions, bandits, calm, dead, trouble, season, loot\n\
   --keys <keys>             Scripted run: feed these keys, hidden window\n\
   --script <file>           Scripted run: keys from a file (# comments)\n\
   --load <world>            Scripted run: start in that saved game\n\
@@ -263,6 +279,7 @@ void print_version()
 static void dump_world()
 {
   Worldmap* world = new Worldmap;
+  world->params = NEW_WORLD;
   world->generate();
   FILE* f = fopen("worlddump.txt", "w");
   if (!f) {

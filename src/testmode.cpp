@@ -465,6 +465,47 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     SCRIPT_QUICK_WORK = atoi(arg.c_str()) != 0;
   }
 // {census:1}: how many of each terrain on your level of the loaded map
+// {lootcount:1}: things lying about on the loaded map (counted boxes are one)
+  if (cmd == "lootcount" && player && map) {
+    int n = 0, edge = SUBMAP_SIZE * MAP_SIZE;
+    for (int x = 0; x < edge; x++) {
+      for (int y = 0; y < edge; y++) {
+        Tile* t = map->get_tile(x, y, player->pos.z);
+        if (t) n += t->items.size();
+      }
+    }
+    script_note("lootcount: " + std::to_string(n));
+  }
+// {seachance:1}: chance of a sea encounter per league where you are
+  if (cmd == "seachance" && worldmap) {
+    script_note("seachance: " + std::to_string(sea_trouble_chance(player_world_tile())) + " in 10000");
+  }
+// {storycheck:1}: could every living settlement's storyline find its target?
+  if (cmd == "storycheck" && worldmap) {
+    History &h = worldmap->history;
+    int hs = home_settlement, hf = home_faction, isl = worldmap->start_island,
+        t1 = story_target, t2 = story_target2;
+    std::map<std::string, Point> count;                  // found / asked, by kind
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+      home_settlement = s;
+      home_faction = h.settlements[s].faction;
+      worldmap->start_island = worldmap->get_island_id(h.settlements[s].pos.x,
+                                                       h.settlements[s].pos.y);
+      story_pick_targets();
+      Point &c = count[faction_type_name(h.factions[home_faction].type)];
+      c.y++;
+      if (story_target != -1) c.x++;
+    }
+    home_settlement = hs; home_faction = hf; worldmap->start_island = isl;
+    story_target = t1; story_target2 = t2;
+    std::stringstream ss;
+    ss << "storycheck:";
+    for (std::map<std::string, Point>::iterator i = count.begin(); i != count.end(); i++) {
+      ss << " " << i->first << " " << i->second.x << "/" << i->second.y;
+    }
+    script_note(ss.str());
+  }
   if (cmd == "census" && player && map) {
     std::map<std::string, int> count;
     int edge = SUBMAP_SIZE * MAP_SIZE;

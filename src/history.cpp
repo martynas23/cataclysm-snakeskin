@@ -932,7 +932,9 @@ void History::simulate(Worldmap* w)
 {
   clear();
   world = w;
-  int years = rng(45, 70);
+  int y0, y1;
+  world->params.years(y0, y1);
+  int years = rng(y0, y1);
   present_year = STARTING_YEAR;
   fall_year = present_year - years;
 
@@ -1071,14 +1073,18 @@ void History::the_fall()
       " is overrun within a month.");
   log("Whoever can find a boat flees for the islands.");
 
-// Nine to thirteen flotillas.  At least one band of settlers, and two or three
-// bands of deserters who keep their rifles and take to raiding.
-  int count = rng(9, 13);
+// Nine to thirteen flotillas in a normal world.  At least one band of
+// settlers, and two or three bands of deserters who keep their rifles and
+// take to raiding (world_params.cpp has the other numbers).
+  int most, fewest, gangs = world->params.gangs();
+  world->params.flotillas(fewest, most);
+  int count = rng(fewest, most);
+  gangs = std::min(gangs, count - 1);
   for (int i = 0; i < count; i++) {
     Faction_type type;
     if (i == 0) {
       type = FACTION_SETTLERS;
-    } else if (i == 1 || i == 2 || (i == 3 && one_in(2))) {
+    } else if (i <= gangs || (i == gangs + 1 && one_in(2))) {
       type = FACTION_BANDITS;
     } else {
       type = random_civil_type();
@@ -1162,13 +1168,14 @@ void History::arrivals()
   }
 
 // There are always bandits.  When a gang dies, another rises; there are
-// never fewer than two for long.
-  if (bandit_gangs() < 2 && year >= 4 && one_in(5)) {
+// never fewer than two for long (in a normal world).
+  if (bandit_gangs() < world->params.gangs() && year >= 4 && one_in(5)) {
     spawn_bandits();
   }
 
 // Late in the first decade, a new group may form out at sea
-  if (year >= 3 && year <= 35 && one_in(6)) {
+  if (year >= 3 && year <= 35 &&
+      one_in(std::max(1, (int)(6 / world->params.scale() + 0.5f)))) {
     Faction_type type = one_in(4) ? FACTION_BANDITS : random_civil_type();
     int f = new_faction(type, -1, place_name());
     int island = pick_island(f, mainland_pt, 0, true);
@@ -1807,14 +1814,17 @@ void History::bury_dead_factions()
 void History::finish()
 {
 // Enough lairs that every part of the sea has its raiders: one per dozen
-// islands worth settling, 4 to 8
+// islands worth settling, 4 to 8 in a normal world
   int worth = 0;
   for (int i = 0; i < islands.size(); i++) {
     if (islands[i].size >= 6 && i != world->get_mainland_id()) worth++;
   }
-  int want = std::max(4, std::min(8, worth / 12));
-  for (int tries = 0; tries < 12 && bandit_lairs() < want; tries++) {
-    if (bandit_gangs() < 3 || one_in(2)) {
+  float share = world->params.bandit_share(),
+        area = world->params.scale() * world->params.scale();
+  int want = std::max(std::max(1, (int)(4 * share * std::min(1.0f, area))),
+                      std::min((int)(8 * share * area), (int)(worth * share / 12)));
+  for (int tries = 0; tries < std::max(12, want * 2) && bandit_lairs() < want; tries++) {
+    if (bandit_gangs() < world->params.gangs() + 1 || one_in(2)) {
       spawn_bandits();
     } else {                       // an existing gang opens another lair
       std::vector<int> lairs;

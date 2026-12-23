@@ -58,7 +58,14 @@ std::string Game::leader_name()
 }
 
 // Where the arc goes, chosen when it starts
+// (a world may have nothing at the right distance: then any distance will do)
 void Game::story_pick_targets()
+{
+  story_look_for_targets(false);
+  if (story_target == -1) story_look_for_targets(true);
+}
+
+void Game::story_look_for_targets(bool anywhere)
 {
   History &h = worldmap->history;
   int kind = home_kind();
@@ -72,12 +79,15 @@ void Game::story_pick_targets()
         Hist_island &isl = h.islands[i];
         if (isl.id == worldmap->get_mainland_id() || isl.id == worldmap->start_island ||
             isl.size < (kind == FACTION_NOMADS ? 8 : 12) ||
-            h.island_state(isl.id) != ISLAND_WILD) continue;
+            (h.island_state(isl.id) != ISLAND_WILD &&      // or, failing that, ruins
+             !(anywhere && kind == FACTION_SETTLERS &&
+               h.island_state(isl.id) == ISLAND_RUINS))) continue;
         int d = rl_dist(home, isl.center);
         int score;
         if (kind == FACTION_SETTLERS) {
-          if (d < 12 || d > 50) continue;
-          score = abs(d - 25) + isl.danger;
+          if (!anywhere && (d < 12 || d > 50)) continue;
+          score = abs(d - 25) + isl.danger +
+                  (h.island_state(isl.id) == ISLAND_RUINS ? 1000 : 0);
         } else {
           if (worldmap->roughness(isl.center.x, isl.center.y) < 1 &&
               isl.danger < 62) continue;
@@ -104,7 +114,7 @@ void Game::story_pick_targets()
         int t = h.island_threat(isl.id);
         if (t == 0 || h.island_state(isl.id) == ISLAND_LAIR) continue;
         int d = rl_dist(home, isl.center);
-        if (d > 60) continue;
+        if (!anywhere && d > 60) continue;
         int score = d + (t == 2 ? 0 : 25);
         if (score < best_score) { best_score = score; best = isl.id; }
       }
@@ -116,7 +126,7 @@ void Game::story_pick_targets()
         if (st.state != SETTLEMENT_ALIVE || st.faction == home_faction ||
             h.factions[st.faction].type == FACTION_BANDITS) continue;
         int d = rl_dist(home, st.pos);
-        if (d < 40) continue;
+        if (!anywhere && d < 40) continue;
         int score = abs(d - 70);
         if (score < best_score) { best_score = score; best = s; }
       }
@@ -156,7 +166,7 @@ void Game::story_pick_targets()
         Hist_settlement &st = h.settlements[s];
         if (st.state != SETTLEMENT_ALIVE || h.factions[st.faction].type == FACTION_BANDITS) continue;
         int d = rl_dist(home, st.pos);
-        if (d > 55) continue;
+        if (!anywhere && d > 55) continue;
         int score = st.population / 10 + st.defense + d;
         if (score < best_score) { best_score = score; best = s; }
       }
@@ -232,8 +242,10 @@ bool Game::make_story_quest(int chapter, Quest &q, std::string &title)
                     "plant somewhere new we'll need seed. Bring me 3 crates of seed stock.";
           break;
         case 2: title = "A place to grow"; q.type = QUEST_REACH; q.target_place = T; q.need = 1;
-          q.pitch = "The old fishermen talk about " + island_ref(T) + ". Nobody's ever "
-                    "lived there. Sail out and look it over.";
+          q.pitch = "The old fishermen talk about " + island_ref(T) + ". " +
+                    (h.island_state(T) == ISLAND_RUINS ? "Nobody's lived there since the "
+                     "dead came through." : "Nobody's ever lived there.") +
+                    " Sail out and look it over.";
           break;
         case 3: title = "Clearing the ground"; q.type = QUEST_CULL; q.target = "zombie"; q.need = 8;
           q.pitch = "Nobody will go out there while the dead walk it. Put down 8 of "
@@ -512,7 +524,9 @@ void Game::story_finale()
     case FACTION_NOMADS:
     case FACTION_TRADERS: {
       int isl = (kind == FACTION_TRADERS) ? story_target2 : story_target;
-      if (isl < 0 || h.island_state(isl) != ISLAND_WILD) break;
+      if (isl < 0 || (h.island_state(isl) != ISLAND_WILD &&
+                      !(kind == FACTION_SETTLERS &&
+                        h.island_state(isl) == ISLAND_RUINS))) break;
       std::string what = kind == FACTION_SETTLERS ? "found a colony on" :
                          kind == FACTION_TRADERS ? "open a trading post on" :
                          "make a haven on";

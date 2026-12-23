@@ -806,6 +806,7 @@ public:
   void check_quests();
   std::vector<std::string> quest_lines();
 /**** Sea dangers and navigation (sea.cpp) ****/
+  int  sea_trouble_chance(Point here);
   void sea_tick();                 // after each move at sea: encounter rolls
   void sea_encounter();
   void sea_update();               // every turn: storms, raiders, flotsam
@@ -885,6 +886,7 @@ public:
   std::string story_title();
   std::string leader_name();
   void story_pick_targets();
+  void story_look_for_targets(bool anywhere);
   std::string island_ref(int id);
   std::string harbor_ref(int s);
   int  story_harbor(int lo, int hi);

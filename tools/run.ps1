@@ -21,6 +21,7 @@ param(
   [switch]$New,
   [switch]$Test,
   [int]$Seed = -1,
+  [string]$Set = "",               # world settings: "size=450,land=30"
   [string]$Out = "testout\run",
   [switch]$Show,
   [switch]$Build,
@@ -40,6 +41,7 @@ $argv = @()
 if ($Test) { $argv += "--test" }
 if ($New) { $argv += "--new" }
 if ($Seed -ge 0) { $argv += "--seed"; $argv += "$Seed" }
+if ($Set) { $argv += "--set"; $argv += (Quote $Set) }
 if ($Load) { $argv += "--load"; $argv += (Quote $Load) }
 if ($Script) { $argv += "--script"; $argv += (Quote $Script) }
 if ($Keys -or (-not $Script -and -not $Load -and -not $New)) { $argv += "--keys"; $argv += (Quote $Keys) }

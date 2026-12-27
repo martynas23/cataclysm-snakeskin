@@ -512,7 +512,7 @@ void Game::boat_lockers()
     ch = pick.key(ch);
     if (ch == 0) continue;
     note = "";
-    if (ch == KEY_ESC || ch == 'q') break;
+    if (ch == KEY_ESC) break;                  // (q is an item's letter)
     size_t lo = (ch >= 0 && ch < 256) ? LO.find((char)ch) : std::string::npos;
     size_t up = (ch >= 0 && ch < 256) ? UP.find((char)ch) : std::string::npos;
     if (lo != std::string::npos && lo < pack.size()) {

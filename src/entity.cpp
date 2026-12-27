@@ -1594,8 +1594,13 @@ void Entity::wield_item_uid(int uid)
 
 void Entity::sheath_weapon()
 {
+// Snakeskin: out of the hand as well as into the pack.  Entity's add_item: it's
+// carried already, so no weight check and no "pick up" (whoever calls this has
+// seen that there's room)
   if (weapon.is_real()) {
-    add_item(weapon);
+    Item it = weapon;
+    weapon = Item();
+    Entity::add_item(it);
   }
 }
 

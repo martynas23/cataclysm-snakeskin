@@ -1,4 +1,5 @@
 #include "game.h"
+#include "crashlog.h"
 #include "emblem.h"
 #include "globals.h"
 #include "worldmap.h"
@@ -272,6 +273,8 @@ void Game::script_report()
 // @ you, B your hull), sight ignored, to <out>/name.txt
 void Game::script_command(const std::string &cmd, const std::string &arg)
 {
+  if (cmd == "crash") crashlog_test(arg);  // {crash:null|abort|throw|overflow|freeze}
+  if (!player || !map || !worldmap) return;   // the rest need a game (dead: the start menu)
   if (cmd == "map" && map && player) {
     std::ofstream out((SCRIPT_OUT + "/" + arg + ".txt").c_str());
     int n = MAP_SIZE * SUBMAP_SIZE;

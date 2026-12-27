@@ -4,6 +4,7 @@
 // backend puts it in a window, reads the keyboard, draws the font's glyphs
 // and loads and saves PNGs.
 #include "catacurse_plat.h"
+#include "crashlog.h"
 #include <vector>
 #include <map>
 #include <cmath>
@@ -350,11 +351,17 @@ int refresh(void)
 int getch(void)
 {
  refresh();
- if (SCRIPT_MODE) return script_getch();
+ crashlog_beat();
+ if (SCRIPT_MODE) {
+    int ch = script_getch();
+    if (ch != ERR) crashlog_key(ch);
+    return ch;
+ }
  plat_present();
  lastchar=ERR;//ERR=-1
     if (inputdelay < 0)
     {
+        crashlog_idle(true);
         do
         {
             plat_pump();
@@ -362,6 +369,7 @@ int getch(void)
             plat_wait(50);              //low cpu wait!
         }
         while (lastchar==ERR);
+        crashlog_idle(false);
     }
     else if (inputdelay > 0)
     {
@@ -381,6 +389,7 @@ int getch(void)
         plat_pump();
         plat_sleep(10);     // a polling read: don't spin (blocking reads no longer
     };                      // sleep 25 ms after every key - that was pure input lag)
+    if (lastchar != ERR) crashlog_key(lastchar);
     return lastchar;
 };
 

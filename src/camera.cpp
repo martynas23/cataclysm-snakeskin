@@ -3003,7 +3003,7 @@ void Game::sell_photos(int s)
     w.putstr_n(2, 1, c_ltblue, c_black, W, "PHOTOGRAPHS - %s",
                worldmap->history.settlements[s].name.c_str());
     w.putstr_n(2, 2, c_ltgray, c_black, W, "They pay for pictures of places they've never seen.");
-    int rows = TERM_ROWS - 7;
+    int rows = std::min(26, TERM_ROWS - 7);          // a-z
     for (int i = 0; i < rows && top + i < photos.size(); i++) {
       const Photo &ph = photos[top + i];
       std::string why;
@@ -3017,7 +3017,7 @@ void Game::sell_photos(int s)
                'a' + std::min(rows, (int)photos.size() - top) - 1);
     w.refresh();
     long ch = input();
-    if (ch == KEY_ESC || ch == 'q') return;
+    if (ch == KEY_ESC) return;                       // (q is a photo's letter)
     if (ch == '>' && top + rows < photos.size()) top += rows;
     if (ch == '<') top = std::max(0, top - rows);
     int i = ch - 'a';

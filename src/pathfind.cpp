@@ -489,6 +489,17 @@ Path Pathfinder::path_a_star(Tripoint start, Tripoint end)
   end.y   -= map.y_offset;
   end.z   -= map.z_offset;
 
+// Snakeskin: already there (a hurt creature "fleeing" to its own square at the
+// map's edge), or somewhere off the grid - no path.  Walking the parents back
+// from there read outside the arrays: a crash, or steps added for ever.
+  if (start == end) return Path();
+  if (x_size > 0 && y_size > 0 && z_size > 0 &&
+      (start.x < 0 || start.y < 0 || start.z < 0 || end.x < 0 || end.y < 0 || end.z < 0 ||
+       start.x >= x_size || start.y >= y_size || start.z >= z_size ||
+       end.x >= x_size || end.y >= y_size || end.z >= z_size)) {
+    return Path();
+  }
+
   if (x_size == 0 || y_size == 0 || z_size == 0) {
     debugmsg("A* generated; %s => %s (size %d, %d, %d)",
              start.str().c_str(), end.str().c_str(),

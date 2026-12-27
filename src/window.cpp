@@ -602,6 +602,64 @@ static std::string strip_colour_tags(const std::string &s)
  return out;
 }
 
+// Snakeskin: a popup's text in lines; one too long for the screen is wrapped at
+// its spaces (it ran off both edges before), a colour carried over the break.
+static std::vector<std::string> popup_lines(const std::string &text)
+{
+ const size_t WRAP = 76;
+ std::vector<std::string> ret;
+ size_t start = 0;
+ while (true) {
+  size_t nl = text.find('\n', start);
+  std::string line = text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
+  if ((int)strip_colour_tags(line).size() > TERM_COLS - 4) {
+   std::string cur, tag;
+   size_t seen = 0, space = std::string::npos;      // seen: letters in cur; space: last in cur
+   for (size_t i = 0; i < line.size(); i++) {
+    if (line.compare(i, 3, "<c=") == 0 && line.find('>', i) != std::string::npos) {
+     size_t e = line.find('>', i);
+     tag = line.substr(i, e - i + 1);
+     cur += tag;
+     i = e;
+     if (tag == "<c=/>") tag = "";
+     continue;
+    }
+    if (line[i] == ' ') space = cur.size();
+    cur += line[i];
+    if (++seen > WRAP) {
+     bool at_space = space != std::string::npos && space > 0;
+     std::string rest = at_space ? cur.substr(space + 1) : "";
+     ret.push_back(at_space ? cur.substr(0, space) : cur);
+     cur = tag + rest;
+     seen = strip_colour_tags(rest).size();
+     space = std::string::npos;
+    }
+   }
+   ret.push_back(cur);
+  } else {
+   ret.push_back(line);
+  }
+  if (nl == std::string::npos) break;
+  start = nl + 1;
+ }
+ return ret;
+}
+
+static void draw_popup(const std::string &text)
+{
+ std::vector<std::string> lines = popup_lines(text);
+ int width = 0, height = std::min((int)lines.size() + 2, TERM_ROWS);
+ for (size_t i = 0; i < lines.size(); i++) {
+  width = std::max(width, (int)strip_colour_tags(lines[i]).size() + 2);
+ }
+ Window w((TERM_COLS - width) / 2, (TERM_ROWS - height) / 2, width, height);
+ w.outline();
+ for (int i = 0; i < (int)lines.size() && i < height - 2; i++) {
+  w.putstr(1, 1 + i, c_ltgray, c_black, lines[i].c_str());
+ }
+ w.refresh();
+}
+
 static long option_key(const std::string &line)
 {
  std::string t = strip_colour_tags(line);
@@ -621,14 +679,7 @@ long popup_getkey(const char *mes, ...)
  va_end(ap);
  std::string tmp = buff;
  if (SCRIPT_MODE) script_note("[popup_getkey] " + tmp);
- std::vector<std::string> lines;
- size_t start = 0;
- while (true) {
-  size_t nl = tmp.find('\n', start);
-  lines.push_back(tmp.substr(start, nl == std::string::npos ? std::string::npos : nl - start));
-  if (nl == std::string::npos) break;
-  start = nl + 1;
- }
+ std::vector<std::string> lines = popup_lines(tmp);
  int width = 0;
  for (int i = 0; i < lines.size(); i++) {
   width = std::max(width, (int)strip_colour_tags(lines[i]).size());
@@ -676,14 +727,7 @@ long popup_getkey(const char *mes, ...)
 bool yn_select(const std::string &text, bool deliberate)
 {
  if (SCRIPT_MODE) script_note("[query_yn] " + text);
- std::vector<std::string> lines;
- size_t start = 0;
- while (true) {
-  size_t nl = text.find('\n', start);
-  lines.push_back(text.substr(start, nl == std::string::npos ? std::string::npos : nl - start));
-  if (nl == std::string::npos) break;
-  start = nl + 1;
- }
+ std::vector<std::string> lines = popup_lines(text);
  if (lines.size() > 30) lines.resize(30);
  int width = 24;
  for (int i = 0; i < lines.size(); i++) {
@@ -878,37 +922,7 @@ void popup(const char *mes, ...)
  va_end(ap);
  std::string tmp = buff;
  if (SCRIPT_MODE) script_note("[popup] " + tmp);
- int width = 0;
- int height = 2;
- size_t pos = tmp.find('\n');
- while (pos != std::string::npos) {
-  height++;
-  if (pos > width)
-   width = pos;
-  tmp = tmp.substr(pos + 1);
-  pos = tmp.find('\n');
- }
- if (width == 0 || tmp.length() > width)
-  width = tmp.length();
- width += 2;
- if (height > 25)
-  height = 25;
- Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
- w.outline();
- tmp = buff;
- pos = tmp.find('\n');
- int line_num = 0;
- while (pos != std::string::npos) {
-  std::string line = tmp.substr(0, pos);
-  line_num++;
-  w.putstr(1, line_num, c_ltgray, c_black, line.c_str());
-  tmp = tmp.substr(pos + 1);
-  pos = tmp.find('\n');
- }
- line_num++;
- w.putstr(1, line_num, c_ltgray, c_black, tmp.c_str());
- 
- w.refresh();
+ draw_popup(tmp);
  long ch;
  do
   ch = getch();
@@ -924,37 +938,7 @@ void popup_nowait(const char *mes, ...)
  va_end(ap);
  std::string tmp = buff;
  if (SCRIPT_MODE) script_note("[popup_nowait] " + tmp);
- int width = 0;
- int height = 2;
- size_t pos = tmp.find('\n');
- while (pos != std::string::npos) {
-  height++;
-  if (pos > width)
-   width = pos;
-  tmp = tmp.substr(pos + 1);
-  pos = tmp.find('\n');
- }
- if (width == 0 || tmp.length() > width)
-  width = tmp.length();
- width += 2;
- if (height > 25)
-  height = 25;
- Window w(int((TERM_COLS - width) / 2), int((TERM_ROWS - height) / 2), width, height + 1);
- w.outline();
- tmp = buff;
- pos = tmp.find('\n');
- int line_num = 0;
- while (pos != std::string::npos) {
-  std::string line = tmp.substr(0, pos);
-  line_num++;
-  w.putstr(1, line_num, c_ltgray, c_black, line.c_str());
-  tmp = tmp.substr(pos + 1);
-  pos = tmp.find('\n');
- }
- line_num++;
- w.putstr(1, line_num, c_ltgray, c_black, tmp.c_str());
- 
- w.refresh();
+ draw_popup(tmp);
 }
 
 void popup_fullscreen(const char *mes, ...)

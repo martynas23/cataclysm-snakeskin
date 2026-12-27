@@ -1108,7 +1108,7 @@ void Game::ship_hold_menu(int id, int mode)
     ch = pick.key(ch);
     if (ch == 0) continue;
     note = "";
-    if (ch == KEY_ESC || ch == 'q') {
+    if (ch == KEY_ESC) {                 // (q is an item's letter)
       break;
     }
     if (ch == ',') {

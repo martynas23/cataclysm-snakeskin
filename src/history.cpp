@@ -486,6 +486,20 @@ std::string History::city_name()
   }
 }
 
+namespace {
+// "The Breakwater" in "the Breakwater Co-operative"
+std::string bare(const std::string &place)
+{
+  return place.compare(0, 4, "The ") == 0 ? place.substr(4) : place;
+}
+// Worlds made before that was minded
+std::string one_the(std::string s)
+{
+  for (size_t at; (at = s.find("the The ")) != std::string::npos; ) s.erase(at + 4, 4);
+  return s;
+}
+}
+
 std::string History::faction_name(Faction_type type, std::string place)
 {
   std::string ret;
@@ -493,15 +507,15 @@ std::string History::faction_name(Faction_type type, std::string place)
     switch (type) {
       case FACTION_SETTLERS:
         switch (rng(1, 4)) {
-          case 1:  ret = "the " + place + " Compact"; break;
+          case 1:  ret = "the " + bare(place) + " Compact"; break;
           case 2:  ret = "the Free Families of " + place; break;
-          case 3:  ret = "the " + place + " Fishers' Union"; break;
-          default: ret = "the " + place + " Co-operative"; break;
+          case 3:  ret = "the " + bare(place) + " Fishers' Union"; break;
+          default: ret = "the " + bare(place) + " Co-operative"; break;
         }
         break;
       case FACTION_MILITARY:
         switch (rng(1, 3)) {
-          case 1:  ret = "the " + place + " Garrison"; break;
+          case 1:  ret = "the " + bare(place) + " Garrison"; break;
           case 2:  ret = "the Coastal Command"; break;
           default: ret = "the Harbor Guard of " + place; break;
         }
@@ -515,16 +529,16 @@ std::string History::faction_name(Faction_type type, std::string place)
         break;
       case FACTION_TRADERS:
         switch (rng(1, 4)) {
-          case 1:  ret = "the " + place + " Yacht Club"; break;
+          case 1:  ret = "the " + bare(place) + " Yacht Club"; break;
           case 2:  ret = "the " + std::string(PICK(SURNAMES)) +
                          " Shipping Company"; break;
           case 3:  ret = "the Salvage Guild of " + place; break;
-          default: ret = "the " + place + " Exchange"; break;
+          default: ret = "the " + bare(place) + " Exchange"; break;
         }
         break;
       case FACTION_NOMADS:
         switch (rng(1, 4)) {
-          case 1:  ret = "the " + place + " Drifters"; break;
+          case 1:  ret = "the " + bare(place) + " Drifters"; break;
           case 2:  ret = "the " + std::string(PICK(SURNAMES)) + " Flotilla"; break;
           case 3:  ret = "the Tidewalkers of " + place; break;
           default: ret = "the Raft Folk of " + place; break;
@@ -532,7 +546,7 @@ std::string History::faction_name(Faction_type type, std::string place)
         break;
       case FACTION_MEDICS:
         switch (rng(1, 4)) {
-          case 1:  ret = "the " + place + " Infirmary"; break;
+          case 1:  ret = "the " + bare(place) + " Infirmary"; break;
           case 2:  ret = "the Mercy Ship " + place; break;
           case 3:  ret = "the Physicians of " + place; break;
           default: ret = "the " + std::string(PICK(SURNAMES)) + " Clinic"; break;
@@ -2125,7 +2139,7 @@ bool History::load_data(std::istream& in, Worldmap* w)
     Hist_faction &f = factions[i];
     int type, color, rels;
     in >> f.id;
-    f.name = load_str(in);
+    f.name = one_the(load_str(in));
     in >> type >> color >> f.founded >> f.ended >> f.leader >> f.parent >>
           f.wealth >> rels;
     f.type = Faction_type(type);
@@ -2157,7 +2171,7 @@ bool History::load_data(std::istream& in, Worldmap* w)
   events.resize(n);
   for (int i = 0; i < n; i++) {
     in >> events[i].year;
-    events[i].text = load_str(in);
+    events[i].text = one_the(load_str(in));
   }
   if (!in.fail()) settle_ages();
   link_islands();

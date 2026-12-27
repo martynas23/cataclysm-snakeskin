@@ -5,6 +5,7 @@
 #include "files.h"
 #include "worldmap.h"
 #include "starts.h"
+#include "crashlog.h"
 #include <ctime>
 #include <stdio.h>  // Output errors on bad command line options
 #include <getopt.h>
@@ -39,6 +40,7 @@ int main(int argc, char* argv[])
     return 1;
   }
 
+  crashlog_start(VERSION, SCRIPT_MODE ? SCRIPT_OUT : "crashlogs");
   srand(FIXED_SEED >= 0 ? FIXED_SEED : time(NULL));
   if (SCRIPT_MODE) {
     SCRIPT_END_HOOK = game_script_report;

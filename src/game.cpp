@@ -1,4 +1,5 @@
 #include "game.h"
+#include "crashlog.h"
 bool farm_terrain(const std::string &ter);   // farming.cpp
 bool trap_terrain(const std::string &ter);   // traps.cpp
 #include <chrono>
@@ -585,9 +586,11 @@ bool Game::main_loop()
   if (!w_map || !w_hud || !player || !worldmap || !map) {
     return false;
   }
+  crashlog_beat();
   if (game_over) {
     return false;
   }
+  note_state();
 // Reset all temp values.
   reset_temp_values();
   boat_part_light();      // Snakeskin: a deck lantern at night
@@ -1045,11 +1048,8 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_WIELD: {
-      Item it = player->inventory_single("Wield what?");
-      add_msg( player->sheath_weapon_message() );
-      player->sheath_weapon();
-      add_msg( player->wield_item_message(it) );
-      player->wield_item_uid(it.get_uid());
+      std::vector<Item> picked = player->inventory_ui(true, false, "Wield what?");
+      if (!picked.empty()) wield_item(picked[0]);     // Esc: nothing changes
     } break;
 
     case IACTION_WEAR: {
@@ -1197,13 +1197,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
         }
         Item gun = player->inventory[pick];
         if (!msg_query_yn("Draw %s?", gun.get_name_definite().c_str())) break;
-        if (player->weapon.is_real()) {
-          add_msg( player->sheath_weapon_message() );
-          player->sheath_weapon();
-        }
-        add_msg( player->wield_item_message(gun) );
-        player->wield_item_uid(gun.get_uid());
-        player->action_points -= 100;
+        if (wield_item(gun)) player->action_points -= 100;
         break;
       }
       if (player->can_fire_weapon()) {
@@ -2351,6 +2345,40 @@ void Game::player_move_vertical(int zdif)
   player->pos.z += zdif;
 }
 
+// Snakeskin: take something in hand; what you held goes in the pack, or down if
+// there's no room.  No item ("-"): just put away what you hold.
+bool Game::wield_item(Item it)
+{
+  Item old = player->weapon;
+  if (!it.is_real() && !old.is_real()) return false;
+  if (it.is_real() && (player->is_wielding_item_uid(it.get_uid()) ||
+                       player->is_wearing_item_uid(it.get_uid()) ||
+                       !player->ref_item_uid(it.get_uid()))) {
+    add_msg( player->wield_item_message(it) );        // already in hand, or worn
+    return false;
+  }
+  bool drop = false;
+  if (old.is_real()) {
+    Item one = it;
+    if (one.is_real()) one.count = 1;
+    int left = player->current_volume() - (one.is_real() ? one.get_volume() : 0);
+    if (left + old.get_volume() > player->maximum_volume()) {
+      if (!msg_query_yn("No room in your pack for your %s. Drop it?", old.get_name().c_str())) {
+        return false;
+      }
+      drop = true;
+    } else {
+      add_msg( player->sheath_weapon_message() );
+    }
+  }
+  if (it.is_real()) add_msg( player->wield_item_message(it) );
+  if (drop) player->weapon = Item();
+  else player->sheath_weapon();
+  if (it.is_real()) player->wield_item_uid(it.get_uid());
+  if (drop && !(aboard && stow_aboard(old, false))) map->add_item(old, player->pos);
+  return true;
+}
+
 void Game::add_msg(std::string msg, ...)
 {
   if (msg.empty()) {
@@ -2374,6 +2402,24 @@ void Game::add_msg(std::string msg, ...)
     return;
   }
   messages.push_back( Game_message(text, time.get_turn()) );
+  crashlog_message(text.c_str());
+}
+
+// Snakeskin: the game as it stands, kept for a crash log
+void Game::note_state()
+{
+  if (!player || !worldmap) return;
+  std::stringstream ss;
+  Point wt = player_world_tile();
+  ss << "  world " << worldmap->get_name() << ", seed " << worldmap->params.seed << ", size " <<
+        WORLDMAP_SIZE << "\n  " << time.get_text(true) << ", turn " << time.get_turn() << ", " <<
+        weather_name(weather_now()) << "\n  " << player->name << " at " << player->pos.x << "," <<
+        player->pos.y << "," << player->pos.z << ", world tile " << wt.x << "," << wt.y <<
+        (aboard ? ", aboard" : "") << (at_helm ? " at the helm" : "") << "\n  hp";
+  for (int i = 1; i < HP_PART_MAX; i++) ss << " " << player->current_hp[i];
+  ss << ", holding " << (player->weapon.is_real() ? player->weapon.get_name() : "nothing") <<
+        "\n  " << entities.instances.size() << " creatures loaded, " << ships.size() << " ships";
+  crashlog_state(ss.str());
 }
 
 bool Game::msg_query_yn(std::string msg, ...)

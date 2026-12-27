@@ -56,7 +56,7 @@ std::string num(int n)
 
 void put(Window &w, int x, int y, nc_color fg, const std::string &s)
 {
-  w.putstr_n(x, y, fg, c_black, 80 - x, "%s", s.c_str());
+  w.putstr_n(x, y, fg, c_black, std::max(1, w.sizex() - x - 1), "%s", s.c_str());
 }
 
 const char* PLATING_NAMES[] = { "riveted plate", "double plating",
@@ -189,7 +189,8 @@ void Game::buy_boat_menu(int s, int price_pct)
 
 void Game::shipyard_menu(int s, bool black_market, int price_pct)
 {
-  Window w(0, 0, 80, 25);
+  extern int TERM_COLS, TERM_ROWS;
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
   std::string note;
   nc_color note_col = c_ltgray;
   History &h = worldmap->history;

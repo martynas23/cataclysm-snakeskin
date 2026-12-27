@@ -55,7 +55,7 @@ std::string num(int n)
 
 void put(Window &w, int x, int y, nc_color fg, const std::string &s)
 {
-  w.putstr_n(x, y, fg, c_black, 80 - x, "%s", s.c_str());
+  w.putstr_n(x, y, fg, c_black, std::max(1, w.sizex() - x - 1), "%s", s.c_str());
 }
 
 // Stable pseudo-random 0..999 from a few numbers
@@ -531,6 +531,10 @@ int item_value_fresh(Item &it)
   int each = std::max(1, it.get_item_class() == ITEM_CLASS_AMMO ? 1 : it.count);
   for (int i = 0; i < NUM_WARES; i++) {
     if (n == WARES[i].item) {
+      if (it.get_item_class() == ITEM_CLASS_AMMO) {    // a part-used box: what's left in it
+        int box = static_cast<Item_type_ammo*>(it.get_type())->count;
+        if (box > 0) return WARES[i].price / 2 * std::min(it.charges, box * 1000) / box;
+      }
       return std::max(1, WARES[i].price / 2) * each;   // stacks sell by count
     }
   }
@@ -573,6 +577,7 @@ void Game::outfitter_menu(int s)
   int markup = 100;                     // see ware_price for who's cheap at what
   std::vector<int> stock;
   int page = 0;                         // Tab: provisions -> tools -> clothes
+  int sell_top = 0;                     // first of your things on show
   const char* PAGE_NAMES[] = { "provisions", "tools", "clothes" };
   const Ware* WARES = ::WARES;
   Row_picker pick;
@@ -605,14 +610,20 @@ void Game::outfitter_menu(int s)
       put(w, 28 + col * 34, 4 + row, c_green,
           "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
     }
-    put(w, 72, 3, c_white, "YOUR PACK (they'll buy)");
     std::vector<Item> &inv = player->inventory;
-    for (int k = 0; k < inv.size() && k < 16; k++) {
-      std::string n = inv[k].get_name_full();
+    const int SELL_ROWS = 26;                        // A-Z; < > for the rest
+    if (sell_top >= (int)inv.size()) sell_top = std::max(0, ((int)inv.size() - 1) / SELL_ROWS * SELL_ROWS);
+    bool more = inv.size() > SELL_ROWS;
+    int selling = std::min(SELL_ROWS, (int)inv.size() - sell_top);
+    put(w, 72, 3, c_white, "YOUR PACK (they'll buy)" +
+        (more ? "  " + num(sell_top + 1) + "-" + num(sell_top + selling) + " of " + num(inv.size()) : ""));
+    for (int k = 0; k < selling; k++) {
+      Item &mine = inv[sell_top + k];
+      std::string n = mine.get_name_full();
       w.putstr_n(72, 4 + k, c_ltgray, c_black, 38, "%s",
                  (std::string(1, 'A' + k) + ") " + n).c_str());
       pick.add(72, 4 + k, 38, 'A' + k, std::string(1, 'A' + k) + ") " + n);
-      put(w, 111, 4 + k, c_yellow, "$" + num(item_value(inv[k])));
+      put(w, 111, 4 + k, c_yellow, "$" + num(item_value(mine)));
     }
     if (inv.empty()) {
       put(w, 72, 4, c_dkgray, "Nothing to sell.");
@@ -625,17 +636,23 @@ void Game::outfitter_menu(int s)
       pick.add(1, 21, 26, '+', room > 0 ? "+) fill your bottles" : "+) fill your bottles (none empty)");
     }
     if (!note.empty()) {
-      put(w, 1, 22, note_col, note);
+      put(w, 1, TERM_ROWS - 3, note_col, note);
     }
-    put(w, 1, 24, c_dkgray, std::string("a-z: buy   A-P: sell from your pack   Tab: ") +
+    put(w, 1, TERM_ROWS - 1, c_dkgray, std::string("a-z: buy   A-Z: sell from your pack   ") +
+        (more ? "< >: more of your pack   " : "") + "Tab: " +
         PAGE_NAMES[(page + 1) % 3] + "   arrows+Enter   Esc: back");
     pick.draw(w);
     w.refresh();
     long ch = pick.key(input());
     if (ch == 0) continue;
     note = "";
-    if (ch == KEY_ESC || ch == 'q') {
+    if (ch == KEY_ESC) {                 // (q is a ware's letter)
       return;
+    }
+    if (ch == '>' || ch == '<') {
+      if (ch == '>' && sell_top + SELL_ROWS < (int)inv.size()) sell_top += SELL_ROWS;
+      if (ch == '<') sell_top = std::max(0, sell_top - SELL_ROWS);
+      continue;
     }
     if (ch == '\t') {
       page = (page + 1) % 3;
@@ -677,14 +694,19 @@ void Game::outfitter_menu(int s)
       player->practice_skill(SKILL_BARTER, 1 + p / 40);
       note = std::string("Bought ") + wr.item + " for $" + num(p) + ".";
       note_col = c_ltgreen;
-    } else if (ch >= 'A' && ch < 'A' + (int)inv.size()) {
-      int k = ch - 'A';
+    } else if (ch >= 'A' && ch < 'A' + selling) {
+      int k = sell_top + ch - 'A';
       if (inv[k].is_rotten()) {
         note = "Nobody wants that - it's rotten.";
         note_col = c_yellow;
         continue;
       }
       int p = item_value(inv[k]);
+      if (p <= 0) {
+        note = "That's not worth anything to them.";
+        note_col = c_yellow;
+        continue;
+      }
       std::string n = inv[k].get_name_full();
       inv.erase(inv.begin() + k);
       cash += p;

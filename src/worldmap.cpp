@@ -251,7 +251,7 @@ void Worldmap::randomize_name()
   if (is_vowel(sub_a[sub_a.size() - 1]) && is_vowel(sub_b[0])) {
     sub_a += "'";
   }
-  if (is_vowel(sub_b[sub_b.size() - 1]) && is_vowel(sub_c[0])) {
+  if (!sub_b.empty() && is_vowel(sub_b[sub_b.size() - 1]) && is_vowel(sub_c[0])) {
     sub_b += "'";
   }
 

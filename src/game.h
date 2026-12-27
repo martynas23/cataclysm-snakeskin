@@ -760,6 +760,8 @@ public:
   void take_apart(Tripoint p);
   bool salvage_work();
   void boat_lockers();                   // helm.cpp: stow things aboard / take them
+  bool wield_item(Item it);              // into your hand; what you held goes away
+  void note_state();                     // for a crash log
   bool stow_aboard(Item it, bool quiet); // into the boat's lockers if there's room
   bool near_station(const std::string &what);
   bool fire_lasts(const Job &job);

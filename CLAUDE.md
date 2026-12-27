@@ -276,6 +276,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `live_world.cpp` | History in play: `season_tick`, `world_turn`, `world_changed` (map, people, voided work) |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
 | `camera.cpp` | The camera: `render_photo` (first-person ASCII raycast of where you face), `draw_photo`, `take_photo`, `photo_album`, `use_camera`, photo save lines (6.29) |
+| `crashlog.cpp` | Crash and freeze logs (`crashlogs/`), section 6.37 |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
 | `climate.cpp` | Weather (`weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
@@ -1975,6 +1976,32 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   (1.27x on diagonals, where her tiles lie further apart). The old deck-tile path is gone.
 - Harbor: Enter or the number on cargo bound for that harbor delivers it.
 - Test commands: `{drift:0-3}` (crate raft bottle wreck), `{head:dx,dy}`, `{wetroof:r}`.
+
+### 6.37 Crash logs, bug hunt fixes (crashlog.cpp, 2026-12-27)
+
+- **Crash logs**: a crash writes `crashlogs/crash-<date>-<time>.txt` (scripted runs: into their
+  `--out` dir), and 30 s without a turn or a key read, while not waiting for a key, writes
+  `freeze-...txt` (at most 5 a session; the game carries on if it was only slow). In the log: what
+  went wrong, the game at the start of the turn (`Game::note_state`), last 80 keys, last 30
+  messages, call stack. The handler reads only fixed buffers filled as the game goes
+  (`crashlog_key/_message/_state`), never the Game. The report is written by its own thread, so a
+  stack overflow is logged too. Function names come from the exe's symbol table (don't strip it);
+  `tools/crashlog.ps1 [log] [-Exe snakeskin_dev.exe]` adds files and lines, but only with the
+  same build that wrote the log. Linux gets signal handlers, the web build nothing.
+  A slow job that never reads a key or takes a turn should call `crashlog_beat()` now and then.
+- Test command `{crash:null|abort|throw|overflow|freeze}`. All other test commands need a game
+  in progress and do nothing at the start menu.
+- `path_a_star` returns an empty path when start == end or either is off the grid. A hurt
+  settler "fleeing" to its own square at the map's edge walked off the arrays: crash or freeze.
+- `Entity::sheath_weapon` empties the hand (it used to copy the weapon into the pack).
+  `Game::wield_item(Item)` is the one way for the player to swap weapons; Esc changes nothing,
+  `-` puts the weapon away, no room asks to drop it.
+- Lists lettered a-z must not also take `q` for "leave" (outfitter, lockers, ship's hold, photos).
+- Outfitter: 26 of your things a page, `<` `>` for more; part-used ammo boxes are priced by
+  what's left.
+- Popups wrap at 76 characters (`popup_lines` in window.cpp); menus don't.
+- Faction names from places like "The Breakwater" drop the second "the" (`bare`); old saves are
+  mended on load (`one_the`).
 
 ## 7. Keybindings (data/keybindings.txt)
 

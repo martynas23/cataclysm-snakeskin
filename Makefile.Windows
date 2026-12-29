@@ -19,7 +19,7 @@ CXX = i686-w64-mingw32-g++
 LINKER = i686-w64-mingw32-ld
 LINKERFLAGS = -Wl,-stack,12000000,-subsystem,windows
 
-CFLAGS = $(WARNINGS) $(DEBUG) $(PROFILE) $(OTHERS) -MMD -MP
+CFLAGS = -std=gnu++17 $(WARNINGS) $(DEBUG) $(PROFILE) $(OTHERS) -MMD -MP
 
 LDFLAGS = -static -lgdiplus -lgdi32 -lole32 -mwindows
 

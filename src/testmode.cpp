@@ -5,6 +5,7 @@
 #include "worldmap.h"
 #include "catacurse.h"
 #include "catacurse_plat.h"
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <cstdio>

@@ -1,5 +1,6 @@
 #include "field.h"
 #include "map.h"
+#include <algorithm>
 #include <set>
 #include <cstdio>
 #include "history.h"

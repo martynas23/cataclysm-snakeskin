@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "world_terrain.h"
 #include "worldmap.h"
+#include <algorithm>
 #include <cmath>
 
 /* Snakeskin: every harbor laid out differently.

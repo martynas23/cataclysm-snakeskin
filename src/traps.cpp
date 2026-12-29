@@ -15,6 +15,7 @@
 // trap up.  A tripwire rattles loud enough to wake you and lights any fire
 // trench within three squares.
 
+#include <algorithm>
 #include "game.h"
 #include "globals.h"
 #include "rng.h"

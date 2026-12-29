@@ -4,6 +4,7 @@
 #include "window.h"
 #include "rng.h"
 #include "globals.h"
+#include <algorithm>
 #include <sstream>
 
 /* Bandit play, and what anyone can do at sea that bandits live by.

@@ -83,7 +83,12 @@ jobs:
       - name: Build the game
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          make -j4 CXX="g++ -static-libstdc++ -static-libgcc"
+          # compile errors go on the run's page, where anyone can read them
+          if ! make -j4 CXX="g++ -static-libstdc++ -static-libgcc" > make.log 2>&1; then
+            cat make.log
+            grep -E 'error|undefined reference|\*\*\*' make.log | head -8 | sed 's/^/::error::/'
+            exit 1
+          fi
           strip --strip-debug snakeskin
       - name: Test the launcher
         run: python3 launcher/test_launcher.py

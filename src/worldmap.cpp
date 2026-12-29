@@ -6,6 +6,7 @@
 #include "files.h"  // for SAVE_DIR
 #include "stringfunc.h" // For name randomization
 #include "game.h"
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <set>

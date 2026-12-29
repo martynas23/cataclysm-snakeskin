@@ -2,6 +2,7 @@
 #include "crashlog.h"
 bool farm_terrain(const std::string &ter);   // farming.cpp
 bool trap_terrain(const std::string &ter);   // traps.cpp
+#include <algorithm>
 #include <chrono>
 #include "starts.h"
 #include "worldgen_ui.h"

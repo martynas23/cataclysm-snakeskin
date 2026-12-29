@@ -7,6 +7,7 @@
 #include "field.h"
 #include "window.h"
 #include "rng.h"
+#include <algorithm>
 #include <sstream>
 
 int quest_item_count(Player* p, const std::string &name);

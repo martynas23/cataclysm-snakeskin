@@ -9,6 +9,7 @@
 #include "window.h"
 #include "rng.h"
 #include "monster.h"
+#include <algorithm>
 #include <sstream>
 
 const char* ship_kind_name(int k);

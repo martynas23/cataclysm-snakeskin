@@ -61,7 +61,7 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
 
 ## 1. Build and run
 
-- Toolchain: WinLibs GCC 16 (C++17 default). Not on PATH by default; prepend:
+- Toolchain: WinLibs GCC 16 (its default is C++20; the makefiles pin gnu++17, what the Linux build's GCC 11 uses). Not on PATH by default; prepend:
   `%LOCALAPPDATA%\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin`
 - Build (PowerShell, from repo root):
   ```

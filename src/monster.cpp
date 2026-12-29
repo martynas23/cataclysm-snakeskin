@@ -4,6 +4,7 @@
 #include "game.h"
 #include "player.h"
 #include "monster_ability.h"
+#include <algorithm>
 #include <sstream>
 #include <cstdio>
 

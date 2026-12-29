@@ -7,6 +7,7 @@
 #include "attack.h"
 #include "files.h"    // For CUSS_DIR
 #include "rng.h"
+#include <algorithm>
 #include <sstream>
 
 Item::Item(Item_type* T)

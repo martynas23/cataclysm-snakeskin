@@ -7,6 +7,7 @@
 #include "mapgen.h"
 #include "window.h"
 int quest_item_count(Player* p, const std::string &name);   // quests.cpp
+#include <algorithm>
 #include <sstream>
 
 /* Snakeskin: islanders bury their dead.  Every harbor but a bandit lair has a

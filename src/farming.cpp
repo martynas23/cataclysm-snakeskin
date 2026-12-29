@@ -15,6 +15,7 @@
 // record whenever its square is loaded; a square no longer soil or barrel
 // (dug up, smashed, built over) drops its record.
 
+#include <algorithm>
 #include "game.h"
 #include "globals.h"
 #include "rng.h"

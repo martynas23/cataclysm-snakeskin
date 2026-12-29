@@ -2,6 +2,7 @@
 // in their season; each plant can be picked once a season, and the tileset
 // shows it bare afterwards.
 
+#include <algorithm>
 #include "game.h"
 #include "globals.h"
 #include "rng.h"

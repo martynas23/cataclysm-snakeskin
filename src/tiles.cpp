@@ -4,6 +4,7 @@
 #include "catacurse.h"
 #include "emblem.h"
 #include "history.h"
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <map>

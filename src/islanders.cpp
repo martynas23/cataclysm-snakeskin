@@ -3,6 +3,7 @@
 #include "monster.h"
 #include "window.h"
 #include "rng.h"
+#include <algorithm>
 #include <sstream>
 
 /* Snakeskin: the people on the islands.

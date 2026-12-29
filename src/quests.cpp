@@ -4,6 +4,7 @@
 #include "window.h"
 #include "rng.h"
 #include "item_type.h"
+#include <algorithm>
 #include <sstream>
 #include <list>
 

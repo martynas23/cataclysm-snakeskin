@@ -1,5 +1,6 @@
 #include "game.h"
 #include "rng.h"
+#include <algorithm>
 #include <cmath>
 
 /* Snakeskin: the boat's footprint.

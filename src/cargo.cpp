@@ -1,6 +1,7 @@
 #include "game.h"
 #include "item_type.h"
 #include "rng.h"
+#include <algorithm>
 #include <sstream>
 
 /* Snakeskin: cargo as real items.

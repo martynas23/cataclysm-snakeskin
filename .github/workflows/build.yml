@@ -1,0 +1,129 @@
+# Builds the game and the launcher for Windows and Linux on every push to master
+# and puts them on the releases page as "Build N".  The launcher downloads from
+# there.  It can also be started by hand from the Actions tab.
+name: Build
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'src/**'
+      - 'data/**'
+      - 'gfx/**'
+      - 'cuss/**'
+      - 'launcher/**'
+      - 'tools/package.py'
+      - 'Makefile'
+      - 'Makefile.Windows'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make
+      - name: Build the game
+        shell: msys2 {0}
+        run: |
+          mingw32-make -f Makefile.Windows -j4 CXX=g++ OTHERS=-O2 snakeskin.exe
+          mkdir -p debug
+          cp snakeskin.exe debug/
+          # function names stay in (crash logs use them); -p keeps the build stamp
+          strip -p --strip-debug snakeskin.exe
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Test the launcher
+        run: python launcher/test_launcher.py
+      - name: Pack and try the game
+        run: python tools/package.py windows snakeskin.exe ${{ github.run_number }} dist
+      - name: Build the launcher
+        run: |
+          pip install pyinstaller==6.22.3
+          pyinstaller --onefile --windowed --name SnakeskinLauncher --icon gfx/icon/snakeskin.ico --add-data "gfx/icon/snakeskin.png;." launcher/snakeskin_launcher.py
+          $p = Start-Process dist\SnakeskinLauncher.exe --check -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "The launcher didn't close" }
+          if ($p.ExitCode -ne 0) { throw "The launcher failed: $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            dist/snakeskin-windows.zip
+            dist/SnakeskinLauncher.exe
+          if-no-files-found: error
+      # for tools/crashlog.ps1: files and lines for a crash log from this build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-debug
+          path: debug/snakeskin.exe
+
+  linux:
+    runs-on: ubuntu-latest
+    # an older system, so that the result runs on newer ones too
+    container: ubuntu:22.04
+    timeout-minutes: 40
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y g++ make git pkg-config libsdl2-dev libsdl2-image-dev python3 python3-dev python3-pip python3-tk xvfb xauth
+      - uses: actions/checkout@v7
+      - name: Build the game
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make -j4 CXX="g++ -static-libstdc++ -static-libgcc"
+          strip --strip-debug snakeskin
+      - name: Test the launcher
+        run: python3 launcher/test_launcher.py
+      - name: Pack and try the game
+        run: python3 tools/package.py linux snakeskin ${{ github.run_number }} dist
+      - name: Build the launcher
+        run: |
+          pip3 install pyinstaller==6.22.3
+          pyinstaller --onefile --name SnakeskinLauncher-linux --hidden-import tkinter --add-data "gfx/icon/snakeskin.png:." launcher/snakeskin_launcher.py
+          timeout 60 xvfb-run -a dist/SnakeskinLauncher-linux --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            dist/snakeskin-linux.zip
+            dist/SnakeskinLauncher-linux
+          if-no-files-found: error
+
+  release:
+    needs: [windows, linux]
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{windows,linux}'
+          merge-multiple: true
+          path: files
+      - name: Publish
+        run: |
+          last=$(git describe --tags --match 'build-*' --abbrev=0 2>/dev/null || true)
+          if [ -n "$last" ]; then range="$last..HEAD"; else range="-5"; fi
+          git log $range --no-merges --format='- %s' | head -40 > notes.md
+          ls -l files
+          gh release create "build-$NUMBER" files/* --target "$GITHUB_SHA" --title "Build $NUMBER" --notes-file notes.md --latest

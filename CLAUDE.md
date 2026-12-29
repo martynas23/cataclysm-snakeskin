@@ -93,6 +93,18 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   FONTDATA has CRLF: the typeface line is now trimmed, so GDI really uses Terminus (before, it got
   "Terminus
 " and fell back to a lookalike).
+- Launcher and published builds (2026-12-27): `launcher/snakeskin_launcher.py` (Python + tkinter,
+  standard library only; class `Game` = files, `run_window` = the window; tests:
+  `python launcher/test_launcher.py`). It lists the GitHub releases `build-N`, installs
+  `snakeskin-<windows|linux>.zip`, keeps the version before in `<game>/.launcher/previous`, backs up
+  `save/` into `<game>/backups/`, and never touches the names in `YOURS`. A folder with `.git` or
+  `src/main.cpp` is source: it can start the game there but won't install over it.
+  `.github/workflows/build.yml` makes the builds: every push to master that touches the game or the
+  launcher publishes a release. `tools/package.py` packs a zip (`build.json` says which build) and
+  plays a few turns of it before it can be published. Commit subjects become "What's new", so
+  write them for players. Crash logs from a published build: get the exe with line numbers from
+  that run's `windows-debug` artifact (kept 90 days) and pass it to `tools/crashlog.ps1 -Exe`.
+  To pack the launcher here: `python -m PyInstaller --onefile --windowed ...` as in the workflow.
 - Linux: `Makefile` (pkg-config sdl2 SDL2_image, `-DSNAKESKIN_SDL -fsigned-char`, objects in
   `objsdl/`, `make run`). Fedora: `sudo dnf install gcc-c++ make SDL2-devel SDL2_image-devel`.
   Not yet built on real Linux. Test the SDL build on Windows: unpack the SDL2 and SDL2_image

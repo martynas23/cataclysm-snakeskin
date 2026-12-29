@@ -32,7 +32,22 @@ towns.
   snap, aimed or precise shots, crafting tiers from stone tools to smithing, and
   construction.
 
-## Building and running
+## Playing
+
+Get the launcher, choose a folder and press **Install game**. It keeps the game up to
+date, can go back to the version before, and backs up your saves.
+
+- **Windows:** [SnakeskinLauncher.exe](https://github.com/martynas23/cataclysm-snakeskin/releases/latest/download/SnakeskinLauncher.exe). Windows may warn about
+  an unknown app the first time: choose "More info", then "Run anyway".
+- **Linux:** [SnakeskinLauncher-linux](https://github.com/martynas23/cataclysm-snakeskin/releases/latest/download/SnakeskinLauncher-linux). Make it executable
+  (`chmod +x SnakeskinLauncher-linux`) and start it. The game needs SDL2 and SDL2_image;
+  the launcher says how to install them if they're missing.
+
+Without the launcher: download `snakeskin-windows.zip` or `snakeskin-linux.zip` from the
+[releases page](https://github.com/martynas23/cataclysm-snakeskin/releases), unpack it and
+start `snakeskin` in the folder.
+
+## Building it yourself
 
 ### Windows
 
@@ -55,7 +70,7 @@ The Linux build uses SDL2. Install a compiler and the SDL2 libraries:
 
 ```
 sudo dnf install gcc-c++ make SDL2-devel SDL2_image-devel             # Fedora
-sudo apt install g++ make libsdl2-dev libsdl2-image-dev               # Debian, Ubuntu
+sudo apt install g++ make pkg-config libsdl2-dev libsdl2-image-dev               # Debian, Ubuntu
 ```
 
 Then, in this folder:

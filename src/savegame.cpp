@@ -12,6 +12,8 @@
 #include <set>
 #include <fstream>
 #include <sstream>
+#include <map>
+#include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
@@ -66,6 +68,43 @@ std::string load_str(std::istream &in)
 }
 
 namespace {
+// The chart as its size and runs: how many leagues without a mark, how many
+// with, and so on.  Twice over: everything on it, then what's only an outline.
+void write_chart_runs(std::ostream &out, const std::vector<char> &chart, bool outline)
+{
+  std::vector<int> runs;
+  bool cur = false;
+  int len = 0;
+  for (int i = 0; i < chart.size(); i++) {
+    bool on = outline ? chart[i] == CHART_OUTLINE : chart[i] != CHART_NONE;
+    if (on != cur) {
+      runs.push_back(len);
+      cur = on;
+      len = 0;
+    }
+    len++;
+  }
+  runs.push_back(len);
+  out << chart.size() << " " << runs.size();
+  for (int i = 0; i < runs.size(); i++) out << " " << runs[i];
+}
+
+void read_chart_runs(std::istream &in, std::vector<char> &chart, bool outline)
+{
+  int size = 0, nruns = 0;
+  in >> size >> nruns;
+  if (!in || size < 0 || size > 1000000) return;
+  if (!outline) chart.assign(size, CHART_NONE);
+  int at = 0;
+  for (int i = 0; i < nruns && in; i++) {
+    int len;
+    in >> len;
+    for (int k = 0; k < len && at < size && at < chart.size(); k++, at++) {
+      if (i % 2) chart[at] = outline ? CHART_OUTLINE : CHART_SEEN;
+    }
+  }
+}
+
 
 void save_item(std::ostream &out, Item &it)
 {
@@ -540,21 +579,10 @@ bool Game::save_game()
 // The chart as runs (0s, 1s, 0s...), the harbors you know, and the local
 // map you've seen
   {
-    std::vector<int> runs;
-    char cur = 0;
-    int len = 0;
-    for (int i = 0; i < chart.size(); i++) {
-      if (chart[i] == cur) {
-        len++;
-      } else {
-        runs.push_back(len);
-        cur = chart[i];
-        len = 1;
-      }
-    }
-    runs.push_back(len);
-    out << "CHART " << chart.size() << " " << runs.size();
-    for (int i = 0; i < runs.size(); i++) out << " " << runs[i];
+    out << "CHART ";
+    write_chart_runs(out, chart, false);
+    out << "\nOUTLINE ";
+    write_chart_runs(out, chart, true);
     out << "\nHARBORS " << known_harbors.size();
     for (std::set<int>::iterator it = known_harbors.begin();
          it != known_harbors.end(); it++) out << " " << *it;
@@ -1101,18 +1129,12 @@ bool Game::load_game(std::string world_name)
     tile_memory.clear();
     bool had_chart = false;
     if (t == "CHART") {
-      int size, nruns;
-      in >> size >> nruns;
-      chart.assign(size, 0);
-      char cur = 0;
-      int pos = 0;
-      for (int i = 0; i < nruns; i++) {
-        int len;
-        in >> len;
-        for (int k = 0; k < len && pos < size; k++) chart[pos++] = cur;
-        cur = !cur;
-      }
+      read_chart_runs(in, chart, false);
       had_chart = true;
+      in >> t;
+    }
+    if (t == "OUTLINE") {              // (newer saves: which of it is only by report)
+      read_chart_runs(in, chart, true);
       in >> t;
     }
     if (t == "HARBORS") {
@@ -1682,20 +1704,13 @@ void peek_save(const std::string &world, Save_peek &pk)
     pk.home_faction = -1;
   }
   if (found) {
-    int size = 0, nruns = 0;
-    in >> size >> nruns;
-    if (size == W * W) {
-      pk.chart.assign(size, 0);
-      char cur = 0;
-      int at = 0;
-      for (int i = 0; i < nruns && in; i++) {
-        int len;
-        in >> len;
-        for (int k = 0; k < len && at < size; k++) pk.chart[at++] = cur;
-        cur = !cur;
-      }
-    }
+    read_chart_runs(in, pk.chart, false);
     in >> tag;
+    if (tag == "OUTLINE") {
+      read_chart_runs(in, pk.chart, true);
+      in >> tag;
+    }
+    if (pk.chart.size() != W * W) pk.chart.clear();
     if (tag == "HARBORS") {
       int n;
       in >> n;
@@ -1762,7 +1777,7 @@ void draw_save_chart(Window &w, Save_peek &pk, int px, int py, int pw, int ph)
           abs(ty - pk.pos.y) * 2 < step + 1) {
         w.putch(px + i, py + j, c_white, c_blue, '@');
       } else if (tx >= 0 && ty >= 0 && tx < W && ty < W && pk.chart[tx * W + ty]) {
-        w.putglyph(px + i, py + j, pk.wm->get_glyph(tx, ty));
+        w.putglyph(px + i, py + j, pk.wm->chart_glyph(tx, ty));
       }
     }
   }

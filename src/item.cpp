@@ -825,6 +825,21 @@ Ranged_attack Item::get_fired_attack()
   return ret;
 }
 
+bool Item::same_as(Item& rhs)
+{
+  if (type != rhs.type || ammo != rhs.ammo || corpse != rhs.corpse || count != rhs.count ||
+      charges != rhs.charges || subcharges != rhs.subcharges || hp != rhs.hp ||
+      wear != rhs.wear || fire_mode != rhs.fire_mode || active != rhs.active ||
+      custom_name != rhs.custom_name || contents.size() != rhs.contents.size() ||
+      freshness() != rhs.freshness()) {
+    return false;
+  }
+  for (int i = 0; i < contents.size(); i++) {
+    if (!contents[i].same_as(rhs.contents[i])) return false;
+  }
+  return true;
+}
+
 bool Item::combine_with(const Item& rhs)
 {
 // TODO: Handle combining items of different damage levels etc.

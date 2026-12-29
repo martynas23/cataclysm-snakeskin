@@ -520,7 +520,7 @@ void Game::port_menu(int s)
       c.deadline = time.get_turn() + dist * TURNS_PER_LEAGUE * 2 + HOURS(1);
       contracts.push_back(c);
       know_harbor(c.to);               // they tell you where it's going
-      reveal_chart(h.settlements[c.to].pos, 1);   // ...and you mark the spot
+      reveal_chart(h.settlements[c.to].pos, 1, true);   // ...and you mark the spot
       offers.erase(offers.begin() + oi);
       note = "Dockhands load " + crates_of(c.crates, c.cargo) + " into the " +
              boat.name + "'s hold. Get them to " +
@@ -1081,7 +1081,7 @@ void Game::track_goals()
   }
 }
 
-// Snakeskin: the chart.  A new game starts with the waters around home.
+// Snakeskin: the chart.  A new game starts with what's right around you.
 void Game::ensure_chart()
 {
   if (!worldmap || !player) {
@@ -1089,16 +1089,23 @@ void Game::ensure_chart()
   }
   if (chart.empty()) {
     chart.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 0);
-    reveal_chart(player_world_tile(), 6, true);
+    reveal_chart(player_world_tile(), 2);
     know_harbor(port_here());
+    int home = worldmap->start_settlement;
+    if (home >= 0 && home < worldmap->history.settlements.size() &&
+        worldmap->history.settlements[home].state == SETTLEMENT_ALIVE) {
+      know_harbor(home);
+    }
   }
   worldmap->chart_known = &chart;
   worldmap->chart_harbors = &known_harbors;
 }
 
-// whole_islands: any island the circle touches is charted whole, with two
-// leagues of water round it (charts, harbor talk, leads) - no half islands.
-// Sailing past charts only what you see.
+// whole_islands: you've been told of it or bought it (charts, harbor talk,
+// leads): any island the circle touches is charted whole, with two leagues of
+// water round it, but only in outline.  When it was about one place (a small
+// circle), that spot is marked as if seen.  Otherwise it's what you see
+// yourself, sailing or walking by.
 void Game::reveal_chart(Point c, int r, bool whole_islands)
 {
   if (chart.empty()) {
@@ -1109,7 +1116,9 @@ void Game::reveal_chart(Point c, int r, bool whole_islands)
     for (int y = c.y - r; y <= c.y + r; y++) {
       if (x >= 0 && y >= 0 && x < WORLDMAP_SIZE && y < WORLDMAP_SIZE &&
           (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) <= r * r + r) {
-        chart[x * WORLDMAP_SIZE + y] = 1;
+        char &mark = chart[x * WORLDMAP_SIZE + y];
+        if (!whole_islands || (r <= 3 && x == c.x && y == c.y)) mark = CHART_SEEN;
+        else if (mark == CHART_NONE) mark = CHART_OUTLINE;
         if (whole_islands && worldmap) {
           int id = worldmap->get_island_id(x, y);
           if (id >= 0) touched.insert(id);
@@ -1192,7 +1201,7 @@ void Game::buy_charts(int s)
     for (int i = 0; i < worldmap->landmarks.size(); i++) {
       Point lp = worldmap->landmarks[i].pos;
       if (rl_dist(lp, set.pos) > 70) continue;
-      if (!chart[lp.x * WORLDMAP_SIZE + lp.y]) found++;
+      if (chart[lp.x * WORLDMAP_SIZE + lp.y] != CHART_SEEN) found++;
       reveal_chart(lp, 1, true);
     }
     add_msg("<c=ltgreen>The navigator chalks their sea-roads onto your chart: "
@@ -1283,7 +1292,7 @@ void Game::buy_island_chart(int s, int pct)
   }
   std::stringstream menu;
   menu << "A CHART OF ONE ISLAND - " << set.name << "    You have $" << cash <<
-          "\nReveals the island.\n\n";
+          "\nIts outline and the waters round it. What's ashore you find out yourself.\n\n";
   for (int i = 0; i < offers.size(); i++) {
     Offer &o = offers[i];
     char line[160];

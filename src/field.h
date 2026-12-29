@@ -172,7 +172,8 @@ struct Field_pool
 class Field
 {
 public:
-  Field(Field_type* T = NULL, int L = 0, std::string C = "");
+  Field() : type(NULL), level(0), duration(0), dead(false) {}   // every tile has one
+  Field(Field_type* T, int L = 0, std::string C = "");
   ~Field();
 
   Field_type* type;

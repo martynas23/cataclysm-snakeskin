@@ -24,6 +24,34 @@ int lastchar;           //the last character that was pressed, resets in getch
 int inputdelay;         //How long getch will wait for a character to be typed
 int mouse_x = -1, mouse_y = -1;   // Snakeskin: see catacurse_plat.h
 bool mouse_on = false;
+bool mouse_held = false;
+bool held_blocked = false;
+
+bool mouse_down()
+{
+    return mouse_held;
+}
+
+void unhold_keys(const char *why)
+{
+    if (SCRIPT_MODE) {
+        script_note(std::string("unhold: ") + why);
+        return;
+    }
+    held_blocked = true;
+    flushinp();
+}
+
+int poll_key()
+{
+    if (SCRIPT_MODE) return ERR;
+    lastchar = ERR;
+    plat_pump();
+    if (lastchar != ERR) crashlog_key(lastchar);
+    int ch = lastchar;
+    lastchar = ERR;
+    return ch;
+}
 
 void mouse_events(bool on)
 {
@@ -881,6 +909,26 @@ void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
     int sx0 = (index % per_row) * tw, sy0 = (index / per_row) * th;
     if (sy0 + th > sh->h) return;
     rot &= 3;
+    if (rot == 0 && !TILE_TAPER && TILE_TINT_R == 100 && TILE_TINT_G == 100 && TILE_TINT_B == 100) {
+        // Nearly every sprite: upright and in its own colours
+        int xa = std::max(0, -px), xb = std::min(tw, WindowWidth - px);
+        for (int y = std::max(0, -py); y < th && py + y < WindowHeight; y++) {
+            unsigned int *dst = &dcbits[(py + y) * WindowWidth + px];
+            const unsigned int *src = &sh->px[(sy0 + y) * sh->w + sx0];
+            for (int x = xa; x < xb; x++) {
+                unsigned int s = src[x], a = s >> 24;
+                if (a == 255) {
+                    dst[x] = s & 0xFFFFFF;
+                } else if (a) {
+                    unsigned int d = dst[x], n = 255 - a;
+                    dst[x] = ((((s >> 16) & 255) * a + ((d >> 16) & 255) * n) / 255) << 16 |
+                             ((((s >> 8) & 255) * a + ((d >> 8) & 255) * n) / 255) << 8 |
+                             (((s & 255) * a + (d & 255) * n) / 255);
+                }
+            }
+        }
+        return;
+    }
     for (int y = 0; y < th; y++) {
         int dy = py + y;
         if (dy < 0 || dy >= WindowHeight) continue;

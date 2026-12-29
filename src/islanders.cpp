@@ -343,7 +343,7 @@ void Game::islander_rumour(Entity* ent, int ship_home)
     Hist_settlement &r = h.settlements[s];
     Hist_island* ri = h.get_island(r.island);
     if (r.state != SETTLEMENT_ALIVE && ri && !h.resettled(s) &&
-        rl_dist(here, r.pos) < 60 && !worldmap->charted(r.pos.x, r.pos.y)) {
+        rl_dist(here, r.pos) < 60 && !worldmap->seen(r.pos.x, r.pos.y)) {
       std::string how = (r.state == SETTLEMENT_OVERRUN ? "the dead took it" :
                          r.state == SETTLEMENT_RAZED ? "raiders burned it" :
                                                        "the last of them left");
@@ -363,7 +363,7 @@ void Game::islander_rumour(Entity* ent, int ship_home)
     int i = rng(0, worldmap->landmarks.size() - 1);
     Worldmap::Landmark &L = worldmap->landmarks[i];
     int d = rl_dist(here, L.pos);
-    if (d > 50 || worldmap->charted(L.pos.x, L.pos.y)) continue;
+    if (d > 50 || worldmap->seen(L.pos.x, L.pos.y)) continue;
     Hist_island* li = h.get_island(L.island);
     const char* how[] = { "",
       "Quiet, they say - picked over, but there'll be something.",

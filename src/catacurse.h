@@ -120,6 +120,13 @@ typedef struct {
 #define    KEY_MOUSE_CLICK 0x1F1
 void mouse_events(bool on);
 bool mouse_pixel(int &x, int &y);   // false if it's off the screen
+bool mouse_down();                  // the left button is held (while moving)
+#define    KEY_MOUSE_WHEEL_UP   0x1F2
+#define    KEY_MOUSE_WHEEL_DOWN 0x1F3
+// Snakeskin: whatever key is being held stops repeating until it's pressed
+// afresh (something happened that the player should see); why is for test logs
+void unhold_keys(const char *why);
+int poll_key();                     // a key if one is waiting, ERR if not; never blocks
 
 /* Curses external declarations. */
 

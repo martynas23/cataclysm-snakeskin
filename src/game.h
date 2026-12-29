@@ -4,6 +4,7 @@
 #include "map.h"
 #include "skill.h"
 #include <set>
+#include <chrono>
 #include "cuss.h"
 #include "worldmap.h"
 #include "monster.h"
@@ -263,9 +264,17 @@ bool ship_swamped(const Ship_info &si);   // ships.cpp: a wreck, half under wate
 enum Perf_phase { PERF_DRAW = 0, PERF_FIELDS, PERF_MONSTERS, PERF_SEA, PERF_SHIPS,
                   PERF_CLIMATE, PERF_CONTRACTS, PERF_BOAT, PERF_HUD, PERF_TILES,
                   PERF_SHIFT, PERF_MINIMAP, PERF_NEARBY, PERF_MSGS, PERF_VICTIM,
-                  PERF_PATH, PERF_ACT, PERF_MAX };
+                  PERF_PATH, PERF_ACT, PERF_SHOTS,
+       PERF_SECTOR_OUT, PERF_SECTOR_IN, PERF_MAX };
 extern double PERF_TOTAL[PERF_MAX], PERF_WORST[PERF_MAX];
 extern long PERF_COUNT[PERF_MAX];
+// entity_at() by position without a search, while one of these lives
+struct Entity_index_scope
+{
+  Entity_index_scope();
+  ~Entity_index_scope();
+};
+
 struct Perf_timer
 {
   int phase;
@@ -300,6 +309,26 @@ enum Weather_kind { WEATHER_CLEAR = 0, WEATHER_CLOUDY, WEATHER_FOG, WEATHER_DRIZ
                     WEATHER_RAIN, WEATHER_THUNDER, WEATHER_SNOW, WEATHER_BLIZZARD,
                     WEATHER_MAX };
 std::string weather_name(int w);
+
+// What the chart has of a league: nothing, what you were told or bought (water,
+// and land as an outline), or what you've seen
+enum Chart_mark { CHART_NONE = 0, CHART_SEEN = 1, CHART_OUTLINE = 2 };
+
+// The sky over the whole world at one turn: fronts of cloud with rain in
+// them, thunder at the heart, drifting on the wind.  Worked out from the
+// world's seed and the clock alone, so nothing of it is saved.
+struct World_params;
+struct Sky
+{
+  Sky(const World_params &p, int turn);
+  int at(float wx, float wy) const;        // a Weather_kind there (world tiles)
+  float wind_x, wind_y;                    // which way it all drifts (length 1)
+private:
+  unsigned int seed;
+  float along, across, hours;              // how far it has drifted
+  float cloudy, drizzle, rain, thunder, fog;   // ranks from which each begins
+  bool freezing;
+};
 // Snakeskin: tiles (tiles.cpp)
 extern bool TILES_MODE;
 extern int TILE_ZOOM;      // drawn tile size in pixels
@@ -521,8 +550,21 @@ public:
   void unpack_crate(Item it);           // break open a crate (cargo.cpp)
   void provoke_islanders(Tripoint where);   // you hurt an islander
   std::set<int> tile_path;              // selector path, highlighted
-  bool tile_bullet_on;                  // a projectile in flight (tiles)
-  Tripoint tile_bullet;
+  int view_x0, view_y0, view_ox, view_oy;   // draw_tiles_view: the corner tile, its pixel
+  std::vector<char> view_seen;              // and which tiles it showed
+  void draw_bullet(Tripoint at);        // a projectile in flight (tiles)
+  void time_lapse();                    // long jobs and waits play out sped up
+  struct Lapse {
+    bool on, skip;                      // skip: a key was pressed, straight to the end
+    int done, total;                    // turns
+    double show_ms;                     // how long it takes on screen
+    std::chrono::steady_clock::time_point start, drawn;
+  } lapse;
+  int msg_serial;                       // counts new messages
+  int aboard_hp;                        // for release_held_keys
+  std::set<int> hostile_seen;
+  void release_held_keys(int serial, const char* why);
+  double shot_ms;                       // time left to show shots before you act again
   int bullet_dx, bullet_dy;
   bool bullet_big;                      // cannon shell, not a bullet
   void animate_projectile(const std::vector<Tripoint> &path, int end,
@@ -571,6 +613,7 @@ public:
   int body_wet[HP_PART_MAX];           // 0 dry .. 100 soaked
   int body_clock[HP_PART_MAX];         // builds up to a point of cold or heat damage
   int body_band;                       // the worst band last told
+  int weather_next, weather_since;       // a change of weather that has to last to count
   int weather_now();
   float base_air_temperature();
   float air_temperature();

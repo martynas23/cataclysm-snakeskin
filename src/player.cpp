@@ -278,6 +278,8 @@ void next_letter(char &l)
   if (l == 'z') l = 'A';
   else if (l == 'Z') l = '!';
   else l++;
+// These do something else here: counts, all of them, pages, nothing
+  while ((l >= '0' && l <= '9') || l == '*' || l == '-' || l == '<' || l == '>') l++;
 }
 std::string fit_name(const std::string &s, int w)
 {
@@ -302,7 +304,7 @@ std::vector<Item> Player::inventory_ui(bool single, bool remove,
   extern int TERM_COLS, TERM_ROWS;
   int W = TERM_COLS, H = TERM_ROWS;
   Window w(0, 0, W, H);
-  struct Row { int kind; int index; char letter; };  // 0 heading, 1 carried
+  struct Row { int kind; int index; char letter; std::vector<int> same; };  // 0 heading, 1 carried
   std::vector<Row> left;
   char letter = 'a';
   char weapon_letter = 0;
@@ -315,18 +317,25 @@ std::vector<Item> Player::inventory_ui(bool single, bool remove,
     worn_letter[i] = letter;
     next_letter(letter);
   }
-  std::vector<char> item_letter(inventory.size(), 0);
+// Things alike in every way share a line and a letter ("rock x5")
   for (int n = 0; n < ITEM_CLASS_MAX; n++) {
     bool any = false;
     for (int i = 0; i < inventory.size(); i++) {
       if (inventory[i].get_item_class() != n) continue;
       if (!any) {
-        Row r = { 0, n, 0 };
+        Row r = { 0, n, 0, std::vector<int>() };
         left.push_back(r);
         any = true;
       }
-      item_letter[i] = letter;
-      Row r = { 1, i, letter };
+      bool stacked = false;
+      for (int k = (int)left.size() - 1; k >= 0 && left[k].kind == 1 && !stacked; k--) {
+        if (inventory[left[k].index].same_as(inventory[i])) {
+          left[k].same.push_back(i);
+          stacked = true;
+        }
+      }
+      if (stacked) continue;
+      Row r = { 1, i, letter, std::vector<int>(1, i) };
       left.push_back(r);
       next_letter(letter);
     }
@@ -337,6 +346,10 @@ std::vector<Item> Player::inventory_ui(bool single, bool remove,
   int LW = W * 3 / 5, RX = LW + 2, RW = W - RX - 1;
   int top = 4, rows = std::max(4, H - top - 2);
   int pages = std::max(1, ((int)left.size() + rows - 1) / rows), page = 0;
+  int typed = 0;                // how many of a stack: a number, then its letter
+  bool all = false;             // or * for the lot
+  bool stacks = false;
+  for (int k = 0; k < left.size(); k++) stacks = stacks || left[k].same.size() > 1;
   bool done = false;
   while (!done) {
     w.clear();
@@ -385,14 +398,20 @@ std::vector<Item> Player::inventory_ui(bool single, bool remove,
         continue;
       }
       Item &it = inventory[r.index];
-      bool sel = inc_item[r.index];
+      int n = r.same.size(), marked = 0;
+      for (int i = 0; i < n; i++) marked += inc_item[r.same[i]];
+      bool sel = marked > 0;
       nc_color c = sel ? c_ltgreen : c_ltgray;
       w.putch(3, y, sel ? c_ltgreen : c_yellow, c_black, r.letter);
       w.putch(5, y, c, c_black, sel ? '+' : '-');
-      std::string nm = fit_name(it.get_name_full(), LW - 20);
+      std::string many;
+      if (n > 1) many = " x" + itos(n);
+      if (n > 1 && marked > 0) many += " (" + itos(marked) + " picked)";
+      std::string nm = fit_name(it.get_name_full(), LW - 20 - many.size());
+      if (n > 1) nm += (sel ? many : " <c=ltblue>" + many.substr(1) + "<c=/>");
       w.putstr_n(7, y, c, c_black, LW - 20, "%s", nm.c_str());
-      w.putstr_n(LW - 11, y, c, c_black, 5, "%5d", it.get_weight());
-      w.putstr_n(LW - 5, y, c, c_black, 5, "%5d", it.get_volume());
+      w.putstr_n(LW - 11, y, c, c_black, 5, "%5d", it.get_weight() * n);
+      w.putstr_n(LW - 5, y, c, c_black, 5, "%5d", it.get_volume() * n);
     }
 // Wielded and worn
     int y = top;
@@ -430,6 +449,10 @@ std::vector<Item> Player::inventory_ui(bool single, bool remove,
 // Keys
     std::string keys = single ? "letter: choose   -: nothing   Esc: cancel" :
                                 "letters: mark   Enter: done   Esc: cancel";
+    if (!single && stacks) {
+      keys += typed > 0 ? "   how many: " + itos(typed) : all ? "   all of: " :
+                          "   3 a: three of a   * a: all of a";
+    }
     if (pages > 1) {
       keys += "   < >: page " + itos(page + 1) + "/" + itos(pages);
     }
@@ -451,6 +474,12 @@ std::vector<Item> Player::inventory_ui(bool single, bool remove,
       if (!single) done = true;
       continue;
     }
+    if (!single && ch >= '0' && ch <= '9') {
+      typed = std::min(999, typed * 10 + (int)(ch - '0'));
+      all = false;
+      continue;
+    }
+    if (!single && ch == '*') { all = !all; typed = 0; continue; }
     bool found = false;
     if (weapon_letter && ch == weapon_letter) {
       inc_weapon = !inc_weapon;
@@ -459,9 +488,18 @@ std::vector<Item> Player::inventory_ui(bool single, bool remove,
     for (int i = 0; !found && i < items_worn.size(); i++) {
       if (ch == worn_letter[i]) { inc_worn[i] = !inc_worn[i]; found = true; }
     }
-    for (int i = 0; !found && i < inventory.size(); i++) {
-      if (ch == item_letter[i]) { inc_item[i] = !inc_item[i]; found = true; }
+    for (int k = 0; !found && k < left.size(); k++) {
+      if (left[k].kind != 1 || ch != left[k].letter) continue;
+// One more of a stack each press, and round to none; a number picks that many
+      std::vector<int> &same = left[k].same;
+      int n = same.size(), marked = 0;
+      for (int i = 0; i < n; i++) marked += inc_item[same[i]];
+      int want = all ? n : typed > 0 ? std::min(typed, n) : (marked + 1) % (n + 1);
+      for (int i = 0; i < n; i++) inc_item[same[i]] = i < want;
+      found = true;
     }
+    typed = 0;
+    all = false;
     if (found && single) {
       done = true;
     }

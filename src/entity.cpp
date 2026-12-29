@@ -2874,6 +2874,27 @@ Entity_pool::~Entity_pool()
   }
 }
 
+namespace {
+const Tripoint NOWHERE(-999999, -999999, 0);    // index_moved: new here
+
+long long spot_key(Tripoint p)
+{
+  return ((long long)(p.x + 0x40000000) << 32) ^ ((long long)(p.y + 0x40000000) << 4) ^ (p.z + 8);
+}
+}
+
+// Snakeskin: creatures roam past the edge of the loaded map too
+void Entity_pool::count_outside(Tripoint p, int by)
+{
+  if (p.x >= 0 && p.y >= 0 && p.x < grid_w && p.y < grid_h) return;
+  if (by > 0) {
+    outside[spot_key(p)]++;
+    return;
+  }
+  std::unordered_map<long long, int>::iterator f = outside.find(spot_key(p));
+  if (f != outside.end() && --f->second <= 0) outside.erase(f);
+}
+
 void Entity_pool::add_entity(Entity* ent)
 {
   if (!ent) {
@@ -2884,7 +2905,7 @@ void Entity_pool::add_entity(Entity* ent)
   next_uid++;
   instances.push_back(ent);
   uid_map[ent->uid] = ent;
-  index_moved(ent, Tripoint(-1, -1, -1));
+  index_moved(ent, NOWHERE);
 }
 
 void Entity_pool::push_back(Entity* ent)
@@ -2895,7 +2916,7 @@ void Entity_pool::push_back(Entity* ent)
   }
   instances.push_back(ent);
   uid_map[ent->uid] = ent;
-  index_moved(ent, Tripoint(-1, -1, -1));
+  index_moved(ent, NOWHERE);
 }
 
 void Entity_pool::clear()
@@ -2903,6 +2924,7 @@ void Entity_pool::clear()
   instances.clear();
   uid_map.clear();
   grid.assign(grid.size(), 0);
+  outside.clear();
 }
 
 std::list<Entity*>::iterator Entity_pool::erase(std::list<Entity*>::iterator it)
@@ -2912,6 +2934,7 @@ std::list<Entity*>::iterator Entity_pool::erase(std::list<Entity*>::iterator it)
       e->pos.y < grid_h && grid[e->pos.x * grid_h + e->pos.y] == e->uid + 1) {
     grid[e->pos.x * grid_h + e->pos.y] = 0;
   }
+  if (index_depth > 0) count_outside(e->pos, -1);
   uid_map.erase( (*it)->uid );
   return instances.erase(it);
 }
@@ -2924,12 +2947,14 @@ void Entity_pool::index_begin(int w, int h)
   grid_w = w;
   grid_h = h;
   grid.assign(w * h, 0);
+  outside.clear();
   for (std::list<Entity*>::iterator it = instances.begin(); it != instances.end(); it++) {
     Entity* e = *it;
     if (e->pos.x >= 0 && e->pos.y >= 0 && e->pos.x < w && e->pos.y < h &&
         grid[e->pos.x * h + e->pos.y] == 0) {
       grid[e->pos.x * h + e->pos.y] = e->uid + 1;
     }
+    count_outside(e->pos, 1);
   }
 }
 
@@ -2945,6 +2970,8 @@ void Entity_pool::index_moved(Entity* e, Tripoint from)
       grid[from.x * grid_h + from.y] == e->uid + 1) {
     grid[from.x * grid_h + from.y] = 0;
   }
+  if (from.x != NOWHERE.x) count_outside(from, -1);
+  count_outside(e->pos, 1);
   if (e->pos.x >= 0 && e->pos.y >= 0 && e->pos.x < grid_w && e->pos.y < grid_h) {
     grid[e->pos.x * grid_h + e->pos.y] = e->uid + 1;
   }
@@ -2992,6 +3019,8 @@ Entity* Entity_pool::entity_at(int posx, int posy, int posz)
         f->second->pos.z == posz) {
       return f->second;
     }
+  } else if (index_depth > 0 && !outside.count(spot_key(Tripoint(posx, posy, posz)))) {
+    return NULL;
   }
   return scan_at(posx, posy, posz);
 }

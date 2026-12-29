@@ -170,8 +170,10 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   log.txt's `history:` line: season index, settlements alive, stale tiles, then every event
   since play began.
   `perf:` line: average and worst milliseconds per turn phase (draw, hud, tiles, monsters, fields,
-  ships, climate, map shift...; `Perf_timer` in game.cpp). `{wxstats:hours}` runs the weather roller
-  forward (clock restored) and logs how often each weather came up per season.
+  ships, climate, map shift...; `Perf_timer` in game.cpp). `{wxstats:hours}` runs the weather
+  forward (clock restored) and logs how often each weather came up per season. `{lapseshot:name}` saves
+  each frame of the next time lapse; `{sightcheck:n}` compares n random `in_sight` answers with
+  `line_of_sight`; `{chart:label}` counts charted and outlined leagues.
 - If the user's game is running, snakeskin.exe is locked: never kill it (it may be their session).
   Build `mingw32-make -f Makefile.Windows -j8 CXX=g++ OTHERS=-O2 TARGET=snakeskin_dev.exe
   snakeskin_dev.exe` and run tests with `tools\run.ps1 -Exe snakeskin_dev.exe ...`. The run ends when keys run
@@ -206,8 +208,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   `c` chart the whole sea + know every harbor, `?` map info, `b` place bonus, `l` a ship 2-4 tiles off
   (0 fishing, 1 trader, 2 patrol, 3 nomad, 4 bandit; 9 = merchant lugger), `s` finish the current storyline chapter (pays it; chapter 5 runs the finale),
   `g` go to (`story`, `home`, `sea` = calm open water, `storm`, a harbor name prefix, or `x,y`; shifts
-  the map like sailing, boat comes along if aboard), `t` skip N hours (480 = a season; also rerolls
-  the weather), `w` set the weather 0-7 (clear cloudy fog drizzle rain thunder snow blizzard; snow
+  the map like sailing, boat comes along if aboard), `t` skip N hours (480 = a season; the weather
+  is then whatever is overhead), `w` set the weather 0-7 (clear cloudy fog drizzle rain thunder snow blizzard; snow
   only where the air is at or below freezing).
 - Playing through by script (what worked): a scratch `play.ps1` that loads a save, plays keys, saves
   (`{esc}{esc}{esc}Sy`). Hunting from the deck: `.....v~{esc}` repeated (with nothing in sight Enter does
@@ -291,7 +293,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `crashlog.cpp` | Crash and freeze logs (`crashlogs/`), section 6.37 |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
-| `climate.cpp` | Weather (`weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
+| `climate.cpp` | Weather fronts (`Sky`, `weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
 | `traps.cpp` | Traps you build: `trap_step` (who steps in, effects, faction attack), `trap_interact` (`e`: reset, bodies, cover, stakes, light, take apart), `trap_tick` (fire trenches), save/load, `trap_report` (6.35) |
 | `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
@@ -327,15 +329,20 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - `World_params` (int per `World_param` + seed) lives on each `Worldmap::params`. Table
   `WORLD_PARAM_DEFS` (key, name, lo, hi, step, normal, foot-of-screen text): size 165-450 step 15,
   land, heat, rain, years, factions, bandits (indices into range tables), calm, dead (not the
-  mainland), trouble (sea encounters), season (days), loot. Everything at normal gives exactly the world the
-  code made before there were settings (checked against dumps); keep it so: draw no extra `rng` at
-  normal values.
+  mainland), trouble (sea encounters), season (days), loot, isles (noise frequency), shape (scattered /
+  chains / ring / clusters), coast (depth of the mainland, % of the side). Normal values must draw no
+  extra `rng` and leave the land as it was (check with `--dump-world`).
+- 20 ready-made kinds (`world_preset`, NUM_WORLD_PRESETS). `--set kind=7` picks one in a test.
 - `WORLDMAP_SIZE`, `DAYS_IN_SEASON` and `WORLD_RULES` are globals set by `Worldmap::make_current()`
   (called by generate, load_data, and the Worlds screen, which holds two worlds at once). Never use
   them for static arrays or cache them across worlds. `tiles`/`biomes` are `World_grid`s.
 - Scaling with size: flotillas, gangs and late arrivals with the side; lairs and landmarks with the
-  area; danger rings with the side (x calm). A* grids are on the heap (a big map overflowed the stack).
-- Seed: `params.seed` (typed, else `--seed` for the first world, else rolled). `seed_dice(salt)` /
+  area; danger rings with the side (x calm), except that past the normal size the calm
+  grows only a fifth as fast (`calm_scale`, 63 lg at 450; the user: a starter boat shouldn't go
+  everywhere) and the heavy seas take the room. A* grids are on the heap (a big map overflowed the stack).
+- Seed: letters and numbers, up to SEED_LETTERS (`seed_text`, hashed into `params.seed` by `set_seed`;
+  plain numbers stay what they were; upper and lower case are the same; `seed_label()` to show it;
+  saved as `seedtext_XXXX 1`). Typed, else `--seed` for the first world, else rolled (`roll_seed`, 8 letters). `seed_dice(salt)` /
   `free_dice()` bracket generate, set_start, advance_history and the random name (caves come from
   the name). `rand()` differs between Windows and Linux/web, so a seed only repeats on the same kind of build.
 - Saved as one line after the name: `WORLD_SETTINGS n key value...`; missing = all normal, unknown
@@ -344,6 +351,10 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   name, kind of world (`world_preset`), seed, two columns of sliders, `f` finish, `r` reset, `a`
   randomize, Tab other column. Esc on the finished world returns to it. It replaced the
   name popup (still shown if a world was renamed to something unusable).
+- The finished world, the political map and the start picker share a `World_view` (`VIEW`, zoom
+  1/2/4/8): every tile <-> pixel conversion goes through it. Arrows or numbers scroll, `+ -` / `[ ]` / `z`
+  or the wheel zoom, drag pans (`view_key`, `view_mouse`, `view_input`; the picker only zooms and
+  follows the start picked). Names from zoom 2 (`draw_view_names`), the place under the pointer in the panel.
 - Storylines: `story_pick_targets` looks at any distance if nothing lies in the usual range (settlers:
   then a ruined island too). Medics need a landmark, which a small crowded map may not have.
 - Tests: `--set size=450,land=30` (run.ps1 `-Set`), `{storycheck:1}` (targets found per faction kind),
@@ -459,14 +470,19 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   rags, pocket items; brutes work gear).
 
 ### 6.6 Chart, fog, navigation
-- `Game::chart` (flag per world tile), `known_harbors` (set). Start: 6 lg around home (whole islands).
-  Sailing reveals 2 lg (1 ashore) WITHOUT whole-island expansion; harbor arrival reveals 4 lg whole
-  islands; purchases/quests/rumours/bottles use `reveal_chart(c, r, true)` -> `reveal_island(id, 2)` for
-  every touched island (never mainland). Taking a cargo job reveals 1 lg at the destination + knows it.
+- `Game::chart` (a `Chart_mark` per world tile: none, seen, outline), `known_harbors` (set). The user:
+  don't show islands you haven't explored. Start: only 2 lg around you, plus your harbor's name.
+  Sailing marks 2 lg (1 ashore) seen. Whatever you're told or buy (harbor arrival 4 lg, purchases, quests,
+  rumours, bottles: `reveal_chart(c, r, true)` -> `reveal_island(id, 2)` for every touched island, never
+  mainland) is an outline: water and shoreline (`chart_pixel`, `is_shore`), dark inside; when it's about one
+  spot (r <= 3) that tile counts as seen. `charted()` = either; `seen()` guards terrain, ruins, landmarks,
+  the panel and `/` search. Saved as `CHART` runs (either) then `OUTLINE` runs; old saves are all seen. Taking a cargo job reveals 1 lg at the destination + knows it.
 - Chart shop `n`: 15 lg, 35 lg, faction harbors, all harbors (traders), bandit nests (military/traders),
   `i` single island chart (10-70 lg, price 15 + size/6 + d/2), `r` nomad sea-roads.
 - Nav: `nav_target` (settlement) marked via J/chart Enter/jobs; `nav_heading()` = "Name N lg DIR"
   (straight line). No route computation exists anymore.
+- Weather on the chart (`w`, on by default; `chart_turn`): `Sky::at` over the whole map, the weather under
+  the cursor and the drift in the panel; text mode shows rain and worse as CDDA's `8`.
 - Pixel chart (`draw_chart_pixels`): zoom `z` cycles 6/3/12 px per tile; black = uncharted; harbors as
   owner-colour squares, ruins hollow, landmarks diamonds, marked harbor magenta ring, boat arrow.
   Harbors whose people attack you on sight (`Game::attacks_on_sight`: bandit gangs unless you're a
@@ -474,6 +490,20 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   cursor panel says "attack you on sight" / "wary of you (n)" / "neutral (n)" / "friendly (n)".
 - Pixel minimap (`draw_pixel_minimap`, HUD element `draw_minimap` blanked then overdrawn): ~40x36 tiles
   at 4 px, sub-tile smooth scrolling.
+
+### 6.6b Time, speed and held keys (2026-12-29)
+- **Time lapse** (`Game::time_lapse`, end of each turn): anything of a minute or more (waiting, sleeping,
+  building, reading) plays out in 0.5-6 s with clock, light and people moving; the turns are the same. Any
+  key skips, Esc stops (not reading or reloading). Scripts get six frames.
+- **Held keys**: `release_held_keys` after the boat, the sea and the ships have moved: any new message, a
+  wound or an enemy newly in sight calls `unhold_keys`, which ignores that key's auto-repeats
+  (`held_blocked`) until it's pressed afresh. Only aboard.
+- **Shots** (`animate_projectile`): the scene is drawn once, then the bullet moves over it by the clock,
+  sharing `SHOT_MS_A_TURN` between all the shots of a turn. Never redraw everything per step.
+- **Speed**: `Sight_scope` (per-turn cache of what blocks sight, `Map::in_sight`) and `Entity_index_scope`
+  (creatures by tile) are valid only while nothing moves or changes: open them round a read-only
+  pass. Submaps come from a spare pool. Ten-gun fight, zoom 12: 1,180 -> 21 ms/turn; drawing 19 -> 6 ms.
+- Real windows can be tested unseen: a desktop of their own (CreateDesktop) and posted messages.
 
 ### 6.7 Boats
 - Classes (`BOAT_CLASSES`): skiff hull60 hold6 mounts1 len3; cutter 90/8/2/5 $2200; trawler 130/14/2/5
@@ -636,6 +666,9 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   on containers and fruit picking all go through it.
 
 ### 6.14 Biomes and ground (2026-11-28)
+- One climate for the whole map (user, 2026-12-29): the `temperature` layer, `t` below, no longer follows
+  latitude. It's noise (1/38) saying which country grows where, and only picks biomes; the real
+  mean is `World_params::mean_temperature()` (15 + heat) everywhere, which `get_temperature` returns.
 - `assign_biomes` (worldmap_generate.cpp) after ocean/lake/rocky/swamp/fungus: a rain-shadow noise
   (`shadow`, 1/34) subtracts up to ~140 rainfall regionally; then desert (t>=14, r<26), scrubland
   (t>=10, r<38), moor (t<9, r<46), wild orchard (10<=t<=21, r<62, `orchard` noise > 0.40, small
@@ -667,17 +700,21 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   stays black).
 
 ### 6.15 Weather and body temperature (climate.cpp)
-- Weather (saved): clear, cloudy, fog, drizzle, rain, thunderstorm, snow, blizzard. A new spell every
-  1-6 h (rain 1-3 h), weighted by season and local terrain (desert 15% of the rain, scrub 50%,
-  swamp/mangrove/deep forest 150%), with a pull to keep the current one (+30 dry, +12 wet).
-  Measured (`wxstats`, a year): drizzle+rain+thunder ~8-20% of hours by season. Rain becomes snow and thunder a blizzard when the
+- Weather: clear, cloudy, fog, drizzle, rain, thunderstorm, snow, blizzard, as fronts that drift over the
+  whole world like CDDA's (user, 2026-12-29). `Sky(params, turn).at(x, y)` is 3D noise (along the wind,
+  across it, time) from the seed and the clock alone: nothing to save, the same for everyone, any turn
+  can be asked for. The wind has one direction per world, 8 lg/h plus a sway. `share[season]` says how much
+  of the time each kind gets (`Ranks` turns that into thresholds), blended between seasons, times
+  the rain setting; fog is a second noise, thicker at dawn. `weather_tick` takes what's overhead once it has
+  lasted 5 minutes; `weather_until` only holds a weather set by hand (`{weather:n}`). Measured
+  (`wxstats`): drizzle+rain+thunder ~11-17% of hours. Rain becomes snow and thunder a blizzard when the
   base air is <= 0.5 C. Sea storms (`storm_left`) and fog banks (`fog_left`) override it. Messages
   on change ("It starts to rain.", "Fog rolls in."...). Light cap (sight): fog 5, blizzard 6, thunder
   12, rain 16, snow 18, drizzle 24.
-- Air: worldgen mean temperature of the tile (latitude, height) + season (+-9 C sine, peak
-  midsummer) + hour (+-4, peak 15:00; halved under cloud; desert +5 and +-9, scrub +2 and +-6) +
+- Air: the world's mean temperature (the same everywhere) + season (+-9 C sine, peak
+  midsummer) + hour (+-4, peak 15:00; halved under cloud) +
   weather (rain -3, thunder -5, blizzard -6, clear night -2) - 2 aboard. Home island: spring ~10 C by
-  day, ~4 at night; winter days ~6; the far north goes well below freezing.
+  day, ~4 at night; winter days ~6.
 - Body (per HP part, once a minute): felt = air (indoors pulled halfway to 18) + clothing warmth
   (`warmth:` per item, hands/feet/face count half; halved when wet) - wet/10 (+12 near a fire field);
   under water (swimming, or legs when wading) felt = sea temperature. Heat drifts 10%/min toward
@@ -1333,7 +1370,9 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 
 ### 6.9 UI notes
 - HUD: `cuss/i_hud.cuss` (generated by `tools/make_hud.py`), status text built in `update_hud`.
-- Inventory: full-window custom renderer (`Player::inventory_ui(single, remove, title)`).
+- Inventory: full-window custom renderer (`Player::inventory_ui(single, remove, title)`). Identical items
+  (`Item::same_as`) share a line, "rock x5"; dropping, a letter again takes one more, `3` then the letter
+  three, `*` then the letter all.
 - V list: creatures + items in sight, nearest first.
 - Talk `c`: nearest sensed islander; if off-screen, talks directly.
 - Worldgen screen: pixel map of the whole world with live history overlay; keys Enter play, `a` +10 years,

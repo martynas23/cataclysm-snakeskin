@@ -11,8 +11,8 @@ const World_param_def WORLD_PARAM_DEFS[WP_MAX] = {
     "How wide the map is. A bigger sea holds more islands, flotillas, bandits and abandoned places." },
   { "land",     "Land in the sea",           8,  36,  2,  20,
     "How much of the open sea is island. The mainland is always there." },
-  { "heat",     "Climate, north to south", -15,  12,  3,   0,
-    "The average warmth at the cold end of the map and at the warm end, before seasons and weather." },
+  { "heat",     "Climate",                 -15,  12,  3,   0,
+    "The average warmth, the same all over the map, before seasons and weather." },
   { "rain",     "Rain",                    -30,  30, 10,   0,
     "Dry worlds run to scrub and desert, wet ones to forest and marsh." },
   { "years",    "Years since the Fall",      0,   7,  1,   4,
@@ -31,6 +31,12 @@ const World_param_def WORLD_PARAM_DEFS[WP_MAX] = {
     "Four of these make a year. Longer seasons mean longer winters." },
   { "loot",     "Loot in the ruins",        25, 200, 25, 100,
     "How much lies about in buildings, crates and caves." },
+  { "isles",    "Size of the islands",       0,   4,  1,   2,
+    "Whether the land is broken into many little islands or gathered into a few great ones." },
+  { "shape",    "Lie of the land",           0,   3,  1,   0,
+    "How the islands lie: scattered, in long chains, in a ring round you, or in clusters far apart." },
+  { "coast",    "Depth of the mainland",    10,  22,  2,  14,
+    "How far the dead mainland reaches out from its edge of the map." },
 };
 
 namespace {
@@ -41,6 +47,9 @@ const int FLOTILLAS[][2] = { {3, 4}, {5, 7}, {7, 9}, {9, 13}, {13, 16},
                              {16, 20}, {20, 26} };
 const int MOST_FLOTILLAS = 36;      // more than this can't be told apart on the map
 const int GANGS[] = { 1, 1, 2, 3, 4, 6 };
+const float ISLE_FREQ[] = { 1.7f, 1.3f, 1.0f, 0.72f, 0.5f };
+const char* ISLE_WORDS[] = { "tiny", "small", "normal", "large", "huge" };
+const char* SHAPE_WORDS[] = { "scattered", "in chains", "a ring", "in clusters" };
 const float LAIRS[] = { 0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f };
 const char* RAIN_WORDS[] = { "arid", "dry", "rather dry", "normal", "rather wet",
                              "wet", "drenched" };
@@ -61,6 +70,7 @@ int WORLDMAP_SIZE = 255;
 World_params WORLD_RULES;
 World_params NEW_WORLD;
 int FIXED_SEED = -1;
+std::string FIXED_SEED_TEXT;
 
 World_params::World_params()
 {
@@ -81,6 +91,12 @@ bool World_params::set(const std::string &key, int value)
 {
   if (key == "seed") {
     seed = value;
+    seed_text = "";
+    return true;
+  }
+  if (key == "kind") {                       // --set kind=7: a ready-made world
+    World_params p = world_preset(value).p;
+    for (int i = 0; i < WP_MAX; i++) v[i] = p.v[i];
     return true;
   }
   for (int i = 0; i < WP_MAX; i++) {
@@ -90,6 +106,53 @@ bool World_params::set(const std::string &key, int value)
     }
   }
   return false;
+}
+
+// A plain number means what it always did, so old seeds still make their worlds
+void World_params::set_seed(const std::string &text)
+{
+  seed_text = "";
+  bool number = true;
+  for (size_t i = 0; i < text.size() && seed_text.size() < SEED_LETTERS; i++) {
+    char c = text[i];
+    if (c >= 'a' && c <= 'z') c += 'A' - 'a';
+    if (c >= 'A' && c <= 'Z') number = false;
+    else if (c < '0' || c > '9') continue;
+    seed_text += c;
+  }
+  if (seed_text.empty()) {
+    seed = -1;
+  } else if (number && seed_text.size() <= 9 && (seed_text[0] != '0' || seed_text.size() == 1)) {
+    seed = 0;
+    for (size_t i = 0; i < seed_text.size(); i++) seed = seed * 10 + (seed_text[i] - '0');
+  } else {
+    unsigned int h = 2166136261u;
+    for (size_t i = 0; i < seed_text.size(); i++) h = (h ^ (unsigned char)seed_text[i]) * 16777619u;
+    seed = (int)(stir(h) & 0x7fffffff);
+  }
+}
+
+// Eight letters and numbers, none that look alike
+void World_params::roll_seed()
+{
+  const char* from = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  std::string s(1, from[rng(0, 23)]);
+  while (s.size() < 8) s += from[rng(0, 31)];
+  set_seed(s);
+}
+
+std::string World_params::seed_label() const
+{
+  if (!seed_text.empty()) return seed_text;
+  if (seed < 0) return "";
+  std::stringstream ss;
+  ss << seed;
+  return ss.str();
+}
+
+float World_params::isle_freq() const
+{
+  return ISLE_FREQ[v[WP_ISLES]];
 }
 
 unsigned int stir(unsigned int n)
@@ -107,7 +170,7 @@ void World_params::randomize()
     roll = stir(roll + i + 1);
     v[i] = d.lo + d.step * (int)(roll % ((d.hi - d.lo) / d.step + 1));
   }
-  seed = -1;
+  set_seed("");
 }
 
 bool World_params::same_settings(const World_params &o) const
@@ -116,6 +179,11 @@ bool World_params::same_settings(const World_params &o) const
     if (v[i] != o.v[i]) return false;
   }
   return true;
+}
+
+int World_params::mean_temperature() const
+{
+  return 15 + v[WP_HEAT];
 }
 
 float World_params::scale() const
@@ -148,7 +216,16 @@ float World_params::bandit_share() const
 // Where danger reaches 38, the heavy seas (Worldmap::compute_danger, _roughness)
 int World_params::calm_leagues() const
 {
-  return near_int(55 * scale() * v[WP_CALM] / 100.0f);
+  return near_int(55 * calm_scale() * v[WP_CALM] / 100.0f);
+}
+
+// A big world has more sea, not a starter boat that can go everywhere: past
+// the normal size the calm grows a fifth as fast as the world, and the heavy
+// seas take up the room
+float World_params::calm_scale() const
+{
+  float s = scale();
+  return s <= 1 ? s : 1 + (s - 1) * 0.2f;
 }
 
 std::string World_params::text(int which) const
@@ -157,12 +234,14 @@ std::string World_params::text(int which) const
   int lo, hi;
   switch (which) {
     case WP_SIZE:     ss << v[which] << " x " << v[which]; break;
-    case WP_HEAT:     ss << 4 + v[which] << " to " << 27 + v[which] << " C"; break;
+    case WP_HEAT:     ss << "about " << mean_temperature() << " C"; break;
     case WP_RAIN:     ss << RAIN_WORDS[(v[which] + 30) / 10]; break;
     case WP_YEARS:    years(lo, hi); ss << range(lo, hi); break;
     case WP_FACTIONS: flotillas(lo, hi); ss << range(lo, hi); break;
     case WP_BANDITS:  ss << range(gangs(), gangs() + 1) << " gangs"; break;
     case WP_CALM:     ss << calm_leagues() << " leagues"; break;
+    case WP_ISLES:    ss << ISLE_WORDS[v[which]]; break;
+    case WP_SHAPE:    ss << SHAPE_WORDS[v[which]]; break;
     case WP_SEASON:   ss << v[which] << " days"; break;
     default:          ss << v[which] << "%"; break;
   }
@@ -173,7 +252,9 @@ std::string World_params::text(int which) const
 std::string World_params::save_data() const
 {
   std::stringstream ss;
-  ss << "WORLD_SETTINGS " << WP_MAX + 1 << " seed " << seed;
+  bool text = !seed_text.empty();
+  ss << "WORLD_SETTINGS " << WP_MAX + 1 + text << " seed " << seed;
+  if (text) ss << " seedtext_" << seed_text << " 1";     // older versions skip it
   for (int i = 0; i < WP_MAX; i++) {
     ss << " " << WORLD_PARAM_DEFS[i].key << " " << v[i];
   }
@@ -189,7 +270,8 @@ void World_params::load_data(std::istream &in)
     std::string key;
     int value;
     in >> key >> value;
-    set(key, value);
+    if (key.compare(0, 9, "seedtext_") == 0) seed_text = key.substr(9);
+    else set(key, value);
   }
 }
 
@@ -227,6 +309,111 @@ World_preset world_preset(int i)
       p.set(WP_HEAT, -9);
       p.set(WP_SEASON, 40);
       p.set(WP_LOOT, 75);
+      break;
+    case 5:
+      r.name = "Thousand Isles";
+      r.about = "Little islands everywhere, never far from the next.";
+      p.set(WP_ISLES, 0);
+      p.set(WP_LAND, 30);
+      break;
+    case 6:
+      r.name = "Great Islands";
+      r.about = "A few huge islands with country to get lost in, and long crossings between.";
+      p.set(WP_ISLES, 4);
+      p.set(WP_LAND, 30);
+      break;
+    case 7:
+      r.name = "The Ring";
+      r.about = "You start in the middle of a great lagoon, with a broken ring of islands all round.";
+      p.set(WP_SHAPE, 2);
+      p.set(WP_LAND, 20);
+      p.set(WP_CALM, 130);
+      break;
+    case 8:
+      r.name = "Island Chains";
+      r.about = "Long strings of islands: follow a chain, or strike out over deep water to the next.";
+      p.set(WP_SHAPE, 1);
+      p.set(WP_LAND, 18);
+      break;
+    case 9:
+      r.name = "Far Clusters";
+      r.about = "Islands huddled in groups, with wide empty sea from one group to another.";
+      p.set(WP_SHAPE, 3);
+      p.set(WP_LAND, 18);
+      break;
+    case 10:
+      r.name = "Empty Ocean";
+      r.about = "A big sea with hardly any land in it. Stock up before you leave.";
+      p.set(WP_SIZE, 330);
+      p.set(WP_LAND, 8);
+      p.set(WP_CALM, 130);
+      break;
+    case 11:
+      r.name = "Drowned World";
+      r.about = "A century of rain and rising water. Only the hilltops are left, and what was stored on them.";
+      p.set(WP_LAND, 10);
+      p.set(WP_ISLES, 1);
+      p.set(WP_RAIN, 30);
+      p.set(WP_YEARS, 6);
+      p.set(WP_LOOT, 125);
+      break;
+    case 12:
+      r.name = "Burning Sands";
+      r.about = "Hot and dry: desert, scrub, and islands worth fighting over for their water.";
+      p.set(WP_HEAT, 12);
+      p.set(WP_RAIN, -30);
+      p.set(WP_TROUBLE, 125);
+      break;
+    case 13:
+      r.name = "Green Hell";
+      r.about = "Steaming jungle and swamp, and the dead between the trees.";
+      p.set(WP_HEAT, 9);
+      p.set(WP_RAIN, 30);
+      p.set(WP_LAND, 26);
+      p.set(WP_DEAD, 175);
+      break;
+    case 14:
+      r.name = "Old World";
+      r.about = "A hundred and twenty-five years and more since the Fall: long feuds, many ruins, little left lying about.";
+      p.set(WP_YEARS, 7);
+      p.set(WP_FACTIONS, 4);
+      p.set(WP_LOOT, 50);
+      break;
+    case 15:
+      r.name = "Looming Shore";
+      r.about = "The dead mainland takes up far more of the map, and its rough water comes close to home.";
+      p.set(WP_COAST, 22);
+      p.set(WP_CALM, 80);
+      p.set(WP_DEAD, 125);
+      break;
+    case 16:
+      r.name = "Hell and High Water";
+      r.about = "The dead on every island, gangs on every sea, storms at the door and not much to eat.";
+      p.set(WP_BANDITS, 5);
+      p.set(WP_CALM, 50);
+      p.set(WP_DEAD, 300);
+      p.set(WP_TROUBLE, 300);
+      p.set(WP_LOOT, 50);
+      break;
+    case 17:
+      r.name = "Crowded Sea";
+      r.about = "Flotillas on every shore: trade, talk and quarrels wherever you put in.";
+      p.set(WP_FACTIONS, 6);
+      p.set(WP_LAND, 28);
+      p.set(WP_YEARS, 5);
+      p.set(WP_BANDITS, 1);
+      break;
+    case 18:
+      r.name = "Pocket Sea";
+      r.about = "A small world, quick to make and quick to cross.";
+      p.set(WP_SIZE, 165);
+      p.set(WP_LAND, 24);
+      p.set(WP_CALM, 130);
+      break;
+    case 19:
+      r.name = "Wide World";
+      r.about = "As much sea as there is room for. Takes a while to make, and a lifetime to see.";
+      p.set(WP_SIZE, 450);
       break;
     default:
       r.name = "Normal";

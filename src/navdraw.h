@@ -43,6 +43,10 @@ struct Pix
 };
 
 
+// A tile's colour as the player's chart has it: land you've only been told of
+// is a shoreline round the dark
+unsigned int chart_pixel(Worldmap* world, int x, int y);
+
 // The sea chart's map area, drawn from the chart_* overlays on `wm`.
 // (cx, cy): the world tile under the cursor, drawn at the area's centre.
 // ppt: pixels per world tile.

@@ -73,6 +73,119 @@ void fit_screen()
   }
 }
 
+// Snakeskin: the part of the world the pixel map shows.  Every conversion
+// between tiles and pixels goes through here.
+struct World_view
+{
+  int zoom;              // 1 (all of it), 2, 4, 8
+  double cx, cy;         // the tile in the middle
+  int grab_x, grab_y;    // the mouse has hold of the map here (-1: no)
+  World_view() { reset(); }
+  void reset() { zoom = 1; cx = cy = WORLDMAP_SIZE / 2.0; grab_x = grab_y = -1; }
+  double span() const { return WORLDMAP_SIZE / (double)zoom; }     // tiles across
+  void clamp()
+  {
+    double half = span() / 2;
+    cx = std::max(half, std::min(WORLDMAP_SIZE - half, cx));
+    cy = std::max(half, std::min(WORLDMAP_SIZE - half, cy));
+  }
+  double left() const { return cx - span() / 2; }
+  double top() const { return cy - span() / 2; }
+// The tile under a pixel of the map; the pixel at the middle of a tile
+  int tile_x(int px) const { return tile(left() + (px - PIX_OX) * span() / PIX_SIZE); }
+  int tile_y(int py) const { return tile(top() + (py - PIX_OY) * span() / PIX_SIZE); }
+  int pixel_x(int tx) const { return PIX_OX + (int)floor((tx + 0.5 - left()) * PIX_SIZE / span()); }
+  int pixel_y(int ty) const { return PIX_OY + (int)floor((ty + 0.5 - top()) * PIX_SIZE / span()); }
+  bool on_map(int px, int py) const
+  {
+    return PIX_ON && px >= PIX_OX && py >= PIX_OY && px < PIX_OX + PIX_SIZE && py < PIX_OY + PIX_SIZE;
+  }
+  void zoom_to(int z)
+  {
+    zoom = std::max(1, std::min(8, z));
+    clamp();
+  }
+private:
+  int tile(double t) const { return std::max(0, std::min(WORLDMAP_SIZE - 1, (int)floor(t))); }
+};
+World_view VIEW;
+
+// The mouse, on a screen with the map: the wheel zooms about the pointer, and
+// a press and drag moves the map.  True if the map has to be drawn again.
+bool view_mouse(long ch)
+{
+  int mx, my;
+  if (!mouse_pixel(mx, my) || !PIX_ON) return false;
+  if (ch == KEY_MOUSE_WHEEL_UP || ch == KEY_MOUSE_WHEEL_DOWN) {
+    int was = VIEW.zoom;
+    int z = (ch == KEY_MOUSE_WHEEL_UP) ? was * 2 : was / 2;
+    if (z < 1 || z > 8) return false;
+    double fx = 0.5, fy = 0.5;                 // where the pointer is across the map
+    if (VIEW.on_map(mx, my)) {
+      fx = (mx - PIX_OX) / (double)PIX_SIZE;
+      fy = (my - PIX_OY) / (double)PIX_SIZE;
+    }
+    double tx = VIEW.left() + fx * VIEW.span(), ty = VIEW.top() + fy * VIEW.span();
+    VIEW.zoom = z;
+    VIEW.cx = tx - (fx - 0.5) * VIEW.span();
+    VIEW.cy = ty - (fy - 0.5) * VIEW.span();
+    VIEW.clamp();
+    return true;
+  }
+  if (ch == KEY_MOUSE_CLICK) {
+    VIEW.grab_x = VIEW.on_map(mx, my) ? mx : -1;
+    VIEW.grab_y = my;
+    return false;
+  }
+  if (ch == KEY_MOUSE_MOVE) {
+    if (!mouse_down() || VIEW.grab_x < 0 || VIEW.zoom == 1) {
+      if (!mouse_down()) VIEW.grab_x = -1;
+      return false;
+    }
+    VIEW.cx -= (mx - VIEW.grab_x) * VIEW.span() / PIX_SIZE;
+    VIEW.cy -= (my - VIEW.grab_y) * VIEW.span() / PIX_SIZE;
+    VIEW.grab_x = mx;
+    VIEW.grab_y = my;
+    VIEW.clamp();
+    return true;
+  }
+  return false;
+}
+
+// The keys: [ ] and z zoom everywhere; with scroll, + - too, and the arrows or
+// number keys move the map.  True if it was one of them.
+bool view_key(long ch, bool scroll)
+{
+  if (!PIX_ON) return false;
+  if (ch == ']' || (scroll && (ch == '+' || ch == '='))) {
+    VIEW.zoom_to(VIEW.zoom * 2);
+    return true;
+  }
+  if (ch == '[' || (scroll && ch == '-')) {
+    VIEW.zoom_to(VIEW.zoom / 2);
+    return true;
+  }
+  if (ch == 'z' || ch == 'Z') {
+    VIEW.zoom_to(VIEW.zoom == 8 ? 1 : VIEW.zoom * 2);
+    return true;
+  }
+  if (!scroll) return false;
+  int dx = 0, dy = 0;
+  if (ch == KEY_LEFT || ch == '4' || ch == '7' || ch == '1') dx = -1;
+  if (ch == KEY_RIGHT || ch == '6' || ch == '9' || ch == '3') dx = 1;
+  if (ch == KEY_UP || ch == '8' || ch == '7' || ch == '9') dy = -1;
+  if (ch == KEY_DOWN || ch == '2' || ch == '1' || ch == '3') dy = 1;
+  if (!dx && !dy) return false;
+  VIEW.cx += dx * VIEW.span() / 8;
+  VIEW.cy += dy * VIEW.span() / 8;
+  VIEW.clamp();
+  return true;
+}
+
+std::string view_place(Worldmap* world, int px, int py);
+long view_input(Worldmap* world, int col, int row, int width);
+const long VIEW_MOVED = -2;     // view_input: draw the map again
+
 void draw_world_pixels(Worldmap* world, bool political, bool final);
 void rename_screen(Worldmap* world);
 
@@ -463,19 +576,21 @@ void political_page(Worldmap* world)
   History &h = world->history;
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
+  long ch = VIEW_MOVED;
+  while (ch == VIEW_MOVED) {
   w.clear();
   if (!PIX_ON) draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, true);
   put(w, PANEL_X + 1, 0, c_ltblue, PANEL_W - 2, "Who holds the islands");
   int y = 2;
   std::vector<std::pair<int, unsigned int> > swatch;   // row, map colour
-  for (int f = 0; f < h.factions.size() && y < SCREEN_Y - 6; f++) {
+  for (int f = 0; f < h.factions.size() && y < SCREEN_Y - 8; f++) {
     if (h.factions[f].ended != -1) {
       continue;
     }
     w.putch(PANEL_X + 1, y, h.factions[f].color, c_black, '#');
     swatch.push_back(std::make_pair(y, h.factions[f].rgb));
     std::vector<std::string> nm = wrap(h.factions[f].name, PANEL_W - 4);
-    for (int k = 0; k < nm.size() && y < SCREEN_Y - 6; k++) {
+    for (int k = 0; k < nm.size() && y < SCREEN_Y - 8; k++) {
       put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, nm[k]);
     }
   }
@@ -486,7 +601,8 @@ void political_page(Worldmap* world)
   put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, "ruins");
   w.putch(PANEL_X + 1, y, c_ltgray, c_black, '#');
   put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, "wild, never settled");
-  put(w, PANEL_X + 1, SCREEN_Y - 1, c_dkgray, PANEL_W - 2, "Any key: back");
+  if (PIX_ON) put(w, PANEL_X + 1, SCREEN_Y - 2, c_dkgray, PANEL_W - 2, "Arrows: scroll   + -: zoom");
+  put(w, PANEL_X + 1, SCREEN_Y - 1, c_dkgray, PANEL_W - 2, "Any other key: back");
   w.refresh();
   if (PIX_ON) {
     draw_world_pixels(world, true, true);
@@ -508,7 +624,8 @@ void political_page(Worldmap* world)
     }
     present_screen();
   }
-  input();
+  ch = view_input(world, PANEL_X + 1, SCREEN_Y - 3, PANEL_W - 2);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -733,7 +850,7 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
     }
   }
   put(w, PANEL_X + 2, SCREEN_Y - 9, c_dkgray, PANEL_W - 3,
-      "Seed " + num(world->params.seed) + ", " + world->params.text(WP_SIZE));
+      "Seed " + world->params.seed_label() + ", " + world->params.text(WP_SIZE));
   y = SCREEN_Y - 8;
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3,
       GEN_KEEP ? "Enter  keep this world" : "Enter  choose where you start");
@@ -743,6 +860,9 @@ void draw_gen_panel(Worldmap* world, int year, bool final)
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "p      political map");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "n      rename anything");
   put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "Esc    back to the settings");
+  if (PIX_ON) {
+    put(w, PANEL_X + 2, y++, c_yellow, PANEL_W - 3, "arrows scroll the map, + - zoom");
+  }
 }
 
 void gen_progress(Worldmap* world, std::string stage, int year)
@@ -800,6 +920,50 @@ inline unsigned int pix_rgb(int r, int g, int b)
   return (r << 16) | (g << 8) | b;
 }
 
+// Zoomed in: the names of the settlements, and closer still of the islands
+// too, wherever there's room for them
+void draw_view_names(Worldmap* world, int R)
+{
+  History &h = world->history;
+  int fw, fh;
+  get_font_size(fw, fh);
+  struct Name { std::string s; int x, y; unsigned int rgb; };
+  std::vector<Name> names;
+  for (int pass = 0; pass < 2; pass++) {             // the living first
+    for (int k = 0; k < h.settlements.size(); k++) {
+      Hist_settlement &st = h.settlements[k];
+      bool alive = st.state == SETTLEMENT_ALIVE;
+      if (alive != (pass == 0) || (!alive && VIEW.zoom < 4)) continue;
+      Name n = { st.name, VIEW.pixel_x(st.pos.x), VIEW.pixel_y(st.pos.y) - R - fh - 1,
+                 alive ? 0xFFFFFFu : 0xA0A0A0u };
+      if (VIEW.on_map(n.x, n.y + R + fh + 1)) names.push_back(n);
+    }
+  }
+  if (VIEW.zoom >= 4) {
+    for (int k = 0; k < h.islands.size(); k++) {
+      Hist_island &isl = h.islands[k];
+      if (isl.name.empty() || isl.size < 6 || isl.id == world->get_mainland_id()) continue;
+      Name n = { isl.name, VIEW.pixel_x(isl.center.x), VIEW.pixel_y(isl.center.y) - fh / 2, 0xF0E0A0u };
+      if (VIEW.on_map(n.x, n.y)) names.push_back(n);
+    }
+  }
+  std::vector<Name> put_down;
+  for (int k = 0; k < names.size(); k++) {
+    Name n = names[k];
+    int w = n.s.size() * fw;
+    n.x = std::max(PIX_OX + 2, std::min(PIX_OX + PIX_SIZE - w - 2, n.x - w / 2));
+    n.y = std::max(PIX_OY + 1, std::min(PIX_OY + PIX_SIZE - fh - 1, n.y));
+    bool room = true;
+    for (int i = 0; i < put_down.size() && room; i++) {
+      Name &o = put_down[i];
+      room = n.x > o.x + (int)o.s.size() * fw + 4 || o.x > n.x + w + 4 || abs(n.y - o.y) >= fh;
+    }
+    if (!room) continue;
+    put_down.push_back(n);
+    tiles_text(n.x, n.y, n.s.c_str(), n.rgb, true);
+  }
+}
+
 void draw_world_pixels(Worldmap* world, bool political, bool final)
 {
   int pw, ph;
@@ -807,6 +971,8 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
   if (!px) return;
   const int W = WORLDMAP_SIZE, M = PIX_SIZE;
   std::vector<unsigned int> tile_col(W * W, 0);
+  const int vx0 = VIEW.tile_x(PIX_OX), vx1 = VIEW.tile_x(PIX_OX + M - 1),
+            vy0 = VIEW.tile_y(PIX_OY), vy1 = VIEW.tile_y(PIX_OY + M - 1);
   History &h = world->history;
 // Each island's wash: -1 none, else an RGB plus strength
   std::map<int, int> wash_rgb, wash_a;
@@ -837,8 +1003,8 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
       }
     }
   }
-  for (int x = 0; x < W; x++) {
-    for (int y = 0; y < W; y++) {
+  for (int x = vx0; x <= vx1; x++) {
+    for (int y = vy0; y <= vy1; y++) {
       int alt = world->get_altitude(x, y);
       unsigned int base = world_pixel(world, x, y, final);
       int r = (base >> 16) & 255, g = (base >> 8) & 255, b = base & 255;
@@ -873,25 +1039,26 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
       tile_col[x * W + y] = pix_rgb(r, g, b);
     }
   }
+  std::vector<int> col_tile(M);
+  for (int xx = 0; xx < M; xx++) col_tile[xx] = VIEW.tile_x(PIX_OX + xx) * W;
   for (int yy = 0; yy < M; yy++) {
     int py = PIX_OY + yy;
     if (py < 0 || py >= ph) continue;
     unsigned int* row = px + py * pw;
-    int ty = yy * W / M;
+    int ty = VIEW.tile_y(py);
     for (int xx = 0; xx < M; xx++) {
       int pxx = PIX_OX + xx;
-      if (pxx >= 0 && pxx < pw) row[pxx] = tile_col[(xx * W / M) * W + ty];
+      if (pxx >= 0 && pxx < pw) row[pxx] = tile_col[col_tile[xx] + ty];
     }
   }
 // Settlements: ruins first, so the living draw on top
-  int R = std::max(2, M / W + 1);
+  int R = std::max(2, M / W + 1) + (VIEW.zoom > 1 ? VIEW.zoom / 2 : 0);
   for (int pass = 0; pass < 2; pass++) {
     for (int k = 0; k < h.settlements.size(); k++) {
       Hist_settlement &st = h.settlements[k];
       bool alive = (st.state == SETTLEMENT_ALIVE);
       if (alive != (pass == 1)) continue;
-      int cx = PIX_OX + (st.pos.x * 2 + 1) * M / (2 * W),
-          cy = PIX_OY + (st.pos.y * 2 + 1) * M / (2 * W);
+      int cx = VIEW.pixel_x(st.pos.x), cy = VIEW.pixel_y(st.pos.y);
       unsigned int fill = pix_rgb(90, 90, 90);
       if (alive && st.faction >= 0 && st.faction < h.factions.size()) {
         unsigned int q = h.factions[st.faction].rgb;
@@ -900,7 +1067,7 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
       for (int dy = -R - 1; dy <= R + 1; dy++) {
         for (int dx = -R - 1; dx <= R + 1; dx++) {
           int X = cx + dx, Y = cy + dy;
-          if (X < 0 || Y < 0 || X >= pw || Y >= ph) continue;
+          if (X < 0 || Y < 0 || X >= pw || Y >= ph || !VIEW.on_map(X, Y)) continue;
           bool edge = (abs(dx) == R + 1 || abs(dy) == R + 1);
           bool inner = (abs(dx) < R && abs(dy) < R);
           if (edge) px[Y * pw + X] = 0x000000;
@@ -915,17 +1082,78 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
     for (int k = ring_s; k == ring_s; k++) {
       Hist_settlement &st = h.settlements[k];
       if (st.state != SETTLEMENT_ALIVE && PICK_RING < 0) continue;   // castaways: picker only
-      int cx = PIX_OX + (st.pos.x * 2 + 1) * M / (2 * W),
-          cy = PIX_OY + (st.pos.y * 2 + 1) * M / (2 * W);
+      int cx = VIEW.pixel_x(st.pos.x), cy = VIEW.pixel_y(st.pos.y);
       int rr = R + 5;
       for (int a = 0; a < 360; a += 2) {
         int X = cx + (int)(rr * cos(a * 3.14159f / 180)),
             Y = cy + (int)(rr * sin(a * 3.14159f / 180));
-        if (X >= 0 && Y >= 0 && X < pw && Y < ph) px[Y * pw + X] = 0xFFFFFF;
+        if (X >= 0 && Y >= 0 && X < pw && Y < ph && VIEW.on_map(X, Y)) px[Y * pw + X] = 0xFFFFFF;
       }
       break;
     }
   }
+  if (VIEW.zoom > 1 && final) draw_view_names(world, R);
+}
+
+// What's at a pixel of the map, in a few words
+std::string view_place(Worldmap* world, int px, int py)
+{
+  if (!VIEW.on_map(px, py)) return "";
+  int x = VIEW.tile_x(px), y = VIEW.tile_y(py);
+  History &h = world->history;
+  int best = -1, best_d = (VIEW.zoom >= 4 ? 2 : 4);
+  for (int s = 0; s < h.settlements.size(); s++) {
+    int d = rl_dist(h.settlements[s].pos, Point(x, y));
+    if (d < best_d || (d == best_d && best >= 0 && h.settlements[s].state == SETTLEMENT_ALIVE)) {
+      best = s;
+      best_d = d;
+    }
+  }
+  if (best >= 0) {
+    Hist_settlement &st = h.settlements[best];
+    if (st.state != SETTLEMENT_ALIVE) return "The ruins of " + st.name;
+    return st.name + ", " + h.factions[st.faction].name;
+  }
+  if (world->get_altitude(x, y) > 0) {
+    int id = world->get_island_id(x, y);
+    if (id == world->get_mainland_id()) return "The dead mainland";
+    Hist_island* isl = h.get_island(id);
+    World_terrain* t = world->get_tile(x, y)->terrain;
+    std::string s = isl && !isl->name.empty() ? isl->name : "A nameless islet";
+    return t ? s + ", " + t->get_name() : s;
+  }
+  int r = world->roughness(x, y);
+  return r >= 2 ? "The storm belt" : r == 1 ? "Heavy seas" : "Calm water";
+}
+
+// A key on a screen with the map: moves of the map come back as VIEW_MOVED,
+// and what's under the pointer is told in the row given.
+long view_input(Worldmap* world, int col, int row, int width)
+{
+  Window info(col, row, width, 1);
+  std::string told;
+  mouse_events(true);
+  long ret;
+  while (true) {
+    long ch = input();
+    if (ch == KEY_MOUSE_MOVE || ch == KEY_MOUSE_CLICK || ch == KEY_MOUSE_WHEEL_UP ||
+        ch == KEY_MOUSE_WHEEL_DOWN) {
+      if (view_mouse(ch)) { ret = VIEW_MOVED; break; }
+      int mx, my;
+      std::string s = mouse_pixel(mx, my) ? view_place(world, mx, my) : "";
+      if (s != told) {
+        info.clear();
+        put(info, 0, 0, c_white, width, s);
+        info.refresh();
+        told = s;
+      }
+      continue;
+    }
+    ret = view_key(ch, true) ? VIEW_MOVED : ch;
+    break;
+  }
+  mouse_events(false);
+  return ret;
 }
 
 } // namespace
@@ -1077,7 +1305,7 @@ bool world_settings_screen(Worldmap* world)
       bool on = (r == sel);
       std::string v = (r == ROW_NAME) ? name :
                       (r == ROW_PRESET) ? (preset < 0 ? "Custom" : world_preset(preset).name) :
-                      (p.seed < 0) ? "" : num(p.seed);
+                      p.seed_label();
       nc_color fg = (r == ROW_NAME) ? c_magenta : c_ltgray;
       if (v.empty() && !on) {
         v = "random";
@@ -1086,6 +1314,9 @@ bool world_settings_screen(Worldmap* world)
       if (on) v = (r == ROW_PRESET) ? "< " + v + " >" : v + "_";
       put(w, 4, 2 + r, on ? c_white : c_ltgray, 15, heads[r]);
       w.putstr_n(20, 2 + r, on ? c_white : fg, on ? c_blue : c_black, 30, v);
+      if (r == ROW_PRESET && preset >= 0) {
+        put(w, 52, 2 + r, c_dkgray, 20, num(preset + 1) + " of " + num(NUM_WORLD_PRESETS));
+      }
     }
 
     for (int k = 0; k < WP_MAX; k++) {
@@ -1126,28 +1357,29 @@ bool world_settings_screen(Worldmap* world)
       x += 20;
     }
 
-    for (int i = 1; i < SCREEN_X - 1; i++) w.putch(i, by + 2, c_dkgray, c_black, LINE_OXOX);
+    for (int i = 1; i < SCREEN_X - 1; i++) w.putch(i, by + 1, c_dkgray, c_black, LINE_OXOX);
     std::string about, usual;
     if (sel == ROW_NAME) {
       about = "What this world is called. Left blank, it names itself.";
     } else if (sel == ROW_PRESET) {
       about = preset < 0 ? "Your own mix." : world_preset(preset).about;
     } else if (sel == ROW_SEED) {
-      about = "The same seed and settings make the same world. Left blank, it's rolled.";
+      about = "Letters, numbers or both. The same seed and settings make the same world. Left blank, it's rolled.";
     } else {
       World_params n = p;
       int k = sel - ROW_FIRST;
       n.set(k, WORLD_PARAM_DEFS[k].normal);
       about = WORLD_PARAM_DEFS[k].about;
-      usual = "Normally " + n.text(k);
-      if (usual[usual.size() - 1] == '%') usual += "%";
+      if (n.text(k) != "normal") usual = "Normally " + n.text(k);
+      if (!usual.empty() && usual[usual.size() - 1] == '%') usual += "%";
     }
-    put(w, 4, by + 4, c_ltgray, SCREEN_X - 6, about);
-    put(w, 4, by + 5, c_dkgray, SCREEN_X - 6, usual);
-    if (!problem.empty()) put(w, 4, by + 6, c_ltred, SCREEN_X - 6, problem);
+    std::vector<std::string> al = wrap(about, SCREEN_X - 8);
+    for (int i = 0; i < al.size() && i < 2; i++) put(w, 4, by + 2 + i, c_ltgray, SCREEN_X - 6, al[i]);
+    put(w, 4, by + 4, c_dkgray, SCREEN_X - 6, usual);
+    if (!problem.empty()) put(w, 4, by + 5, c_ltred, SCREEN_X - 6, problem);
     put(w, 4, SCREEN_Y - 3, c_dkgray, SCREEN_X - 6,
         sel == ROW_NAME ? "Type a name   Up/Down: choose   Enter: finish   Esc: back" :
-        sel == ROW_SEED ? "Type a number   Up/Down: choose   Enter: finish   Esc: back" :
+        sel == ROW_SEED ? "Type letters or numbers   Up/Down: choose   Enter: finish   Esc: back" :
         "Up/Down: choose   Left/Right: change   Tab: other side   Enter: finish   Esc: back");
     w.refresh();
 
@@ -1164,13 +1396,13 @@ bool world_settings_screen(Worldmap* world)
         continue;
       }
     } else if (sel == ROW_SEED) {
-      if (ch >= '0' && ch <= '9') {
-        int s = std::max(0, p.seed);
-        if (s < 100000000) p.seed = s * 10 + (ch - '0');
+      if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+        if (p.seed_label().size() < SEED_LETTERS) p.set_seed(p.seed_label() + (char)ch);
         continue;
       }
       if (ch == KEY_BACKSPACE || ch == 127 || ch == 8) {
-        p.seed = (p.seed >= 10) ? p.seed / 10 : -1;
+        std::string s = p.seed_label();
+        if (!s.empty()) p.set_seed(s.substr(0, s.size() - 1));
         continue;
       }
     }
@@ -1201,10 +1433,10 @@ bool world_settings_screen(Worldmap* world)
       step = 1;
     }
     if (step && sel == ROW_PRESET) {
-      int seed = p.seed;
+      std::string seed = p.seed_label();
       p = world_preset(preset < 0 ? 0 : (preset + step + NUM_WORLD_PRESETS) %
                                         NUM_WORLD_PRESETS).p;
-      p.seed = seed;
+      p.set_seed(seed);
     } else if (step && sel >= ROW_FIRST) {
       int k = sel - ROW_FIRST;
       p.set(k, p[k] + step * WORLD_PARAM_DEFS[k].step);
@@ -1223,7 +1455,8 @@ bool worldgen_screen(Worldmap* world, bool pick_start)
   gen_win = &w;
   while (true) {
     NEW_WORLD = world->params;
-    NEW_WORLD.seed = -1;
+    NEW_WORLD.set_seed("");
+    VIEW.reset();
     gen_skip = false;
     gen_seen = 0;
     gen_log.clear();
@@ -1244,7 +1477,8 @@ bool worldgen_screen(Worldmap* world, bool pick_start)
         draw_world_pixels(world, false, true);
         present_screen();
       }
-      long ch = input();
+      long ch = view_input(world, PANEL_X + 2, SCREEN_Y - 10, PANEL_W - 3);
+      if (ch == VIEW_MOVED) continue;
       if (ch == '\n') {
         if (!pick_start || start_picker(world)) {
           gen_win = NULL;
@@ -1262,7 +1496,7 @@ bool worldgen_screen(Worldmap* world, bool pick_start)
         gen_win = &w;
         reroll = true;
       } else if (ch == 'r' || ch == 'R') {
-        world->params.seed = -1;
+        world->params.set_seed("");
         reroll = true;
       } else if (ch == 'l' || ch == 'L') {
         legends_browser(world);
@@ -1473,11 +1707,8 @@ int picker_hit(Worldmap* world, const std::vector<int> &starts, int top, int row
     int i = top + row - list_top;
     return i < starts.size() ? i : -1;
   }
-  const int W = WORLDMAP_SIZE, M = PIX_SIZE;
-  if (!PIX_ON || mx < PIX_OX || my < PIX_OY || mx >= PIX_OX + M || my >= PIX_OY + M) {
-    return -1;
-  }
-  Point t((mx - PIX_OX) * W / M, (my - PIX_OY) * W / M);
+  if (!VIEW.on_map(mx, my)) return -1;
+  Point t(VIEW.tile_x(mx), VIEW.tile_y(my));
   History &h = world->history;
   int island = (world->get_altitude(t.x, t.y) > 0) ? world->get_island_id(t.x, t.y) : -1;
   int best = -1, best_d = 9999;
@@ -1522,8 +1753,15 @@ bool start_picker(Worldmap* world, bool settled)
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   int previewed = -1, top = 0;
+  bool follow = true;                   // zoomed in: bring the one picked into the middle
   while (true) {
     int s = cands[sel].s;
+    if (follow) {
+      VIEW.cx = h.settlements[s].pos.x + 0.5;
+      VIEW.cy = h.settlements[s].pos.y + 0.5;
+      VIEW.clamp();
+      follow = false;
+    }
     if (previewed != s) {
       world->preview_start(s);
       previewed = s;
@@ -1597,8 +1835,8 @@ bool start_picker(Worldmap* world, bool settled)
     l = wrap(cands[sel].why, PW);
     for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_dkgray, PW, l[i]);
     {                       // Snakeskin: the narrow panel cut "Esc: back" short
-      const char* hint = "j/k: move   Enter: choose   Esc: back";
-      if ((int)strlen(hint) > PW) hint = "j/k move  Enter pick  Esc back";
+      const char* hint = "j/k: move   [ ]: zoom   Enter: choose   Esc: back";
+      if ((int)strlen(hint) > PW) hint = "j/k move  [ ] zoom  Enter  Esc";
       put(w, X, SCREEN_Y - 1, c_dkgray, PW, hint);
     }
     w.refresh();
@@ -1624,9 +1862,21 @@ bool start_picker(Worldmap* world, bool settled)
     mouse_events(true);
     while (true) {
       ch = input_scrolling(X, sel_row, PW, sel_text, c_black, c_ltgray);
+      if (ch == KEY_MOUSE_WHEEL_UP || ch == KEY_MOUSE_WHEEL_DOWN) {
+        if (view_mouse(ch)) break;
+        continue;
+      }
       if (ch != KEY_MOUSE_MOVE && ch != KEY_MOUSE_CLICK) break;
+      if (ch == KEY_MOUSE_MOVE && mouse_down() && VIEW.grab_x >= 0) {     // dragging the map
+        if (view_mouse(ch)) break;
+        continue;
+      }
       int hit = picker_hit(world, starts, top, rows, list_top, X, PW);
-      if (hit < 0) continue;              // over nothing
+      if (ch == KEY_MOUSE_CLICK) VIEW.grab_x = -1;
+      if (hit < 0) {                      // over nothing: a press takes hold of the map
+        view_mouse(ch);
+        continue;
+      }
       if (ch == KEY_MOUSE_CLICK) {
         sel = hit;
         ch = '\n';
@@ -1640,7 +1890,10 @@ bool start_picker(Worldmap* world, bool settled)
     mouse_events(false);
     if (ch == '\n' && cands[sel].s != s) continue;   // clicked another: show it first
     int n = cands.size();
-    if (ch == KEY_ESC) {
+    int was_sel = sel;
+    if (view_key(ch, false)) {
+      follow = VIEW.zoom > 1;
+    } else if (ch == KEY_ESC) {
       if (orig >= 0) world->set_start(orig);
       return false;
     } else if (ch == '\n') {
@@ -1661,6 +1914,7 @@ bool start_picker(Worldmap* world, bool settled)
     } else if (ch == '-' || ch == '<') {
       sel = std::max(0, sel - rows);
     }
+    if (sel != was_sel) follow = true;
   }
 }
 

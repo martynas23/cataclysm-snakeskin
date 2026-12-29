@@ -717,16 +717,16 @@ std::string Tile::save_data()
 
   std::stringstream ret;
 
-  ret << "Type: " << terrain->name << std::endl; // Name is a persistant UID
-  ret << "HP: " << hp << std::endl;
+  ret << "Type: " << terrain->name << '\n'; // Name is a persistant UID
+  ret << "HP: " << hp << '\n';
   if (field.is_valid()) {
-    ret << "Field: " << field.save_data() << std::endl;
+    ret << "Field: " << field.save_data() << '\n';
   }
   if (furniture.is_real()) {
-    ret << "Furniture: " << std::endl << furniture.save_data() << std::endl;
+    ret << "Furniture: " << '\n' << furniture.save_data() << '\n';
   }
   for (int i = 0; i < items.size(); i++) {
-    ret << "Item: " << std::endl << items[i].save_data() << std::endl;
+    ret << "Item: " << '\n' << items[i].save_data() << '\n';
   }
 
   ret << "Done";
@@ -791,6 +791,27 @@ Submap::Submap()
 
 Submap::~Submap()
 {
+}
+
+namespace {
+const size_t SUBMAP_SPARE_MAX = 1500;
+std::vector<void*>& spare_submaps() { static std::vector<void*>* v = new std::vector<void*>; return *v; }
+}
+
+void* Submap::operator new(size_t size)
+{
+  std::vector<void*> &spare = spare_submaps();
+  if (spare.empty() || size != sizeof(Submap)) return ::operator new(size);
+  void* p = spare.back();
+  spare.pop_back();
+  return p;
+}
+
+void Submap::operator delete(void* p)
+{
+  std::vector<void*> &spare = spare_submaps();
+  if (!p || spare.size() >= SUBMAP_SPARE_MAX) ::operator delete(p);
+  else spare.push_back(p);
 }
 
 void Submap::generate_empty()
@@ -1858,23 +1879,23 @@ std::string Submap::save_data()
   std::stringstream ret;
 
   if (spec_used) {
-    ret << "Spec: " << spec_used->get_short_name() << std::endl;
+    ret << "Spec: " << spec_used->get_short_name() << '\n';
   }
 
   if (!subname.empty()) {
-    ret << "Subname: " << subname << std::endl;
+    ret << "Subname: " << subname << '\n';
   }
-  ret << "Rotation: " << int(rotation) << std::endl;
-  ret << "Level: " << level << std::endl;
+  ret << "Rotation: " << int(rotation) << '\n';
+  ret << "Level: " << level << '\n';
   if (uniform()) {
     ret << "Fill: " << tiles[0][0].hp << " " << tiles[0][0].terrain->name <<
-           std::endl << "Done";
+           '\n' << "Done";
     return ret.str();
   }
-  ret << "Tiles: " << std::endl;
+  ret << "Tiles: " << '\n';
   for (int x = 0; x < SUBMAP_SIZE; x++) {
     for (int y = 0; y < SUBMAP_SIZE; y++) {
-      ret << tiles[x][y].save_data() << std::endl;
+      ret << tiles[x][y].save_data() << '\n';
     }
   }
 
@@ -2114,8 +2135,9 @@ void Submap_pool::remove_submap(Submap* sm)
     }
     return;
   }
+  std::list<Submap*>::iterator it = std::find(instances.begin(), instances.end(), sm);
+  if (it != instances.end()) instances.erase(it);
   delete sm;
-  instances.remove(sm);
 }
 
 // Snakeskin: on save, write every sector we hold (without unloading it)
@@ -2146,7 +2168,7 @@ void Submap_pool::save_all()
             Tripoint curpos(mx, my, z);
             if (point_map.count(curpos) == 0) continue;
             fout << curpos.x << " " << curpos.y << " " << curpos.z <<
-                    std::endl << point_map[curpos]->save_data() << std::endl;
+                    '\n' << point_map[curpos]->save_data() << '\n';
           }
         }
       }
@@ -2196,6 +2218,7 @@ void Submap_pool::reset()
 
 void Submap_pool::clear_submaps(int sector_x, int sector_y)
 {
+  Perf_timer pt(PERF_SECTOR_OUT);
   std::string map_dir = SAVE_DIR + "/" + GAME.worldmap->get_name();
   if (!directory_exists(map_dir)) {
     if (!create_directory(map_dir)) {
@@ -2240,7 +2263,7 @@ void Submap_pool::clear_submaps(int sector_x, int sector_y)
               if (point_map.count(curpos) == 0) continue;
               Submap* curmap = point_map[curpos];
               fout << curpos.x << " " << curpos.y << " " << curpos.z <<
-                      std::endl << curmap->save_data() << std::endl;
+                      '\n' << curmap->save_data() << '\n';
               remove_point(curpos);
               remove_submap(curmap);
               num_removed++;
@@ -2262,6 +2285,7 @@ void Submap_pool::clear_submaps(int sector_x, int sector_y)
 
 void Submap_pool::init_submaps(int sector_x, int sector_y)
 {
+  Perf_timer pt(PERF_SECTOR_IN);
   std::string map_dir = SAVE_DIR + "/" + GAME.worldmap->get_name();
 /* The first time we use a new world, the directory won't even exist!  This will
  * be remedied the first time we have to SAVE Submaps, but for now, we'll take
@@ -2416,6 +2440,7 @@ Map::Map()
   posx = 0;
   posy = 0;
   posz = 0;
+  sight_z = sight_depth = 0;
 
   for (int x = 0; x < MAP_SIZE; x++) {
     for (int y = 0; y < MAP_SIZE; y++) {
@@ -3339,8 +3364,8 @@ bool Map::senses(int x0, int y0, int z0, int x1, int y1, int z1, int range,
     return false;
   }
   if (sense == SENSE_SIGHT) {
-    std::vector<Tripoint> line = line_of_sight(x0, y0, z0, x1, y1, z1);
-    return (!line.empty() && (range < 0 || line.size() <= range));
+    int steps = std::max(1, rl_dist(x0, y0, x1, y1));
+    return (range < 0 || steps <= range) && in_sight(x0, y0, z0, x1, y1, z1);
   } else if (sense == SENSE_SMELL) {
 // TODO: More realistic smell
     return (rl_dist(x0, y0, z0, x1, y1, z1) <= range);
@@ -3466,6 +3491,61 @@ bool Map::senses(Tripoint origin, Tripoint target, int range, Sense_type sense)
 {
   return senses(origin.x, origin.y, origin.z, target.x, target.y, target.z,
                 range, sense);
+}
+
+Sight_scope::Sight_scope(Map* m, int z) : map(m)
+{
+  if (map->sight_depth++ == 0) {
+    map->sight_known.assign(SUBMAP_SIZE * MAP_SIZE * SUBMAP_SIZE * MAP_SIZE, 0);
+    map->sight_z = z;
+  }
+}
+
+Sight_scope::~Sight_scope()
+{
+  map->sight_depth--;
+}
+
+bool Map::sight_blocked(int x, int y, int z)
+{
+  const int E = SUBMAP_SIZE * MAP_SIZE;
+  if (sight_depth <= 0 || z != sight_z || x < 0 || y < 0 || x >= E || y >= E) {
+    return blocks_sense(SENSE_SIGHT, Tripoint(x, y, z));
+  }
+  char &k = sight_known[x * E + y];
+  if (k == 0) k = blocks_sense(SENSE_SIGHT, Tripoint(x, y, z)) ? 2 : 1;
+  return k == 2;
+}
+
+// The same lines as line_of_sight() tries (one for each way of rounding the
+// slope), one at a time, stopping at the first that gets there.  Two starting
+// values next to each other round alike, so every other one is enough.
+bool Map::in_sight(int x0, int y0, int z0, int x1, int y1, int z1)
+{
+  if (z0 != z1) return false;
+  int dx = x1 - x0, dy = y1 - y0;
+  int ax = abs(dx) << 1, ay = abs(dy) << 1;
+  int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
+  int steps = std::max(1, std::max(abs(dx), abs(dy)));
+  int min_t = (dx == 0 || dy == 0) ? 0 : (ax > ay ? ay - ax : ax - ay);
+  for (int start = 0; start >= min_t; start -= 2) {
+    int x = x0, y = y0, t = start;
+    bool open = true;
+    for (int k = 1; k <= steps && open; k++) {
+      if (ax > ay) {
+        x += sx;
+        if (t >= 0) { y += sy; t -= ax; }
+        t += ay;
+      } else {
+        y += sy;
+        if (t >= 0) { x += sx; t -= ay; }
+        t += ax;
+      }
+      if (k == steps && x == x1 && y == y1) return true;
+      open = !sight_blocked(x, y, z0);
+    }
+  }
+  return false;
 }
 
 std::vector<Tripoint> Map::line_of_sight(int x0, int y0, int x1, int y1)

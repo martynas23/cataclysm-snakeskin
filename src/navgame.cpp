@@ -71,7 +71,7 @@ void Game::draw_pixel_minimap()
       int sx = (int)floor(MX(tx)), sy = (int)floor(MY(ty));
       bool inb = tx >= 0 && ty >= 0 && tx < WORLDMAP_SIZE && ty < WORLDMAP_SIZE;
       if (inb && worldmap->charted(tx, ty)) {
-        P.rect(sx, sy, ppt, ppt, world_pixel(worldmap, tx, ty, true));
+        P.rect(sx, sy, ppt, ppt, chart_pixel(worldmap, tx, ty));
       } else {
         for (int yy = sy; yy < sy + ppt; yy++) {
           for (int xx = sx; xx < sx + ppt; xx++) {
@@ -100,7 +100,7 @@ void Game::draw_pixel_minimap()
 // Abandoned places
   for (int i = 0; i < worldmap->landmarks.size(); i++) {
     Worldmap::Landmark &L = worldmap->landmarks[i];
-    if (!worldmap->charted(L.pos.x, L.pos.y)) continue;
+    if (!worldmap->seen(L.pos.x, L.pos.y)) continue;
     P.diamond(MX(L.pos.x + 0.5f), MY(L.pos.y + 0.5f), 3.0f,
               L.difficulty == 1 ? 0x9BE07A : L.difficulty == 2 ? 0xF0C040 : 0xFF5A4A);
   }
@@ -179,7 +179,7 @@ void Game::draw_level_minimap(Pix &P, int X0, int Y0, int W, int H)
   P.text(X0 + 3, Y0 + H - fh - 2, lbl, 0xC8D2E0);
 }
 
-// Chart a whole island, and `margin` leagues of water round it
+// Chart a whole island's outline, and `margin` leagues of water round it
 void Game::reveal_island(int id, int margin)
 {
   if (chart.empty() || !worldmap || id < 0 || id == worldmap->get_mainland_id()) {
@@ -192,7 +192,8 @@ void Game::reveal_island(int id, int margin)
       for (int dy = -margin; dy <= margin; dy++) {
         if (dx * dx + dy * dy > margin * margin + margin) continue;
         int x = pts[i].x + dx, y = pts[i].y + dy;
-        if (x >= 0 && y >= 0 && x < W && y < W) chart[x * W + y] = 1;
+        if (x < 0 || y < 0 || x >= W || y >= W) continue;
+        if (chart[x * W + y] == CHART_NONE) chart[x * W + y] = CHART_OUTLINE;
       }
     }
   }

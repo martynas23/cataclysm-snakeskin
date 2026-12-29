@@ -193,7 +193,12 @@ bool parse_options(int argc, char* argv[])
         break;
 
       case 'r': // --seed <n>: the same world (and dice) every run
-        FIXED_SEED = atoi(optarg);
+        {
+          World_params p;
+          p.set_seed(optarg);
+          FIXED_SEED = p.seed;
+          FIXED_SEED_TEXT = p.seed_text;
+        }
         break;
 
       case 'p': { // --set size=450,land=30: world settings (world_params.cpp)
@@ -258,7 +263,7 @@ Options:\n\
   --debug                   Enable debug mode (for now, identical to --test)\n\
   --data-dir <directory>    Use <directory> as a source for game data\n\
   --cuss-dir <directory>    Use <directory> as a source for interface data\n\
-  --seed <n>                Fixed random seed (same world every run)\n\
+  --seed <seed>             Fixed random seed, letters or numbers (same world every run)\n\
   --set <name=n,...>        World settings: size, land, heat, rain, years,\n\
                             factions, bandits, calm, dead, trouble, season, loot\n\
   --keys <keys>             Scripted run: feed these keys, hidden window\n\

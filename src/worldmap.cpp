@@ -101,6 +101,7 @@ Worldmap::Worldmap() :
   chart_target (-1)
 {
   chart_known = NULL;
+  chart_turn = -1;
   chart_harbors = NULL;
   chart_accepted = false;
   reset_layers();
@@ -336,7 +337,11 @@ Point Worldmap::get_point(int posx, int posy)
   bool pix = pixel_screen_ok();
   int ppt = 6;
   if (pix) zoom = 2;
+  static bool show_sky = true;       // w: the weather
   while (!done) {
+    int turn = GAME.time.get_turn();
+    Sky sky(params, turn);
+    chart_turn = (show_sky && GAME.worldmap == this) ? turn : -1;
     std::set<int> cargo;
     for (int i = 0; i < chart_cargo.size(); i++) {
       int s = chart_cargo[i];
@@ -396,6 +401,15 @@ Point Worldmap::get_point(int posx, int posy)
           if (has_mark) sym = mark;
           else if (land * 4 >= zoom * zoom) sym = land_sym;
           else if (land > 0) sym = glyph('.', c_yellow, c_black);
+        }
+        if (chart_turn >= 0 && !has_mark && bx >= 0 && by >= 0 && bx < WORLDMAP_SIZE && by < WORLDMAP_SIZE) {
+          switch (sky.at(bx + zoom / 2, by + zoom / 2)) {       // rain and worse, as in CDDA
+            case WEATHER_DRIZZLE:  sym = glyph('8', c_ltblue, c_black); break;
+            case WEATHER_RAIN:     sym = glyph('8', c_blue, c_black); break;
+            case WEATHER_SNOW:     sym = glyph('8', c_white, c_black); break;
+            case WEATHER_THUNDER:
+            case WEATHER_BLIZZARD: sym = glyph('8', c_dkgray, c_black); break;
+          }
         }
         if (has_cargo) {
           sym = glyph('!', c_yellow, c_black);
@@ -490,12 +504,18 @@ Point Worldmap::get_point(int posx, int posy)
     } else if (isl) {
       place = isl->name;
       int near_s = history.settlement_near(isl->id, Point(posx, posy));
-      if (near_s != -1) {
+      if (near_s != -1 && (!chart_harbors || chart_harbors->count(near_s))) {
         here_settlement = near_s;
         Hist_settlement &s = history.settlements[near_s];
         status = s.name + " harbor";
         status_col = history.factions[s.faction].color;
         status_rgb = history.factions[s.faction].rgb;
+      } else if (near_s != -1 || !seen(posx, posy) ||
+                 (isl->last_settlement != -1 &&
+                  !seen(history.settlements[isl->last_settlement].pos.x,
+                        history.settlements[isl->last_settlement].pos.y))) {
+        status = "not explored";
+        status_col = c_dkgray;
       } else if (isl->last_settlement != -1) {
         int d = get_danger(isl->center.x, isl->center.y);
         status = "ruins of " + history.settlements[isl->last_settlement].name +
@@ -507,7 +527,8 @@ Point Worldmap::get_point(int posx, int posy)
     }
     if (charted(posx, posy)) {
       w_panel.putstr_n(px, row++, c_white, c_black, pw, "%s",
-                       get_name(posx, posy).c_str());
+                       seen(posx, posy) || get_altitude(posx, posy) <= 0 ?
+                       get_name(posx, posy).c_str() : "land");
     }
     w_panel.putstr_n(px, row++, place == "uncharted" ? c_dkgray : c_white,
                      c_black, pw, "%s", place.c_str());
@@ -527,7 +548,7 @@ Point Worldmap::get_point(int posx, int posy)
         w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "neutral (%d)", st);
       }
     }
-    int lm = charted(posx, posy) ? landmark_at(posx, posy) : -1;
+    int lm = seen(posx, posy) ? landmark_at(posx, posy) : -1;
     if (lm >= 0) {
       int df = landmarks[lm].difficulty;
       w_panel.putstr_n(px, row++, df == 1 ? c_ltgreen : df == 2 ? c_yellow : c_ltred,
@@ -541,6 +562,12 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%d lg %s of you",
                        rl_dist(chart_boat, Point(posx, posy)),
                        GAME.direction_to(chart_boat, Point(posx, posy)).c_str());
+    }
+    if (chart_turn >= 0) {
+      Point drift((int)(sky.wind_x * 100), (int)(sky.wind_y * 100));
+      w_panel.putstr_n(px, row++, c_ltcyan, c_black, pw, "%s", weather_name(sky.at(posx, posy)).c_str());
+      w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "drifting %s",
+                       GAME.direction_to(Point(0, 0), drift).c_str());
     }
     row++;
     w_panel.putstr_n(px, row++, c_yellow, c_black, pw,
@@ -577,6 +604,8 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putch(px, row, c_yellow, c_black, '*');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "abandoned place");
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "black: uncharted");
+      w_panel.putch(px, row, c_brown, c_black, 'o');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "outline: by report");
       w_panel.putch(px, row, c_blue, c_black, '#');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
       w_panel.putch(px, row, c_ltgray, c_black, ':');
@@ -607,8 +636,7 @@ Point Worldmap::get_point(int posx, int posy)
       row += 2;
     }
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
-    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "c: names %s",
-                     labels ? "off" : "on");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "c: names  w: weather");
     if (!chart_job.empty()) {
       w_panel.putstr_n(px, row++, c_ltgreen, c_black, pw, "Enter: take the job");
     } else {
@@ -657,7 +685,10 @@ Point Worldmap::get_point(int posx, int posy)
             }
           }
           if (results.empty()) {
-            results = find_terrain(search_term);
+            std::vector<Point> all = find_terrain(search_term);
+            for (int i = 0; i < all.size(); i++) {       // only what you've seen
+              if (seen(all[i].x, all[i].y)) results.push_back(all[i]);
+            }
           }
         }
         if (!results.empty()) {
@@ -733,6 +764,7 @@ Point Worldmap::get_point(int posx, int posy)
         }
         break;
       case 'c': labels = !labels; break;
+      case 'w': show_sky = !show_sky; break;
 
       case '0':
         posx = (chart_boat.x >= 0 ? chart_boat.x : origx);
@@ -748,6 +780,7 @@ Point Worldmap::get_point(int posx, int posy)
         break;
     }
   }
+  chart_turn = -1;
   return Point(posx, posy);
 }
 
@@ -1019,7 +1052,7 @@ bool Worldmap::navigable(int x, int y)
 
 int Worldmap::get_temperature(int x, int y)
 {
-  return layer_inbounds(x, y) ? temperature[idx(x, y)] : 0;
+  return params.mean_temperature();     // one climate for the whole map (the layer only picks biomes)
 }
 
 int Worldmap::get_rainfall(int x, int y)
@@ -1414,12 +1447,26 @@ bool Worldmap::charted(int x, int y)
   if (x < 0 || y < 0 || x >= WORLDMAP_SIZE || y >= WORLDMAP_SIZE) {
     return false;
   }
-  return (*chart_known)[x * WORLDMAP_SIZE + y] != 0;
+  return (*chart_known)[x * WORLDMAP_SIZE + y] != CHART_NONE;
+}
+
+// Land with the sea on one side of it
+bool Worldmap::is_shore(int x, int y)
+{
+  return get_altitude(x, y) > 0 && (get_altitude(x - 1, y) <= 0 || get_altitude(x + 1, y) <= 0 ||
+                                    get_altitude(x, y - 1) <= 0 || get_altitude(x, y + 1) <= 0);
+}
+
+bool Worldmap::seen(int x, int y)
+{
+  return charted(x, y) &&
+         (!chart_known || (*chart_known)[x * WORLDMAP_SIZE + y] == CHART_SEEN);
 }
 
 glyph Worldmap::chart_glyph(int x, int y)
 {
-  if (charted(x, y)) {
+  bool outlined = charted(x, y) && !seen(x, y);
+  if (charted(x, y) && (!outlined || get_altitude(x, y) <= 0)) {
     return get_glyph(x, y);
   }
   if (chart_harbors) {
@@ -1433,6 +1480,9 @@ glyph Worldmap::chart_glyph(int x, int y)
         }
       }
     }
+  }
+  if (outlined) {                      // the shore, and nothing of what's inside
+    return is_shore(x, y) ? glyph('.', c_brown, c_black) : glyph(':', c_dkgray, c_black);
   }
   return glyph(' ', c_black, c_black);
 }

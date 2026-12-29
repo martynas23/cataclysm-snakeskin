@@ -105,7 +105,8 @@ public:
   bool sea_river      (int x, int y);
   int  river_depth    (int x, int y);  // river tiles up from the mouth (1 = the mouth), 0 none
   bool navigable      (int x, int y);
-  int  get_temperature(int x, int y); // mean temperature, degrees C
+  int  get_temperature(int x, int y); // mean temperature, degrees C: the same everywhere
+  int  chart_turn;                    // the chart shows the weather at this turn (-1: no weather)
   int  get_rainfall   (int x, int y); // 0 (desert) .. 100 (rainforest)
   int  get_danger     (int x, int y); // 0 (home waters) .. 100 (mainland)
   int  get_island_id  (int x, int y); // -1 for sea
@@ -125,11 +126,14 @@ public:
 // takes the job (chart_accepted) instead of marking a harbor
   std::string chart_job;          // "" = not a preview; else what's offered
   bool chart_accepted;
-// Snakeskin: what the player has charted (NULL = everything).  Uncharted
+// Snakeskin: what the player has charted (NULL = everything), a Chart_mark per
+// tile.  Uncharted
 // tiles draw blank; known harbors show even in uncharted water.
   std::vector<char>* chart_known;
   std::set<int>* chart_harbors;
-  bool charted(int x, int y);
+  bool charted(int x, int y);          // seen, or known by its outline
+  bool is_shore(int x, int y);
+  bool seen(int x, int y);             // seen with your own eyes (CHART_SEEN)
   int footprint_settlement(int x, int y);  // settlement whose village it is, or -1
 // Snakeskin: how many islanders a living settlement shows - about one for
 // every 18 of its people (a lair: 15), 4 at least, 60 (30) at most - and

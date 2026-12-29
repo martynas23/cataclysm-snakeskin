@@ -25,6 +25,9 @@ enum World_param {
   WP_TROUBLE,     // percent: sea encounters
   WP_SEASON,      // days in a season
   WP_LOOT,        // percent: things lying about in buildings and caves
+  WP_ISLES,       // 0..4: how big the islands run
+  WP_SHAPE,       // 0..3: scattered, in chains, a ring, in clusters
+  WP_COAST,       // percent of the map's depth that is mainland
   WP_MAX
 };
 
@@ -39,14 +42,21 @@ extern const World_param_def WORLD_PARAM_DEFS[WP_MAX];
 struct World_params {
   int v[WP_MAX];
   int seed;            // -1: roll one when the world is made
+  std::string seed_text;   // as typed or rolled: KRAKEN7 ("" in worlds from before: the number)
   World_params();
   int  operator[](int i) const { return v[i]; }
   void set(int which, int value);          // snapped to the slider's steps
   bool set(const std::string &key, int value);   // false: no such setting
+  void set_seed(const std::string &text);  // letters and numbers, either case; "" to roll one
+  void roll_seed();                        // a fresh code
+  std::string seed_label() const;          // what to show, and to type in to get it again
   void randomize();                        // every slider anywhere; a fresh seed
+  float isle_freq() const;                 // how fast the land's shape changes, against normal
   bool same_settings(const World_params &o) const;   // the seed aside
 
+  int mean_temperature() const;            // the same everywhere; seasons and weather on top
   float scale() const;                     // side length against a normal world's
+  float calm_scale() const;                // how far the calm goes with it: less, on a big one
   void years(int &lo, int &hi) const;      // since the Fall
   void flotillas(int &lo, int &hi) const;  // that flee in the year of the Fall
   int  gangs() const;                      // bandit gangs to start (and one more, half the time)
@@ -63,13 +73,15 @@ struct World_preset {
   const char* about;
   World_params p;
 };
-const int NUM_WORLD_PRESETS = 5;
+const int NUM_WORLD_PRESETS = 20;
+const int SEED_LETTERS = 16;      // the longest seed
 World_preset world_preset(int i);
 
 extern int WORLDMAP_SIZE;         // the current world's side
 extern World_params WORLD_RULES;  // the current world's settings
 extern World_params NEW_WORLD;    // what the settings screen starts from (--set, last used)
 extern int FIXED_SEED;            // --seed: the first world made, and all its dice; -1 none
+extern std::string FIXED_SEED_TEXT;   // as it was given
 
 // Scrambles n: rand() starts out much alike from seeds that are close together
 unsigned int stir(unsigned int n);

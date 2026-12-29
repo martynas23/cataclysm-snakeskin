@@ -70,11 +70,17 @@ Game::Game()
   grab_uid = -1;
   swim_breath = 80;
   weather_until = 0;
+  weather_next = weather_since = -1;
   body_band = 0;
   for (int i = 0; i < HP_PART_MAX; i++) {
     body_heat[i] = body_wet[i] = body_clock[i] = 0;
   }
-  tile_bullet_on = false;
+  shot_ms = 0;
+  lapse.on = lapse.skip = false;
+  lapse.done = lapse.total = 0;
+  lapse.show_ms = 0;
+  msg_serial = aboard_hp = 0;
+  view_x0 = view_y0 = view_ox = view_oy = 0;
   last_goal_tile = Point(-1, -1);
   last_sea_spawn = -1;
   next_cargo_serial = 1;
@@ -581,6 +587,10 @@ bool Game::starting_menu()
 
 
 
+// Snakeskin: however many guns go off before you can act again, showing the
+// shots holds the game up no longer than this (milliseconds)
+const double SHOT_MS_A_TURN = 450;
+
 bool Game::main_loop()
 {
 // Sanity check
@@ -633,6 +643,7 @@ bool Game::main_loop()
 // The player doesn't get to give input if they have an active activity.
     if (!player->activity.is_active()) {
       long ch = input();
+      shot_ms = SHOT_MS_A_TURN;
 // Fetch the action bound to whatever key we pressed...
       Interface_action act = KEYBINDINGS.bound_to_key(ch);
 // ... and do that action.
@@ -643,7 +654,9 @@ bool Game::main_loop()
     }
     {
       Perf_timer pt(PERF_BOAT);
+      int serial = msg_serial;
       boat_advance(ap_before - player->action_points, turn_ap);
+      release_held_keys(serial, "the boat");
     }
     if (check_player_death()) {
       return false;
@@ -671,8 +684,10 @@ bool Game::main_loop()
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
   { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); trap_tick(); }
+  int serial = msg_serial;
   { Perf_timer pt(PERF_SEA); sea_update(); }
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
+  release_held_keys(serial, "the sea");
   {
     Perf_timer pt(PERF_CLIMATE);
     weather_tick();       // Snakeskin: the weather, and the cold or heat on you
@@ -686,7 +701,121 @@ bool Game::main_loop()
   }
 // Advance the turn
   time.increment();
+  time_lapse();
   return true;    // This keeps the game going
+}
+
+// Snakeskin: holding . or a steering key at sea stops repeating when something
+// happens - a message from the boat, the sea or the ships since serial, a
+// wound, or an enemy newly in sight - so you don't sail on through it
+void Game::release_held_keys(int serial, const char* why)
+{
+  int hp = 0;
+  for (int i = 0; i < HP_PART_MAX; i++) hp += player->current_hp[i];
+  if (!aboard) {
+    hostile_seen.clear();
+    aboard_hp = hp;
+    return;
+  }
+  bool stop = msg_serial != serial;
+  if (hp < aboard_hp) {
+    stop = true;
+    why = "a wound";
+  }
+  aboard_hp = hp;
+// Those seen before don't count again until they're well away or gone
+  std::set<int> now;
+  for (std::list<Entity*>::iterator it = entities.instances.begin();
+       it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (e == player || !e->is_monster() || e->dead || rl_dist(e->pos, player->pos) > 60 ||
+        !static_cast<Monster*>(e)->is_enemy(player)) continue;
+    if (hostile_seen.count(e->uid)) {
+      now.insert(e->uid);
+    } else if (player->can_sense(e)) {
+      now.insert(e->uid);
+      stop = true;
+      why = "an enemy in sight";
+    }
+  }
+  hostile_seen.swap(now);
+  if (stop) unhold_keys(why);
+}
+
+void script_lapse_frame();     // testmode.cpp
+
+// Snakeskin: anything that takes a while (waiting, sleeping, building, reading)
+// is shown as sped-up time - the clock, the light and everyone about you - in
+// a few seconds, rather than in a blink.  The turns themselves are the same.
+// Any key skips to the end; Esc breaks off.  Called at the end of each turn.
+void Game::time_lapse()
+{
+  typedef std::chrono::steady_clock clk;
+  Player_activity &act = player->activity;
+  bool busy = act.is_active();
+  int ap = (busy ? act.duration : 0) + std::max(0, -player->action_points);
+  int left = ap / std::max(1, player->get_speed());
+  if (left <= 0) {
+    lapse.on = false;
+    return;
+  }
+  clk::time_point now = clk::now();
+  if (!lapse.on) {
+    if (left < MINUTES(1)) return;
+    lapse.on = true;
+    lapse.skip = false;
+    lapse.done = 0;
+    lapse.total = left;
+    lapse.show_ms = std::min(6000.0, 500 + 1500 * std::log10(left / 10.0));
+    lapse.start = now;
+    lapse.drawn = now - std::chrono::seconds(1);
+    if (!SCRIPT_MODE) unhold_keys("");     // the key that began it isn't a skip
+  }
+  lapse.done++;
+  if (lapse.skip) return;
+  if (SCRIPT_MODE && lapse.done % std::max(1, lapse.total / 6)) return;   // six frames
+  bool can_stop = busy && act.type != PLAYER_ACTIVITY_RELOAD && act.type != PLAYER_ACTIVITY_READ;
+  while (true) {
+    double due = lapse.show_ms * lapse.done / std::max(lapse.total, lapse.done + left);
+    now = clk::now();
+    double ahead = due - std::chrono::duration<double, std::milli>(now - lapse.start).count();
+    double shown = std::chrono::duration<double, std::milli>(now - lapse.drawn).count();
+    if (SCRIPT_MODE || shown >= (ahead > 0 ? 33 : 100)) {
+      Perf_timer pt(PERF_DRAW);
+      draw_all();
+      std::string what = !busy ? "Busy" : act.type == PLAYER_ACTIVITY_WORK ? capitalize(work.what) :
+                         capitalize(get_activity_participle(act.type));
+      std::string clock = time.get_text();
+      clock = clock.substr(clock.rfind(',') + 1);
+      std::string line = " " + what + " " + clock + "   any key: skip" +
+                         (can_stop ? "   Esc: stop " : " ");
+      int w = std::min((int)line.size(), w_map->sizex());
+      Window bar(std::max(0, (w_map->sizex() - w) / 2), w_map->sizey() - 1, w, 1);
+      bar.putstr_n(0, 0, c_yellow, c_black, w, "%s", line.c_str());
+      bar.refresh();
+      present_screen();
+      if (SCRIPT_MODE) {
+        script_note("lapse:" + line + std::to_string(lapse.done) + "/" + std::to_string(lapse.total));
+        script_lapse_frame();
+        return;
+      }
+      lapse.drawn = now;
+    }
+    int ch = poll_key();
+    if (ch == KEY_ESC && can_stop) {
+      add_msg("You stop %s.", act.type == PLAYER_ACTIVITY_WORK ? work.what.c_str() :
+                              get_activity_participle(act.type).c_str());
+      act = Player_activity();
+      lapse.on = false;
+      return;
+    }
+    if (ch != ERR) {
+      lapse.skip = true;
+      return;
+    }
+    if (ahead < 12) return;                // turns are quicker than a sleep can be timed
+    pause_ms(std::min(15, (int)ahead));
+  }
 }
 
 double PERF_TOTAL[PERF_MAX] = { 0 }, PERF_WORST[PERF_MAX] = { 0 };
@@ -714,7 +843,8 @@ std::string perf_phase_name(int p)
   const char* n[PERF_MAX] = { "draw", "fields", "monsters", "sea", "ships", "climate",
                               "contracts", "boat", "  hud", "  tiles", "map shift",
                               "    minimap", "    in sight", "    messages",
-                              "  victims", "  paths", "  acts" };
+                              "  victims", "  paths", "  acts", "shots",
+                              "  sectors out", "  sectors in" };
   return (p >= 0 && p < PERF_MAX) ? n[p] : "?";
 }
 
@@ -1952,7 +2082,7 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
               }
 // Outstanding bug!  Sometimes ranged attacks inexplicably do 0 damage.  I'm
 // leaving this in to help track it down, maybe.
-              if (dam.get_damage(DAMAGE_PIERCE) == 0 && TESTING_MODE &&
+              if (dam.get_damage(DAMAGE_PIERCE) == 0 && TESTING_MODE && !thrown &&
                   hit_type != RANGED_HIT_GRAZE) {   // grazes can do 0
                 debugmsg("0 ranged damage!");
                 debugmsg("Attack damage: %d %d %d",
@@ -2403,6 +2533,7 @@ void Game::add_msg(std::string msg, ...)
     return;
   }
   messages.push_back( Game_message(text, time.get_turn()) );
+  msg_serial++;
   crashlog_message(text.c_str());
 }
 
@@ -2412,7 +2543,7 @@ void Game::note_state()
   if (!player || !worldmap) return;
   std::stringstream ss;
   Point wt = player_world_tile();
-  ss << "  world " << worldmap->get_name() << ", seed " << worldmap->params.seed << ", size " <<
+  ss << "  world " << worldmap->get_name() << ", seed " << worldmap->params.seed_label() << ", size " <<
         WORLDMAP_SIZE << "\n  " << time.get_text(true) << ", turn " << time.get_turn() << ", " <<
         weather_name(weather_now()) << "\n  " << player->name << " at " << player->pos.x << "," <<
         player->pos.y << "," << player->pos.z << ", world tile " << wt.x << "," << wt.y <<
@@ -2518,11 +2649,15 @@ void Game::set_temp_light_level(int level)
 }
 
 // Snakeskin: entity_at() through the positions grid while a frame is drawn
-struct Entity_index_scope
+Entity_index_scope::Entity_index_scope()
 {
-  Entity_index_scope() { GAME.entities.index_begin(MAP_SIZE * SUBMAP_SIZE, MAP_SIZE * SUBMAP_SIZE); }
-  ~Entity_index_scope() { GAME.entities.index_end(); }
-};
+  GAME.entities.index_begin(MAP_SIZE * SUBMAP_SIZE, MAP_SIZE * SUBMAP_SIZE);
+}
+
+Entity_index_scope::~Entity_index_scope()
+{
+  GAME.entities.index_end();
+}
 
 void Game::draw_all()
 {
@@ -2612,7 +2747,7 @@ void Game::update_hud()
     if (!at_helm && throttle != 0) st << " <c=yellow>(nobody steering)<c=/>";
     st << "\n";
   } else if (boat.exists) {
-    st << "<c=ltgray>Ashore<c=/> (the " << boat.name << " is moored)\n";
+    st << "<c=ltgray>Ashore<c=/>\n";
   } else {
     st << "<c=yellow>Ashore, no boat<c=/>\n";
   }
@@ -4134,14 +4269,22 @@ void Game::put_map_glyph(Tripoint local, glyph g)
   }
 }
 
-// Snakeskin: draw a shot travelling along its path, a frame per tile, if you
-// can see any of it.  Tiles get a tracer (or a cannon ball); text gets a '*'.
+// Snakeskin: draw a shot travelling along its path if you can see any of it.
+// Tiles get a tracer (or a cannon ball); text gets a '*'.  The map is drawn
+// once and the shot moved over it by the clock, so it takes the same moment
+// at any range and zoom; in a firefight each shot gets less, then none
+// (SHOT_MS_A_TURN).
 void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
                               Tripoint origin, bool big)
 {
   if (path.empty() || end < 0 || !player || !map || !w_map) {
     return;
   }
+  double show = std::min(big ? 260.0 : 60.0 + 4.0 * end, shot_ms / (big ? 1 : 2));
+  if (show < 25 && !SCRIPT_MODE) {
+    return;
+  }
+  Perf_timer pt(PERF_SHOTS);
   int range = player->sight_range(get_light_level());
   bool visible = false;
   for (int k = 0; k <= end && !visible; k++) {
@@ -4150,38 +4293,54 @@ void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
   if (!visible) {
     return;
   }
+  typedef std::chrono::steady_clock clk;
+  clk::time_point began = clk::now();
   int dx = path[end].x - origin.x, dy = path[end].y - origin.y;
   bullet_dx = (dx > 0) - (dx < 0);
   bullet_dy = (dy > 0) - (dy < 0);
   if (std::abs(dx) > 2 * std::abs(dy)) bullet_dy = 0;
   if (std::abs(dy) > 2 * std::abs(dx)) bullet_dx = 0;
   bullet_big = big;
-  int delay = big ? 22 : 12;
   bool tiles = (TILES_MODE && tiles_ready());
-  for (int k = 0; k <= end; k++) {
+  int sw = 0, sh = 0, vh = 0;
+  unsigned int* px = tiles_buffer(sw, sh);
+  std::vector<unsigned int> clean;            // the view without the shot
+  if (tiles) {
+    draw_tiles_view();
+    int fw, fh;
+    get_font_size(fw, fh);
+    vh = std::min(sh, w_map->sizey() * fh);
+    clean.assign(px, px + (size_t)sw * vh);
+  }
+  clk::time_point start = clk::now();
+  for (int k = 0, frame = 0; ; frame++) {
     if (tiles) {
-      tile_bullet_on = true;
-      tile_bullet = path[k];
-      draw_tiles_view();
+      if (frame) std::copy(clean.begin(), clean.end(), px);
+      draw_bullet(path[k]);
     } else {
-      int sx = w_map->sizex() / 2 - player->pos.x + path[k].x;
-      int sy = w_map->sizey() / 2 - player->pos.y + path[k].y;
       map->draw(w_map, &entities, player->pos, range);
-      w_map->putglyph(sx, sy, glyph(big ? '0' : '*', big ? c_ltgray : c_yellow,
-                                    c_black));
+      w_map->putglyph(w_map->sizex() / 2 - player->pos.x + path[k].x,
+                      w_map->sizey() / 2 - player->pos.y + path[k].y,
+                      glyph(big ? '0' : '*', big ? c_ltgray : c_yellow, c_black));
       w_map->refresh();
     }
     present_screen();
-    pause_ms(delay);
+    if (k >= end) break;
+    pause_ms(8);
+    double gone = std::chrono::duration<double, std::milli>(clk::now() - start).count();
+    int due = SCRIPT_MODE ? (frame + 1) * end / 4 : (int)(end * gone / show);
+    k = std::min(end, std::max(k, due));
+    if (SCRIPT_MODE && frame >= 4) k = end;
   }
-  tile_bullet_on = false;
+  pause_ms(8);
   if (tiles) {
-    draw_tiles_view();
+    std::copy(clean.begin(), clean.end(), px);
   } else {
     map->draw(w_map, &entities, player->pos, range);
     w_map->refresh();
   }
   present_screen();
+  shot_ms -= std::chrono::duration<double, std::milli>(clk::now() - began).count();
 }
 
 // Snakeskin: the local map you've seen, per submap

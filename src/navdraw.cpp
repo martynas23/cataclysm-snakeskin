@@ -129,6 +129,12 @@ unsigned int world_pixel(Worldmap* world, int x, int y, bool rough)
   return mk((int)(r * shade), (int)(g * shade), (int)(b * shade));
 }
 
+unsigned int chart_pixel(Worldmap* world, int x, int y)
+{
+  if (world->seen(x, y) || world->get_altitude(x, y) <= 0) return world_pixel(world, x, y, true);
+  return world->is_shore(x, y) ? mk(188, 164, 116) : mk(40, 37, 32);
+}
+
 // ---------------------------------------------------------------------------
 // Pix
 
@@ -310,7 +316,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       int sx = (int)floor(SX(tx)), sy = (int)floor(SY(ty));
       bool inb = tx >= 0 && ty >= 0 && tx < WORLDMAP_SIZE && ty < WORLDMAP_SIZE;
       if (inb && wm->charted(tx, ty)) {
-        P.rect(sx, sy, ppt, ppt, world_pixel(wm, tx, ty, true));
+        P.rect(sx, sy, ppt, ppt, chart_pixel(wm, tx, ty));
         if (ppt >= 6) {                  // a faint grid every 10 leagues
           if (tx % 10 == 0) for (int k = 0; k < ppt; k++) P.blend(sx, sy + k, 0xFFFFFF, 40);
           if (ty % 10 == 0) for (int k = 0; k < ppt; k++) P.blend(sx + k, sy, 0xFFFFFF, 40);
@@ -324,6 +330,33 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       }
     }
   }
+// The weather over it all: cloud, rain in blue, thunder dark and flecked
+  if (wm->chart_turn >= 0) {
+    Sky sky(wm->params, wm->chart_turn);
+    const int B = 3;
+    for (int sx = ax; sx < ax + aw; sx += B) {
+      for (int sy = ay; sy < ay + ah; sy += B) {
+        float tx = (sx + 1.5f - mx) / ppt + cx, ty = (sy + 1.5f - my) / ppt + cy;
+        if (tx < -0.5f || ty < -0.5f || tx > WORLDMAP_SIZE - 0.5f || ty > WORLDMAP_SIZE - 0.5f) continue;
+        unsigned int c = 0;
+        int a = 0;
+        bool streak = ((sx + sy) / B) % 4 == 0;
+        switch (sky.at(tx, ty)) {
+          case WEATHER_CLOUDY:   c = 0xE8EEF4; a = 38; break;
+          case WEATHER_FOG:      c = 0xF0F0E8; a = 95; break;
+          case WEATHER_DRIZZLE:  c = 0x8FB4E8; a = streak ? 150 : 90; break;
+          case WEATHER_RAIN:     c = 0x4C7CE0; a = streak ? 215 : 145; break;
+          case WEATHER_THUNDER:  c = streak ? 0xF0E060 : 0x3A3450; a = streak ? 170 : 200; break;
+          case WEATHER_SNOW:     c = 0xFFFFFF; a = streak ? 210 : 110; break;
+          case WEATHER_BLIZZARD: c = streak ? 0xFFFFFF : 0x9098B0; a = 200; break;
+        }
+        if (!a) continue;
+        for (int y = sy; y < std::min(sy + B, ay + ah); y++) {
+          for (int x = sx; x < std::min(sx + B, ax + aw); x++) P.blend(x, y, c, a);
+        }
+      }
+    }
+  }
 // Harbors you know (squares in the owner's colour), ruins you've charted
   int q = std::max(5, ppt * 2 / 3 + 3);
   for (int pass = 0; pass < 2; pass++) {
@@ -332,7 +365,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       bool alive = (st.state == SETTLEMENT_ALIVE);
       if (alive != (pass == 1)) continue;
       if (alive && wm->chart_harbors && !wm->chart_harbors->count(s)) continue;
-      if (!alive && !wm->charted(st.pos.x, st.pos.y)) continue;
+      if (!alive && !wm->seen(st.pos.x, st.pos.y)) continue;
       float x = SX(st.pos.x) + ppt / 2.0f, y = SY(st.pos.y) + ppt / 2.0f;
       unsigned int c = alive ? h.factions[st.faction].rgb : 0x6A6A6A;
       P.square(x, y, q, c, !alive);
@@ -349,7 +382,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
 // Abandoned places you've charted: a diamond, green / amber / red by danger
   for (int i = 0; i < wm->landmarks.size(); i++) {
     Worldmap::Landmark &L = wm->landmarks[i];
-    if (!wm->charted(L.pos.x, L.pos.y)) continue;
+    if (!wm->seen(L.pos.x, L.pos.y)) continue;
     unsigned int c = L.difficulty == 1 ? 0x9BE07A : L.difficulty == 2 ? 0xF0C040 : 0xFF5A4A;
     P.diamond(SX(L.pos.x) + ppt / 2.0f, SY(L.pos.y) + ppt / 2.0f, q / 2.0f + 2, c);
   }
@@ -452,7 +485,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
     }
     for (int i = 0; i < wm->landmarks.size(); i++) {
       Worldmap::Landmark &L = wm->landmarks[i];
-      if (!wm->charted(L.pos.x, L.pos.y)) continue;
+      if (!wm->seen(L.pos.x, L.pos.y)) continue;
       Lab l;
       std::string nm = wm->landmark_name(i);
       if (!nm.empty()) nm[0] = toupper(nm[0]);

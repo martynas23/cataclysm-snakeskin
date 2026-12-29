@@ -1,10 +1,10 @@
 // Snakeskin: weather, air temperature, and how warm (or wet) you are.
 //
-// The weather is rolled every few hours from the season and the local climate
-// (deserts rarely see rain); it turns to snow when the air is near freezing.
-// Sea storms and fog banks (sea.cpp) override it while they last.
+// The weather is fronts of cloud that drift over the world on the wind (Sky);
+// yours is whatever's overhead.  Rain turns to snow when the air is near
+// freezing.  Sea storms and fog banks (sea.cpp) override it while they last.
 //
-// The air: the place's mean temperature (latitude and height, from worldgen)
+// The air: the world's mean temperature (the same everywhere, a world setting)
 // plus the season, the hour, and the weather.  Each body part feels that,
 // warmed by the clothes over it, chilled by being wet (rain, spray, wading;
 // swimming is all over), sheltered indoors and warmed near a fire.  Body heat
@@ -19,6 +19,7 @@
 #include <cmath>
 #include <algorithm>
 #include <sstream>
+#include <vector>
 
 namespace {
 
@@ -91,7 +92,121 @@ const char* band_color(int b)
   return "ltgray";
 }
 
+// Smooth noise in three dimensions, the same for the same numbers every time
+unsigned int mix(unsigned int h)
+{
+  h ^= h >> 16; h *= 0x7feb352du;
+  h ^= h >> 15; h *= 0x846ca68bu;
+  return h ^ (h >> 16);
+}
+
+float lattice(unsigned int seed, int x, int y, int z)
+{
+  unsigned int h = mix(seed + x * 0x9e3779b1u);
+  h = mix(h + y * 0x85ebca77u);
+  h = mix(h + z * 0xc2b2ae3du);
+  return (h & 0xffff) / 65535.0f;
+}
+
+float noise3(unsigned int seed, float x, float y, float z)
+{
+  int x0 = (int)floorf(x), y0 = (int)floorf(y), z0 = (int)floorf(z);
+  float fx = x - x0, fy = y - y0, fz = z - z0;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  fz = fz * fz * (3 - 2 * fz);
+  float v[2];
+  for (int k = 0; k < 2; k++) {
+    float a = lattice(seed, x0, y0, z0 + k), b = lattice(seed, x0 + 1, y0, z0 + k),
+          c = lattice(seed, x0, y0 + 1, z0 + k), d = lattice(seed, x0 + 1, y0 + 1, z0 + k);
+    a += (b - a) * fx;
+    c += (d - c) * fx;
+    v[k] = a + (c - a) * fy;
+  }
+  return v[0] + (v[1] - v[0]) * fz;
+}
+
+// How the cloud lies.  a: leagues along the wind, b: across it (fronts are
+// long that way), h: hours, in which they swell and fade
+float cloud_field(unsigned int seed, float a, float b, float h)
+{
+  return (4 * noise3(seed, a / 34, b / 85, h / 20) +
+          2 * noise3(seed + 101, a / 15, b / 32, h / 11) +
+          1 * noise3(seed + 202, a / 6.5f, b / 10, h / 6)) / 7;
+}
+
+float fog_field(unsigned int seed, float a, float b, float h)
+{
+  return (2 * noise3(seed + 303, a / 24, b / 24, h / 9) +
+          1 * noise3(seed + 404, a / 9, b / 9, h / 5)) / 3;
+}
+
+// What share of the sky has less of it than v, 0..1 (measured once), so that
+// "the top 6%" really is 6% of the time
+struct Ranks
+{
+  std::vector<float> s;
+  Ranks(float (*f)(unsigned int, float, float, float))
+  {
+    for (int i = 0; i < 6000; i++) {
+      s.push_back(f(7, i * 41.7f, (i % 77) * 97.3f, i * 3.1f));
+    }
+    std::sort(s.begin(), s.end());
+  }
+  float value(float rank) const            // the v that a share `rank` lies under
+  {
+    if (rank >= 1) return 2;
+    return s[std::max(0, (int)(rank * s.size()))];
+  }
+};
+
 } // namespace
+
+Sky::Sky(const World_params &p, int turn)
+{
+  static const Ranks clouds(cloud_field), fogs(fog_field);
+  Time tm(turn);
+  hours = turn / (float)HOURS(1);
+  seed = mix((unsigned int)p.seed + 77);
+// The wind blows one way all year, wandering a little to either side
+  float dir = 2 * K_PI * (mix(seed) & 0xffff) / 65536.0f;
+  wind_x = cosf(dir);
+  wind_y = sinf(dir);
+  along = 8 * hours + 40 * sinf(2 * K_PI * hours / 130);
+  across = 70 * sinf(2 * K_PI * hours / 230);
+// How much of the time, in percent, at the middle of each season
+  static const float share[4][5] = {        // cloudy, drizzle, rain, thunder, fog
+    { 38, 8, 6, 1, 6 }, { 24, 4, 5, 3, 2 }, { 41, 10, 7, 2, 9 }, { 44, 5, 8, 2, 8 } };
+  float at = int(tm.get_season()) + (tm.get_day() + tm.get_hour() / 24.0f) / DAYS_IN_SEASON - 0.5f;
+  if (at < 0) at += 4;
+  int s0 = std::min(3, (int)at), s1 = (s0 + 1) % 4;
+  float now[5];
+  for (int i = 0; i < 5; i++) now[i] = (share[s0][i] + (share[s1][i] - share[s0][i]) * (at - s0)) / 100;
+  float wet = 1 + p[WP_RAIN] / 40.0f;       // the world's rain setting
+  for (int i = 1; i < 4; i++) now[i] *= wet;
+  float top = 1 - now[3];
+  thunder = clouds.value(top);
+  rain = clouds.value(top -= now[2]);
+  drizzle = clouds.value(top -= now[1]);
+  float dry = top;
+  cloudy = clouds.value(std::max(0.0f, top - now[0]));
+  float dawn = 1 + 0.7f * cosf(2 * K_PI * (tm.get_hour() + tm.get_minute() / 60.0f - 6) / 24);
+  fog = fogs.value(1 - now[4] * dawn / std::max(0.2f, dry));
+// The base air (Game::air_at), the same all over
+  float day = cosf(2 * K_PI * (tm.get_hour() + tm.get_minute() / 60.0f - 15) / 24);
+  freezing = p.mean_temperature() + season_offset(tm) + 2 * day <= 0.5f;
+}
+
+int Sky::at(float wx, float wy) const
+{
+  float a = wx * wind_x + wy * wind_y - along, b = wy * wind_x - wx * wind_y - across;
+  float v = cloud_field(seed, a, b, hours);
+  if (v >= thunder) return freezing ? WEATHER_BLIZZARD : WEATHER_THUNDER;
+  if (v >= rain)    return freezing ? WEATHER_SNOW : WEATHER_RAIN;
+  if (v >= drizzle) return freezing ? WEATHER_SNOW : WEATHER_DRIZZLE;
+  if (fog_field(seed, a, b, hours) >= fog) return WEATHER_FOG;
+  return v >= cloudy ? WEATHER_CLOUDY : WEATHER_CLEAR;
+}
 
 std::string weather_name(int w)
 {
@@ -111,14 +226,6 @@ float Game::base_air_temperature()
   float hour = time.get_hour() + time.get_minute() / 60.0f;
   float day = cosf(2.0f * K_PI * (hour - 15.0f) / 24.0f);    // +1 mid-afternoon
   float amp = 4.0f;
-  World_terrain* ter = worldmap->get_tile(wt.x, wt.y)->terrain;
-  if (ter && ter->name == "desert") {
-    t += 5.0f;
-    amp = 9.0f;                         // scorching days, cold nights
-  } else if (ter && ter->name == "scrubland") {
-    t += 2.0f;
-    amp = 6.0f;
-  }
   if (weather != WEATHER_CLEAR && amp > 2.0f) {
     amp *= 0.5f;                        // cloud keeps the day mild
   }
@@ -151,9 +258,6 @@ float Game::air_at(int wx, int wy, int z, int turn)
   float hour = tm.get_hour() + tm.get_minute() / 60.0f;
   float day = cosf(2.0f * K_PI * (hour - 15.0f) / 24.0f);
   float amp = 4.0f;
-  World_terrain* ter = worldmap->get_tile(wx, wy)->terrain;
-  if (ter && ter->name == "desert") { t += 5.0f; amp = 9.0f; }
-  else if (ter && ter->name == "scrubland") { t += 2.0f; amp = 6.0f; }
   return t + amp * day;
 }
 
@@ -192,52 +296,39 @@ int Game::weather_light_cap()
   return 999;
 }
 
-// A new spell of weather every few hours
+// The weather is whatever's overhead: the fronts drift, and you sail in and
+// out of them
 void Game::weather_tick()
 {
   int turn = time.get_turn();
-  if (turn < weather_until) {
+  if (turn < weather_until || !worldmap) {     // set by hand ({weather:n}), or an old save's
     return;
   }
-  bool first = (weather_until == 0);
+  bool fresh = (weather_until == 0);
+  Point here = player_world_tile();
+  int pick = Sky(worldmap->params, turn).at(here.x, here.y);
+  if (pick == WEATHER_SNOW) pick = WEATHER_RAIN;           // weather_now() has the cold
+  if (pick == WEATHER_BLIZZARD) pick = WEATHER_THUNDER;
+  if (fresh) {
+    weather = pick;
+    weather_until = std::max(1, turn);
+    weather_next = -1;
+    return;
+  }
+  if (pick == weather) {
+    weather_next = -1;
+    return;
+  }
+  if (pick != weather_next) {
+    weather_next = pick;
+    weather_since = turn;
+  }
+  if (turn - weather_since < MINUTES(5)) {     // along the edge of a front: wait and see
+    return;
+  }
   int before = weather_now();
-// Season weights: clear, cloudy, fog, drizzle, rain, thunder
-  int wt[6];
-  switch (time.get_season()) {
-    case SEASON_SUMMER: { int s[6] = { 50, 20, 4, 8, 10, 8 };  for (int i = 0; i < 6; i++) wt[i] = s[i]; } break;
-    case SEASON_AUTUMN: { int s[6] = { 22, 30, 15, 15, 14, 4 }; for (int i = 0; i < 6; i++) wt[i] = s[i]; } break;
-    case SEASON_WINTER: { int s[6] = { 25, 35, 10, 10, 15, 5 }; for (int i = 0; i < 6; i++) wt[i] = s[i]; } break;
-    default:            { int s[6] = { 30, 30, 10, 15, 12, 3 }; for (int i = 0; i < 6; i++) wt[i] = s[i]; } break;
-  }
-// The local climate: dry country rarely rains, wet country often
-  if (worldmap) {
-    Point p = player_world_tile();
-    World_terrain* ter = worldmap->get_tile(p.x, p.y)->terrain;
-    std::string n = ter ? ter->name : "";
-    int wet = 100;
-    if (n == "desert") wet = 15;
-    else if (n == "scrubland") wet = 50;
-    else if (n == "swamp" || n == "salt marsh" || n == "mangrove" || n == "deep forest") wet = 150;
-    for (int i = 3; i < 6; i++) wt[i] = wt[i] * wet / 100;
-    if (wet < 100) wt[2] = wt[2] * wet / 100;
-  }
-// Weather tends to hold - dry spells more than wet ones
-  if (!first && weather >= 0 && weather < 6) {
-    wt[weather] += precipitating(weather) ? 12 : 30;
-  }
-  int total = 0;
-  for (int i = 0; i < 6; i++) total += wt[i];
-  int roll = rng(1, std::max(1, total)), pick = 0;
-  while (pick < 5 && (roll -= wt[pick]) > 0) pick++;
   weather = pick;
-  int lo = HOURS(2), hi = HOURS(6);
-  if (pick == WEATHER_FOG || pick == WEATHER_DRIZZLE) { lo = HOURS(1); hi = HOURS(3); }
-  if (pick == WEATHER_RAIN) { lo = HOURS(1); hi = HOURS(3); }
-  if (pick == WEATHER_THUNDER) { lo = HOURS(1) / 2; hi = HOURS(2); }
-  weather_until = turn + rng(lo, hi);
-  if (first) {
-    return;
-  }
+  weather_next = -1;
   int now = weather_now();
   if (now == before) {
     return;

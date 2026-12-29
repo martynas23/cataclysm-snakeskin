@@ -18,7 +18,7 @@
  *      mainland; elsewhere only the high points break the sea, as islands and
  *      island arcs.  A shallow shelf off the mainland makes islands denser there.
  *   2. Islands: connected landmasses get ids (0 = home, 1 = mainland).
- *   3. Climate: temperature from latitude and altitude; rainfall from noise,
+ *   3. Climate: the lie of warm and cold country (biomes only: the air is the same all over); rainfall from noise,
  *      distance to the sea and altitude.
  *   4. Hydrology: depressions are filled (priority flood), water flows
  *      downhill to the sea, and tiles with enough upstream rain become river.
@@ -178,9 +178,10 @@ void Worldmap::generate()
   if (params.seed < 0) {
     if (FIXED_SEED >= 0 && !fixed_used) {
       params.seed = FIXED_SEED;
+      params.seed_text = FIXED_SEED_TEXT;
       fixed_used = true;
     } else {
-      params.seed = 1 + (rng(0, 9999) * 100 + rng(0, 99)) % 999999;
+      params.roll_seed();
     }
   }
   seed_dice(0);
@@ -593,7 +594,14 @@ void Worldmap::generate_landforms(Point &home)
 
   std::vector<float> elev(W * W);
   std::vector<bool> open_sea(W * W, false);  // used to pick the sea level
-  const float coast_depth = W * 0.14f;
+  const float coast_depth = W * (params[WP_COAST] / 100.0f);
+// The kind of world: how big its islands run, and how they lie
+  const float freq = params.isle_freq();
+  const int shape = params[WP_SHAPE];
+  const float WEIGHT[4][3] = {       // the land's own lumps, long ridges, whole regions
+    { 0.60f, 0.30f, 0.08f }, { 0.26f, 0.72f, 0.04f }, { 0.52f, 0.14f, 0.04f }, { 0.48f, 0.12f, 0.55f }
+  };
+  const float *wt = WEIGHT[shape];
   COASTLINE.assign(W, coast_depth);
 
   for (int x = 0; x < W; x++) {
@@ -607,15 +615,20 @@ void Worldmap::generate_landforms(Point &home)
       float off = depth - cline;
       float shelf = (off > 0 ? exp(-off / 22.0f) : 1.0f);
 
-      float n = base.fbm(x, y, 1 / 12.0f, 5);
-      float g = region.fbm(x, y, 1 / 64.0f, 2);  // archipelagos vs open sea
-      float r = 1.0f - fabs(ridge.fbm(x, y, 1 / 52.0f, 3)) * 1.6f;
+      float n = base.fbm(x, y, 1 / 12.0f * freq, 5);
+      float g = region.fbm(x, y, shape == 3 ? 1 / 38.0f : 1 / 64.0f, 2);  // archipelagos vs open sea
+      float r = 1.0f - fabs(ridge.fbm(x, y, 1 / 52.0f * freq, 3)) * 1.6f;
       if (r < 0) {
         r = 0;
       }
       r = r * r * r;                // sharp ridges: island arcs
-      float e = 0.60f * n + 0.30f * r + 0.08f * g +
+      float e = wt[0] * n + wt[1] * r + wt[2] * g +
                 0.50f * mainland + 0.12f * shelf;
+      if (shape == 2) {             // a ring round the middle of the map
+        float d = (sqrt((x - W / 2.0f) * (x - W / 2.0f) + (y - W / 2.0f) * (y - W / 2.0f)) -
+                   W * 0.26f) / (W * 0.085f);
+        e += 0.33f * exp(-d * d);
+      }
 
 // Keep the three other edges of the world open sea
       int de = W;
@@ -978,9 +991,11 @@ void Worldmap::generate_climate()
     for (int y = 0; y < W; y++) {
       int i = idx(x, y);
       int alt = altitude[i] > 0 ? altitude[i] : 0;
-// North is cold, south is warm; height cools.
-      float t = 4.0f + 23.0f * y / (W - 1) - alt / 110.0f +
-                3.0f * heat.fbm(x, y, 1 / 30.0f, 2) + params[WP_HEAT];
+// The climate is the same all over (Worldmap::get_temperature); this layer only
+// says which kind of country grows where - pine and moor, woods, swamp and
+// sand - in patches some islands wide.  Height leans it towards pine and rock.
+      float lie = 15.5f + 24.0f * heat.fbm(x, y, 1 / 38.0f, 2);
+      float t = std::max(4.0f, std::min(27.0f, lie)) - alt / 110.0f + params[WP_HEAT];
       temperature[i] = (int)floor(t + 0.5f);
 
       float r = 52.0f + params[WP_RAIN] + 45.0f * rain.fbm(x, y, 1 / 42.0f, 3);
@@ -1478,6 +1493,11 @@ void Worldmap::compute_danger()
   if (hn) { hx /= hn; hy /= hn; } else { hx = hy = W / 2; }
 // The rings lie as wide as the world is (and as the settings ask)
   const float wide = params.scale() * params[WP_CALM] / 100.0f;
+// but the calm (to 55 on a normal world) less than the world on a big one;
+// the heavy seas (to 100) start sooner there and end where they would have
+  const float calm_end = 55 * params.calm_scale() * params[WP_CALM] / 100.0f,
+              heavy_end = 100 * wide;
+  const bool big = params.scale() > 1;
   Value_noise wobble;
   for (int i = 0; i < W * W; i++) {
     int x = i / W, y = i % W;
@@ -1490,7 +1510,10 @@ void Worldmap::compute_danger()
       continue;
     }
     float d = sqrt((float)(x - hx) * (x - hx) + (float)(y - hy) * (y - hy));
-    float ring = (d / wide + 24.0f) / 144.0f + 0.10f * wobble.fbm(x, y, 1 / 26.0f, 3);
+    float out = d / wide;
+    if (big && d < calm_end) out = 55 * d / calm_end;
+    else if (big && d < heavy_end) out = 55 + 45 * (d - calm_end) / (heavy_end - calm_end);
+    float ring = (out + 24.0f) / 144.0f + 0.10f * wobble.fbm(x, y, 1 / 26.0f, 3);
     ring = std::max(0.0f, std::min(1.0f, ring));
     float m = 0.0f;
     if (dist[i] <= home_dist) m = 1.0f - (float)dist[i] / home_dist;

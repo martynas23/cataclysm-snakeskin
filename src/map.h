@@ -136,6 +136,10 @@ struct Submap
 
   Submap();
   ~Submap();
+// A submap is a big block of memory; crossing into new country frees and wants
+// hundreds at once, so freed ones are kept for the next (SUBMAP_SPARE_MAX)
+  static void* operator new(size_t size);
+  static void operator delete(void* p);
 
   void generate_empty();
   void generate_open();
@@ -265,6 +269,13 @@ public:
                                    int x1, int y1, int z1);
 
   std::vector<Tripoint> line_of_sight(int x0, int y0, int x1, int y1);
+// Snakeskin: whether line_of_sight() would find a way, without building it
+  bool in_sight(int x0, int y0, int z0, int x1, int y1, int z1);
+// While a Sight_scope lives nothing on the map may change: which tiles block
+// sight is looked up once each (drawing asks the same tiles over and over)
+  std::vector<char> sight_known;       // 0 not asked yet, 1 clear, 2 blocked
+  int sight_z, sight_depth;
+  bool sight_blocked(int x, int y, int z);
   std::vector<Tripoint> line_of_sight(int x0, int y0, int z0,
                                    int x1, int y1, int z1);
   std::vector<Tripoint> line_of_sight(Point origin, Point target);
@@ -381,5 +392,12 @@ private:
   Submap* submaps[MAP_SIZE][MAP_SIZE][VERTICAL_MAP_SIZE * 2 + 1];
   Tile tile_oob;
   std::vector<Tripoint> field_points;
+};
+
+struct Sight_scope
+{
+  Map* map;
+  Sight_scope(Map* m, int z);
+  ~Sight_scope();
 };
 #endif

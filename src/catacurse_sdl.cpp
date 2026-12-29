@@ -297,6 +297,8 @@ void plat_pump()
                 break;
             case SDL_MOUSEMOTION:          // Snakeskin: the mouse, when a screen wants it
             case SDL_MOUSEBUTTONDOWN: {
+                mouse_held = ev.type == SDL_MOUSEMOTION ? (ev.motion.state & SDL_BUTTON_LMASK) != 0 :
+                                                          ev.button.button == SDL_BUTTON_LEFT;
                 if (!mouse_on || !sdl_window) break;
                 if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button != SDL_BUTTON_LEFT) break;
                 int wx = ev.type == SDL_MOUSEMOTION ? ev.motion.x : ev.button.x;
@@ -313,11 +315,22 @@ void plat_pump()
                 mouse_y = (int)((py - ry) / sc);
                 lastchar = ev.type == SDL_MOUSEBUTTONDOWN ? KEY_MOUSE_CLICK : KEY_MOUSE_MOVE;
             } break;
+            case SDL_MOUSEBUTTONUP:
+                if (ev.button.button == SDL_BUTTON_LEFT) mouse_held = false;
+                break;
+            case SDL_MOUSEWHEEL:
+                if (mouse_on && ev.wheel.y != 0) {
+                    lastchar = ev.wheel.y > 0 ? KEY_MOUSE_WHEEL_UP : KEY_MOUSE_WHEEL_DOWN;
+                }
+                break;
             case SDL_TEXTINPUT: {
+                if (held_blocked) break;       // the repeat of a key still held (unhold_keys)
                 unsigned char c = (unsigned char)ev.text.text[0];
                 if (c >= 32 && c < 127) lastchar = c;
             } break;
             case SDL_KEYDOWN: {
+                if (held_blocked && ev.key.repeat) break;
+                held_blocked = false;
                 SDL_Keycode k = ev.key.keysym.sym;
                 bool numlock = (ev.key.keysym.mod & KMOD_NUM) != 0;
                 if (k == SDLK_RETURN || k == SDLK_KP_ENTER) lastchar = 10;

@@ -15,6 +15,7 @@
 #include <string>
 #include <map>
 #include <list>
+#include <unordered_map>
 
 class Map;
 
@@ -407,6 +408,8 @@ private:
   int next_uid;
   int index_depth, grid_w, grid_h;
   std::vector<int> grid;     // uid + 1 of who stands there, 0 = nobody
+  std::unordered_map<long long, int> outside;   // how many stand on a spot off the grid
+  void count_outside(Tripoint p, int by);
 };
   
 #endif

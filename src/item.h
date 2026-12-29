@@ -95,6 +95,7 @@ public:
 
 // Changing
   bool combine_with(const Item& rhs);
+  bool same_as(Item& rhs);     // alike in everything you could tell: one line in lists
   //Item in_its_container();
   void prep_for_generation(); // Prepare to be placed by mapgen; e.g. container
   bool place_in_its_container();

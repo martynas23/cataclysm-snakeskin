@@ -2437,6 +2437,8 @@ void Game::draw_tiles_view()
   if (!TS.loaded || !w_map || !player || !map) {
     return;
   }
+  Entity_index_scope index_scope;     // entity_at() without a search each
+  Sight_scope sight_scope(map, player->pos.z);
   int fw, fh;
   get_font_size(fw, fh);
   int pw = w_map->sizex() * fw, ph = w_map->sizey() * fh;
@@ -3037,37 +3039,6 @@ void Game::draw_tiles_view()
       }
     }
   }
-// A shot in flight
-  if (tile_bullet_on) {
-    int cx = tile_bullet.x - x0, cy = tile_bullet.y - y0;
-    if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {
-      float bx = ox + (cx + 0.5f) * TW_DRAW, by = oy + (cy + 0.5f) * TH_DRAW;
-      float s = TW_DRAW / 24.0f;
-      if (bullet_big) {
-        soft_disc(cv, bx + 2 * s, by + 2 * s, 5.0f * s, 0x101010, 110);
-        soft_disc(cv, bx, by, 4.0f * s, 0x2A2C30, 255);
-        soft_disc(cv, bx - 1.2f * s, by - 1.2f * s, 1.6f * s, 0x8A8C90, 255);
-        soft_disc(cv, bx - bullet_dx * 8 * s, by - bullet_dy * 8 * s, 4.5f * s,
-                  0xD0D0D0, 90);     // a puff of smoke behind it
-      } else {
-        float hx = bullet_dx, hy = bullet_dy;
-        normalize(hx, hy);
-        float len = 13.0f * s;
-        soft_disc(cv, bx, by, 5.0f * s, 0xFFC040, 70);     // glow
-        for (float t = -len; t <= len * 0.4f; t += 0.5f) {
-          float px = bx + hx * t, py = by + hy * t;
-          int a = (int)(255 * (t + len) / (len * 1.4f));
-          cv.blend((int)px, (int)py, 0xFFF2A0, a);
-          cv.blend((int)(px - hy), (int)(py + hx), 0xFFB040, a * 3 / 4);
-          cv.blend((int)(px + hy), (int)(py - hx), 0xFFB040, a * 3 / 4);
-          cv.blend((int)(px - 2 * hy), (int)(py + 2 * hx), 0xFF8020, a / 3);
-          cv.blend((int)(px + 2 * hy), (int)(py - 2 * hx), 0xFF8020, a / 3);
-        }
-        soft_disc(cv, bx + hx * len * 0.4f, by + hy * len * 0.4f, 2.0f * s,
-                  0xFFFFE0, 255);
-      }
-    }
-  }
 // Snakeskin: the quest giver you marked (J, a quest, m), when in sight
   if (quest_mark_uid >= 0) {
     Entity* g = entities.lookup_uid(quest_mark_uid);
@@ -3094,6 +3065,57 @@ void Game::draw_tiles_view()
     int cx = deck.x + sx * d - x0, cy = deck.y + sy * d - y0;
     if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {
       draw_cursor(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, 0x60E8FF);
+    }
+  }
+  view_x0 = x0;
+  view_y0 = y0;
+  view_ox = ox;
+  view_oy = oy;
+  view_seen.swap(seen);
+}
+
+// A shot in flight, over the view as it was last drawn
+void Game::draw_bullet(Tripoint at)
+{
+  int fw, fh;
+  get_font_size(fw, fh);
+  Canvas cv;
+  cv.px = tiles_buffer(cv.w, cv.h);
+  cv.clip_w = w_map->sizex() * fw;
+  cv.clip_h = w_map->sizey() * fh;
+  int cols = cv.clip_w / TW_DRAW, rows = cv.clip_h / TH_DRAW, ox = view_ox, oy = view_oy;
+  if ((int)view_seen.size() != cols * rows) return;
+  cv.seen = cv.known = &view_seen;
+  cv.cols = cols;
+  cv.rows = rows;
+  cv.ox = ox;
+  cv.oy = oy;
+  int cx = at.x - view_x0, cy = at.y - view_y0;
+  if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) {
+    float bx = ox + (cx + 0.5f) * TW_DRAW, by = oy + (cy + 0.5f) * TH_DRAW;
+    float s = TW_DRAW / 24.0f;
+    if (bullet_big) {
+      soft_disc(cv, bx + 2 * s, by + 2 * s, 5.0f * s, 0x101010, 110);
+      soft_disc(cv, bx, by, 4.0f * s, 0x2A2C30, 255);
+      soft_disc(cv, bx - 1.2f * s, by - 1.2f * s, 1.6f * s, 0x8A8C90, 255);
+      soft_disc(cv, bx - bullet_dx * 8 * s, by - bullet_dy * 8 * s, 4.5f * s,
+                0xD0D0D0, 90);     // a puff of smoke behind it
+    } else {
+      float hx = bullet_dx, hy = bullet_dy;
+      normalize(hx, hy);
+      float len = 13.0f * s;
+      soft_disc(cv, bx, by, 5.0f * s, 0xFFC040, 70);     // glow
+      for (float t = -len; t <= len * 0.4f; t += 0.5f) {
+        float px = bx + hx * t, py = by + hy * t;
+        int a = (int)(255 * (t + len) / (len * 1.4f));
+        cv.blend((int)px, (int)py, 0xFFF2A0, a);
+        cv.blend((int)(px - hy), (int)(py + hx), 0xFFB040, a * 3 / 4);
+        cv.blend((int)(px + hy), (int)(py - hx), 0xFFB040, a * 3 / 4);
+        cv.blend((int)(px - 2 * hy), (int)(py + 2 * hx), 0xFF8020, a / 3);
+        cv.blend((int)(px + 2 * hy), (int)(py - 2 * hx), 0xFF8020, a / 3);
+      }
+      soft_disc(cv, bx + hx * len * 0.4f, by + hy * len * 0.4f, 2.0f * s,
+                0xFFFFE0, 255);
     }
   }
 }

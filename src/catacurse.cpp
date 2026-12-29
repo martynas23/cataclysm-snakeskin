@@ -148,6 +148,8 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
 {
     switch (Msg){
         case WM_CHAR:               //This handles most key presses
+            if (held_blocked && (lParam & (1 << 30))) return 0;   // still held (unhold_keys)
+            held_blocked = false;
             lastchar=(int)wParam;
             switch (lastchar){
                 case 13:            //Reroute ENTER key for compatilbity purposes
@@ -160,6 +162,7 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
             break;
         case WM_MOUSEMOVE:          // Snakeskin: the mouse, when a screen wants it
         case WM_LBUTTONDOWN: {
+            mouse_held = (wParam & MK_LBUTTON) != 0;
             if (!mouse_on) return DefWindowProcW(hWnd, Msg, wParam, lParam);
             RECT rc;
             GetClientRect(hWnd, &rc);
@@ -176,7 +179,18 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
             }
             return 0;
         }
+        case WM_LBUTTONUP:
+            mouse_held = false;
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (!mouse_on) return DefWindowProcW(hWnd, Msg, wParam, lParam);
+            lastchar = (short)HIWORD(wParam) > 0 ? KEY_MOUSE_WHEEL_UP : KEY_MOUSE_WHEEL_DOWN;
+            return 0;
         case WM_KEYDOWN:                //Here we handle non-character input
+            if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_UP || wParam == VK_DOWN) {
+                if (held_blocked && (lParam & (1 << 30))) return 0;
+                held_blocked = false;
+            }
             switch (wParam){
                 case VK_LEFT:
                     lastchar = KEY_LEFT;

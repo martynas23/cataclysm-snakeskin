@@ -106,6 +106,7 @@ Cataclysm: Dark Days Ahead.
 | `$` / `|` | sleep / wait | `K` | skills |
 | `V` | list what's around | `x` | look |
 | `z` / `Z` | zoom in / out | `` ` `` | tiles or text |
+| `w` (on the chart) | weather on or off | | |
 | `S` | save and quit | | |
 
 All bindings are in `data/keybindings.txt`.

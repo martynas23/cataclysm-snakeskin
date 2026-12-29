@@ -18,6 +18,12 @@
 bool cave_mouth_at(int wx, int wy, int &mx, int &my);   // map.cpp
 bool deep_place_at(int kind, int wx, int wy);           // map.cpp
 bool SCRIPT_QUICK_WORK = false;   // {quickwork:1}
+std::string SCRIPT_LAPSE_SHOT;    // {lapseshot:name}: save each frame of the next time lapse
+int SCRIPT_LAPSE_N = 0;
+void script_lapse_frame()
+{
+  if (!SCRIPT_LAPSE_SHOT.empty()) script_shot(SCRIPT_LAPSE_SHOT + std::to_string(SCRIPT_LAPSE_N++));
+}
 
 /* Scripted test runs (main.cpp: --keys, --script, --load, --new, --seed).
  * When the key queue runs dry the run ends and this writes <out>/log.txt: the
@@ -447,6 +453,27 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   }
 // {give:item=n}: n of an item on the ground at your feet, counted as yours
 // (crafting and construction read the ground beside you)
+// {sightcheck:n}: Map::in_sight against the full line_of_sight, n random pairs
+  if (cmd == "sightcheck" && map && player) {
+    int bad = 0, open = 0, n = atoi(arg.c_str());
+    for (int i = 0; i < n; i++) {
+      Tripoint a(player->pos.x + rng(-40, 40), player->pos.y + rng(-40, 40), player->pos.z);
+      int r = i % 3 == 0 ? 60 : i % 3 == 1 ? 15 : 3;
+      Tripoint b(a.x + rng(-r, r), a.y + rng(-r, r), a.z + (i % 10 == 0 ? rng(-1, 1) : 0));
+      bool was = !map->line_of_sight(a.x, a.y, a.z, b.x, b.y, b.z).empty(), now;
+      if (i % 2) {
+        Sight_scope scope(map, a.z);
+        now = map->in_sight(a.x, a.y, a.z, b.x, b.y, b.z);
+      } else {
+        now = map->in_sight(a.x, a.y, a.z, b.x, b.y, b.z);
+      }
+      open += was;
+      if (was != now) bad++;
+    }
+    script_note("sightcheck: " + std::to_string(n) + " pairs, " + std::to_string(open) +
+                " in sight, " + std::to_string(bad) + " differ");
+    return;
+  }
   if (cmd == "cash") {                     // {cash:n} sets your money
     cash = atoi(arg.c_str());
     return;
@@ -467,6 +494,9 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
 // can't break off a long job under test); {quickwork:0} back to normal
   if (cmd == "quickwork") {
     SCRIPT_QUICK_WORK = atoi(arg.c_str()) != 0;
+  }
+  if (cmd == "lapseshot") {
+    SCRIPT_LAPSE_SHOT = arg;
   }
 // {census:1}: how many of each terrain on your level of the loaded map
 // {lootcount:1}: things lying about on the loaded map (counted boxes are one)
@@ -1414,9 +1444,13 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
 // {chart:label}: how many leagues are charted, sight and hull, to the log
   if (cmd == "chart" && player) {
     int n = 0;
-    for (int i = 0; i < chart.size(); i++) n += chart[i] ? 1 : 0;
+    int told = 0;
+    for (int i = 0; i < chart.size(); i++) {
+      n += chart[i] ? 1 : 0;
+      told += chart[i] == CHART_OUTLINE ? 1 : 0;
+    }
     std::stringstream ss;
-    ss << arg << ": charted " << n << " sight " <<
+    ss << arg << ": charted " << n << " outlined " << told << " sight " <<
           player->sight_range(get_light_level()) << " hull " << boat.hull <<
           " throttle " << throttle << " cash " << cash;
     script_note(ss.str());
@@ -1446,6 +1480,7 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     int count[4][WEATHER_MAX] = { { 0 } }, total[4] = { 0 };
     for (int h = 0; h < hours; h++) {
       time += HOURS(1);
+      weather_until = 0;
       weather_tick();
       int s = int(time.get_season());
       count[s][weather_now()]++;

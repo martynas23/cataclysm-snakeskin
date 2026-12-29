@@ -114,6 +114,7 @@ bool Variable_terrain::contains(Terrain* terrain)
 
 Item_area::Item_area()
 {
+  overall_chance = 0;                  // unused with use_all_items, but checked
   total_chance = 0;
   use_all_items = false;
   all_index = 0;
@@ -877,9 +878,11 @@ bool Mapgen_spec::load_data(std::istream &data)
       if (!tmp_area.use_all_items && tmp_area.overall_chance < 1) {
         debugmsg("Item chance of '%d' corrected to 1 (%s)",
                  tmp_area.overall_chance, name.c_str());
+        tmp_area.overall_chance = 1;
       } else if (tmp_area.overall_chance > 99) {
         debugmsg("Item chance of '%d' corrected to 99 (%s)",
                  tmp_area.overall_chance, name.c_str());
+        tmp_area.overall_chance = 99;
       }
 
       std::string symbols;
@@ -1008,9 +1011,11 @@ bool Mapgen_spec::load_data(std::istream &data)
       if (!tmp_area.use_all_items && tmp_area.overall_chance < 1) {
         debugmsg("Item chance of '%d' corrected to 1 (%s)",
                  tmp_area.overall_chance, name.c_str());
+        tmp_area.overall_chance = 1;
       } else if (tmp_area.overall_chance > 99) {
         debugmsg("Item chance of '%d' corrected to 99 (%s)",
                  tmp_area.overall_chance, name.c_str());
+        tmp_area.overall_chance = 99;
       }
 
       std::string item_line;
@@ -1209,10 +1214,11 @@ Terrain* Mapgen_spec::pick_terrain(int x, int y)
     return (is_adjacent ? NULL : base_terrain.pick());
   }
   char key = prepped_terrain[x][y];
-  if (terrain_defs.count(key) == 0) {
+  std::map<char,Variable_terrain>::iterator f = terrain_defs.find(key);
+  if (f == terrain_defs.end()) {
     return (is_adjacent ? NULL : base_terrain.pick());
   }
-  return terrain_defs[key].pick();
+  return f->second.pick();
 }
 
 Furniture_type* Mapgen_spec::pick_furniture(int x, int y)
@@ -1220,11 +1226,8 @@ Furniture_type* Mapgen_spec::pick_furniture(int x, int y)
   if (x < 0 || x >= MAPGEN_SIZE || y < 0 || y >= MAPGEN_SIZE) {
     return NULL;
   }
-  char key = prepped_terrain[x][y];
-  if (furniture.count(key) == 0) {
-    return NULL;
-  }
-  return furniture[key];
+  auto f = furniture.find(prepped_terrain[x][y]);
+  return f == furniture.end() ? NULL : f->second;
 }
 
 int Mapgen_spec::pick_furniture_uid(int x, int y)

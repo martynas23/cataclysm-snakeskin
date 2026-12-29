@@ -20,6 +20,8 @@ extern int TERM_COLS, TERM_ROWS;
 // them, and lastchar to KEY_MOUSE_MOVE / KEY_MOUSE_CLICK, when mouse_on.
 extern int mouse_x, mouse_y;
 extern bool mouse_on;
+extern bool mouse_held;         // the left button is down
+extern bool held_blocked;       // unhold_keys: drop auto-repeats until a fresh press
 
 // The backend
 // Make the window (unless it's a hidden scripted run) and the font, and

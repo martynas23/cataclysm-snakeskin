@@ -1,4 +1,5 @@
 #include "game.h"
+#include "settings.h"
 #include "crashlog.h"
 bool farm_terrain(const std::string &ter);   // farming.cpp
 bool trap_terrain(const std::string &ter);   // traps.cpp
@@ -402,6 +403,8 @@ bool Game::setup_new_game(const std::string &world)
   player->name = START_CHOICE.name.empty() ? hist.random_person_name(player->male) :
                                              START_CHOICE.name;
   player->male = START_CHOICE.male;
+  if (!START_CHOICE.looks.set) START_CHOICE.looks.randomize(player->male);
+  player->looks = START_CHOICE.looks;
   {
     int nroles = 0;
     const Start_role* roles = start_roles(home_kind(), nroles);
@@ -534,8 +537,9 @@ bool Game::starting_menu()
   i_menu.set_data("text_motd", motd);
 
   static const char* START_ITEMS[] = { "N: New Character", "L: Load Character",
-                                       "W: Manage Worlds", "H: Help / Manual", "Q: Quit" };
-  static const char START_KEYS[] = { 'n', 'l', 'w', 'h', 'q' };
+                                       "W: Manage Worlds", "H: Help / Manual", "Q: Quit",
+                                       "O: Settings" };
+  static const char START_KEYS[] = { 'n', 'l', 'w', 'h', 'q', 'o' };
   int start_sel = 0;
 
   while (true) {
@@ -548,6 +552,12 @@ bool Game::starting_menu()
     }
     i_menu.draw(&w_menu);
     w_menu.refresh();
+    {                         // Snakeskin: one more than the screen's file has
+      Window more(2, 22, 18, 1);
+      more.putstr_raw(0, 0, c_yellow, c_black, "O");
+      more.putstr_raw(1, 0, c_ltgray, c_black, ": Settings");
+      more.refresh();
+    }
     {                         // Snakeskin: the highlighted choice (up/down, Enter)
       Window bar(1, 12 + start_sel * 2, 20, 1);
       bar.putstr_raw(0, 0, c_black, c_ltgray, std::string(" ") + START_ITEMS[start_sel] +
@@ -556,11 +566,11 @@ bool Game::starting_menu()
     }
     long ch = input();
     if (ch == KEY_UP || ch == 'k' || ch == '8') {
-      start_sel = (start_sel + 4) % 5;
+      start_sel = (start_sel + 5) % 6;
       continue;
     }
     if (ch == KEY_DOWN || ch == 'j' || ch == '2' || ch == '\t') {
-      start_sel = (start_sel + 1) % 5;
+      start_sel = (start_sel + 1) % 6;
       continue;
     }
     if (ch == '\n' || ch == '\r') {
@@ -582,6 +592,9 @@ bool Game::starting_menu()
 
     } else if (ch == 'h' || ch == 'H') {
       help_screen();
+
+    } else if (ch == 'o' || ch == 'O') {
+      settings_screen();
 
     } else if (ch == 'q' || ch == 'Q') {
       return false;
@@ -662,7 +675,7 @@ bool Game::main_loop()
       Perf_timer pt(PERF_BOAT);
       int serial = msg_serial;
       boat_advance(ap_before - player->action_points, turn_ap);
-      release_held_keys(serial, "the boat");
+      release_held_keys(serial, ALERT_BOAT);
     }
     if (check_player_death()) {
       return false;
@@ -692,13 +705,19 @@ bool Game::main_loop()
   { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); trap_tick(); }
   int serial = msg_serial;
   { Perf_timer pt(PERF_SEA); sea_update(); }
+  release_held_keys(serial, ALERT_SEA);
+  serial = msg_serial;
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
-  release_held_keys(serial, "the sea");
+  release_held_keys(serial, ALERT_SHIP);
   {
     Perf_timer pt(PERF_CLIMATE);
+    serial = msg_serial;
     weather_tick();       // Snakeskin: the weather, and the cold or heat on you
+    release_held_keys(serial, ALERT_WEATHER);
+    serial = msg_serial;
     body_tick();
     swim_tick();
+    release_held_keys(serial, ALERT_BODY);
   }
   boat_part_effects();    // Snakeskin: nets, stills
   sync_cargo();
@@ -711,26 +730,28 @@ bool Game::main_loop()
   return true;    // This keeps the game going
 }
 
-// Snakeskin: holding . or a steering key at sea stops repeating when something
-// happens - a message from the boat, the sea or the ships since serial, a
-// wound, or an enemy newly in sight - so you don't sail on through it
-void Game::release_held_keys(int serial, const char* why)
+// Snakeskin: holding . or a movement key at sea (or swimming) stops repeating
+// when something happens - a message since serial, a wound, or an enemy newly
+// in sight - so you don't carry on through it.  Which of them do is up to the
+// player (settings.cpp); an enemy that stops you is named in the log.
+void Game::release_held_keys(int serial, int alert)
 {
   int hp = 0;
   for (int i = 0; i < HP_PART_MAX; i++) hp += player->current_hp[i];
-  if (!aboard) {
+  if (!aboard && !swimming()) {
     hostile_seen.clear();
     aboard_hp = hp;
     return;
   }
-  bool stop = msg_serial != serial;
-  if (hp < aboard_hp) {
-    stop = true;
-    why = "a wound";
-  }
+  const char* why = NULL;
+  if (msg_serial != serial && SETTINGS.stops[alert]) why = "a message";
+  if (hp < aboard_hp && SETTINGS.stops[ALERT_WOUND]) why = "a wound";
   aboard_hp = hp;
 // Those seen before don't count again until they're well away or gone
   std::set<int> now;
+  Entity* nearest = NULL;
+  int many = 0;
+  bool near_ship = false, near_land = false;
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end(); it++) {
     Entity* e = *it;
@@ -740,12 +761,28 @@ void Game::release_held_keys(int serial, const char* why)
       now.insert(e->uid);
     } else if (player->can_sense(e)) {
       now.insert(e->uid);
-      stop = true;
+      bool ship = ship_covering(e->pos) != -1;
+      bool land = !ship && !map->has_flag(TF_WATER, e->pos);
+      if (!SETTINGS.stops[land ? ALERT_ENEMY_SHORE : ALERT_ENEMY_SEA]) continue;
       why = "an enemy in sight";
+      many++;
+      if (!nearest || rl_dist(e->pos, player->pos) < rl_dist(nearest->pos, player->pos)) {
+        nearest = e;
+        near_ship = ship;
+        near_land = land;
+      }
     }
   }
   hostile_seen.swap(now);
-  if (stop) unhold_keys(why);
+  if (nearest) {
+    Direction_full dir = get_general_direction(player->pos, nearest->pos);
+    std::string who = static_cast<Monster*>(nearest)->get_name_indefinite();
+    std::string where = near_ship ? "aboard a ship" : near_land ? "on the shore" : "in the water";
+    if (dir != DIRFULL_NULL) where += " to the " + Direction_name(dir);
+    if (many == 1) add_msg("<c=yellow>You spot %s %s.<c=/>", who.c_str(), where.c_str());
+    else add_msg("<c=yellow>You spot %d enemies, the nearest %s %s.<c=/>", many, who.c_str(), where.c_str());
+  }
+  if (why) unhold_keys(why);
 }
 
 void script_lapse_frame();     // testmode.cpp
@@ -1430,6 +1467,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_NOTES:
       notes_screen();
+      break;
+
+    case IACTION_SETTINGS:
+      settings_screen();
       break;
 
     case IACTION_LEGENDS:
@@ -2340,9 +2381,9 @@ void Game::player_move(int xdif, int ydif)
       player->pos = target;
       player->use_ap(100);
       return;
-    } else if (boat_occupies(target)) {
+    } else if (boat_occupies(gangway(target, xdif, ydif))) {
       on_ship = -1;
-      board_boat(target);
+      board_boat(gangway(target, xdif, ydif));
       return;
     } else if ((!map->has_flag(TF_WATER, target) || wadeable(target)) &&
                player->can_move_to(map, newx, newy)) {
@@ -2352,7 +2393,7 @@ void Game::player_move(int xdif, int ydif)
       add_msg(wadeable(target) ? "You climb down off her into the shallows." :
                                  "You step off her onto dry ground.");
       return;
-    } else if (step_onto_ship(target)) {
+    } else if (step_onto_ship(gangway(target, xdif, ydif))) {
       return;
     } else {
       add_msg("That's open water - you'd go over the side.");
@@ -2765,7 +2806,8 @@ void Game::update_hud()
     if (!at_helm && throttle != 0) st << " <c=yellow>(nobody steering)<c=/>";
     st << "\n";
   } else if (boat.exists) {
-    st << "<c=ltgray>Ashore<c=/>\n";
+    if (on_ship != -1 && ships.count(on_ship)) st << "<c=ltblue>Aboard " << ship_label(ships[on_ship]) << "<c=/>\n";
+    else st << "<c=ltgray>Ashore<c=/>\n";
   } else {
     st << "<c=yellow>Ashore, no boat<c=/>\n";
   }
@@ -3108,7 +3150,7 @@ active items!");
     } break;
 
     case DEBUG_ACTION_SPAWN_MERCHANT: {      // test mode: a lugger close by
-      int kind = int_input_popup("Ship 0-4 (fishing trader patrol nomad bandit), 7 empty, 8 crate, 9 lugger:");
+      int kind = int_input_popup("Ship 0-4 (fishing trader patrol nomad bandit), 7 empty, 8 crate, 9 lugger, 6 gunboat:");
       if (kind == 8) {                       // a floating crate off the side
         Tripoint p = find_sea_spot(2, 3);
         Furniture_type* ft = FURNITURE_TYPES.lookup_name("floating crate");
@@ -3121,7 +3163,8 @@ active items!");
         }
         break;
       }
-      if (kind >= 0 && kind < SHIP_KIND_MAX) {
+      if (kind == 6) kind = SHIP_KIND_MAX;     // debug_spawn_ship: the gunboat
+      if (kind >= 0 && kind <= SHIP_KIND_MAX) {
         add_msg(debug_spawn_ship(kind) ? "(debug) A ship appears." : "(debug) No room.");
         break;
       }

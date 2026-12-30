@@ -1068,6 +1068,7 @@ void Game::enter_waters(Point wt)
     case FACTION_TRADERS:  mark = "A line of bright channel buoys bobs past"; break;
     case FACTION_MEDICS:   mark = "A white buoy with a red cross slides by"; break;
     case FACTION_SETTLERS: mark = "Crab-pot floats dot the swell, all painted alike"; break;
+    case FACTION_BANDITS:  mark = "A burnt hull lies awash, a black rag nailed to the stump of her mast"; break;
     default: break;
   }
   bool foe = attacks_on_sight(f);

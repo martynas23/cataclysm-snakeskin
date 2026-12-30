@@ -322,6 +322,64 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       }
     }
   }
+// {raids:x}: how thick bandits are by distance from the nearest lair
+  if (cmd == "raids" && worldmap) {
+    History &h = worldmap->history;
+    long sum[9] = { 0 }, n[9] = { 0 };
+    for (int x = 0; x < WORLDMAP_SIZE; x += 2) {
+      for (int y = 0; y < WORLDMAP_SIZE; y += 2) {
+        if (worldmap->get_altitude(x, y) > 0) continue;
+        int d = 9999;
+        for (int s = 0; s < h.settlements.size(); s++) {
+          if (h.settlements[s].state == SETTLEMENT_ALIVE &&
+              h.factions[h.settlements[s].faction].type == FACTION_BANDITS) {
+            d = std::min(d, (int)rl_dist(Point(x, y), h.settlements[s].pos));
+          }
+        }
+        int k = std::min(8, d / 8);
+        sum[k] += raid_weight(Point(x, y));
+        n[k]++;
+      }
+    }
+    std::stringstream ss;
+    ss << "raid weight by leagues from a lair:";
+    for (int k = 0; k < 9; k++) ss << " " << k * 8 << "+:" << (n[k] ? sum[k] / n[k] : -1) << "(" << n[k] << ")";
+    script_note(ss.str());
+  }
+// {abandon:x}: the newest ship's crew, gone
+  if (cmd == "abandon" && !ships.empty()) {
+    std::vector<int> crew = ships.rbegin()->second.crew;
+    for (int i = 0; i < crew.size(); i++) {
+      Entity* e = entities.lookup_uid(crew[i]);
+      if (e) e->dead = true;
+    }
+  }
+// {alongside:n}: your boat beside the newest ship, n tiles of water between
+  if (cmd == "alongside" && player && !ships.empty()) {
+    Ship_info &si = ships.rbegin()->second;
+    Tripoint c = ship_local(si);
+    int gap = atoi(arg.c_str());
+    for (int off = 1; off < 9; off++) {
+      Tripoint at(c.x + si.hy * off, c.y + si.hx * off, c.z);     // off her beam
+      std::vector<Tripoint> hull = ship_tiles(at, si, si.hx, si.hy);
+      bool clear = true;
+      for (int g = 0; g <= gap && clear; g++) {
+        clear = ship_covering(Tripoint(at.x - si.hy * g, at.y - si.hx * g, c.z)) == -1;
+      }
+      if (!clear) continue;
+      boat.headx = si.hx;
+      boat.heady = si.hy;
+      boat.pos = to_absolute(at);
+      throttle = 0;
+      deck_uv = Point(0, 0);
+      player->pos = at;
+      at_helm = false;
+      std::stringstream ss;
+      ss << "alongside: she lies " << -si.hy << "," << -si.hx << " of you";
+      script_note(ss.str());
+      return;
+    }
+  }
 // {economy:x}: every harbor's board, yard and shelves, a line each
   if (cmd == "economy" && worldmap) {
     History &h = worldmap->history;
@@ -831,7 +889,31 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     (cmd == "hunger" ? player->hunger : player->thirst) = atoi(arg.c_str());
   }
 // {hp:left leg=0}: set a body part's hit points (0 on a limb = broken)
-  if (cmd == "hp" && player) {
+  if (cmd == "names" && worldmap) {         // {names:x}: who people here would be
+    int n = 0;
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end() && n < 12; it++) {
+      if (*it == player || rl_dist((*it)->pos, player->pos) > 40) continue;
+      Monster* m = (*it)->is_monster() ? static_cast<Monster*>(*it) : NULL;
+      if (!m || !m->type || !m->type->genus ||
+          (m->type->genus->name != "people" && m->type->genus->name != "bandits")) continue;
+      int fac = faction_of(*it);
+      std::string who_for = fac < 0 ? "nobody's" : worldmap->history.factions[fac].name;
+      add_msg("(test) %s: %s, %s", (*it)->get_name().c_str(), person(*it).name.c_str(),
+              who_for.c_str());
+      n++;
+    }
+    int nb = 0;
+    for (int i = 0; i < worldmap->history.settlements.size() && nb < 4; i++) {
+      Hist_settlement &hs = worldmap->history.settlements[i];
+      if (hs.faction < 0 || worldmap->history.factions[hs.faction].type != FACTION_BANDITS) continue;
+      Quest q;
+      if (make_quest(i, q)) { add_msg("(test) job at %s from %s", hs.name.c_str(), q.giver_name.c_str()); nb++; }
+    }
+  }
+  if (cmd == "hp" && player && arg == "all") {
+    for (int i = 0; i < HP_PART_MAX; i++) player->current_hp[i] = player->max_hp[i];
+  } else if (cmd == "hp" && player) {
     size_t eq = arg.find('=');
     std::string part = arg.substr(0, eq);
     for (int i = 0; i < HP_PART_MAX; i++) {
@@ -1611,6 +1693,28 @@ Point Game::debug_place(std::string where)
       else if (q.type == QUEST_HIT && story_target >= 0) return h.settlements[story_target].pos;
     }
     if (where == "story") return Point(-1, -1);
+  }
+// a kind of faction: its biggest harbor; with a 2 after it, the village behind it
+  static const char* KINDS[FACTION_MAX] = { "settlers", "military", "faith", "traders", "bandits",
+                                            "nomads", "medics" };
+  for (int k = 0; k < FACTION_MAX; k++) {
+    bool village = where == std::string(KINDS[k]) + "2";
+    if (where != KINDS[k] && !village) continue;
+    int best = -1;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state != SETTLEMENT_ALIVE || h.factions[h.settlements[s].faction].type != k) continue;
+      if (best < 0 || h.settlements[s].population > h.settlements[best].population) best = s;
+    }
+    if (best < 0) return Point(-1, -1);
+    Point at = h.settlements[best].pos;
+    for (int dx = -2; dx <= 2 && village; dx++) {
+      for (int dy = -2; dy <= 2; dy++) {
+        Point p(at.x + dx, at.y + dy);
+        std::string wt = worldmap->get_name(p.x, p.y);
+        if (worldmap->footprint_settlement(p.x, p.y) == best && p != at && wt.find("harbor") == std::string::npos) return p;
+      }
+    }
+    return at;
   }
   if (where == "sea") {         // calm open water, no land within 3 leagues
     Point here = player_world_tile();

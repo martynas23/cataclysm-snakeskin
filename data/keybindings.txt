@@ -35,6 +35,7 @@ E         = eat
 :M        = view_worldmap
 L         = legends
 N         = notes
+O         = settings
 P         = port
 J         = contracts
 v         = fire_boat_guns

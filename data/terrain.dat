@@ -278,6 +278,99 @@ name: stone wall
   debris: 2-4 rock
 done
 
+# Snakeskin: what each kind of faction builds with (port_gen.cpp)
+name: mudbrick wall
+  glyph: # yellow black
+  movecost: 0
+  hp: 420
+  destroy: rubble
+  flags: opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 10
+  done
+  debris: 0-2 rock
+done
+
+# Snakeskin: a trading town's brick
+name: brick wall
+  glyph: # red black
+  movecost: 0
+  hp: 700
+  destroy: rubble
+  flags: opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 18
+  done
+  debris: 1-3 rock
+done
+
+# Snakeskin: barracks and bunkers
+name: concrete wall
+  glyph: # ltgray black
+  movecost: 0
+  hp: 900
+  destroy: rubble
+  flags: opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 24
+  done
+  debris: 1-3 rock
+done
+
+# Snakeskin: a clinic's white walls
+name: plaster wall
+  glyph: # white black
+  movecost: 0
+  hp: 500
+  destroy: rubble
+  flags: opaque
+  smash:
+    failure_sound: "whack."
+    success_sound: "crash!"
+    armor: bash 12
+  done
+  debris: 0-2 rock / 0-2 wood plank
+done
+
+# Snakeskin: sailcloth on poles
+name: canvas wall
+  glyph: # brown black
+  movecost: 0
+  hp: 60
+  destroy: dirt
+  flags: opaque flammable
+  smash:
+    failure_sound: "thup."
+    success_sound: "rrrip!"
+    armor: bash 1
+  done
+  debris: 1-3 rag / 0-1 stick
+done
+
+name: clay floor
+  glyph: . brown black
+  movecost: 100
+  flags: floor indoors
+done
+
+name: woven rug
+  glyph: . red black
+  movecost: 100
+  flags: floor indoors
+done
+
+name: tiled floor
+  glyph: . white black
+  movecost: 100
+  flags: floor indoors
+done
+
 name: short wood wall
   glyph: % brown black
   movecost: 180

@@ -279,6 +279,9 @@ struct Ship_info
   bool hailed = false;            // ...and has, or has been caught
   bool sighted = false;           // you've seen her
   bool stripped = false;          // stripped bare: she sinks once her hold is empty (saved)
+  bool cannon = false;            // a bandit gunboat (saved for derelicts)
+  bool trained = false;           // ...her gun is on you
+  int cannon_ready = 0;           // turn she can fire next
 };
 
 bool ship_swamped(const Ship_info &si);   // ships.cpp: a wreck, half under water
@@ -589,7 +592,7 @@ public:
   int msg_serial;                       // counts new messages
   int aboard_hp;                        // for release_held_keys
   std::set<int> hostile_seen;
-  void release_held_keys(int serial, const char* why);
+  void release_held_keys(int serial, int alert);   // an Alert_type (settings.h)
   double shot_ms;                       // time left to show shots before you act again
   int bullet_dx, bullet_dy;
   bool bullet_big;                      // cannon shell, not a bullet
@@ -685,6 +688,11 @@ public:
   void finish_strip_ship(int id);         // the hour's work done: it all lies in her hold
   bool boat_beside_ship(int id);          // your boat's lockers and hold in reach of her
   bool step_onto_ship(Tripoint target);  // from your boat, a pier or the shore
+  Tripoint gangway(Tripoint target, int dx, int dy);   // a deck within a stride that way (helm.cpp)
+  void ship_cannon(int id, int d);       // a gunboat's gun
+  int  gunboat_odds(int lair);           // one bandit ship in this many has one
+  bool want_gunboat = false;             // the next bandit ship spawned is one (test)
+  int  raid_weight(Point here);          // how thick bandits are here (sea.cpp)
 // swim.cpp
   int swim_breath;                       // turns of hard swimming left in you
   bool resume_turn;                      // loaded mid-turn: don't start the turn again

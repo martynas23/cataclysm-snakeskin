@@ -52,6 +52,31 @@ std::string save_str(const std::string &s)
   return r;
 }
 
+// A note you wrote can hold line breaks, bars and a lone tilde
+static std::string note_escape(const std::string &s)
+{
+  std::string o;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s[i] == '\\') o += "\\\\";
+    else if (s[i] == '\n') o += "\\n";
+    else if (s[i] == '|') o += "\\p";
+    else if (s[i] == '~') o += "\\t";
+    else o += s[i];
+  }
+  return o;
+}
+
+static std::string note_unescape(const std::string &s)
+{
+  std::string o;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s[i] != '\\' || i + 1 >= s.size()) { o += s[i]; continue; }
+    char c = s[++i];
+    o += c == 'n' ? '\n' : c == 'p' ? '|' : c == 't' ? '~' : c;
+  }
+  return o;
+}
+
 std::string load_str(std::istream &in)
 {
   std::string r;
@@ -818,6 +843,7 @@ bool Game::save_game()
            si.faction << " " << si.home << " " << si.hold.size() << "\n";
     for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
     if (si.stripped) out << "stripped " << si.pos.x << " " << si.pos.y << "\n";   // the one above
+    if (si.cannon) out << "gunboat " << si.pos.x << " " << si.pos.y << "\n";
   }
   for (std::map<int, Shop_state>::iterator it = shops.begin(); it != shops.end(); it++) {
     int n = 0;                                // what you've bought and sold at the outfitters
@@ -835,7 +861,16 @@ bool Game::save_game()
            n.tile.y << " " << n.chart.x << " " << n.chart.y << " " << n.dx << " " << n.dy << " " <<
            n.mark << " " << (n.placed ? 1 : 0) << " " << (n.spotted ? 1 : 0) << " " <<
            (n.found ? 1 : 0) << " " << n.tree.x << " " << n.tree.y << " " << n.cache.x << " " <<
-           n.cache.y << " " << save_str(n.title) << " " << save_str(n.text) << "\n";
+           n.cache.y << " " << save_str(note_escape(n.title)) << " " <<
+           save_str(note_escape(n.text)) << "\n";
+  }
+  if (player->looks.set) {
+    out << "looks " << LOOK_MAX;
+    for (int i = 0; i < LOOK_MAX; i++) out << " " << player->looks.part(i);
+    out << "\n";
+  }
+  if (on_ship >= 0 && ships.count(on_ship) && !ships[on_ship].derelict) {
+    out << "visiting 1\n";                    // aboard a ship under her own crew: she's not kept
   }
   if (!factions_met.empty()) {
     out << "met " << factions_met.size();
@@ -1500,7 +1535,7 @@ bool Game::load_game(std::string world_name)
     }
   }
   in >> std::ws;
-  int saved_ap = 0;
+  int saved_ap = 0, visiting = 0;
   bool have_ap = false;
   if (in.peek() == 'X') {                    // optional: XTRA (see save_game)
     std::string tag;
@@ -1599,13 +1634,13 @@ bool Game::load_game(std::string world_name)
         n.tree = n.cache = Tripoint(0, 0, 0);
         in >> n.turn >> n.kind >> n.island >> n.tile.x >> n.tile.y >> n.chart.x >> n.chart.y >>
               n.dx >> n.dy >> n.mark >> p >> sp >> fo >> n.tree.x >> n.tree.y >> n.cache.x >> n.cache.y;
-        n.title = load_str(in);
-        n.text = load_str(in);
+        n.title = note_unescape(load_str(in));
+        n.text = note_unescape(load_str(in));
         n.placed = p != 0;
         n.spotted = sp != 0;
         n.found = fo != 0;
         if (n.mark < 0 || n.mark > 2) n.mark = 0;
-        if (in && n.island >= 0 && n.island < worldmap->history.islands.size()) sea_notes.push_back(n);
+        if (in && (n.kind == 3 || (n.island >= 0 && n.island < worldmap->history.islands.size()))) sea_notes.push_back(n);
       } else if (tag == "met") {
         int n = 0;
         in >> n;
@@ -1613,6 +1648,25 @@ bool Game::load_game(std::string world_name)
           int f = -1;
           in >> f;
           if (f >= 0 && f < worldmap->history.factions.size()) factions_met.insert(f);
+        }
+      } else if (tag == "looks") {
+        int n = 0;
+        in >> n;
+        for (int i = 0; i < n; i++) {
+          int v = 0;
+          in >> v;
+          if (i < LOOK_MAX) player->looks.part(i) = std::max(0, std::min(looks_count(i) - 1, v));
+        }
+        player->looks.set = true;
+      } else if (tag == "visiting") {
+        in >> visiting;
+      } else if (tag == "gunboat") {
+        int sx = 0, sy = 0;
+        in >> sx >> sy;
+        for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+          if (!it->second.owned && it->second.pos.x == sx && it->second.pos.y == sy) {
+            it->second.cannon = true;
+          }
         }
       } else if (tag == "stripped") {
         int sx = 0, sy = 0;
@@ -1654,6 +1708,11 @@ bool Game::load_game(std::string world_name)
   if (!aboard) {
     int sid = ship_covering(player->pos);
     if (sid >= 0 && ships.count(sid)) on_ship = sid;
+    if (visiting && on_ship < 0 && boat.exists) {   // back on your own deck: they've sailed
+      std::vector<Tripoint> deck = boat_tiles();
+      if (!deck.empty() && rl_dist(deck[0], player->pos) <= 60) board_boat(to_local(boat.pos));
+      player->action_points += 100;
+    }
   }
   resume_turn = false;
   if (have_ap) {   // Snakeskin: saved mid-turn - carry on (below zero: still caught in a trap)
@@ -1959,9 +2018,9 @@ int Game::worlds_menu(std::string &new_world, bool start_on_save)
         w.putstr_n(ix, 3, c_white, c_black, iw, "%s", pk.who.c_str());
         w.putstr_n(ix, 4, c_yellow, c_black, iw, "%s", pk.date.c_str());
         int pct = (pk.charted * 1000 / (WORLDMAP_SIZE * WORLDMAP_SIZE) + 5) / 10;
-        std::stringstream cs;        // putstr_n prints through printf twice: %% -> %
+        std::stringstream cs;
         cs << "Charted: " << pk.charted << " square leagues (" << pct <<
-              "%% of the world), " << pk.harbors.size() << " harbor" <<
+              "% of the world), " << pk.harbors.size() << " harbor" <<
               (pk.harbors.size() == 1 ? "" : "s") << " known";
         w.putstr_n(ix, 5, c_ltgray, c_black, iw, "%s", cs.str().c_str());
         chart = (pk.wm != NULL);

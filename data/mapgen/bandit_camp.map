@@ -6,9 +6,12 @@ type: bandit camp
 weight: 100
 base_terrain: w:6 dirt / w:2 grass / w:1 tall grass
 tile: . = w:6 dirt / w:2 grass
-tile: S = stockade fence
+tile: S = mudbrick wall
 tile: P = dirt
 furniture: P = pup tent
+tile: R = woven rug
+tile: f = clay floor
+tile: D = closed door
 tile: F = fire pit
 tile: c = dirt
 furniture: c = crate
@@ -24,9 +27,9 @@ item_group: 8 L = items_assault_rifles
 map:
 TTTTTT.............TTTTTT
 TTT.SSSSSSSSS.SSSSSSSSTTT
-TT..S..............S..TTT
-T...S.P....x....P..S...TT
-T...S..............S....T
+TT..SffffS....SffffS..TTT
+T...SfRRfD....DfRRfS...TT
+T...SSSSSS....SSSSSS....T
 ....S...L.LLL.L....S.....
 ....S....L...L.....S.....
 ....S...L..F..L....S.....
@@ -55,9 +58,12 @@ type: bandit camp
 weight: 100
 base_terrain: w:6 dirt / w:2 grass / w:1 tall grass
 tile: . = w:6 dirt / w:2 grass
-tile: S = stockade fence
+tile: S = mudbrick wall
 tile: P = dirt
 furniture: P = pup tent
+tile: R = woven rug
+tile: f = clay floor
+tile: D = closed door
 tile: F = fire pit
 tile: c = dirt
 furniture: c = crate

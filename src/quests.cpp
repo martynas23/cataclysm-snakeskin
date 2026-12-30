@@ -263,6 +263,7 @@ bool Game::make_quest(int s, Quest &q, int pref)
   q.faction = here.faction;
   unsigned int seed = s * 7919 + (time.get_turn() / DAYS(1)) * 104729;
   q.giver_name = FIRST_NAMES[seed % (sizeof(FIRST_NAMES) / sizeof(FIRST_NAMES[0]))];
+  if (h.factions[here.faction].type == FACTION_BANDITS) q.giver_name = h.bandit_name(!one_in(3));
   q.deadline = time.get_turn() + DAYS(rng(3, 6));
 // What's around: the nearest bandit lair, ruins, other harbors
   int lair = -1, lair_d = 9999, ruin = -1, ruin_d = 9999;
@@ -661,6 +662,7 @@ bool Game::make_first_boat_quest(int s, Quest &q)
   q.giver = s;
   q.faction = here.faction;
   q.giver_name = FIRST_NAMES[rng(0, sizeof(FIRST_NAMES) / sizeof(FIRST_NAMES[0]) - 1)];
+  if (h.factions[here.faction].type == FACTION_BANDITS) q.giver_name = h.bandit_name(!one_in(3));
   q.target_place = -2;                     // the reward is a boat
   q.cash = 0;
   q.xp = 60;

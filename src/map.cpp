@@ -1536,7 +1536,7 @@ void Submap::generate(World_terrain* terrain[5], int posz)
     if (tn == "port") {
       randomize_port(terrain);
     }
-    if (tn == "village") {
+    if (tn == "village" || (tn == "bandit camp" && one_in(2))) {   // a camp, or mudbrick houses
       randomize_village(terrain);   // every block different, in its faction's style
     }
     if (tn == "ruins") {

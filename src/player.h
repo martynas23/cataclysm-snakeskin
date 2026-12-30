@@ -1,6 +1,7 @@
 #ifndef _PLAYER_H_
 #define _PLAYER_H_
 
+#include "looks.h"
 #include "entity.h"
 #include "map.h"
 #include "enum.h"
@@ -101,6 +102,8 @@ public:
   virtual int dodge_roll();        // Snakeskin: Dodge and Dexterity count
   void natural_healing();
   void mend_limbs();          // Snakeskin: broken bones, splints     // call once a game minute
+
+  Looks looks;                // hair, beard, eyes, skin (looks.cpp)
 
 private:
   friend class Game;   // Snakeskin: save/load (savegame.cpp)

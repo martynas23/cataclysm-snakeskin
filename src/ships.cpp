@@ -28,7 +28,7 @@ const char* SHIP_NAME[SHIP_KIND_MAX] = { "fishing boat", "trading ship", "patrol
 
 const char* ship_word(const Ship_info &si)
 {
-  return si.lugger ? "merchant lugger" : SHIP_NAME[si.kind];
+  return si.lugger ? "merchant lugger" : si.cannon ? "bandit gunboat" : SHIP_NAME[si.kind];
 }
 
 // The cardinal heading nearest a direction (hulls draw clean on the four
@@ -331,6 +331,10 @@ bool Game::spawn_ship(int kind, int s, bool close, bool lugger)
     default:          si.cls = 0; break;
   }
   if (lugger) si.cls = 1;                   // a lugger is cutter-sized
+  if (kind == SHIP_BANDIT && !close && one_in(gunboat_odds(s))) si.cannon = true;
+  if (kind == SHIP_BANDIT && want_gunboat) si.cannon = true;
+  want_gunboat = false;
+  if (si.cannon) si.cls = 3;                // a stolen coaster with a gun on her bow
   si.hull = si.hull_max = hull_for(si.cls);
 // Her crew
   std::vector<std::string> crew;
@@ -342,6 +346,11 @@ bool Game::spawn_ship(int kind, int s, bool close, bool lugger)
                       if (one_in(2)) crew.push_back("guard"); break;
     case SHIP_NOMAD:  crew.push_back("settler"); crew.push_back("settler"); break;
     default:          crew.push_back("bandit rifleman"); crew.push_back("bandit"); break;
+  }
+  if (si.cannon) {
+    crew.push_back("bandit rifleman");
+    crew.push_back("bandit");
+    crew.push_back("bandit");
   }
 // Bound for: another harbor (traders), round home (patrols), anywhere (the rest)
   Point bound = here;
@@ -603,10 +612,21 @@ void Game::ships_tick()
     bool hailing = si.lugger && !si.hailed && !si.angry && !bandit_me && aboard && d <= 40;
     bool running = si.lugger && !si.hailed && bandit_me && d <= 14;
 // Sailing
-    if (si.derelict || (turn < si.next_move && !si.fetch) || !si.ashore.empty()) {
+    if (si.cannon) {
+      ship_cannon(id, d);
+      if (game_over) return;
+      if (!ships.count(id)) continue;
+    }
+    if (si.derelict || (turn < si.next_move && !si.fetch) || !si.ashore.empty() || on_ship == id) {
+      continue;
+    }
+// A gunboat lies off and shells you till there's little fight left in your boat
+    if (si.cannon && hostile && aboard && d <= 9 && boat.hull * 3 > boat.hull_max) {
+      si.next_move = turn + 2;
       continue;
     }
     int speed = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT || hailing) ? 1 : 2;
+    if (si.cannon) speed = 2;                 // big, and slow
     si.next_move = turn + speed;
     Tripoint a = si.pos;
     bool there = rl_dist(Point(a.x, a.y), si.dest) <= 3;
@@ -792,9 +812,102 @@ void Game::ships_tick()
   }
 }
 
+// ---- Bandit gunboats.  Rare, and out of the bigger lairs' own waters mostly:
+// one bandit ship in so many carries a cannon.
+int Game::gunboat_odds(int lair)
+{
+  Hist_settlement &set = worldmap->history.settlements[lair];
+  int d = rl_dist(player_world_tile(), set.pos);
+  bool big = set.population >= 55;            // (the lairs that deal in cannon: yard_level)
+  if (d <= 20) return big ? 9 : 30;
+  return big && d <= 35 ? 30 : 100;
+}
+
+// She trains her gun on you, then fires every minute or so; a small boat
+// going fast is hard to hit
+void Game::ship_cannon(int id, int d)
+{
+  Ship_info &si = ships[id];
+  int turn = time.get_turn();
+  if (si.derelict || !ship_hostile(si) || si.crew.size() <= si.ashore.size() || on_ship == id ||
+      d < 3 || d > 22) return;
+  Tripoint lp = ship_local(si);
+  Tripoint muzzle(lp.x + si.hx * 2, lp.y + si.hy * 2, lp.z);
+  if (!map->senses(muzzle, player->pos, 24, SENSE_SIGHT)) return;
+  bool seen = player_sees(muzzle) || player_sees(lp);
+  if (!si.trained) {
+    si.trained = true;
+    si.cannon_ready = turn + rng(4, 6);
+    if (seen) {
+      add_msg("<c=ltred>%s, a bandit gunboat swings a deck cannon round at you.<c=/>",
+              d <= 5 ? "Close by" : ("To the " + Direction_name(get_general_direction(player->pos, lp))).c_str());
+    }
+    return;
+  }
+  if (turn < si.cannon_ready) return;
+  si.cannon_ready = turn + rng(9, 13);
+// Where it falls
+  bool hit = aboard && rng(1, 100) <= std::max(12, 54 - 2 * d - 8 * std::abs(throttle));
+  std::vector<Tripoint> deck;
+  if (aboard) deck = boat_tiles();
+  Tripoint fall = player->pos;
+  if (hit && !deck.empty()) {
+    fall = deck[rng(0, deck.size() - 1)];
+  } else {
+    int near_by = aboard ? 2 : 1;
+    for (int tries = 0; tries < 30; tries++) {
+      fall = Tripoint(player->pos.x + rng(-4, 4), player->pos.y + rng(-4, 4), player->pos.z);
+      if (rl_dist(fall, player->pos) >= near_by && !(aboard && boat_occupies(fall)) &&
+          !(boat.exists && boat_occupies(fall)) && ship_covering(fall) == -1) break;
+    }
+  }
+// A wall or a cliff in the way takes it
+  std::vector<Tripoint> path = line_to(muzzle, fall);
+  int end = path.size() - 1;
+  for (int i = 0; i < path.size(); i++) {
+    if (map->move_cost(path[i]) == 0 && !map->has_flag(TF_WATER, path[i])) {
+      end = i;
+      hit = false;
+      break;
+    }
+  }
+  if (end < 0) return;
+  fall = path[end];
+  make_sound("a cannon's roar", 60, muzzle);
+  animate_projectile(path, end, muzzle, true);
+  if (hit) {
+    if (rl_dist(fall, player->pos) <= 1) {
+      player->take_damage(DAMAGE_PIERCE, rng(5, 12), "splinters from a cannon shell", random_body_part_to_hit());
+      add_msg("<c=ltred>Splinters fly past your face.<c=/>");
+    }
+    damage_hull(rng(9, 16), "A cannon shell smashes through her planking!");
+    return;
+  }
+  if (map->has_flag(TF_WATER, fall)) {
+    if (player_sees(fall)) {
+      add_msg("A shell throws up a column of water %s.", rl_dist(fall, player->pos) <= 3 ?
+              "close enough to soak you" : "wide of you");
+    }
+    return;
+  }
+  Explosion expl;                             // among the trees or houses ashore
+  expl.radius = Dice(0, 1, 1);
+  expl.force = Dice(3, 8, 8);
+  expl.shrapnel_count = Dice(1, 2, 0);
+  expl.shrapnel_damage = Dice(1, 6, 2);
+  expl.field_name = "smoke";
+  expl.field_chance = 40;
+  expl.field_duration = Dice(2, 10, 5);
+  expl.reason = "a gunboat's cannon";
+  if (player_sees(fall)) add_msg("<c=ltred>A shell bursts %s!<c=/>",
+                                 rl_dist(fall, player->pos) <= 3 ? "right by you" : "in the ground");
+  expl.explode(fall);
+}
+
 std::string Game::ship_label(const Ship_info &si)
 {
   if (si.owned) return "the " + si.stored.name;
+  if (!si.derelict) return std::string("the ") + ship_word(si);
   return std::string(ship_swamped(si) ? "the wrecked " : "the abandoned ") + ship_word(si);
 }
 
@@ -1054,11 +1167,12 @@ bool Game::stow_item(Item it)
   return player->add_item(it);
 }
 
-// Step from your deck, a pier or the shore onto an empty ship alongside
+// Step from your deck, a pier or the shore onto a ship alongside: an empty one,
+// a friendly one (she heaves to while you're aboard), or an enemy's, to fight
 bool Game::step_onto_ship(Tripoint target)
 {
   int id = ship_covering(target);
-  if (id == -1 || !ships[id].derelict || entities.entity_at(target)) {
+  if (id == -1 || entities.entity_at(target)) {
     return false;
   }
   if (aboard) {
@@ -1068,7 +1182,14 @@ bool Game::step_onto_ship(Tripoint target)
   on_ship = id;
   player->pos = target;
   player->use_ap(150);
-  add_msg("You climb across onto %s.", ship_label(ships[id]).c_str());
+  Ship_info &si = ships[id];
+  if (si.derelict) {
+    add_msg("You climb across onto %s.", ship_label(si).c_str());
+  } else if (ship_hostile(si)) {
+    add_msg("<c=ltred>You go over the side of the %s, into the middle of her crew!<c=/>", ship_word(si));
+  } else {
+    add_msg("You climb aboard the %s. Her crew heave to.", ship_word(si));
+  }
   return true;
 }
 
@@ -1131,7 +1252,7 @@ void Game::ship_hold_menu(int id, int mode)
     for (int i = 0; i < shown; i++) {
       std::string row = std::string(1, char('a' + i)) + ") " + kinds[i] +
                         (count[i] > 1 ? " x" + num(count[i]) : "");
-      w.putstr_raw(1, 4 + i, c_ltgray, c_black, row);
+      w.putstr_n(1, 4 + i, c_ltgray, c_black, 60, "%s", row.c_str());
       pick.add(1, 4 + i, 50, 'a' + i, row);
     }
     if (kinds.size() > shown) {
@@ -1245,6 +1366,7 @@ void Game::finish_strip_ship(int id)
   haul.push_back(std::make_pair(std::string("scrap metal"), rng(1, 2 + si.cls)));
   if (si.kind == SHIP_FISHER && !one_in(3)) haul.push_back(std::make_pair(std::string("fishing net"), 1));
   if (si.kind == SHIP_PATROL && one_in(3)) haul.push_back(std::make_pair(std::string("deck machine gun"), 1));
+  if (si.cannon) haul.push_back(std::make_pair(std::string("deck cannon"), 1));
   if (si.kind == SHIP_NOMAD && one_in(3)) haul.push_back(std::make_pair(std::string("solar still"), 1));
   if (si.kind == SHIP_TRADER && one_in(3)) haul.push_back(std::make_pair(std::string("deck lantern"), 1));
   for (int i = 0; i < haul.size(); i++) {
@@ -1302,6 +1424,10 @@ void Game::finish_strip_ship(int id)
 // Test mode (D l): a ship of the given kind a few tiles off
 bool Game::debug_spawn_ship(int kind)
 {
+  if (kind == SHIP_KIND_MAX) {                // the gunboat
+    kind = SHIP_BANDIT;
+    want_gunboat = true;
+  }
   History &h = worldmap->history;
   Point here = player_world_tile();
   int best = -1, best_d = 9999;

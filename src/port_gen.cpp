@@ -461,6 +461,47 @@ void lock_door(Port_ctx &c, Point door);
 // the office door (a pair from 250 people, two pairs from 500) and, from 500,
 // a great flag on a tall pole beside it, its 2 x 2 cloth flying up and to the
 // right of the pole over open ground
+// Snakeskin: the settlement (standing or fallen) this submap belongs to, or -1
+int gen_settlement()
+{
+  if (!SUBMAP_GEN_MAP) return -1;
+  History &h = SUBMAP_GEN_MAP->history;
+  int s = SUBMAP_GEN_MAP->footprint_settlement(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y);
+  for (int i = 0; s < 0 && i < h.settlements.size(); i++) {
+    if (h.settlements[i].pos == SUBMAP_GEN_POS) s = i;
+  }
+  return s < (int)h.settlements.size() ? s : -1;
+}
+
+// What each kind of people build with: walls and floors.  Settlers keep to
+// wood, congregations to stone
+void faction_materials(Port_ctx &c, int type)
+{
+  const char* walls[FACTION_MAX]  = { NULL, "concrete wall", "stone wall", "brick wall",
+                                      "mudbrick wall", "canvas wall", "plaster wall" };
+  const char* floors[FACTION_MAX] = { NULL, "concrete floor", "flagstone floor", NULL,
+                                      "clay floor", "clay floor", "tiled floor" };
+  if (type < 0 || type >= FACTION_MAX) return;
+  Terrain* w = walls[type] ? TERRAIN.lookup_name(walls[type]) : NULL;
+  Terrain* f = floors[type] ? TERRAIN.lookup_name(floors[type]) : NULL;
+  if (w) c.wall = w;
+  if (f) c.floor = f;
+}
+
+// A rug on a bandit's or a nomad's floor, in the middle of the room
+void lay_rug(Port_ctx &c, int bx, int by, int w, int h)
+{
+  Terrain* rug = TERRAIN.lookup_name("woven rug");
+  if (!rug || w < 5 || h < 5) return;
+  int rw = std::min(w - 4, 4), rh = std::min(h - 4, 3);
+  int x0 = bx + (w - rw) / 2, y0 = by + (h - rh) / 2;
+  for (int x = x0; x < x0 + rw; x++) {
+    for (int y = y0; y < y0 + rh; y++) {
+      if (c.sm->tiles[x][y].terrain == c.floor) set_ter(c, x, y, rug);
+    }
+  }
+}
+
 void harbor_banners(Port_ctx &c, Point door, int bx, int by, int ow, int oh, int pop)
 {
   Terrain* banner = TERRAIN.lookup_name("faction banner");
@@ -564,6 +605,10 @@ void Submap::randomize_port(World_terrain* terrain[5])
       !c.board) {
     return;
   }
+  int home = gen_settlement();                // Snakeskin: built as its people build
+  int home_type = home < 0 ? -1 : SUBMAP_GEN_MAP->history.factions[
+                  SUBMAP_GEN_MAP->history.settlements[home].faction].type;
+  faction_materials(c, home_type);
 // 0. Snakeskin: a river side - a basin where the river's channel comes in
 // (randomize_river widens to meet it), deep at the edge and shelving in
   {
@@ -885,6 +930,11 @@ void Submap::wall_settlement(World_terrain* terrain[5])
         towers = true;
       } else if ((set.defense >= 15 || set.population >= 200) && palisade) {
         fence = palisade;
+        int ft = h.factions[set.faction].type;         // Snakeskin: or what they build with
+        const char* own = ft == FACTION_BANDITS ? "mudbrick wall" : ft == FACTION_MILITARY ? "concrete wall" :
+                          ft == FACTION_TRADERS ? "brick wall" : NULL;
+        Terrain* o = own ? TERRAIN.lookup_name(own) : NULL;
+        if (o) fence = o;
       }
     }
   }
@@ -950,7 +1000,8 @@ void Submap::wall_settlement(World_terrain* terrain[5])
 //   military  straight lanes, stone barracks and stores, bare ground
 //   faith     a chapel with pews, cottages, gardens, a fountain
 //   traders   stores and warehouses, wide lanes, crates
-//   nomads    small huts scattered round fire pits, no lanes to speak of
+//   bandits   mudbrick houses with rugs, walled yards, dirt lanes, a well
+//   nomads    small canvas huts scattered round fire pits, no lanes to speak of
 //   medics    a clinic full of beds, cottages, herb gardens
 namespace {
 
@@ -1003,6 +1054,12 @@ Village_style village_style(int type, unsigned seed)
       v.weight[H_WORKSHOP] = 1;
       v.garden = 4; v.trees_lo = 2; v.trees_hi = 6; v.square = 2;
       break;
+    case FACTION_BANDITS:                 // mudbrick round walled yards, dirt lanes
+      v.weight[H_COTTAGE] = 6; v.weight[H_LONGHOUSE] = 2; v.weight[H_WAREHOUSE] = 2;
+      v.weight[H_WORKSHOP] = 1; v.weight[H_SHED] = 1;
+      v.houses_lo = 5; v.houses_hi = 8;
+      v.garden = 2; v.trees_lo = 1; v.trees_hi = 5; v.square = 0; v.wide = 2;
+      break;
     case FACTION_NOMADS:
       v.wide = 0; v.lanes = false; v.houses_lo = 6; v.houses_hi = 10;
       v.weight[H_HUT] = 8; v.weight[H_SHED] = 2;
@@ -1023,7 +1080,7 @@ Village_style village_style(int type, unsigned seed)
   unsigned r = seed * 2654435761u + 12345u;
   auto roll = [&](int n) { r = r * 1103515245u + 12345u; return (int)((r >> 16) % (unsigned)n); };
   v.bend = v.straight ? 0 : roll(3);
-  v.lane_kind = (type == FACTION_NOMADS) ? 2 : (roll(4) == 0 ? 1 : (roll(5) == 0 ? 2 : 0));
+  v.lane_kind = (type == FACTION_NOMADS || type == FACTION_BANDITS) ? 2 : (roll(4) == 0 ? 1 : (roll(5) == 0 ? 2 : 0));
   v.floor_kind = (type == FACTION_NOMADS) ? 3 : v.stone ? (roll(2) ? 1 : 2) : (roll(4) == 0 ? 1 : 0);
   if (!v.stone && type != FACTION_NOMADS && roll(4) == 0) v.stone = true;   // a stone-building lot
   v.fence_kind = roll(4);
@@ -1036,7 +1093,7 @@ Village_style village_style(int type, unsigned seed)
   if (v.garden > 0) v.garden = std::max(1, v.garden + roll(3) - 1);
   int fav = roll(H_KINDS);                  // a kind of building they're fond of
   if (v.weight[fav] > 0) v.weight[fav] += 3;
-  if (type != FACTION_NOMADS && type != FACTION_MILITARY) v.square = roll(3);
+  if (type != FACTION_NOMADS && type != FACTION_MILITARY && type != FACTION_BANDITS) v.square = roll(3);
   return v;
 }
 
@@ -1164,6 +1221,7 @@ void Submap::randomize_village(World_terrain* terrain[5])
   if (v.floor_kind == 1 && flagstone) c.floor = flagstone;
   if (v.floor_kind == 2 && concrete) c.floor = concrete;
   if (v.floor_kind == 3) c.floor = c.dirt;
+  faction_materials(c, type);
   Terrain* lane_ter = (v.lane_kind == 1 && pavement) ? pavement :
                       (v.lane_kind == 2) ? c.dirt : c.path;
   if (v.lane_kind != 0 && v.lane_kind != 2 && !pavement) lane_ter = c.path;
@@ -1172,6 +1230,7 @@ void Submap::randomize_village(World_terrain* terrain[5])
     Terrain* f = TERRAIN.lookup_name(fences[v.fence_kind]);
     if (f) fence = f;
   }
+  if (type == FACTION_BANDITS) fence = c.wall;       // a walled yard, not a garden
 // 1. Strip the template back to its ground
   for (int x = 0; x < S; x++) {
     for (int y = 0; y < S; y++) {
@@ -1298,6 +1357,7 @@ void Submap::randomize_village(World_terrain* terrain[5])
         for (int y = by + 1; y < by + h - 1; y++) set_ter(c, x, y, c.dirt);
       }
     }
+    if (type == FACTION_BANDITS && (kind == H_COTTAGE || kind == H_LONGHOUSE)) lay_rug(c, bx, by, w, h);
     std::vector<Point> inside;
     for (int x = bx + 1; x < bx + w - 1; x++) {
       for (int y = by + 1; y < by + h - 1; y++) {
@@ -1395,6 +1455,13 @@ void Submap::randomize_village(World_terrain* terrain[5])
             bool edge = (x == gx || y == gy || x == gx + gw - 1 || y == gy + gh - 1);
             if (edge) {
               set_ter(c, x, y, Point(x, y) == gate ? c.dirt : fence);
+            } else if (type == FACTION_BANDITS) {      // a yard: a tree, a fire, goods
+              set_ter(c, x, y, c.dirt);
+              bool mid = (x == gx + gw / 2 && y == gy + gh / 2);
+              if (mid) set_ter(c, x, y, one_in(3) && fire_pit ? fire_pit : small_tree ? small_tree : c.dirt);
+              else if (c.crate && one_in(6) && abs(x - gate.x) + abs(y - gate.y) > 1) {
+                put_furn(c, x, y, one_in(3) ? c.tall_crate : c.crate);
+              }
             } else if ((y - gy) % 2 == 1) {
               set_ter(c, x, y, mound);
               scatter_items(c, x, y, "items_garden_supplies", 10);

@@ -904,6 +904,7 @@ void Monster::absorb_damage(Damage_type damtype, int& damage, Body_part part)
   Entity::absorb_damage(damtype, damage, part);
 // Monsters also get innate armor!
   damage -= get_armor(damtype);
+  if (damage < 0) damage = 0;       // Snakeskin: a hit the hide stops doesn't heal
 }
 
 void Monster::heal_damage(int damage, HP_part part)

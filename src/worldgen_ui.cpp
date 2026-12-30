@@ -1364,10 +1364,7 @@ bool world_settings_screen(Worldmap* world)
       }
       if (on) v = (r == ROW_PRESET) ? "< " + v + " >" : v + "_";
       put(w, 4, 2 + r, on ? c_white : c_ltgray, 15, heads[r]);
-      w.putstr_n(20, 2 + r, on ? c_white : fg, on ? c_blue : c_black, 30, v);
-      if (r == ROW_PRESET && preset >= 0) {
-        put(w, 52, 2 + r, c_dkgray, 20, num(preset + 1) + " of " + num(NUM_WORLD_PRESETS));
-      }
+      w.putstr_n(20, 2 + r, on ? c_white : fg, on ? c_blue : c_black, 30, "%s", v.c_str());
     }
 
     for (int k = 0; k < WP_MAX; k++) {
@@ -1390,9 +1387,7 @@ bool world_settings_screen(Worldmap* world)
         w.putch(x + BAR, y + 1, c_yellow, c_blue, ' ');
         w.putch(x + BAR + 1, y + 1, c_yellow, c_blue, '>');
       }
-// putstr_n prints through printf twice: %% -> %
       std::string v = p.text(k);
-      if (v[v.size() - 1] == '%') v += "%";
       put(w, x + BAR + 3, y + 1, p[k] == d.normal ? c_ltgray : c_white, 17, v);
     }
 
@@ -1422,7 +1417,6 @@ bool world_settings_screen(Worldmap* world)
       n.set(k, WORLD_PARAM_DEFS[k].normal);
       about = WORLD_PARAM_DEFS[k].about;
       if (n.text(k) != "normal") usual = "Normally " + n.text(k);
-      if (!usual.empty() && usual[usual.size() - 1] == '%') usual += "%";
     }
     std::vector<std::string> al = wrap(about, SCREEN_X - 8);
     for (int i = 0; i < al.size() && i < 2; i++) put(w, 4, by + 2 + i, c_ltgray, SCREEN_X - 6, al[i]);
@@ -1606,6 +1600,64 @@ std::string kit_list(const Start_role &r)
   return s.empty() ? "nothing extra" : s;
 }
 
+// Hair, beard, eyes, skin, with the figure beside them
+void looks_screen()
+{
+  Looks &l = START_CHOICE.looks;
+  static const char* LABEL[LOOK_MAX] = { "Hair", "Hair color", "Beard", "Eyes", "Skin" };
+  Looks was = l;
+  bool was_male = START_CHOICE.male;
+  int sel = 0;
+  Window w(0, 0, SCREEN_X, SCREEN_Y);
+  while (true) {
+    w.clear();
+    put(w, 2, 1, c_ltblue, 60, "YOUR LOOKS");
+    for (int i = 0; i < LOOK_MAX; i++) {
+      bool on = i != LOOK_BEARD || START_CHOICE.male;
+      std::string line = std::string(LABEL[i]) + ":";
+      line.resize(13, ' ');
+      line += on ? std::string("< ") + looks_name(i, l.part(i)) + " >" : std::string("-");
+      if (i == sel) w.putstr_n(2, 4 + i * 2, c_black, c_ltgray, 32, "%-32s", line.c_str());
+      else put(w, 2, 4 + i * 2, on ? c_white : c_dkgray, 32, line);
+    }
+    put(w, 2, SCREEN_Y - 1, c_dkgray, SCREEN_X - 4,
+        "up/down: pick   left/right: change   r: surprise me   s: sex   Enter: done   Esc: as it was");
+    w.refresh();
+    int fw, fh;
+    get_font_size(fw, fh);
+    int size = std::max(24, std::min(9 * fh, (SCREEN_X - 42) * fw) / 24 * 24);   // the rows' own height
+    int px = 40 * fw, py = 3 * fh;
+    tiles_fill(px, py, size, size, 0x2A3226);
+    draw_look_body(l, START_CHOICE.male, px, py, size, size, true);
+    draw_look_hair(l, START_CHOICE.male, px, py, size, size, false);
+    long ch = input();
+    int step = 0;
+    if (ch == KEY_ESC) {
+      l = was;
+      START_CHOICE.male = was_male;
+      return;
+    } else if (ch == '\n' || ch == '\r') {
+      return;
+    } else if (ch == KEY_DOWN || ch == 'j') {
+      sel = (sel + 1) % LOOK_MAX;
+    } else if (ch == KEY_UP || ch == 'k') {
+      sel = (sel + LOOK_MAX - 1) % LOOK_MAX;
+    } else if (ch == KEY_RIGHT || ch == 'l' || ch == ' ') {
+      step = 1;
+    } else if (ch == KEY_LEFT || ch == 'h') {
+      step = -1;
+    } else if (ch == 'r' || ch == 'R') {
+      l.randomize(START_CHOICE.male);
+    } else if (ch == 's' || ch == 'S') {
+      START_CHOICE.male = !START_CHOICE.male;
+    }
+    if (step != 0 && (sel != LOOK_BEARD || START_CHOICE.male)) {
+      int n = looks_count(sel);
+      l.part(sel) = (l.part(sel) + step + n) % n;
+    }
+  }
+}
+
 bool role_screen(Worldmap* world, int s)
 {
   History &h = world->history;
@@ -1622,6 +1674,7 @@ bool role_screen(Worldmap* world, int s)
     START_CHOICE.name = h.random_person_name(START_CHOICE.male);
     name_rolled = true;
   }
+  if (!START_CHOICE.looks.set) START_CHOICE.looks.randomize(START_CHOICE.male);
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   while (true) {
@@ -1661,6 +1714,14 @@ bool role_screen(Worldmap* world, int s)
     put(w, x, y++, c_white, W, "n) Name: " + START_CHOICE.name);
     put(w, x, y++, c_white, W, std::string("s) Sex: ") + (START_CHOICE.male ? "male" : "female"));
     {
+      const Looks &l = START_CHOICE.looks;
+      std::string s = l.hair == 0 ? std::string("shaved head") :
+                      std::string(looks_name(LOOK_HAIR_COLOR, l.hair_color)) + " hair, " +
+                      looks_name(LOOK_HAIR, l.hair);
+      if (START_CHOICE.male && l.beard > 0) s += std::string(", ") + looks_name(LOOK_BEARD, l.beard);
+      put(w, x, y++, c_white, W, "l) Looks: " + s);
+    }
+    {
       static const char* sname[4] = { "spring", "summer", "autumn", "winter" };
       static const char* sword[4] = { "Normal", "Easy", "Hard", "Brutal" };
       static const nc_color scol[4] = { c_yellow, c_ltgreen, c_ltred, c_red };
@@ -1670,8 +1731,17 @@ bool role_screen(Worldmap* world, int s)
     }
     put(w, x, SCREEN_Y - 1, c_dkgray, W,
         std::string("a-") + char('a' + count - 1) +
-        ", j/k: role   n: name   s: sex   w: season   Enter: start   Esc: back");
+        ", j/k: role   n: name   s: sex   l: looks   w: season   Enter: start   Esc: back");
     w.refresh();
+    {                                   // and you, as you'll look
+      int fw, fh;
+      get_font_size(fw, fh);
+      int size = 16 * fw / 24 * 24;
+      int px = (SCREEN_X - 2) * fw - 16 * fw - size - 3 * fw, py = (SCREEN_Y - 2) * fh - size;
+      if (castaway) px = (SCREEN_X - 2) * fw - size;
+      draw_look_body(START_CHOICE.looks, START_CHOICE.male, px, py, size, size, true);
+      draw_look_hair(START_CHOICE.looks, START_CHOICE.male, px, py, size, size, false);
+    }
     if (!castaway) {                    // Snakeskin: your faction's emblem
       int fw, fh;
       get_font_size(fw, fh);
@@ -1692,6 +1762,8 @@ bool role_screen(Worldmap* world, int s)
       sel = (sel + 1) % count;
     } else if (ch == 'k' || ch == KEY_UP) {
       sel = (sel + count - 1) % count;
+    } else if (ch == 'l' || ch == 'L') {
+      looks_screen();
     } else if (ch == 'n' || ch == 'N') {
       std::string nn = string_edit_popup(START_CHOICE.name, "Your name:");
       if (!nn.empty() && nn != START_CHOICE.name) {

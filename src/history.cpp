@@ -36,6 +36,25 @@ const char* FEMALE_NAMES[] = {
   "Tess", "Una", "Vera", "Wren", "Zara", "Ines", "Ruth", "Lidia", "Noor", "Ilse",
   "Aiko", "Rosa", "Kai", "Kit", "Quinn"
 };
+// Snakeskin: the gangs' own names, from the Caucasus
+const char* BANDIT_MEN[] = {
+  "Urimat", "Aslan", "Zelimkhan", "Magomed", "Shamil", "Turpal", "Islam", "Khamzat", "Ruslan", "Beslan",
+  "Akhmed", "Rizvan", "Salambek", "Umar", "Movsar", "Lecha", "Adlan", "Ibragim", "Gadzhi", "Rasul",
+  "Murad", "Timur", "Kazbek", "Alikhan", "Bislan", "Sultan", "Vakha", "Isa", "Musa", "Zaur",
+  "Anzor", "Arbi", "Dzhokhar", "Khasan", "Soslan", "Batraz", "Alan", "Inal", "Temirlan", "Said"
+};
+const char* BANDIT_WOMEN[] = {
+  "Zarema", "Madina", "Aset", "Luiza", "Zulai", "Malika", "Fatima", "Patimat", "Aminat", "Khava",
+  "Larisa", "Petimat", "Zalina", "Elina", "Milana", "Seda", "Rukiyat", "Zaira", "Tamila", "Heda",
+  "Markha", "Raisa", "Satsita", "Kheda", "Indira", "Dzerassa", "Fariza", "Madinat"
+};
+const char* BANDIT_SURNAMES[] = {              // a woman's takes an -a
+  "Alisultanov", "Magomadov", "Aliyev", "Gadzhiev", "Bisultanov", "Umarov", "Soltakhanov", "Tsoroev",
+  "Albogachiev", "Ozdoev", "Bekov", "Dzhantemirov", "Saidov", "Akhmadov", "Musayev", "Tagirov", "Murtazaliev",
+  "Omarov", "Ramazanov", "Abdulatipov", "Magomedkhanov", "Tsagaraev", "Dzhioev", "Tedeev", "Khugaev",
+  "Kokoev", "Shogenov", "Kardanov", "Tlisov", "Elmurzaev", "Vakhidov", "Tovsultanov", "Arsamerzaev",
+  "Betrozov", "Muradov", "Isaev", "Khadisov", "Daudov", "Temirkhanov", "Kodzoev"
+};
 const char* SURNAMES[] = {
   "Abbott", "Barlow", "Calder", "Crane", "Dunmore", "Ellery", "Fenwick",
   "Garrow", "Hale", "Harrow", "Ives", "Jessop", "Keel", "Lowell", "Marsh",
@@ -470,8 +489,11 @@ std::string History::island_name()
   return ret;
 }
 
-std::string History::person_name()
+std::string History::person_name(int faction)
 {
+  if (faction >= 0 && faction < factions.size() && factions[faction].type == FACTION_BANDITS) {
+    return bandit_name(true);
+  }
   return std::string(PICK(FIRST_NAMES)) + " " + PICK(SURNAMES);
 }
 
@@ -558,7 +580,7 @@ std::string History::faction_name(Faction_type type, std::string place)
           case 1:
           case 2:  ret = "the " + std::string(PICK(BANDIT_COLOR)) + " " +
                          PICK(BANDIT_BEAST); break;
-          case 3:  ret = std::string(PICK(SURNAMES)) + "'s Raiders"; break;
+          case 3:  ret = std::string(PICK(BANDIT_SURNAMES)) + "'s Raiders"; break;
           case 4:  ret = "the " + std::string(PICK(PLACE_PRE)) +
                          "knife Company"; break;
           case 5:  ret = "the Brotherhood of the " +
@@ -659,7 +681,7 @@ int History::new_figure(int faction, int age)
 {
   Hist_figure f;
   f.id = figures.size();
-  f.name = person_name();
+  f.name = person_name(faction);
   f.title = faction >= 0 ? title_for(factions[faction].type) : "";
   f.faction = faction;
   f.born = fall_year + year - age;
@@ -958,7 +980,8 @@ int History::reach_of(int s)
 }
 
 // Whose waters these are: the people whose harbor holds the most sway here, or
-// -1 for the open sea.  Bandits and nomads hold no waters.
+// -1 for the open sea.  Nomads hold no waters; bandits prowl what's left round
+// their lairs.
 int History::waters_of(Point p)
 {
   int best = -1, best_v = 100;             // percent of a harbor's reach
@@ -966,6 +989,17 @@ int History::waters_of(Point p)
     Hist_settlement &set = settlements[s];
     if (set.state != SETTLEMENT_ALIVE || factions[set.faction].type == FACTION_BANDITS ||
         factions[set.faction].type == FACTION_NOMADS) continue;
+    int dx = set.pos.x - p.x, dy = set.pos.y - p.y, r = reach_of(s);
+    int v = (dx * dx + dy * dy) * 100 / (r * r);
+    if (v < best_v) {
+      best_v = v;
+      best = set.faction;
+    }
+  }
+  if (best != -1) return best;
+  for (int s = 0; s < settlements.size(); s++) {
+    Hist_settlement &set = settlements[s];
+    if (set.state != SETTLEMENT_ALIVE || factions[set.faction].type != FACTION_BANDITS) continue;
     int dx = set.pos.x - p.x, dy = set.pos.y - p.y, r = reach_of(s);
     int v = (dx * dx + dy * dy) * 100 / (r * r);
     if (v < best_v) {
@@ -2000,6 +2034,12 @@ bool History::marker_at(int x, int y, glyph &sym)
 
 // ---------------------------------------------------------------------------
 // Output
+
+std::string History::bandit_name(bool male)
+{
+  std::string first = male ? PICK(BANDIT_MEN) : PICK(BANDIT_WOMEN);
+  return first + " " + PICK(BANDIT_SURNAMES) + (male ? "" : "a");
+}
 
 std::string History::random_person_name(bool male)
 {

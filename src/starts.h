@@ -1,6 +1,7 @@
 #ifndef _STARTS_H_
 #define _STARTS_H_
 
+#include "looks.h"
 #include "color.h"
 #include "skill.h"
 #include <string>
@@ -46,6 +47,7 @@ struct Start_choice
   int role;
   std::string name;
   bool male;
+  Looks looks;                // hair, beard, eyes, skin (looks.cpp)
   int season;                 // Season you start in: summer easiest, winter hardest
   Start_choice() : settlement(-1), role(0), male(true), season(0) { }
 };

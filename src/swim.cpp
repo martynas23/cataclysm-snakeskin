@@ -224,7 +224,7 @@ bool Game::claim_ship(int id)
     return true;
   }
   Ship_info si = ships[id];
-  std::string kind = ship_kind_name(si.kind);
+  std::string kind = si.cannon ? "bandit gunboat" : ship_kind_name(si.kind);
   bool had = boat.exists;
   std::string what = si.owned ? "the " + si.stored.name : "the abandoned " + kind;
   if (had) {
@@ -286,6 +286,17 @@ bool Game::claim_ship(int id)
     nb.cls = si.cls;
     nb.paint = (si.kind == SHIP_BANDIT) ? 7 : ship_paint(si.faction);
     nb.recompute();
+    if (si.cannon) {                         // a gunboat keeps her gun, on her foredeck
+      std::vector<Point> slots = deck_slots(nb.cls);
+      int best = -1, best_d = 9999;
+      for (int i = 0; i < slots.size() && i < nb.deck.size(); i++) {
+        int d = abs(slots[i].x - 2) * 2 + abs(slots[i].y);
+        if (nb.deck[i].empty() && d < best_d) { best_d = d; best = i; }
+      }
+      if (best >= 0) nb.deck[best] = "cannon";
+      nb.shells = rng(2, 6);
+      nb.recompute();
+    }
     nb.hull = std::max(1, si.hull * nb.hull_max / std::max(1, si.hull_max));
   }
   nb.pos = to_absolute(deck);

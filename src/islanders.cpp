@@ -570,7 +570,12 @@ Person& Game::person(Entity* ent)
   Person p;
   unsigned int hsh = (unsigned int)ent->uid * 2654435761u + 977u;
   p.male = islander_male(ent->uid, ent->get_name() == "settler" ? "settler" : "other");
-  p.name = worldmap ? worldmap->history.random_first_name(p.male) :
+  int gang = worldmap ? faction_of(ent) : -1;
+  bool bandit = worldmap && (ent->get_name().compare(0, 6, "bandit") == 0 ||
+                (gang >= 0 && gang < worldmap->history.factions.size() &&
+                 worldmap->history.factions[gang].type == FACTION_BANDITS));
+  p.name = bandit ? worldmap->history.bandit_name(p.male) :
+           worldmap ? worldmap->history.random_first_name(p.male) :
            PERSON_NAMES[(hsh >> 8) % (sizeof(PERSON_NAMES) / sizeof(PERSON_NAMES[0]))];
   std::string n = ent->get_name();
   bool fighter = (n == "guard" || n == "militiaman" || n == "veteran guard" ||

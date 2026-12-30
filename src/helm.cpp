@@ -203,8 +203,13 @@ void Game::walk_deck(int dx, int dy)
     }
     return;
   }
-  if (throttle == 0 && GAME.step_onto_ship(target)) {   // across to an empty ship
-    return;
+  Tripoint across = gangway(target, dx, dy);
+  if (across.x != -1 && !boat_occupies(across)) {       // over to a ship alongside
+    if (throttle != 0) {
+      add_msg("She's still under way - stop her first.");
+      return;
+    }
+    if (step_onto_ship(across)) return;
   }
   if ((!map->has_flag(TF_WATER, target) || wadeable(target)) &&
       player->can_move_to(map, target.x, target.y)) {
@@ -225,6 +230,28 @@ void Game::walk_deck(int dx, int dy)
     return;
   }
   add_msg("That's open water - you'd go over the side.");
+}
+
+// A deck you can step to that way, over a strip of water a tile wide at most
+Tripoint Game::gangway(Tripoint target, int dx, int dy)
+{
+  for (int k = 0; k < 2; k++) {
+    Tripoint p(target.x + dx * k, target.y + dy * k, target.z);
+    if (boat_occupies(p) || ship_covering(p) != -1) {
+      if (!entities.entity_at(p)) return p;
+      if (k == 0) break;                       // face to face: that's a word or a blow
+// One of her crew stands just there: to one side of them, or past them
+      Tripoint by[3] = { Tripoint(p.x + dy, p.y + dx, p.z), Tripoint(p.x - dy, p.y - dx, p.z),
+                         Tripoint(p.x + dx, p.y + dy, p.z) };
+      for (int i = 0; i < 3; i++) {
+        if ((boat_occupies(by[i]) || ship_covering(by[i]) != -1) && !entities.entity_at(by[i])) return by[i];
+      }
+      break;
+    }
+    if (entities.entity_at(p)) break;
+    if (!map->has_flag(TF_WATER, p) || wadeable(p)) break;
+  }
+  return Tripoint(-1, -1, 0);
 }
 
 // Snakeskin: shallows you can wade (not deep water, not a reef)
@@ -502,7 +529,7 @@ void Game::boat_lockers()
       pick.add(half + 1, 4 + k, half - 3, LO[k],
                std::string(1, LO[k]) + ") " + player->inventory[pack[k]].get_name_full());
     }
-    if (!note.empty()) w.putstr_raw(1, TERM_ROWS - 3, note_col, c_black, note);
+    if (!note.empty()) w.putstr_n(1, TERM_ROWS - 3, note_col, c_black, TERM_COLS - 2, "%s", note.c_str());
     w.putstr_raw(1, TERM_ROWS - 1, c_dkgray, c_black,
                  "a-z: stow   A-Z: take   ,: take everything that fits   arrows+Enter   Esc: done");
     pick.draw(w);

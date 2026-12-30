@@ -293,6 +293,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `crashlog.cpp` | Crash and freeze logs (`crashlogs/`), section 6.37 |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
+| `looks.cpp`, `settings.cpp` | The player's looks (tables, drawing); the settings screen and `settings.cfg` |
 | `climate.cpp` | Weather fronts (`Sky`, `weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
 | `traps.cpp` | Traps you build: `trap_step` (who steps in, effects, faction attack), `trap_interact` (`e`: reset, bodies, cover, stakes, light, take apart), `trap_tick` (fire trenches), save/load, `trap_report` (6.35) |
 | `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
@@ -784,7 +785,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   enter a hull (`footprint_ok` -> `ship_at`).
 - Drawing: pass 3 after your boat, `draw_vessel` style 3 (wood deck, gunwale in owner paint,
   bandits black), flag at the stern (not derelicts), net beside fishing boats; crew drawn in pass 4.
-- Test mode `D l`: 0-4 a ship 2-5 tiles off, 8 a floating crate alongside, 9 a merchant lugger.
+- Test mode `D l`: 0-4 a ship 2-5 tiles off, 6 a gunboat, 8 a floating crate alongside, 9 a merchant lugger.
 
 ### 6.17 Construction (data/constructions.dat, workshop.cpp)
 - 43 jobs in categories: walls (plank, log, half, dry-stone, low stone, door/window frames, picket,
@@ -2091,12 +2092,42 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - Test commands: `{bottle:0-2}` (words, cache, ruins), `{cache:go|tree|dig|x}`, `{economy:x}`,
   `{holdings:x}`, `{click:x,y}` (mouse, in pixels).
 
+### 6.39 Looks, settings, own notes, boarding, gunboats, faction styles (2026-12-30)
+
+- **Settings** (settings.cpp, key `O`, also on the title menu): checkboxes for the alerts that let go of
+  a held key or stop a swim (`SETTINGS.stops[ALERT_*]`). `release_held_keys(serial, alert)` logs
+  "You spot ..." with what and where. Kept in `save/settings.cfg`, not in the world's save.
+- **Looks** (looks.cpp, `l` on the role screen): hair, hair color, beard, eyes, skin. `Looks` sits in
+  `Start_choice` and `Player`; unset (older saves) draws the old way.
+- **Own notes** (notes.cpp, `NOTE_OWN` = kind 3): in `N`, `w` write, `e` change, `t` retitle, `d` throw
+  away. Player-typed text goes through `plain()` so a `<c=...>` can't turn into a color, and saves
+  escaped. The print functions in window.cpp no longer format twice: write a plain `%`.
+- **Boarding** (`Game::gangway`, helm.cpp): walk at any ship within one water tile that isn't under
+  way, crewed or not; it steps round whoever stands at the rail. `on_ship` keeps her from despawning.
+- **Raids** (`raid_weight`, sea.cpp): anywhere, but about 20x likelier within 8 leagues of a lair than
+  far from all of them. `waters_of` returns bandit waters where nobody else holds them.
+- **Gunboats** (ships.cpp, `cannon` on a ship): rare (`gunboat_odds`), five crew, a cannon that fires
+  at range (`ship_cannon`), worse at a moving boat. Claimed, she keeps the gun on her foredeck and a
+  few shells; stripped, the gun is in the haul.
+- **Faction styles**: clothes from the DRESS table (tiles.cpp) and matching camera colors; walls and
+  floors from `faction_materials` (port_gen.cpp). Bandits: turbans, keffiyehs, long shirts, chest rigs,
+  AK-47s on riflemen; mudbrick villages with walled yards and rugs. Only clothes and gear differ,
+  faces are as mixed as everyone's. New ground is only laid where a map hasn't been generated yet.
+- **Bandit names**: `History::bandit_name(male)` (Caucasus first names and surnames, women's with
+  -a), for bandit leaders, "X's Raiders", job givers in lairs and any bandit met (`Game::person`).
+- Save tags (optional, in XTRA): `looks`, `visiting`, `gunboat`; `note` kind 3.
+- Test commands: `Dg<kind>{enter}` biggest harbor of settlers|military|faith|traders|bandits|nomads|
+  medics (`<kind>2` a village or camp beside it), `D l 6` a gunboat, `{alongside:gap}` your boat beside
+  the newest ship, `{abandon:x}` kills her crew, `{raids:x}` raid odds by distance from a lair. `{names:x}`
+  names of people about and of lair job givers, `{hp:all}` full health.
+  Scripts that start worlds should pass `--save-dir` so they stay out of `save/`.
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;
 `E` eat; `x` examine cursor; `X`/`;` look; `g` grab; `i` inventory; `d` drop; `w` wield; `W` wear;
 `T` take off; `a` apply; `R` read; `r`/`(` reload; `t` throw; `f` fire; `F` fire mode; `-`/`+` scroll log;
-`M`/`:` sea chart; `L` legends; `P` port; `J` contracts; `N` notes; `v` boat guns; backtick toggles tiles;
+`M`/`:` sea chart; `L` legends; `P` port; `J` contracts; `N` notes; `O` settings; `v` boat guns; backtick toggles tiles;
 `z`/`]` zoom in; `Z`/`[` zoom out; `V` list around; `c` talk; `&` craft; `*` construct; `B` boat editor;
 `$` sleep; `|` wait menu; `H` helm; `@` status; `K` skills; `S` save+quit; `Q` quit; `D` debug (test).
 Adding an action: enum in keybind.h + name in keybind.cpp `interface_action_name` + binding line +

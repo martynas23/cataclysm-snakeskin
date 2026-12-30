@@ -23,7 +23,9 @@ bool pit_ground(const std::string &ter);          // traps.cpp
 
 namespace {
 
-const int NOTE_WORDS = 0, NOTE_CACHE = 1, NOTE_RUINS = 2;
+const int NOTE_WORDS = 0, NOTE_CACHE = 1, NOTE_RUINS = 2, NOTE_OWN = 3;
+
+bool is_cache(const Sea_note &n) { return n.kind == NOTE_CACHE || n.kind == NOTE_RUINS; }
 const int MARK_KINDS = 3;
 const char* MARK_TERRAIN[MARK_KINDS] = { "lightning-struck tree", "cross-cut oak", "rag-tied pine" };
 const char* MARK_TEXT[MARK_KINDS] = { "the lightning-struck tree",
@@ -321,7 +323,7 @@ void Game::notes_tick()
   Point wt = player_world_tile();
   for (int i = 0; i < sea_notes.size(); i++) {
     Sea_note &n = sea_notes[i];
-    if (n.kind == NOTE_WORDS || n.found || rl_dist(wt, n.tile) > MAP_SIZE / 2) continue;
+    if (!is_cache(n) || n.found || rl_dist(wt, n.tile) > MAP_SIZE / 2) continue;
     if (!n.placed) {
       if (n.tried == wt) continue;               // once a league
       n.tried = wt;
@@ -409,6 +411,81 @@ void Game::finish_dig_cache()
   if (!cache_dug(t)) add_msg("You dig down to your waist. Nothing but earth.");
 }
 
+// A page to write on, beside the list.  Enter starts a new line, the arrows
+// move about, Esc is done.  A "%" or a colour tag is only so much ink here.
+static std::string plain(const std::string &s)       // no colour tags out of what you typed
+{
+  std::string o;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s[i] == '<' && i + 1 < s.size() && s[i + 1] == 'c') o += "< ";
+    else o += s[i];
+  }
+  return o;
+}
+
+static void write_page(const std::string &title, std::string &text)
+{
+  extern int TERM_COLS, TERM_ROWS;
+  const int X = 47, W = std::min(66, TERM_COLS - X - 2), Y = 5, ROWS = TERM_ROWS - Y - 3;
+  const size_t MOST = 2000;
+  size_t at = text.size();
+  int top = 0;
+  while (true) {
+// Where each line starts: wrapped at a space, or at a line break
+    std::vector<size_t> starts(1, 0);
+    size_t space = std::string::npos;
+    for (size_t i = 0; i < text.size(); i++) {
+      if (text[i] == '\n') {
+        starts.push_back(i + 1);
+        space = std::string::npos;
+        continue;
+      }
+      if (text[i] == ' ') space = i;
+      if ((int)(i - starts.back()) >= W) {
+        starts.push_back(space != std::string::npos && space >= starts.back() ? space + 1 : i);
+        space = std::string::npos;
+      }
+    }
+    int line = 0;
+    while (line + 1 < (int)starts.size() && starts[line + 1] <= at) line++;
+    int col = at - starts[line];
+    if (line < top) top = line;
+    if (line >= top + ROWS) top = line - ROWS + 1;
+    Window w(X - 1, 1, TERM_COLS - X + 1, TERM_ROWS - 1);
+    w.clear();
+    for (int i = 0; i < title.size() && i < W; i++) w.putch(1 + i, 1, c_white, c_black, title[i]);
+    for (int r = 0; r < ROWS && top + r < (int)starts.size(); r++) {
+      size_t a = starts[top + r], b = top + r + 1 < (int)starts.size() ? starts[top + r + 1] : text.size();
+      for (size_t i = a; i < b; i++) {
+        if (text[i] != '\n') w.putch(1 + (i - a), Y - 1 + r, c_ltgray, c_black, (unsigned char)text[i]);
+      }
+    }
+    char under = at < text.size() && text[at] != '\n' ? text[at] : ' ';
+    w.putch(1 + col, Y - 1 + line - top, c_black, c_ltgray, (unsigned char)under);
+    w.putstr_raw(1, TERM_ROWS - 2, c_dkgray, c_black, "Type away.   Enter: new line   Esc: done");
+    w.refresh();
+    long ch = getch();
+    if (ch == KEY_ESC) return;
+    if (ch == KEY_BACKSPACE || ch == 127 || ch == 8) {
+      if (at > 0) text.erase(--at, 1);
+    } else if (ch == KEY_LEFT) {
+      if (at > 0) at--;
+    } else if (ch == KEY_RIGHT) {
+      if (at < text.size()) at++;
+    } else if (ch == KEY_UP || ch == KEY_DOWN) {
+      int to = line + (ch == KEY_UP ? -1 : 1);
+      if (to < 0) at = 0;
+      else if (to >= (int)starts.size()) at = text.size();
+      else {
+        size_t last = to + 1 < (int)starts.size() ? starts[to + 1] - 1 : text.size();
+        at = std::min(starts[to] + col, last);
+      }
+    } else if (text.size() < MOST && (ch == '\n' || ch == '\r' || (ch >= 32 && ch < 127))) {
+      text.insert(at++, 1, ch == '\r' ? '\n' : (char)ch);
+    }
+  }
+}
+
 // N: the notes you've kept
 void Game::notes_screen()
 {
@@ -435,12 +512,13 @@ void Game::notes_screen()
     if (pick.sel >= top + rows) top = pick.sel - rows + 1;
     for (int k = 0; k < count; k++) {               // newest first
       Sea_note &n = sea_notes[count - 1 - k];
-      std::string row = n.title;
+      std::string row = plain(n.title);
       if ((int)row.size() > LIST_W - 10) row.resize(LIST_W - 10);
       if (n.found) row += std::string(LIST_W - 7 - row.size(), ' ') + "found";
       int y = 2 + k - top;
       bool on = y >= 2 && y < 2 + rows;
-      if (on) w.putstr_raw(1, y, n.found || n.kind == NOTE_WORDS ? c_ltgray : c_ltcyan, c_black, row);
+      if (on) w.putstr_n(1, y, n.kind == NOTE_OWN ? c_white : n.found || !is_cache(n) ? c_ltgray : c_ltcyan, c_black,
+                         LIST_W - 1, "%s", row.c_str());
       pick.add(1, on ? y : TERM_ROWS + 1, LIST_W - 1, 1000 + k, row);
     }
     int goto_row = -1;
@@ -448,12 +526,26 @@ void Game::notes_screen()
       Sea_note &n = sea_notes[count - 1 - pick.sel];
       for (int y = 2; y < TERM_ROWS - 2; y++) w.putch(LIST_W + 1, y, c_dkgray, c_black, LINE_XOXO);
       int y = 2;
-      w.putstr_raw(TX, y++, c_white, c_black, n.title);
+      w.putstr_n(TX, y++, c_white, c_black, TW, "%s", plain(n.title).c_str());
       Time when(n.turn);
-      w.putstr_n(TX, y++, c_dkgray, c_black, TW, "Out of the sea, %s", when.get_text().c_str());
+      w.putstr_n(TX, y++, c_dkgray, c_black, TW, n.kind == NOTE_OWN ? "Written %s" :
+                 "Out of the sea, %s", when.get_text().c_str());
       y++;
-      std::vector<std::string> lines = break_into_lines("\"" + n.text + "\"", std::min(TW, 66));
-      for (int i = 0; i < lines.size(); i++) w.putstr_raw(TX, y++, c_ltgray, c_black, lines[i]);
+      std::vector<std::string> lines;
+      if (n.kind == NOTE_OWN) {
+        std::stringstream paras(plain(n.text));
+        std::string para;
+        while (std::getline(paras, para)) {
+          if (para.empty()) { lines.push_back(""); continue; }
+          std::vector<std::string> part = break_into_lines(para, std::min(TW, 66));
+          lines.insert(lines.end(), part.begin(), part.end());
+        }
+      } else {
+        lines = break_into_lines("\"" + n.text + "\"", std::min(TW, 66));
+      }
+      for (int i = 0; i < lines.size() && y < TERM_ROWS - 5; i++) {
+        w.putstr_n(TX, y++, c_ltgray, c_black, TW, "%s", lines[i].c_str());
+      }
       y++;
       if (n.found) {
         w.putstr_raw(TX, y++, c_ltgreen, c_black, "You dug it up.");
@@ -464,17 +556,64 @@ void Game::notes_screen()
       int isl = worldmap->get_island_id(n.chart.x, n.chart.y);
       Hist_island* hi = h.get_island(isl);
       goto_row = y;
-      w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, %d leagues %s", hi ? hi->name.c_str() : "The place",
+      if (n.kind == NOTE_OWN && rl_dist(player_world_tile(), n.chart) == 0) {
+        w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, where you are", hi ? hi->name.c_str() : "Open sea");
+      } else
+      w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, %d leagues %s", n.kind == NOTE_OWN && !hi ? "Open sea" : hi ? hi->name.c_str() : "The place",
                  rl_dist(player_world_tile(), n.chart),
                  direction_to(player_world_tile(), n.chart).c_str());
       pick.draw(w);
     }
-    w.putstr_raw(1, TERM_ROWS - 1, c_dkgray, c_black, count > 0 ?
-                 "up/down: pick   Enter or click: show the island on the chart   Esc: done" : "Esc: done");
+    bool own = count > 0 && sea_notes[count - 1 - pick.sel].kind == NOTE_OWN;
+    w.putstr_raw(1, TERM_ROWS - 1, c_dkgray, c_black, count == 0 ? "w: write a note   Esc: done" :
+                 own ? "w: write a note   e: change it   t: retitle   d: throw away   "
+                       "Enter or click: show on the chart   Esc: done" :
+                       "w: write a note   d: throw away   Enter or click: show the island on the chart   Esc: done");
     w.refresh();
     long ch = input();
     if (ch == KEY_ESC || ch == 'q' || ch == 'Q' || ch == 'N') break;
     bool show = false;
+    if (ch == 'w' || ch == 'W') {                   // one of your own, about here
+      mouse_events(false);
+      std::string title = string_input_popup("Title:");
+      Sea_note n;
+      n.kind = NOTE_OWN;
+      n.turn = time.get_turn();
+      n.chart = n.tile = player_world_tile();
+      n.island = -1;
+      write_page(plain(title.empty() ? "A note" : title), n.text);
+      if (!title.empty() || !n.text.empty()) {
+        if (title.empty()) {                        // its first words will do
+          title = n.text.substr(0, n.text.find('\n'));
+          if (title.size() > 30) title = title.substr(0, 30) + "...";
+        }
+        n.title = title;
+        sea_notes.push_back(n);
+        pick.sel = 0;
+      }
+      mouse_events(true);
+      continue;
+    }
+    if (own && (ch == 'e' || ch == 't')) {
+      Sea_note &n = sea_notes[count - 1 - pick.sel];
+      mouse_events(false);
+      if (ch == 'e') {
+        write_page(plain(n.title), n.text);
+      } else {
+        std::string t = string_edit_popup(n.title, "Title:");
+        if (!t.empty()) n.title = t;
+      }
+      mouse_events(true);
+      continue;
+    }
+    if (count > 0 && ch == 'd') {
+      mouse_events(false);
+      if (query_yn("Throw this note away?")) {
+        sea_notes.erase(sea_notes.begin() + (count - 1 - pick.sel));
+      }
+      mouse_events(true);
+      continue;
+    }
     if (ch == KEY_MOUSE_CLICK) {
       int mx, my;
       if (!mouse_pixel(mx, my)) continue;

@@ -389,6 +389,106 @@ void draw_stone_wall_tile(int px, int py, int mask, bool half)
   }
 }
 
+// Snakeskin: the walls and floors each kind of faction builds with, on the
+// tileset's 24-pixel grid.  Joined like the stone wall: open sides outlined, a
+// shadow along the south face.
+void draw_built_tile(const std::string &kind, int px, int py, int mask)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
+  bool wall = kind.compare(0, 5, "wall_") == 0;
+  std::string k = kind.substr(kind.find('_') + 1);
+  for (int py0 = 0; py0 < T; py0++) {
+    int yy = py + py0;
+    if (yy < 0 || yy >= bh) continue;
+    int y = py0 * 24 / T;
+    for (int px0 = 0; px0 < T; px0++) {
+      int xx = px + px0;
+      if (xx < 0 || xx >= bw) continue;
+      int x = px0 * 24 / T;
+      int wx = TILE_AT.x * 24 + x, wy = TILE_AT.y * 24 + y;      // unbroken across tiles
+      unsigned int hs = ((unsigned int)wx * 73856093u) ^ ((unsigned int)wy * 19349663u);
+      hs = (hs ^ (hs >> 13)) * 1274126177u;
+      int grit = (int)((hs >> 16) % 9) - 4;
+      int r = 0, g = 0, b = 0;
+      if (k == "mudbrick") {                       // daub over brick, worn through in places
+        r = 190; g = 148; b = 98;
+        int row = y / 6, xo = (wx + (row % 2) * 6) % 12;
+        bool joint = y % 6 == 5 || xo == 0;
+        unsigned int patch = ((unsigned int)(wx / 7) * 2654435761u) ^ ((unsigned int)(wy / 6) * 40503u);
+        if ((patch >> 9) % 3 == 0) {
+          if (joint) { r -= 46; g -= 42; b -= 34; } else { r -= 10; g -= 12; b -= 14; }
+        }
+        if (hs % 41 == 0) { r += 26; g += 24; b += 10; }         // straw
+        r += grit * 2; g += grit * 2; b += grit;
+      } else if (k == "brick") {
+        int row = y / 4, xo = (wx + (row % 2) * 4) % 8;
+        unsigned int each = ((unsigned int)((wx + (row % 2) * 4) / 8) * 7919u + (unsigned int)(wy / 4) * 104729u) * 2654435761u;
+        int v = (int)((each >> 20) % 27) - 13;
+        r = 150 + v; g = 66 + v / 2; b = 50 + v / 2;
+        if (y % 4 == 3 || xo == 0) { r = 176; g = 160; b = 142; }
+        else if (y % 4 == 0) { r += 16; g += 10; b += 8; }
+      } else if (k == "concrete") {
+        r = 128; g = 131; b = 130;
+        r += grit; g += grit; b += grit;
+        if (x == 0 || y == 12) { r -= 34; g -= 34; b -= 32; }     // poured in panels
+        if ((x == 5 || x == 18) && (y == 5 || y == 18)) { r = 72; g = 74; b = 74; }
+        if (y == 13) { r += 14; g += 14; b += 14; }
+      } else if (k == "plaster") {
+        r = 226; g = 228; b = 222;
+        r += grit; g += grit; b += grit;
+        if (!s && y >= 14 && y < 20) { r = 88; g = 142; b = 156; }   // a painted band
+      } else if (k == "canvas") {
+        r = 158; g = 142; b = 104;
+        int fold = wx % 12;
+        int v = fold < 3 ? 16 : fold < 6 ? 6 : fold < 9 ? -8 : -20;
+        r += v + grit; g += v + grit; b += v + grit;
+        if (y == 5 && wx % 3 != 0) { r -= 50; g -= 48; b -= 40; }    // stitching
+      } else if (k == "clay") {
+        r = 146 + grit * 2; g = 110 + grit * 2; b = 74 + grit;
+        if (hs % 53 == 0) { r -= 26; g -= 24; b -= 18; }
+      } else if (k == "tiled") {
+        bool light = ((wx / 12) + (wy / 12)) % 2 == 0;
+        r = light ? 206 : 150; g = light ? 212 : 176; b = light ? 206 : 178;
+        if (x % 12 == 0 || y % 12 == 0) { r -= 40; g -= 40; b -= 38; }
+      } else {                                      // a rug: border, then diamonds
+        r = 138; g = 34; b = 38;
+        int dx = abs(x - 12), dy = abs(y - 12), d = (x < 12 ? 11 - x : x - 12) + (y < 12 ? 11 - y : y - 12);
+        if (d < 3) { r = 214; g = 170; b = 84; }
+        else if (d < 5) { r = 30; g = 44; b = 78; }
+        else if (d == 8 || d == 9) { r = 206; g = 158; b = 80; }
+        else if (d >= 18) { r = 30; g = 44; b = 78; }
+        (void)dx; (void)dy;
+        int in = 99;                                // how far from an open edge
+        if (!n) in = std::min(in, y);
+        if (!s) in = std::min(in, 23 - y);
+        if (!w) in = std::min(in, x);
+        if (!e) in = std::min(in, 23 - x);
+        if (in == 0) { r = ((x + y) % 2) ? 216 : 96; g = ((x + y) % 2) ? 200 : 72; b = ((x + y) % 2) ? 164 : 52; }
+        else if (in <= 2) { r = 30; g = 44; b = 78; }
+        else if (in == 3) { r = 214; g = 170; b = 84; }
+        r += grit; g += grit; b += grit;
+      }
+      if (wall) {
+        if (!n && y >= 2 && y < 4) { r += 20; g += 20; b += 18; }
+        if (!s && y >= 20) { r = r * 50 / 100; g = g * 50 / 100; b = b * 50 / 100; }
+        if (k == "mudbrick" && !s && y >= 14 && y < 18 && (x % 12) >= 4 && (x % 12) < 7) {
+          r = y == 14 ? 128 : 84; g = y == 14 ? 90 : 56; b = y == 14 ? 54 : 34;    // roof poles
+        }
+        if ((!n && y < 2) || (!w && x < 2) || (!e && x >= 22)) {
+          r = r * 30 / 100; g = g * 30 / 100; b = b * 30 / 100;
+        }
+      }
+      r = std::max(0, std::min(255, r));
+      g = std::max(0, std::min(255, g));
+      b = std::max(0, std::min(255, b));
+      buf[yy * bw + xx] = (r << 16) | (g << 8) | b;
+    }
+  }
+}
+
 // Snakeskin: crops (farming.cpp), drawn by hand over the tilled soil - the
 // tileset's plant sprites are the same for every crop.  Soil: dark when
 // watered, pale and cracked when dry.  Each crop at each stage (0 sown,
@@ -997,6 +1097,10 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   if (id_in == "draw_stone_wall" || id_in == "draw_stone_wall_half") {
     draw_stone_wall_tile(px, py, mask, id_in == "draw_stone_wall_half");
+    return;
+  }
+  if (id_in.compare(0, 10, "draw_wall_") == 0 || id_in.compare(0, 11, "draw_floor_") == 0) {
+    draw_built_tile(id_in.substr(5), px, py, mask);
     return;
   }
   std::string id = id_in;
@@ -1839,6 +1943,44 @@ std::string item_tile_id(Item &it)
 void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
                 int ftype, bool male, std::vector<std::string> &out)
 {
+// Snakeskin: townspeople dress by what kind of faction they live among.  Each
+// kind: tops, bottoms, feet, heads ("" for bare), one extra thing or none
+  if (role == "settler" && ftype >= 0 && ftype < FACTION_MAX) {
+    struct Dress { const char* tops[6]; const char* legs[3]; const char* feet[2];
+                   const char* heads[6]; const char* extra[4]; };
+    static const Dress DRESS[FACTION_MAX] = {
+      { { "jacket_flannel", "sweater", "coat_rain", "jacket_jean", "striped_shirt", "apron_leather" },   // settlers
+        { "jeans", "fishing_waders", "pants" }, { "boots", "sneakers" },
+        { "straw_hat", "hat_cotton", "", "hat_newsboy", "", "" }, { "", "", "", "" } },
+      { { "jacket_army", "army_top", "jumpsuit", "army_top", "tank_top", "jacket_army" },                // military
+        { "pants_army", "pants_army", "pants_cargo" }, { "boots_combat", "boots_combat" },
+        { "beret", "", "hat_boonie", "", "hat_ball", "" }, { "", "", "", "" } },
+      { { "cassock", "robe", "cassock", "longshirt", "robe", "cassock" },                                // faith
+        { "pants", "pants", "pants" }, { "leathersandals", "boots" },
+        { "", "", "", "wool_hoodie", "", "" }, { "holy_symbol", "", "holy_symbol", "" } },
+      { { "blazer", "suit", "waistcoat", "dress_shirt", "peacoat", "suit" },                             // traders
+        { "pants", "pants", "jeans" }, { "dress_shoes", "boots" },
+        { "fedora", "porkpie", "", "bowhat", "", "tophat" }, { "", "", "", "" } },
+      { { "longshirt", "robe", "tunic_rag", "duster", "longshirt", "robe" },                             // bandits
+        { "pants", "pants_cargo", "pants" }, { "leathersandals", "boots" },
+        { "turban", "keffiyeh", "", "turban", "keffiyeh", "" }, { "scarf", "", "vest_leather", "" } },
+      { { "poncho", "cloak", "tunic_rag", "coat_fur", "poncho", "tunic_rag" },                           // nomads
+        { "pants_leather", "loincloth", "pants_leather" }, { "mocassins", "footrags_leather" },
+        { "hat_fur", "", "bandana", "", "", "hat_fur" }, { "patchwork_scarf", "", "", "" } },
+      { { "coat_lab", "technician_shirt_blue", "longshirt", "coat_lab", "jacket_chef", "technician_shirt_blue" },   // medics
+        { "pants", "technician_pants_blue", "pants" }, { "sneakers", "sneakers" },
+        { "", "", "mask_dust", "", "", "" }, { "gloves_medical", "", "", "" } }
+    };
+    const Dress &d = DRESS[ftype];
+    out.push_back(PICKV(d.legs, h >> 5));
+    if (ftype == FACTION_BANDITS && (h >> 9) % 6 == 2) out.push_back("longshirt");
+    out.push_back(PICKV(d.tops, h >> 9));
+    out.push_back(PICKV(d.feet, h >> 13));
+    std::string more = PICKV(d.extra, h >> 19), hat = PICKV(d.heads, h >> 15);
+    if (!more.empty()) out.push_back(more);
+    if (!hat.empty()) out.push_back(hat);
+    return;
+  }
   const char* tops[] = { "tshirt", "longshirt", "polo_shirt", "hoodie",
                          "sweater", "jacket_flannel", "coat_rain",
                          "apron_leather", "dress_shirt", "jacket_jean",
@@ -1862,20 +2004,20 @@ void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
     return;
   }
   if (role == "bandit" || role == "rifleman") {
-    const char* coats[] = { "armor_nomad", "vest_leather", "coat_rain",
-                            "duster", "jacket_leather" };
-    const char* faces[] = { "keffiyeh", "keffiyeh", "mask_ski", "balclava",
-                            "scarf", "bandana" };
-    const char* blades[] = { "machete", "knife_combat", "bat", "pipe",
-                             "hatchet" };
-    const char* guns[] = { "ak47", "ak47", "ak47", "sks" };
-    out.push_back("pants_cargo");
-    out.push_back("tshirt");
-    out.push_back(PICKV(coats, (fh >> 3) + (h >> 11) % 2));  // gang colours
-    out.push_back("boots_combat");
-    out.push_back(PICKV(faces, (fh >> 7) + (h >> 13) % 2));
-    out.push_back(std::string("wield:") + (role == "rifleman" ?
-                  PICKV(guns, h >> 17) : PICKV(blades, h >> 17)));
+// Loose layers, a headscarf, a chest rig over it all.  The gang's own coat and
+// scarf: most of a crew match
+    const char* coats[] = { "longshirt", "robe", "tunic_rag", "duster", "vest_leather" };
+    const char* faces[] = { "keffiyeh", "turban", "keffiyeh", "turban" };
+    const char* blades[] = { "machete", "knife_combat", "machete", "hatchet" };
+    std::string coat = PICKV(coats, (fh >> 3) + ((h >> 11) % 3 == 0));
+    out.push_back((h >> 6) % 2 ? "pants_cargo" : "pants");
+    if (coat != "longshirt") out.push_back("longshirt");
+    out.push_back(coat);
+    out.push_back((h >> 8) % 2 ? "boots_combat" : "leathersandals");
+    if (role == "rifleman") out.push_back("chestrig");
+    if ((h >> 14) % 2) out.push_back("scarf");
+    out.push_back(PICKV(faces, (fh >> 7) + ((h >> 13) % 3 == 0)));
+    out.push_back(std::string("wield:") + (role == "rifleman" ? "ak47" : PICKV(blades, h >> 17)));
     return;
   }
 // Guards: a uniform per faction, styled by what kind of faction it is
@@ -1997,7 +2139,7 @@ bool headwear_tile(const std::string &o)
   if (o.find("hoodie") != std::string::npos) return false;
   static const char* k[] = { "hat", "helmet", "beret", "bandana", "hood", "cap",
                              "keffiyeh", "mask", "balclava", "southwester",
-                             "sou_wester", "hairpin" };
+                             "sou_wester", "hairpin", "turban", "fedora", "porkpie" };
   for (int i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
     if (o.find(k[i]) != std::string::npos) return true;
   }
@@ -2005,11 +2147,17 @@ bool headwear_tile(const std::string &o)
 }
 
 void draw_outfit(const std::vector<std::string> &outfit, bool male, int px,
-                 int py)
+                 int py, const Looks* looks = NULL)
 {
+  bool hat = false;
+  for (int i = 0; looks && i < outfit.size(); i++) {
+    hat = hat || (headwear_tile(outfit[i]) && outfit[i].find("hairpin") == std::string::npos &&
+                  outfit[i].find("mask") == std::string::npos);
+  }
 // Clothes first, then (for a woman) her hair, then hats and what's in hand
   for (int pass = 0; pass < 2; pass++) {
-    if (pass == 1 && !male) draw_bob_hair(px, py);
+    if (pass == 1 && looks) draw_look_hair(*looks, male, px, py, TW_DRAW, TH_DRAW, hat);
+    else if (pass == 1 && !male) draw_bob_hair(px, py);
     for (int i = 0; i < outfit.size(); i++) {
       const std::string &o = outfit[i];
       bool wield = (o.compare(0, 6, "wield:") == 0);
@@ -2055,8 +2203,10 @@ void draw_islander(const std::string &role, int uid, int fac, int px, int py)
 // You: your body, what you're wearing, what's in your hands
 void draw_player_doll(Player* p, bool male, int px, int py)
 {
-  draw_overlay(male ? "player_male" : "player_female", px, py);
-  if (!male) draw_overlay("overlay_female_mutation_PRETTY", px, py);   // lashes, lips
+  bool own = p->looks.set;                 // the looks you picked (looks.cpp)
+  if (own) draw_look_body(p->looks, male, px, py, TW_DRAW, TH_DRAW, false);
+  else draw_overlay(male ? "player_male" : "player_female", px, py);
+  if (!male && !own) draw_overlay("overlay_female_mutation_PRETTY", px, py);   // lashes, lips
   std::vector<std::string> outfit;
   for (int i = 0; i < p->items_worn.size(); i++) {
     std::string id = item_tile_id(p->items_worn[i]);
@@ -2066,7 +2216,7 @@ void draw_player_doll(Player* p, bool male, int px, int py)
     std::string id = item_tile_id(p->weapon);
     if (!id.empty()) outfit.push_back("wield:" + id);
   }
-  draw_outfit(outfit, male, px, py);
+  draw_outfit(outfit, male, px, py, own ? &p->looks : NULL);
 }
 
 // Which islander look a monster gets, or "" for none
@@ -2795,6 +2945,25 @@ void Game::draw_tiles_view()
       }
     }
     draw_vessel(cv, cxp, cyp, si.hx, si.hy, si.cls, 0, paint, NULL, 3);
+    if (si.cannon && !si.stripped) {           // the gunboat's gun, forward, laid on you
+      float sc = TW_DRAW / 24.0f, gx = cxp + ux * 2 * TW_DRAW, gy = cyp + uy * 2 * TW_DRAW;
+      float ax = ux, ay = uy;
+      if (si.trained && !si.derelict) {
+        ax = ox + (player->pos.x - x0 + 0.5f) * TW_DRAW - gx;
+        ay = oy + (player->pos.y - y0 + 0.5f) * TH_DRAW - gy;
+        normalize(ax, ay);
+      }
+      soft_disc(cv, gx, gy, 7.5f * sc, 0x101010, 210);
+      soft_disc(cv, gx, gy, 6.2f * sc, rgb(84, 88, 94), 255);
+      soft_disc(cv, gx, gy, 3.6f * sc, rgb(52, 54, 60), 255);
+      for (float t = 0; t < 17 * sc; t += 0.5f) {
+        float half = (t > 14.5f * sc ? 2.4f : 1.7f) * sc;
+        for (float v = -half; v <= half; v += 0.5f) {
+          cv.blend((int)(gx + ax * t - ay * v), (int)(gy + ay * t + ax * v),
+                   v < -half * 0.3f ? rgb(104, 108, 116) : rgb(38, 40, 46), 255);
+        }
+      }
+    }
 // Heeled over and going down by the stern: the sea comes back over that side
 // of her, with a line of foam where it laps the deck
     if (!sea.empty()) {

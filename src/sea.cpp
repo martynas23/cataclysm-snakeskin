@@ -65,11 +65,29 @@ bool is_sea_thing(const std::string &name)
 int Game::sea_trouble_chance(Point here)
 {
   int chance = 900 + worldmap->get_danger(here.x, here.y) * 10;    // one in 8 or so
+  if (home_kind() != FACTION_BANDITS) chance += raid_weight(here) * 4;   // bandit waters
   chance = chance * WORLD_RULES[WP_TROUBLE] / 100;
   if (TESTING_MODE) {
     chance *= 15;                     // --test: trouble finds you fast
   }
   return chance;
+}
+
+// How likely a raid is among the things that can happen here: possible
+// anywhere, thicker the nearer you are to a lair, thickest among several
+int Game::raid_weight(Point here)
+{
+  History &h = worldmap->history;
+  int w = 0;
+  bool any = false;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &set = h.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE || h.factions[set.faction].type != FACTION_BANDITS) continue;
+    any = true;
+    int reach = h.reach_of(s) * 2, d = rl_dist(here, set.pos);
+    if (d < reach) w += 110 * (reach - d) / reach * (reach - d) / reach;
+  }
+  return any ? 4 + std::min(130, w) : 0;
 }
 
 void Game::sea_tick()
@@ -234,7 +252,7 @@ void Game::sea_encounter()
   }
 
   int w_storm = (storm_left > 0 ? 0 : 22), w_dead = 12 + danger / 2;
-  int w_raid = (bandit_fac == -1) ? 0 : std::max(3, 45 - bandit_dist);
+  int w_raid = (bandit_fac == -1) ? 0 : raid_weight(here);
   bool bandit = (home_kind() == FACTION_BANDITS);
   if (bandit) w_raid = 0;             // your own kind leave you be
   int owner = merchant_owner(here);

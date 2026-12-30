@@ -132,8 +132,8 @@ struct Look {
 #define PICK(arr, h) (arr[(h) % (sizeof(arr) / sizeof(arr[0]))])
 const unsigned int SKINS[] = { 0xF0997B, 0xF5C4B3, 0xBA7517, 0x854F0B, 0xF0997B };
 const unsigned int STRAW[] = { 0xFAC775, 0x633806, 0x444441 };
-const unsigned int MASKS[] = { 0xD3D1C7, 0x2C2C2A, 0xA32D2D, 0xD3D1C7 };
-const unsigned int DUSTERS[] = { 0x633806, 0x412402, 0x444441, 0x854F0B };
+const unsigned int MASKS[] = { 0xE4EEF4, 0x3E6AA6, 0xE4EEF4, 0x3E6AA6 };      // keffiyeh, turban
+const unsigned int DUSTERS[] = { 0xE6E2D8, 0xA9702C, 0xC2A070, 0x6E6250, 0x854F0B };
 const unsigned int ROBES[] = { 0x444441, 0x2C2C2A, 0x993C1D, 0x3C3489 };
 const unsigned int COATS[] = { 0x854F0B, 0x2C2C2A, 0x633806, 0x444441 };
 const unsigned int PONCHOS[] = { 0xBA7517, 0x0F6E56, 0xBA7517 };
@@ -171,6 +171,31 @@ Look look_for(Game &g, Entity* e)
       bool male = g.islander_male(e->uid, "settler");
       L.top = PICK(tops, h >> 11);
       L.bot = PICK(bots, h >> 13);
+      if (ftype >= 0 && ftype < FACTION_MAX) {       // dressed as the tiles have them
+        static const unsigned int T[FACTION_MAX][3] = {
+          { 0x993C1D, 0x4E5A66, 0xE0B21C }, { 0x5E6A3A, 0x6E5A3A, 0x3B4A22 },
+          { 0x26262A, 0xA9702C, 0x26262A }, { 0x5E7690, 0x2C2C30, 0x9A7A54 },
+          { 0xE6E2D8, 0xA9702C, 0xC2A070 }, { 0x2C46A8, 0x6E5638, 0xC2A070 },
+          { 0xF1EFE8, 0x5E86A0, 0xF1EFE8 } };
+        static const unsigned int B[FACTION_MAX] = { 0x2F4E78, 0x3B4A22, 0x2C2C2A, 0x3A3A3E, 0x6E6250,
+                                                     0x5E4426, 0x8A9AA6 };
+        L.top = T[ftype][(h >> 9) % 3];
+        L.bot = B[ftype];
+        L.coatc = L.top;
+        int part = (h >> 15) % 3;
+        if (ftype == FACTION_FAITH || (ftype == FACTION_BANDITS && part < 2)) L.coat = CT_ROBE;
+        else if (ftype == FACTION_MEDICS && part < 2) L.coat = CT_LONG;
+        else if (ftype == FACTION_NOMADS) L.coat = CT_PONCHO;
+        if (!male) { L.head = HD_BOB; L.h = 0.95f; }
+        if (ftype == FACTION_BANDITS && part > 0) { L.head = HD_MASK; L.hat = PICK(MASKS, h >> 17); }
+        else if (male && part == 0) {
+          if (ftype == FACTION_SETTLERS) { L.head = HD_BRIM; L.hat = 0xFAC775; }
+          if (ftype == FACTION_TRADERS) { L.head = HD_BRIM; L.hat = 0x2C2C2A; }
+          if (ftype == FACTION_MILITARY) { L.head = HD_BEANIE; L.hat = 0x5A3020; }
+          if (ftype == FACTION_NOMADS) { L.head = HD_BEANIE; L.hat = 0x8A6A40; }
+        }
+        return L;
+      }
       if (!male) {
         L.head = HD_BOB;
         L.h = 0.95f;
@@ -190,8 +215,9 @@ Look look_for(Game &g, Entity* e)
       L.top = 0x888780;
       L.bot = 0x5F5E5A;
       L.head = HD_MASK;
-      L.hat = PICK(MASKS, (fh >> 7) + (h >> 13) % 2);
-      L.coatc = PICK(DUSTERS, (fh >> 3) + (h >> 11) % 2);
+      L.hat = PICK(MASKS, (fh >> 7) + ((h >> 13) % 3 == 0));
+      L.coatc = PICK(DUSTERS, (fh >> 3) + ((h >> 11) % 3 == 0));
+      L.top = L.coatc;
       if (n == "bandit rifleman") {
         L.coat = CT_VEST;
         L.gun = WP_LONG;
@@ -552,7 +578,7 @@ enum { PR_NONE = -1, PR_BANNER, PR_STANDARD, PR_PENNANT, PR_GREATFLAG, PR_HEADST
        PR_WOODSTOVE, PR_STOVE, PR_FRIDGE, PR_DISPFRIDGE, PR_DUMPSTER, PR_SNACK, PR_TICKET,
        PR_MALLMAP, PR_PROJECTOR, PR_FOUNTAIN, PR_MACHINE, PR_DRESSER, PR_CANNON, PR_SCULPTURE,
        PR_SKELETON, PR_TRASH, PR_LOG, PR_TENT, PR_BOTTLE, PR_RAFT, PR_JOBBOARD, PR_FIREPIT,
-       PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_STAIRSUP, PR_COUNTER,
+       PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_DECKGUN, PR_STAIRSUP, PR_COUNTER,
        PR_CRATE, PR_CROP, PR_BARREL, PR_RACK, PR_TRAP };
 
 struct Prop_name { const char* n; int id; };
@@ -650,6 +676,7 @@ void prop_box(int id, const std::string &n, float &hw, float &h)
     case PR_RUBBLE:     h = 0.35f; break;
     case PR_MOUND:      hw = 0.48f; h = 0.25f; break;
     case PR_COLUMN:     hw = 0.35f; h = WALL; break;
+    case PR_DECKGUN:    hw = 0.6f;  h = 1.3f; break;
     case PR_LADDERUP:   hw = 0.3f;  h = WALL; break;
     case PR_LADDERDN:   hw = 0.3f;  h = 0.5f; break;
     case PR_STAIRSUP:   h = WALL; break;
@@ -1313,6 +1340,13 @@ bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y
       }
       return false;
     }
+    case PR_DECKGUN: {                           // a gunboat's cannon, on her deck
+      if (box(-0.6f, 0.1f, 0.95f, 1.08f)) return solid(y > 1.03f ? 0x7A7E86 : 0x3A3C42);     // the barrel
+      if (box(-0.6f, -0.5f, 0.91f, 1.12f)) return solid(0x26282C);                          // its mouth
+      if (box(-0.08f, 0.34f, 0.8f, 1.24f)) return solid(x < -0.03f ? 0x8A8E96 : 0x5A5E66);   // the shield
+      if (box(-0.04f, 0.2f, 0.4f, 0.8f)) return solid(0x44464C);
+      return false;
+    }
     case PR_LADDERUP: case PR_LADDERDN: {
       float top = id == PR_LADDERUP ? WALL : 0.45f;
       if (vl(-0.2f, 0.025f, 0, top) || vl(0.2f, 0.025f, 0, top)) return solid(base);
@@ -1488,6 +1522,11 @@ Tile_look classify(Tile* t)
   else if (has(n, "door") && !has(n, "glass")) { L.tex = 10; L.broken = has(n, "broken"); }
   else if (!structure && (has(n, "shel") || has(n, "rack") || has(n, "bookcase"))) L.tex = 5;
   else if (!structure && L.indoors) L.tex = 4;
+  else if (n == "canvas wall") { L.tex = 1; L.rgb = 0xA08E68; }        // Snakeskin: by who built it
+  else if (n == "plaster wall") { L.tex = 6; L.rgb = 0xE4E6E0; }
+  else if (n == "concrete wall") { L.tex = 2; L.rgb = 0x868A88; }
+  else if (n == "mudbrick wall") { L.tex = 3; L.rgb = 0xC2966A; }
+  else if (n == "brick wall") { L.tex = 3; L.rgb = 0xA04A36; }
   else if (has(n, "wood") || has(n, "log") || has(n, "plank") || has(n, "stockade")) L.tex = 1;
   else if (has(n, "packed earth") || has(n, "root-bound") || n == "buried stone" ||
            n == "solid rock" || has(n, "vein") || has(n, "seam") || has(n, "gem pocket") ||
@@ -1958,6 +1997,19 @@ Photo Game::render_photo(float yaw, int pitch)
       int ship = ship_covering(tp);
       if (!own_hull && (ship >= 0 && ship != on_ship) && tl.kind == T_FLOOR) {
         tl.kind = T_WALL; tl.h = ship_swamped(ships[ship]) ? 0.22f : 0.45f; tl.rgb = 0x854F0B; tl.stops = false;
+        const Ship_info &gs = ships[ship];
+        Tripoint gc = ship_local(gs);
+        if (gs.cannon && !gs.stripped && mx == gc.x + gs.hx * 2 && my == gc.y + gs.hy * 2) {
+          bool dup = false;
+          for (int k = 0; k < sprites.size(); k++) dup = dup || (sprites[k].kind == 3 && sprites[k].prop == PR_DECKGUN);
+          if (!dup && d < 22) {
+            Sprite s;
+            s.x = mx + 0.5f; s.y = my + 0.5f; s.kind = 3; s.tree = 0;
+            s.prop = PR_DECKGUN; s.pname = "deck cannon"; s.leaf = 0x5A5E66;
+            s.id = mx * 7919 + my;
+            sprites.push_back(s);
+          }
+        }
       } else if (!aboard && boat.exists && boat_occupies(tp) && tl.kind == T_FLOOR) {
         tl.kind = T_WALL; tl.h = 0.45f; tl.rgb = 0xBA7517; tl.stops = false;
       }
@@ -2484,6 +2536,11 @@ Photo Game::render_photo(float yaw, int pitch)
           ch = hv < 0.2f ? '"' : hv < 0.6f ? ',' : '.';
           if (hv < 0.2f) col = mixc(col, 0xF1EFE8, 0.25f);
           if ((nm == "wildflowers" || nm == "bluebells") && hv > 0.93f) ch = '*';
+        }
+        else if (nm == "woven rug") {
+          float d = fabs(lx - 0.5f) + fabs(ly - 0.5f);
+          ch = d < 0.15f ? '*' : d < 0.38f ? '%' : '#';
+          col = d < 0.15f ? 0xD6AA54 : d < 0.38f ? 0x9A2A2E : 0x2A3C68;
         }
         else if (has(nm, "sand")) ch = hv < 0.5f ? ':' : '.';
         else if (nm == "wooden pier" || has(nm, "wood floor")) ch = fmod(ly * 4 + 8, 1.0f) < 0.15f ? '_' : '=';

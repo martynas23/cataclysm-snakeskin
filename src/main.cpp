@@ -2,6 +2,7 @@
 #include "window.h"
 #include "rng.h"
 #include "game.h"
+#include "settings.h"
 #include "files.h"
 #include "worldmap.h"
 #include "starts.h"
@@ -41,6 +42,7 @@ int main(int argc, char* argv[])
   }
 
   crashlog_start(VERSION, SCRIPT_MODE ? SCRIPT_OUT : "crashlogs");
+  SETTINGS.load();
   srand(FIXED_SEED >= 0 ? FIXED_SEED : time(NULL));
   if (SCRIPT_MODE) {
     SCRIPT_END_HOOK = game_script_report;

@@ -135,7 +135,7 @@ void Window::putstr(int x, int y, nc_color fg, nc_color bg, std::string str,
  if (prepped.find("<c=") == std::string::npos) {
 // No need to do color segments, so just print!
   wattron(w, col);
-  mvwprintw(w, y, x, buff);
+  mvwprintw(w, y, x, "%s", buff);
   wattroff(w, col);
  } else { // We need to do color segments!
   wmove(w, y, x);
@@ -144,7 +144,7 @@ void Window::putstr(int x, int y, nc_color fg, nc_color bg, std::string str,
   parse_color_tags(prepped, segments, color_pairs, fg, bg);
   for (int i = 0; i < segments.size(); i++) {
    wattron( w, color_pairs[i] );
-   wprintw(w, segments[i].c_str());
+   wprintw(w, "%s", segments[i].c_str());
    wattroff( w, color_pairs[i] );
   }
  }        // We need to do color segments!
@@ -166,7 +166,7 @@ void Window::putstr_raw(int x, int y, nc_color fg, nc_color bg, std::string str,
  long col = get_color_pair(fg, bg);
 
  wattron(w, col);
- mvwprintw(w, y, x, buff);
+ mvwprintw(w, y, x, "%s", buff);
  wattroff(w, col);
 }
  
@@ -187,7 +187,7 @@ void Window::putstr_n(int x, int y, nc_color fg, nc_color bg, int maxlength,
  if (prepped.find("<c=") == std::string::npos) {
 // No need to do color segments, so just print!
   wattron(w, col);
-  mvwprintw(w, y, x, prepped.substr(0, maxlength).c_str());
+  mvwprintw(w, y, x, "%s", prepped.substr(0, maxlength).c_str());
   wattroff(w, col);
  } else { // We need to do color segments!
   wmove(w, y, x);
@@ -197,11 +197,11 @@ void Window::putstr_n(int x, int y, nc_color fg, nc_color bg, int maxlength,
   for (int i = 0; i < segments.size(); i++) {
    wattron( w, color_pairs[i] );
    if (segments[i].length() > maxlength) {
-    wprintw(w, segments[i].substr(0, maxlength).c_str());
+    wprintw(w, "%s", segments[i].substr(0, maxlength).c_str());
     wattroff( w, color_pairs[i] );
     return; // Stop; we've run out of space.
    } else {
-    wprintw(w, segments[i].c_str());
+    wprintw(w, "%s", segments[i].c_str());
     maxlength -= segments[i].length();
     wattroff( w, color_pairs[i] );
    }
@@ -232,7 +232,7 @@ void Window::putstr_r(int x, int y, nc_color fg, nc_color bg, int maxlength,
  if (prepped.find("<c=") == std::string::npos) {
 // No need to do color segments, so just print!
   wattron(w, col);
-  mvwprintw(w, y, x, prepped.substr(0, maxlength).c_str());
+  mvwprintw(w, y, x, "%s", prepped.substr(0, maxlength).c_str());
   wattroff(w, col);
  } else { // We need to do color segments!
   wmove(w, y, x);
@@ -242,11 +242,11 @@ void Window::putstr_r(int x, int y, nc_color fg, nc_color bg, int maxlength,
   for (int i = 0; i < segments.size(); i++) {
    wattron( w, color_pairs[i] );
    if (segments[i].length() > maxlength) {
-    wprintw(w, segments[i].substr(0, maxlength).c_str());
+    wprintw(w, "%s", segments[i].substr(0, maxlength).c_str());
     wattroff( w, color_pairs[i] );
     return; // Stop; we've run out of space.
    } else {
-    wprintw(w, segments[i].c_str());
+    wprintw(w, "%s", segments[i].c_str());
     maxlength -= segments[i].length();
     wattroff( w, color_pairs[i] );
    }
@@ -276,7 +276,7 @@ void Window::putstr_c(int x, int y, nc_color fg, nc_color bg, int maxlength,
  if (prepped.find("<c=") == std::string::npos) {
 // No need to do color segments, so just print!
   wattron(w, col);
-  mvwprintw(w, y, x, prepped.substr(0, maxlength).c_str());
+  mvwprintw(w, y, x, "%s", prepped.substr(0, maxlength).c_str());
   wattroff(w, col);
  } else { // We need to do color segments!
   wmove(w, y, x);
@@ -286,11 +286,11 @@ void Window::putstr_c(int x, int y, nc_color fg, nc_color bg, int maxlength,
   for (int i = 0; i < segments.size(); i++) {
    wattron( w, color_pairs[i] );
    if (segments[i].length() > maxlength) {
-    wprintw(w, segments[i].substr(0, maxlength).c_str());
+    wprintw(w, "%s", segments[i].substr(0, maxlength).c_str());
     wattroff( w, color_pairs[i] );
     return; // Stop; we've run out of space.
    } else {
-    wprintw(w, segments[i].c_str());
+    wprintw(w, "%s", segments[i].c_str());
     maxlength -= segments[i].length();
     wattroff( w, color_pairs[i] );
    }
@@ -870,10 +870,10 @@ int menu_vec(const char *mes, std::vector<std::string> options)
  }
  Window w(10, 6, width, height);
  w.outline();
-// putstr_raw goes through printf twice: a "%" must be "%%%%"
+// putstr_raw goes through printf: a "%" must be "%%"
  auto esc = [](const std::string &s) {
   std::string o;
-  for (size_t i = 0; i < s.size(); i++) o += (s[i] == '%') ? std::string("%%%%") : std::string(1, s[i]);
+  for (size_t i = 0; i < s.size(); i++) o += (s[i] == '%') ? std::string("%%") : std::string(1, s[i]);
   return o;
  };
  for (int i = 0; i < th; i++) {

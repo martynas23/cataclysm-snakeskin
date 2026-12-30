@@ -1562,7 +1562,13 @@ bool item_decal(Tile &t, int tx, int ty, float lx, float ly, float cw, unsigned 
     unsigned int c = nc_rgb(g.fg);
     if (c == 0x2C2C2A) c = 0x5F5E5A;                // black things still show on dark ground
     bool in = false, dark = false;
-    switch (g.symbol) {
+    const std::string &iname = it.get_type() ? it.get_type()->name : std::string();
+    if (has(iname, "diesel can") || has(iname, "water tank")) {   // a can: square body, handle, spout
+      in = (fabs(u) < 0.1f && v > -0.09f && v < 0.13f) ||
+           (fabs(u) < 0.07f && v > -0.15f && v < -0.15f + tw) ||
+           (fabs(fabs(u) - 0.06f) < tw * 0.5f && v > -0.15f && v < -0.09f);
+      dark = v < -0.09f || fabs(v - 0.02f) < tw * 0.5f;      // the handle, a pressed seam
+    } else switch (g.symbol) {
       case ')': case '/': case '\\': case '|': case '(':     // tools, blades, poles: long and thin
         in = fabs(u) < 0.17f && fabs(v) < tw;
         dark = u < -0.06f;

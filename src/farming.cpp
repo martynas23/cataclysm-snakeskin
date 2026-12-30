@@ -249,11 +249,13 @@ bool Game::farm_interact(Tripoint local)
       player->use_ap(100 * std::max(1, n));
       add_msg(n == 0 ? "You aren't thirsty." : "You drink your fill of rainwater.");
     } else if (pick == 1) {
-      int put = std::min(room, have);
+      int put = amount_popup("Fill your bottles", "drinks", room, std::min(room, have));
+      if (put <= 0) return true;
       fill_bottles(true, put);
       have -= put;
       player->use_ap(150);
-      add_msg("You fill your bottles from the rain barrel.");
+      add_msg(put == room ? "You fill your bottles from the rain barrel." :
+                            "You put some rainwater in your bottles.");
     }
     return true;
   }

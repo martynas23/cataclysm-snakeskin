@@ -344,7 +344,9 @@ void Game::port_menu(int s)
     if (boat.exists) {
       put(w, 1, 3, c_yellow, "Cash $" + num(cash) + "    Hold " +
           num(hold_used()) + "/" + num(boat.hold_max) + " crates    Hull " +
-          num(boat.hull) + "/" + num(boat.hull_max));
+          num(boat.hull) + "/" + num(boat.hull_max) +
+          (boat.fuel_max > 0 ? "    Diesel " + num((boat.fuel + 999) / 1000) + "/" +
+                               num(boat.fuel_max / 1000) + " L" : ""));
     } else {
       put(w, 1, 3, c_yellow, "Cash $" + num(cash) + "    No boat yet");
     }
@@ -462,7 +464,7 @@ void Game::port_menu(int s)
       }
       if (boat.hull < boat.hull_max) keys2 += "   r: repair ($" +
                                               num(repair_cost) + "/pt)";
-      keys2 += "   s: smith";
+      keys2 += "   u: fuel   s: smith";
       if (!photos.empty()) keys2 += "   p: photos";
       bool owes = false;
       for (int i = 0; i < contracts.size(); i++) {
@@ -500,6 +502,12 @@ void Game::port_menu(int s)
     }
     if (ch == 'h' && fac.type == FACTION_MEDICS) {
       clinic(s);
+      continue;
+    }
+    if (ch == 'u') {
+      bool good = false;
+      note = fuel_dock(s, good);
+      note_col = good ? c_ltgreen : c_yellow;
       continue;
     }
     if (ch == 's') {
@@ -624,6 +632,10 @@ void Game::port_menu(int s)
         note = "You can't afford any repairs.";
         note_col = c_yellow;
       } else {
+        points = amount_popup("Repair the " + boat.name + " (hull " + num(boat.hull) + "/" +
+                              num(boat.hull_max) + ")", "points", boat.hull_max - boat.hull, points,
+                              [&](int n) { return n * repair_cost; });
+        if (points <= 0) continue;
         boat.hull += points;
         cash -= points * repair_cost;
         note = "Shipwrights patch " + num(points) + " points of hull for $" +
@@ -688,38 +700,35 @@ void Game::port_menu(int s)
         continue;
       }
       bool own = (c.faction < 0);
-      if (own && c.crates > 0) {
-        player->check_mission(MISSION_TRADE, "crate", c.crates);
-      }
-      int price = c.crates * c.value * (own ? (lair ? 7 : 6) :
-                                              (lair ? 7 : 5)) / 10;
-// Your own goods sell at this market's price for them
       int ci = commodity_index(c.cargo);
+// Your own goods sell at this market's price for them
+      auto price_of = [&](int n) {
+        if (own && ci >= 0) return sale_price(s, ci, n);
+        return n * c.value * (own ? (lair ? 7 : 6) : (lair ? 7 : 5)) / 10;
+      };
+      int n = amount_popup("Sell " + c.cargo, "crates", c.crates, c.crates, price_of);
+      if (n <= 0) continue;
+      if (own) {
+        player->check_mission(MISSION_TRADE, "crate", n);
+      }
+      int price = price_of(n);
       if (own && ci >= 0) {
-        price = 0;
         Market_state &mk = market_for(s);
-        for (int k = 0; k < c.crates; k++) {
-          price += sell_price(s, ci);
-          mk.sold[ci]++;
-          mk.stock[ci]++;
-        }
+        mk.sold[ci] += n;
+        mk.stock[ci] += n;
       }
       cash += price;
       if (!own) {              // sold, not delivered: every crate is still owed
-        contracts[i].lost += contracts[i].crates;
-        contracts[i].crates = 0;
+        contracts[i].lost += n;
+        contracts[i].crates -= n;
         contracts[i].overdue = true;
         contracts[i].thief = true;
-      } else if (c.lost > 0) {
-        contracts[i].crates = 0;
-        if (!own) {
-          contracts[i].overdue = true;   // already a thief: no second penalty
-          contracts[i].thief = true;
-        }
+      } else if (c.lost > 0 || n < c.crates) {
+        contracts[i].crates -= n;
       } else {
         contracts.erase(contracts.begin() + i);
       }
-      note = "You sell " + crates_of(c.crates, c.cargo) + " for $" +
+      note = "You sell " + crates_of(n, c.cargo) + " for $" +
              num(price) + ".";
       note_col = c_yellow;
       if (!own && !c.thief) {

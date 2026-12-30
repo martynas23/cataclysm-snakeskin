@@ -208,11 +208,6 @@ void crate_contents(const std::string &cargo, std::vector<std::string> &out)
     PICK(tools, 3);
   } else if (cargo == "salvage") {
     PICK(salvage, 4);
-  } else if (cargo == "fuel") {
-    out.push_back("lighter");
-    out.push_back("lighter");
-    out.push_back("rag");
-    out.push_back("rag");
   } else if (cargo == "liquor") {
     PICK(liquor, 5);
   } else if (cargo == "medical supplies") {
@@ -267,6 +262,11 @@ void Game::unpack_crate(Item crate)
   std::vector<std::string> stuff;
   crate_contents(cargo, stuff);
   add_msg("You pry open the crate of %s.", cargo.c_str());
+  if (cargo == "fuel") {
+    unpack_fuel();              // fuel.cpp
+    player->use_ap(150);
+    return;
+  }
   int dropped = 0, got = 0;
   for (int i = 0; i < stuff.size(); i++) {
     Item_type* type = ITEM_TYPES.lookup_name(stuff[i]);

@@ -33,6 +33,7 @@ struct Boat_class
 {
   const char* name;
   int hull, hold, mounts, length, move_cost, price;
+  int tank, burn;               // litres of diesel; millilitres a tile (fuel.cpp)
   const char* desc;
 };
 extern const Boat_class BOAT_CLASSES[];
@@ -62,6 +63,8 @@ struct Boat
   int move_cost;   // Action points spent per tile while sailing
   int hold_max;    // Cargo crates the hold can take
   int length;      // tiles, for drawing
+  int fuel = 0, fuel_max = 0;      // diesel, in millilitres (fuel.cpp); fuel_max 0: no engine
+  int burn_rate(int throttle);     // millilitres a tile
   std::vector<Item> lockers;       // Snakeskin: what you've stowed aboard
   int locker_room() { return 120 + 40 * hold_max; }   // volume (lockers, hold upgrades)
   std::vector<std::string> deck;   // Snakeskin: part per deck square
@@ -77,6 +80,7 @@ struct Boat
   {
     recompute();
     hull = hull_max;
+    fuel = fuel_max;
   }
   void recompute();
   int mounts_used() { return guns_mg + guns_cannon; }
@@ -282,6 +286,7 @@ struct Ship_info
   bool cannon = false;            // a bandit gunboat (saved for derelicts)
   bool trained = false;           // ...her gun is on you
   int cannon_ready = 0;           // turn she can fire next
+  int fuel = -1;                  // millilitres in her tank; -1: nobody's looked (saved for derelicts)
 };
 
 bool ship_swamped(const Ship_info &si);   // ships.cpp: a wreck, half under water
@@ -554,6 +559,7 @@ public:
   Market_state& market_for(int settlement);
   int  buy_price(int settlement, int commodity);
   int  sell_price(int settlement, int commodity);
+  int  sale_price(int settlement, int commodity, int crates);   // several at once
   int  own_crates(int commodity);
   void add_own_crate(int commodity);
   bool remove_own_crate(int commodity);
@@ -1074,6 +1080,15 @@ public:
   bool berth_roomy(Tripoint deck, int hx, int hy);
   Point deck_uv;                     // the player's deck slot
   int max_throttle();
+// Diesel (fuel.cpp)
+  void burn_fuel();
+  int fill_cans(int litres, bool pour);
+  void use_diesel_can(Item it);
+  void unpack_fuel();
+  int diesel_price(int s);           // cents a litre
+  std::string fuel_dock(int s, bool &good);
+  int& ship_fuel(int id);
+  int siphon_ship(int id, int most = 1000000, bool pour = true);
   std::string throttle_text();
   void carry_player();
   bool boat_try_move(int dx, int dy, int hx, int hy, bool events,

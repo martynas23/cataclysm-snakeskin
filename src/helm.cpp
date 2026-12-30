@@ -86,6 +86,7 @@ Point slot_of_offset(int cls, Point off, int hx, int hy)
 
 int Game::max_throttle()
 {
+  if (boat.fuel_max > 0 && boat.fuel <= 0) return 1;       // a dry tank: she crawls
   int t = std::max(1, (boat.speed_rating() + 25) / 50);
   if (player->skills.get_level(SKILL_DRIVING) >= 4) t++;   // seamanship
   return t;
@@ -377,18 +378,21 @@ bool Game::boat_step()
   if ((nhx != boat.headx || nhy != boat.heady) &&
       boat_try_move(nhx * sgn, nhy * sgn, nhx, nhy, true, NULL)) {
     boat_way++;
+    burn_fuel();
     return true;
   }
   int dx = boat.headx * sgn, dy = boat.heady * sgn;
   std::string why;
   if (boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
     boat_way++;
+    burn_fuel();
     return true;
   }
 // Islanders wading in the way get out of it
   if (clear_islanders_ahead(dx, dy, boat.headx, boat.heady) &&
       boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
     boat_way++;
+    burn_fuel();
     return true;
   }
   if (why == "world edge") {

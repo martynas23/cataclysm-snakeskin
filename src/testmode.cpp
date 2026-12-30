@@ -133,7 +133,8 @@ void Game::script_report()
     out << "boat " << boat.name << " hull " << boat.hull << "/" << boat.hull_max <<
            " pos " << boat.pos.x << "," << boat.pos.y << " heading " <<
            boat.headx << "," << boat.heady << (aboard ? " aboard" : " ashore") <<
-           (at_helm ? " at helm" : "") << " throttle " << throttle << "\n";
+           (at_helm ? " at helm" : "") << " throttle " << throttle <<
+           " fuel " << boat.fuel << "/" << boat.fuel_max << "\n";
   } else {
     out << "no boat\n";
   }
@@ -573,6 +574,10 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     }
     script_note("sightcheck: " + std::to_string(n) + " pairs, " + std::to_string(open) +
                 " in sight, " + std::to_string(bad) + " differ");
+    return;
+  }
+  if (cmd == "fuel") {                     // {fuel:n} sets your boat's diesel, in millilitres
+    boat.fuel = std::max(0, std::min(boat.fuel_max, atoi(arg.c_str())));
     return;
   }
   if (cmd == "cash") {                     // {cash:n} sets your money
@@ -1606,7 +1611,8 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     std::stringstream ss;
     ss << arg << ": charted " << n << " outlined " << told << " sight " <<
           player->sight_range(get_light_level()) << " hull " << boat.hull <<
-          " throttle " << throttle << " cash " << cash;
+          " throttle " << throttle << " cash " << cash << " fuel " << boat.fuel <<
+          " at " << boat.pos.x << "," << boat.pos.y;
     script_note(ss.str());
   }
 // {sinkship:x}: the farthest ship (x = near: the nearest) goes down, by you

@@ -92,7 +92,7 @@ name: items_misc_construction
 done
 
 name: items_hardware
-  items: w:30 nails / w:15 steel pipe / w:10 wood plank / w:4 rope / w:1 showerhead / w:8 scrap metal / w:4 lamp oil / w:3 watering can / w:2 5 L water tank / w:5 pane of glass
+  items: w:30 nails / w:15 steel pipe / w:10 wood plank / w:4 rope / w:1 showerhead / w:8 scrap metal / w:4 lamp oil / w:3 watering can / w:2 5 L water tank / w:5 pane of glass / w:3 diesel can
 done
 
 name: items_cleaning
@@ -130,7 +130,7 @@ done
 
 # General garage junk
 name: items_garage
-  items: w:40 work gloves / w:50 nails / w:10 baseball bat / w:10 golf club / w:1 machete / w:50 hammer / w:12 whetstone / w:45 wrench / w:5 sledgehammer / w:8 steel pipe / w:60 screwdriver / w:30 crowbar / w:30 shovel / w:15 hatchet / w:12 large axe / w:12 nail gun / w:18 rake / w:2 pitchfork / w:5 pruner / w:25 scrap metal / w:6 pickaxe / w:6 lamp oil / w:2 leg-hold trap
+  items: w:40 work gloves / w:50 nails / w:10 baseball bat / w:10 golf club / w:1 machete / w:50 hammer / w:12 whetstone / w:45 wrench / w:5 sledgehammer / w:8 steel pipe / w:60 screwdriver / w:30 crowbar / w:30 shovel / w:15 hatchet / w:12 large axe / w:12 nail gun / w:18 rake / w:2 pitchfork / w:5 pruner / w:25 scrap metal / w:6 pickaxe / w:6 lamp oil / w:2 leg-hold trap / w:14 diesel can
 done
 
 # Items for a car mechanic's garage
@@ -462,7 +462,7 @@ name: crate_settlers
 done
 
 name: crate_military
-  items: w:20 MRE (meat) / w:12 bandages / w:10 9mm / w:8 7.62 NATO / w:8 00 shot / w:5 first aid kit / w:4 flashlight / w:4 batteries / w:3 9mm AP / w:2 7.62 NATO AP / w:3 rope / w:2 wrench / w:2 shotgun slug
+  items: w:20 MRE (meat) / w:12 bandages / w:10 9mm / w:8 7.62 NATO / w:8 00 shot / w:5 first aid kit / w:4 flashlight / w:4 batteries / w:3 9mm AP / w:2 7.62 NATO AP / w:3 rope / w:2 wrench / w:2 shotgun slug / w:3 diesel can
 done
 
 name: crate_faith
@@ -470,15 +470,15 @@ name: crate_faith
 done
 
 name: crate_traders
-  items: w:12 batteries / w:10 rope / w:10 tarp / w:10 nails / w:8 scrap metal / w:6 steel bar / w:6 flashlight / w:6 lighter / w:5 MRE (meat) / w:5 tin of red paint / w:4 sewing kit / w:4 5.56 NATO / w:3 hand saw / w:3 whetstone / w:2 permanent marker / w:6 salt
+  items: w:12 batteries / w:10 rope / w:10 tarp / w:10 nails / w:8 scrap metal / w:6 steel bar / w:6 flashlight / w:6 lighter / w:5 MRE (meat) / w:5 tin of red paint / w:4 sewing kit / w:4 5.56 NATO / w:3 hand saw / w:3 whetstone / w:2 permanent marker / w:6 salt / w:5 diesel can
 done
 
 name: crate_bandits
-  items: w:15 beef jerky / w:10 9mm / w:8 00 shot / w:6 7.62 NATO / w:6 rag / w:5 lighter / w:4 7.62 NATO incendiary / w:4 lock pick / w:3 bandages / w:2 machete / w:2 dragon's breath
+  items: w:15 beef jerky / w:10 9mm / w:8 00 shot / w:6 7.62 NATO / w:6 rag / w:5 lighter / w:4 7.62 NATO incendiary / w:4 lock pick / w:3 bandages / w:2 machete / w:2 dragon's breath / w:4 diesel can
 done
 
 name: crate_nomads
-  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap / w:5 salt / w:4 lamp oil / w:2 leg-hold trap
+  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap / w:5 salt / w:4 lamp oil / w:2 leg-hold trap / w:4 diesel can
 done
 
 name: crate_medics

@@ -1169,6 +1169,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
             use_paint(it);        // Snakeskin: workshop.cpp
             break;
           }
+          if (it.get_type()->name == "diesel can") {
+            use_diesel_can(it);   // fuel.cpp
+            break;
+          }
           add_msg( player->apply_item_message(it) );
           player->apply_item_uid(it.get_uid());
           break;
@@ -1296,6 +1300,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
           }
           if (it.get_name().compare(0, 7, "tin of ") == 0) {
             use_paint(it);        // Snakeskin: workshop.cpp
+            break;
+          }
+          if (it.get_type()->name == "diesel can") {
+            use_diesel_can(it);   // fuel.cpp
             break;
           }
 // Need to redraw the map
@@ -2805,6 +2813,12 @@ void Game::update_hud()
           "<c=/>";
     if (!at_helm && throttle != 0) st << " <c=yellow>(nobody steering)<c=/>";
     st << "\n";
+    if (boat.fuel_max > 0) {
+      st << (boat.fuel * 10LL <= boat.fuel_max ? "<c=ltred>" :
+             boat.fuel * 4LL <= boat.fuel_max ? "<c=yellow>" : "<c=ltgray>");
+      if (boat.fuel <= 0) st << "Out of diesel<c=/>\n";
+      else st << "Diesel " << (boat.fuel + 999) / 1000 << "/" << boat.fuel_max / 1000 << " L<c=/>\n";
+    }
   } else if (boat.exists) {
     if (on_ship != -1 && ships.count(on_ship)) st << "<c=ltblue>Aboard " << ship_label(ships[on_ship]) << "<c=/>\n";
     else st << "<c=ltgray>Ashore<c=/>\n";

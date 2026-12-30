@@ -295,6 +295,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
 | `looks.cpp`, `settings.cpp` | The player's looks (tables, drawing); the settings screen and `settings.cfg` |
 | `climate.cpp` | Weather fronts (`Sky`, `weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
+| `fuel.cpp` | Diesel: tanks, burn, cans, the harbor's fuel dock, siphoning (6.40) |
 | `traps.cpp` | Traps you build: `trap_step` (who steps in, effects, faction attack), `trap_interact` (`e`: reset, bodies, cover, stakes, light, take apart), `trap_tick` (fire trenches), save/load, `trap_report` (6.35) |
 | `plants.cpp` | Wild fruit: `fruit_season`, `is_tree_name` (everything `e`/construction can fell), `harvest_plant`, `plant_picked` |
 | `market.cpp` | Commodity market, `price_factor` (per faction type), outfitter `WARES` + `ware_price` specialties, `item_value` |
@@ -2124,6 +2125,24 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   the newest ship, `{abandon:x}` kills her crew, `{raids:x}` raid odds by distance from a lair. `{names:x}`
   names of people about and of lair job givers, `{hp:all}` full health.
   Scripts that start worlds should pass `--save-dir` so they stay out of `save/`.
+
+### 6.40 Diesel, asking how much (fuel.cpp, 2026-12-30)
+- The user: about 40 cents a league for a skiff, 70 leagues a tank, limp along when it's dry.
+- `Boat_class::tank` (litres) / `burn` (ml a tile at ahead 2): skiff 35/20, cutter 60/30, trawler 90/36,
+  coaster 160/56, raft 0/0 (no gauge). `Boat::fuel`, `fuel_max` are in ml. `burn_rate(throttle)`: ahead
+  1/2/3/4 = 75/100/125/150 %, +10 % an engine level, +15 % a motor. `burn_fuel` after each tile made under
+  power (`boat_step`); messages at a quarter, a tenth and dry. Dry: `max_throttle()` is 1. HUD line "Diesel n/m L".
+- Sources: harbor key `u` (`fuel_dock`, 80 c/L x the market's fuel price held to 80-125 %, less barter), item
+  `diesel can` (charges = litres, 10; `a` pours), crate of fuel (40 L: tank, then cans), lugger (20 L at
+  1.5x), empty ships (`ship_fuel`: 10-60 % of a tank, rolled at the first look; `siphon_ship`; stripping
+  drains her too). Crewed ships don't track fuel. Bought boats come full; a claimed ship keeps her tank.
+- Save tags (optional, in XTRA): `fuel`, `fleetfuel`, `wreckfuel`; missing = a full tank (old saves).
+- `amount_popup` (window.cpp): the one way to ask how much. The user wants it wherever the amount is
+  open: repair, fuel, siphoning, pouring a can, filling bottles, market and outfitter, selling a load,
+  taking several of a kind off a ship. It opens on all you can have (buying goods opens on 1), up/down wrap
+  round, digits type, and with only one to be had it doesn't ask.
+- `ware_label` (market.cpp): the outfitter lists how much a price buys, "9mm (50 rounds)".
+- Test command `{fuel:ml}`; `{chart:label}` logs fuel, position and cash.
 
 ## 7. Keybindings (data/keybindings.txt)
 

@@ -272,6 +272,7 @@ bool Game::claim_ship(int id)
     boat.exists = false;
     ships[next_ship_id++] = old;
   }
+  int tank = ship_fuel(id);
   ships[id].hold.clear();
   on_ship = -1;
   ships.erase(id);
@@ -298,6 +299,7 @@ bool Game::claim_ship(int id)
       nb.recompute();
     }
     nb.hull = std::max(1, si.hull * nb.hull_max / std::max(1, si.hull_max));
+    nb.fuel = std::min(tank, nb.fuel_max);
   }
   nb.pos = to_absolute(deck);
   nb.headx = si.hx;
@@ -337,6 +339,7 @@ Boat Game::boat_load_line(std::istream &in)
   for (int i = 0; i < n; i++) b.deck.push_back(load_str(in));
   b.exists = false;
   b.recompute();
+  b.fuel = b.fuel_max;                       // XTRA "fleetfuel" says otherwise
   return b;
 }
 

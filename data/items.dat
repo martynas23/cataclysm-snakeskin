@@ -6629,6 +6629,21 @@ tool
   volume: 1
 done
 
+# Snakeskin: diesel (fuel.cpp); its charges are litres
+tool
+  name: diesel can
+  description:
+    A dented steel jerrycan, red paint flaking off the seams.  It smells of
+    every engine room you've ever been in.
+  done
+  glyph: ( ltred black
+  weight: 24
+  volume: 170
+  fuel: diesel
+  def_charges: 10
+  max_charges: 10
+done
+
 # Snakeskin: water containers (a drink = volume 10; ~5 drinks a litre).  Only
 # these, bottles and cans hold water (Game::water_vessel).
 container

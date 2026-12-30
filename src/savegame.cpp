@@ -832,9 +832,11 @@ bool Game::save_game()
         for (int i = 0; i < si.stored.lockers.size(); i++) out << si.stored.lockers[i].save_data() << "\n";
         for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
       }
+      out << "fleetfuel " << k << " " << si.stored.fuel << "\n";
       k++;
     }
   }
+  if (boat.exists) out << "fuel " << boat.fuel << "\n";
   for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
     Ship_info &si = it->second;               // derelicts drift where they are, with their loot
     if (si.owned || !si.derelict) continue;
@@ -844,6 +846,7 @@ bool Game::save_game()
     for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
     if (si.stripped) out << "stripped " << si.pos.x << " " << si.pos.y << "\n";   // the one above
     if (si.cannon) out << "gunboat " << si.pos.x << " " << si.pos.y << "\n";
+    if (si.fuel >= 0) out << "wreckfuel " << si.pos.x << " " << si.pos.y << " " << si.fuel << "\n";
   }
   for (std::map<int, Shop_state>::iterator it = shops.begin(); it != shops.end(); it++) {
     int n = 0;                                // what you've bought and sold at the outfitters
@@ -995,6 +998,7 @@ bool Game::load_game(std::string world_name)
   boat.hull_max = boat.hull = 1;
   boat.recompute();
   boat.hull = std::min(hull, boat.hull_max);
+  boat.fuel = boat.fuel_max;               // a save from before diesel: full (XTRA "fuel")
 
 // Money, cargo, standing, weather, navigation
   in >> cash >> last_port >> nav_target >> storm_left >> wind_dx >> wind_dy >>
@@ -1666,6 +1670,25 @@ bool Game::load_game(std::string world_name)
         for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
           if (!it->second.owned && it->second.pos.x == sx && it->second.pos.y == sy) {
             it->second.cannon = true;
+          }
+        }
+      } else if (tag == "fuel") {
+        int f = 0;
+        in >> f;
+        boat.fuel = std::max(0, std::min(boat.fuel_max, f));
+      } else if (tag == "fleetfuel") {
+        int k = -1, f = 0;
+        in >> k >> f;
+        if (k >= 0 && k < fleet_ids.size() && ships.count(fleet_ids[k])) {
+          Boat &b = ships[fleet_ids[k]].stored;
+          b.fuel = std::max(0, std::min(b.fuel_max, f));
+        }
+      } else if (tag == "wreckfuel") {
+        int sx = 0, sy = 0, f = 0;
+        in >> sx >> sy >> f;
+        for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+          if (!it->second.owned && it->second.pos.x == sx && it->second.pos.y == sy) {
+            it->second.fuel = f;
           }
         }
       } else if (tag == "stripped") {

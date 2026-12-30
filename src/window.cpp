@@ -527,6 +527,65 @@ std::string string_edit_popup(std::string orig, const char *mes, ...)
  } while (true);
 }
 
+std::vector<std::string> popup_lines(const std::string &text);
+std::string strip_colour_tags(const std::string &s);
+
+// Snakeskin: how much of something.  Opens on all you can have (offer), so Enter
+// takes the lot; the first digit typed starts the number afresh.  Down from one
+// comes round to the most, and up from the most to one.
+int amount_popup(const std::string &what, const std::string &unit, int full, int offer,
+                 std::function<int(int)> cost, int start, const std::string &over)
+{
+  extern int TERM_COLS, TERM_ROWS;
+  if (offer <= 1) return std::max(0, offer);
+  const std::string title = strip_colour_tags(what);
+  const std::string keys = "Up/down or type   Enter: done   Esc: never mind";
+  int wide = std::max((int)title.size(), (int)keys.size()) + 4;
+  int high = 7;
+  if (!over.empty()) {                     // no edges of the last popup left round it
+    std::vector<std::string> under = popup_lines(over);
+    for (int i = 0; i < under.size(); i++) {
+      wide = std::max(wide, (int)strip_colour_tags(under[i]).size() + 2);
+    }
+    high = std::max(high, std::min(25, (int)under.size() + 1) + 1);
+  }
+  Window w((TERM_COLS - wide) / 2, (TERM_ROWS - high + 1) / 2, wide, high);
+  int n = start > 0 ? std::min(start, offer) : offer;
+  bool fresh = true, first = true;
+  while (true) {
+    w.clear();
+    w.outline();
+    std::string num = n > 0 ? std::to_string(n) : "";
+    w.putstr_raw(2, 1, c_white, c_black, title);
+    w.putstr_raw(2, 3, c_black, fresh ? c_ltgray : c_white, " " + num + " ");
+    std::string of = "of " + std::to_string(full) + " " + unit;
+    w.putstr_raw(5 + num.size(), 3, c_ltgray, c_black, of);
+    if (cost) {
+      w.putstr_raw(8 + num.size() + of.size(), 3, c_yellow, c_black,
+                   "$" + std::to_string(n > 0 ? cost(n) : 0));
+    }
+    w.putstr_raw(2, high - 2, c_dkgray, c_black, keys);
+    w.refresh();
+    long ch = first ? deliberate_key() : getch();
+    first = false;
+    if (ch == 27) return 0;
+    if (ch == '\n') return n;
+    if (ch >= '0' && ch <= '9') {
+      n = std::min(offer, (fresh ? 0 : n) * 10 + (int)(ch - '0'));
+      fresh = false;
+    } else if (ch == KEY_BACKSPACE || ch == 127 || ch == 8) {
+      n = fresh ? 0 : n / 10;
+      fresh = false;
+    } else if (ch == KEY_UP || ch == 'k' || ch == '+') {
+      n = n >= offer ? 1 : n + 1;
+      fresh = true;
+    } else if (ch == KEY_DOWN || ch == 'j' || ch == '-') {
+      n = n <= 1 ? offer : n - 1;
+      fresh = true;
+    }
+  }
+}
+
 int int_input_popup(const char *mes, ...)
 {
  std::string ret;
@@ -590,7 +649,7 @@ int int_input_popup(const char *mes, ...)
 // Snakeskin: lines shaped "  a) something" are choices: up/down moves a
 // highlight over them and Enter picks it (the key is returned as if typed).
 // Letters still answer straight away; a popup without such lines is as it was.
-static std::string strip_colour_tags(const std::string &s)
+std::string strip_colour_tags(const std::string &s)
 {
  std::string out;
  for (size_t i = 0; i < s.size(); i++) {
@@ -605,7 +664,7 @@ static std::string strip_colour_tags(const std::string &s)
 
 // Snakeskin: a popup's text in lines; one too long for the screen is wrapped at
 // its spaces (it ran off both edges before), a colour carried over the break.
-static std::vector<std::string> popup_lines(const std::string &text)
+std::vector<std::string> popup_lines(const std::string &text)
 {
  const size_t WRAP = 76;
  std::vector<std::string> ret;

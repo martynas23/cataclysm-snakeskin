@@ -346,7 +346,7 @@ std::string Item::get_name_full()
 
 // Display the number of charges for items that use them
   if (type->uses_charges() || active == ITEM_ACTIVE_TIMER) {
-    ret << " (" << charges << ")";
+    ret << " (" << charges << (type->name == "diesel can" ? " L)" : ")");
   }
 
   if (count > 1) {
@@ -517,6 +517,7 @@ int Item::get_weight()
   }
 
   int ret = type->weight;
+  if (type->name == "diesel can") ret += charges * 17;      // litres of it (water is 20)
   for (int i = 0; i < contents.size(); i++) {
     ret += contents[i].get_weight();
   }

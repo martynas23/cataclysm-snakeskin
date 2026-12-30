@@ -1067,6 +1067,13 @@ void Game::lugger_hail(int id)
   if (room > 0) m << "  w) fill your bottles     $" << room << "\n";
   m << "  b) 2 bandages            $18\n";
   if (boat.guns_mg) m << "  c) 50 machine gun rounds $55\n";
+  int litres = std::min(20, (boat.fuel_max - boat.fuel + 500) / 1000);   // she can spare a little
+  auto diesel_for = [&](int l) { return l * diesel_price(si.home) * 3 / 200 + 1; };
+  int diesel = diesel_for(litres);
+  if (litres > 0) {
+    std::string d = "  d) " + num(litres) + " L of diesel";
+    m << d << std::string(27 - d.size(), ' ') << "$" << diesel << "\n";
+  }
   m << "  t) look over her goods\n"
        "  r) rob her\n\n"
        "  You have $" << cash << ".   Any other key: let her go";
@@ -1086,8 +1093,24 @@ void Game::lugger_hail(int id)
     erase();
     return;
   }
+  if ((ch == 'w' && room > 0) || (ch == 'd' && litres > 0)) {
+    int &want = ch == 'w' ? room : litres;
+    auto price = [&](int n) { return ch == 'w' ? n : diesel_for(n); };
+    int offer = want;
+    while (offer > 0 && price(offer) > cash) offer--;
+    if (offer > 0) {
+      draw_all();
+      want = amount_popup(ch == 'w' ? "Fill your bottles" : "Diesel for the " + boat.name,
+                          ch == 'w' ? "drinks" : "litres", want, offer, price);
+      if (want <= 0) {
+        add_msg("The lugger stands off.");
+        return;
+      }
+      diesel = diesel_for(litres);
+    }
+  }
   int cost = (ch == 'a') ? 14 : (ch == 'b') ? 18 : (ch == 'c' && boat.guns_mg) ? 55 :
-             (ch == 'w' && room > 0) ? room : 0;
+             (ch == 'w' && room > 0) ? room : (ch == 'd' && litres > 0) ? diesel : 0;
   if (cost == 0) {
     add_msg("The lugger stands off.");
     return;
@@ -1101,6 +1124,8 @@ void Game::lugger_hail(int id)
     fill_bottles(true, room);
   } else if (ch == 'c') {
     boat.mg_ammo += 50;
+  } else if (ch == 'd') {
+    boat.fuel = std::min(boat.fuel_max, boat.fuel + litres * 1000);
   } else {
     Item_type* t = ITEM_TYPES.lookup_name(ch == 'a' ? "water" : "bandages");
     for (int i = 0; t && i < (ch == 'a' ? 3 : 2); i++) {
@@ -1279,8 +1304,14 @@ void Game::ship_hold_menu(int id, int mode)
     if (ch >= 'a' && ch < 'a' + shown) only = kinds[ch - 'a'];
     else if (stow && ch != '.' && ch < 'A' + shown) only = kinds[ch - 'A'];
     else if (ch != ',' && !(stow && ch == '.')) continue;
+    int most = hold.size();
+    if (!only.empty()) {
+      most = count[std::find(kinds.begin(), kinds.end(), only) - kinds.begin()];
+      most = amount_popup((stow ? "Stow " : "Take ") + only, "aboard", most, most);
+      if (most <= 0) continue;
+    }
     int took = 0, left = 0;
-    for (int i = 0; i < hold.size(); i++) {
+    for (int i = 0; i < hold.size() && took + left < most; i++) {
       if (!only.empty() && hold[i].get_name_full() != only) continue;
       if (stow ? stow_aboard(hold[i], true) : stow_item(hold[i])) {
         hold.erase(hold.begin() + i);
@@ -1318,11 +1349,27 @@ bool Game::ship_interact()
   draw_all();
   std::string label = ship_label(si);
   label[0] = toupper(label[0]);
+  int tank = ship_swamped(si) ? 0 : ship_fuel(id) / 1000;      // litres (sea water, in a wreck)
   long ch = popup_getkey("%s.\n\n  a) Search her (%d %s aboard)\n"
-                         "  b) Strip her for timber and fittings (an hour)\n\n"
+                         "  b) Strip her for timber and fittings (an hour)\n%s\n"
                          "  Any other key: leave her",
                          label.c_str(), (int)si.hold.size(),
-                         si.hold.size() == 1 ? "thing" : "things");
+                         si.hold.size() == 1 ? "thing" : "things",
+                         tank > 0 ? ("  c) Siphon her tank (" + num(tank) + " L)\n").c_str() : "");
+  if (ch == 'c' && tank > 0) {
+    int n = siphon_ship(id, tank, false);
+    if (n <= 0) {
+      add_msg("You've nowhere to put her diesel.");
+      return true;
+    }
+    draw_all();
+    n = amount_popup("Siphon her tank", "litres", tank, n);
+    if (n <= 0) return true;
+    siphon_ship(id, n);
+    add_msg("You siphon %d litre%s of diesel out of her.", n, n == 1 ? "" : "s");
+    player->use_ap(500);
+    return true;
+  }
   if (ch == 'a') {
     ship_hold_menu(id, 0);
     player->use_ap(100);
@@ -1377,6 +1424,19 @@ void Game::finish_strip_ship(int id)
       ships[id].hold.push_back(it);
     }
   }
+// Her diesel: into your boat and cans, then a can or two of her own
+  int litres = 0;
+  if (!ship_swamped(si)) {
+    litres = siphon_ship(id);
+    Item_type* can = ITEM_TYPES.lookup_name("diesel can");
+    for (int k = 0; can && k < 2 && ship_fuel(id) >= 1000; k++) {
+      Item it(can);
+      it.charges = std::min(10, ship_fuel(id) / 1000);
+      ship_fuel(id) -= it.charges * 1000;
+      ships[id].hold.push_back(it);
+    }
+    ship_fuel(id) = 0;
+  }
 // A trader's cargo: into your hold while there's room, the rest over the side
   int cargo = (si.kind == SHIP_TRADER) ? rng(2, 4) : (si.kind == SHIP_NOMAD) ? 1 : 0;
   int crates = 0, floated = 0;
@@ -1416,6 +1476,7 @@ void Game::finish_strip_ship(int id)
                   " of her cargo into your hold";
   if (floated > 0) ss << "; " << floated << (floated == 1 ? " crate goes" : " crates go") <<
                   " over the side";
+  if (litres > 0) ss << ". You drain " << litres << (litres == 1 ? " litre" : " litres") << " of diesel from her tank";
   ss << ". She's settling.";
   add_msg("%s", ss.str().c_str());
   ship_hold_menu(id, 0);

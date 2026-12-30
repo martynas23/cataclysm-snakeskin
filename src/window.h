@@ -1,6 +1,7 @@
 #ifndef _WINDOW_H_
 #define _WINDOW_H_
 
+#include <functional>
 #include "glyph.h"
 #include <vector>
 #include <list>
@@ -46,6 +47,12 @@ std::string file_selector(std::string start = ".");
 std::string string_edit_popup (std::string orig, const char *mes, ...);
 std::string string_input_popup(const char *mes, ...);
 int         int_input_popup   (const char *mes, ...);
+// How many, 1..offer (the most you can have) of full: up/down or typed, starting at `start`
+// (0 = offer); `cost(n)` in dollars, if it's a price.  `over`: the popup text it covers.
+// 0: never mind.  Only one to be had: that, without asking.
+int         amount_popup(const std::string &title, const std::string &unit, int full, int offer,
+                         std::function<int(int)> cost = nullptr, int start = 0,
+                         const std::string &over = "");
 long        popup_getkey      (const char *mes, ...);
 bool        query_yn          (const char *mes, ...);
 bool        yn_select         (const std::string &text, bool deliberate);

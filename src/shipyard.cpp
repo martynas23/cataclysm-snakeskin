@@ -22,16 +22,16 @@
  */
 
 const Boat_class BOAT_CLASSES[] = {
-// name       hull hold mounts len move  price  description
-  { "skiff",    60,   6,  1,    3,  50,     0,
+// name       hull hold mounts len move  price  tank burn  description
+  { "skiff",    60,   6,  1,    3,  50,     0,   35,  20,
     "small open boat - cheap, nimble, fragile" },
-  { "cutter",   90,   8,  2,    5,  38,  2200,
+  { "cutter",   90,   8,  2,    5,  38,  2200,   60,  30,
     "narrow, fast patrol boat built for chasing" },
-  { "trawler", 130,  14,  2,    5,  55,  1600,
+  { "trawler", 130,  14,  2,    5,  55,  1600,   90,  36,
     "sturdy fishing boat with a deep hold" },
-  { "coaster", 220,  26,  3,    7,  64,  4200,
+  { "coaster", 220,  26,  3,    7,  64,  4200,  160,  56,
     "slow freighter - huge hold, thick hull" },
-  { "raft",     25,   2,  0,    3,  95,     0,      // BOAT_RAFT: built, not bought
+  { "raft",     25,   2,  0,    3,  95,     0,    0,   0,      // BOAT_RAFT: built, not bought
     "lashed logs - slow, wet, gets you off the island" }
 };
 
@@ -107,6 +107,8 @@ void Boat::recompute()
   hull      = std::max(1, hull_max - std::max(0, damage));
   hold_max  = c.hold + (c.hold / 2) * hold_level + 2 * lockers;
   move_cost = std::max(20, c.move_cost - 7 * engine - 10 * motors);
+  fuel_max  = c.tank * 1000;
+  fuel      = std::max(0, std::min(fuel, fuel_max));
   length    = c.length;
   mounts    = c.mounts;
 }
@@ -203,6 +205,7 @@ void Game::buy_boat_menu(int s, int price_pct)
     nb.name = (k == 0) ? "Gull" : "Tern";
     nb.recompute();
     nb.hull = nb.hull_max;
+    nb.fuel = nb.fuel_max;
     nb.invested = 0;
     Boat old = boat;
     boat = nb;
@@ -467,6 +470,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
       boat.hull_max = boat.hull = 1;   // recompute() gives a fresh hull
       boat.recompute();
       boat.hull = boat.hull_max;
+      boat.fuel = boat.fuel_max;
       note = "The " + boat.name + " is a " + std::string(nc.name) + " now." +
              (sold ? " Parts that wouldn't fit went with the old boat (+$" +
                      num(sold) + ")." : "");

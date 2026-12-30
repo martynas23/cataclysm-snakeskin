@@ -196,6 +196,16 @@ int Game::sell_price(int s, int c)
   return std::max(1, p * std::max(55, 100 - 7 * mk.sold[c]) / 100);
 }
 
+// n crates at once: each fetches less than the last
+int Game::sale_price(int s, int c, int n)
+{
+  Market_state &mk = market_for(s);
+  int sum = 0, had = mk.sold[c];
+  for (int k = 0; k < n; k++, mk.sold[c]++) sum += sell_price(s, c);
+  mk.sold[c] = had;
+  return sum;
+}
+
 // Crates of a good you own (your own goods, not contract cargo)
 int Game::own_crates(int c)
 {
@@ -287,7 +297,7 @@ void Game::market_menu(int s)
     if (!note.empty()) {
       put(w, 1, 22, note_col, note);
     }
-    put(w, 1, 24, c_dkgray, "a-j: buy a crate   A-J: sell a crate   arrows+Enter: buy   Esc: back");
+    put(w, 1, 24, c_dkgray, "a-j: buy   A-J: sell   arrows+Enter: buy   Esc: back");
     pick.draw(w);
     w.refresh();
     long ch = pick.key(input());
@@ -309,12 +319,24 @@ void Game::market_menu(int s)
           note = "Your hold is full.";
           note_col = c_yellow;
         } else {
+          auto price = [&](int n) {            // each one dearer than the last
+            int sum = 0, had = mk.bought[c];
+            for (int k = 0; k < n; k++, mk.bought[c]++) sum += buy_price(s, c);
+            mk.bought[c] = had;
+            return sum;
+          };
+          int offer = std::min(mk.stock[c], boat.hold_max - hold_used());
+          while (offer > 1 && price(offer) > cash) offer--;
+          int n = amount_popup("Buy " + std::string(COMMODITIES[c].name), "crates",
+                               mk.stock[c], offer, price, 1);
+          if (n <= 0) break;
+          p = price(n);
           cash -= p;
-          mk.stock[c]--;
-          mk.bought[c]++;
-          add_own_crate(c);
-          note = "Bought a crate of " + std::string(COMMODITIES[c].name) +
-                 " for $" + num(p) + ".";
+          mk.stock[c] -= n;
+          mk.bought[c] += n;
+          for (int k = 0; k < n; k++) add_own_crate(c);
+          note = "Bought " + (n == 1 ? std::string("a crate") : num(n) + " crates") + " of " +
+                 COMMODITIES[c].name + " for $" + num(p) + ".";
           note_col = c_ltgreen;
         }
       } else if (ch == sell_keys[c]) {
@@ -323,14 +345,18 @@ void Game::market_menu(int s)
                  " of your own to sell.";
           note_col = c_yellow;
         } else {
-          int p = sell_price(s, c);
-          remove_own_crate(c);
+          int own = own_crates(c);
+          int n = amount_popup("Sell " + std::string(COMMODITIES[c].name), "crates", own, own,
+                               [&](int k) { return sale_price(s, c, k); });
+          if (n <= 0) break;
+          int p = sale_price(s, c, n);
+          for (int k = 0; k < n; k++) remove_own_crate(c);
           cash += p;
-          player->check_mission(MISSION_TRADE, "crate");
-          mk.sold[c]++;
-          mk.stock[c]++;
-          note = "Sold a crate of " + std::string(COMMODITIES[c].name) +
-                 " for $" + num(p) + ".";
+          player->check_mission(MISSION_TRADE, "crate", n);
+          mk.sold[c] += n;
+          mk.stock[c] += n;
+          note = "Sold " + (n == 1 ? std::string("a crate") : num(n) + " crates") + " of " +
+                 COMMODITIES[c].name + " for $" + num(p) + ".";
           note_col = c_ltgreen;
         }
       }
@@ -529,6 +555,7 @@ int item_value_fresh(Item &it)
 {
   std::string n = it.get_name();
   int each = std::max(1, it.get_item_class() == ITEM_CLASS_AMMO ? 1 : it.count);
+  if (it.get_type()->name == "diesel can") return (3 + it.charges * 3 / 10) * each;
   for (int i = 0; i < NUM_WARES; i++) {
     if (n == WARES[i].item) {
       if (it.get_item_class() == ITEM_CLASS_AMMO) {    // a part-used box: what's left in it
@@ -627,6 +654,27 @@ int Game::outfitter_left(int s, const std::string &item, bool lugger)
   return std::max(0, have);
 }
 
+// A ware as the shop lists it, with how much you get for the price: "9mm (50
+// rounds)".  The word goes if it won't fit in `room` letters.
+static std::string ware_label(const std::string &item, int room)
+{
+  std::string name = item == "water" ? "bottle of water" : item;       // it comes in one
+  Item it(ITEM_TYPES.lookup_name(item));
+  it.prep_for_generation();
+  Item &in = it.contents.empty() ? it : it.contents[0];
+  int n = in.get_type()->uses_charges() ? in.charges : in.count;
+  if (n <= 1 || item == "flashlight") return name;      // (that's its battery)
+  std::string unit;
+  if (item == "water") unit = " drinks";
+  else if (item == "diesel can") unit = " L";
+  else if (in.get_item_class() == ITEM_CLASS_AMMO && item != "nails" && item != "batteries" &&
+           item.find("arrow") == std::string::npos && item.find("bolt") == std::string::npos) {
+    unit = " rounds";
+  }
+  std::string full = name + " (" + num(n) + unit + ")";
+  return (int)full.size() <= room ? full : name + " (" + num(n) + ")";
+}
+
 void Game::outfitter_menu(int s, bool lugger)
 {
   History &h = worldmap->history;
@@ -662,20 +710,20 @@ void Game::outfitter_menu(int s, bool lugger)
     put(w, 1, 3, c_white, clothes ? "FOR SALE - CLOTHES" :
                           page == 1 ? "FOR SALE - TOOLS" : "FOR SALE");
 // Two columns of wares (a-z)
+    const int NAME_W = 30, COL_W = 39, PACK_X = 79;
     for (int k = 0; k < stock.size() && k < 26; k++) {
       int col = k / 16, row = k % 16;
-      std::string wn = WARES[stock[k]].item;
-      if (wn == "water") wn = "bottle of water";       // it comes in one
+      std::string wn = ware_label(WARES[stock[k]].item, NAME_W - 3);
       int left = outfitter_left(s, WARES[stock[k]].item, lugger);
-      w.putstr_n(1 + col * 36, 4 + row, left > 0 ? c_ltgray : c_dkgray, c_black, 26, "%s",
+      w.putstr_n(1 + col * COL_W, 4 + row, left > 0 ? c_ltgray : c_dkgray, c_black, NAME_W, "%s",
                  (std::string(1, 'a' + k) + ") " + wn).c_str());
-      pick.add(1 + col * 36, 4 + row, 26, 'a' + k, std::string(1, 'a' + k) + ") " + wn);
+      pick.add(1 + col * COL_W, 4 + row, NAME_W, 'a' + k, std::string(1, 'a' + k) + ") " + wn);
       if (left > 0) {
-        put(w, 27 + col * 36, 4 + row, c_green,
+        put(w, 1 + NAME_W + col * COL_W, 4 + row, c_green,
             "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
-        put(w, 32 + col * 36, 4 + row, c_ltgray, "x" + num(left));
+        put(w, 6 + NAME_W + col * COL_W, 4 + row, c_ltgray, "x" + num(left));
       } else {
-        put(w, 27 + col * 36, 4 + row, c_dkgray, "none");
+        put(w, 1 + NAME_W + col * COL_W, 4 + row, c_dkgray, "none");
       }
     }
     std::vector<Item> &inv = player->inventory;
@@ -683,18 +731,18 @@ void Game::outfitter_menu(int s, bool lugger)
     if (sell_top >= (int)inv.size()) sell_top = std::max(0, ((int)inv.size() - 1) / SELL_ROWS * SELL_ROWS);
     bool more = inv.size() > SELL_ROWS;
     int selling = std::min(SELL_ROWS, (int)inv.size() - sell_top);
-    put(w, 72, 3, c_white, "YOUR PACK (they'll buy)" +
+    put(w, PACK_X, 3, c_white, "YOUR PACK (they'll buy)" +
         (more ? "  " + num(sell_top + 1) + "-" + num(sell_top + selling) + " of " + num(inv.size()) : ""));
     for (int k = 0; k < selling; k++) {
       Item &mine = inv[sell_top + k];
       std::string n = mine.get_name_full();
-      w.putstr_n(72, 4 + k, c_ltgray, c_black, 38, "%s",
+      w.putstr_n(PACK_X, 4 + k, c_ltgray, c_black, 33, "%s",
                  (std::string(1, 'A' + k) + ") " + n).c_str());
-      pick.add(72, 4 + k, 38, 'A' + k, std::string(1, 'A' + k) + ") " + n);
-      put(w, 111, 4 + k, c_yellow, "$" + num(item_value(mine)));
+      pick.add(PACK_X, 4 + k, 33, 'A' + k, std::string(1, 'A' + k) + ") " + n);
+      put(w, 113, 4 + k, c_yellow, "$" + num(item_value(mine)));
     }
     if (inv.empty()) {
-      put(w, 72, 4, c_dkgray, "Nothing to sell.");
+      put(w, PACK_X, 4, c_dkgray, "Nothing to sell.");
     }
     int room = (page == 0) ? fill_bottles(false, 0) : 0;
     if (page == 0) {
@@ -735,6 +783,8 @@ void Game::outfitter_menu(int s, bool lugger)
         note = "You can't afford that.";
         note_col = c_yellow;
       } else {
+        n = amount_popup("Fill your bottles", "drinks", room, n, [](int k) { return k; });
+        if (n <= 0) continue;
         fill_bottles(true, n);
         cash -= n;
         note = "They fill your bottles: " + num(n) + " drink" + (n == 1 ? "" : "s") +
@@ -757,17 +807,28 @@ void Game::outfitter_menu(int s, bool lugger)
         note_col = c_yellow;
         continue;
       }
-      Item it(ITEM_TYPES.lookup_name(wr.item));
-      it.prep_for_generation();          // water comes in its bottle
-      if (!player->add_item(it)) {
+      int left = outfitter_left(s, wr.item, lugger);
+      std::string label = ware_label(wr.item, 60);
+      int want = amount_popup("Buy " + label, "in stock", left, std::min(left, cash / std::max(1, p)),
+                              [&](int k) { return k * p; }, 1);
+      if (want <= 0) continue;
+      int got = 0;
+      while (got < want) {
+        Item it(ITEM_TYPES.lookup_name(wr.item));
+        it.prep_for_generation();          // water comes in its bottle
+        if (got == 0 ? !player->add_item(it) : !stow_item(it)) break;
+        got++;
+      }
+      if (got == 0) {
         note = "You've no room to carry that.";
         note_col = c_yellow;
         continue;
       }
-      cash -= p;
-      shops[s + (lugger ? SHOP_LUGGER : 0)].delta[wr.item]--;
-      player->practice_skill(SKILL_BARTER, 1 + p / 40);
-      note = std::string("Bought ") + wr.item + " for $" + num(p) + ".";
+      cash -= p * got;
+      shops[s + (lugger ? SHOP_LUGGER : 0)].delta[wr.item] -= got;
+      player->practice_skill(SKILL_BARTER, got + p * got / 40);
+      note = "Bought " + (got > 1 ? num(got) + " x " : std::string("")) + label + " for $" +
+             num(p * got) + "." + (got < want ? " You've no room for more." : "");
       note_col = c_ltgreen;
     } else if (ch >= 'A' && ch < 'A' + selling) {
       int k = sell_top + ch - 'A';

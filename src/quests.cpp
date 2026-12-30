@@ -669,13 +669,14 @@ bool Game::make_first_boat_quest(int s, Quest &q)
   int ft = h.factions[here.faction].type;
   int dead = island_zombies(here.island);
   bool wooded = island_wooded(here.island);
-  struct Afford {
-    int ft, cash;
+  struct Afford {                          // ...and there's that much on the shelves
+    Game* game;
+    int s, ft, cash;
     bool operator()(const char* item, int n) const {
       int p = outfitter_price(item, ft);
-      return p > 0 && cash >= p * n;
+      return p > 0 && cash >= p * n && game->outfitter_left(s, item) >= n;
     }
-  } afford = { ft, cash };
+  } afford = { this, s, ft, cash };
   bool axe = best_quality("chopping") >= 2 || afford("hatchet", 1);
   std::vector<int> kinds;
   if (afford("wood plank", 6) || (wooded && axe)) kinds.push_back(0);

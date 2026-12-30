@@ -501,3 +501,12 @@ done
 name: items_deep_camp
   items: w:10 beef jerky / w:8 water / w:6 rope / w:4 flashlight / w:4 batteries / w:4 lighter / w:4 wool blanket / w:3 cooking pot / w:4 coal / w:3 iron ore / w:2 diamond / w:2 pickaxe / w:3 bandages / w:2 9mm / w:2 deck lantern / w:1 lock pick
 done
+
+# Snakeskin: a chest somebody buried and wrote about (notes.cpp)
+name: items_sea_chest
+  items: w:6 Glock 19 / w:6 M1911 / w:4 Remington 870 / w:3 Ruger Mini-14 / w:8 9mm / w:6 .45 ACP / w:6 00 shot / w:5 5.56 NATO / w:8 first aid kit / w:6 codeine / w:4 antique sword / w:6 machete / w:4 camera / w:6 oilskin coat / w:5 sea boots / w:4 deck machine gun / w:4 outboard motor / w:5 solar still
+done
+
+name: items_sea_chest_valuables
+  items: w:10 gold ring / w:6 diamond necklace / w:3 diamond / w:3 whisky / w:3 bundle of photographs
+done

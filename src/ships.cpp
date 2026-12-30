@@ -508,6 +508,12 @@ void Game::ships_tick()
       remove_ship(id);                        // over the horizon
       continue;
     }
+// Stripped and emptied: nothing holds her up any more
+    if (si.stripped && si.hold.empty() && on_ship != id) {
+      if (d <= sight) add_msg("The bare hull settles and goes under.");
+      remove_ship(id);
+      continue;
+    }
     bool hostile = ship_hostile(si);
 // Bandits alongside board you
     if (hostile && aboard && si.kind == SHIP_BANDIT && d <= 2 && one_in(2)) {
@@ -963,7 +969,7 @@ void Game::lugger_hail(int id)
     return;
   }
   if (ch == 't' || ch == 'T') {
-    outfitter_menu(si.home);
+    outfitter_menu(si.home, true);
     erase();
     return;
   }
@@ -1019,7 +1025,7 @@ void Game::ship_talk(Entity* crewman)
   if (ch == 'a') {
     islander_rumour(crewman, si.home);
   } else if (ch == 'b' && trades) {
-    outfitter_menu(si.home);
+    outfitter_menu(si.home, true);
     erase();
   } else if (ch == 'b' && fish) {
     if (cash < 9) {
@@ -1066,7 +1072,20 @@ bool Game::step_onto_ship(Tripoint target)
   return true;
 }
 
-// What's aboard her: take what you want, a thing at a time or all that fits
+// Your boat lies close enough to swing things across to her
+bool Game::boat_beside_ship(int id)
+{
+  if (!boat.exists || !ships.count(id)) return false;
+  Tripoint sc = ship_local(ships[id]);
+  std::vector<Tripoint> hull_tiles = boat_tiles();
+  for (int i = 0; i < hull_tiles.size(); i++) {
+    if (rl_dist(hull_tiles[i], sc) <= 6) return true;
+  }
+  return false;
+}
+
+// What's aboard her: a kind of thing at a time or all that fits, into your pack
+// or across into your own boat's lockers.  What you leave stays in her hold.
 void Game::ship_hold_menu(int id, int mode)
 {
   extern int TERM_COLS, TERM_ROWS;
@@ -1075,31 +1094,54 @@ void Game::ship_hold_menu(int id, int mode)
   }
   std::string note;
   Row_picker pick;
+  const bool lockers = boat_beside_ship(id);
   while (ships.count(id)) {
     pick.begin();
     std::vector<Item> &hold = ships[id].hold;
+    std::vector<std::string> kinds;          // one row for all of a kind
+    std::vector<int> count;
+    for (int i = 0; i < hold.size(); i++) {
+      std::string n = hold[i].get_name_full();
+      int k = std::find(kinds.begin(), kinds.end(), n) - kinds.begin();
+      if (k == kinds.size()) {
+        kinds.push_back(n);
+        count.push_back(0);
+      }
+      count[k]++;
+    }
     Window w(0, 0, TERM_COLS, TERM_ROWS);
     w.clear();
     std::string title = std::string("ABOARD ") + ship_label(ships[id]);
     for (int c = 0; c < title.size(); c++) title[c] = toupper(title[c]);
     w.putstr_n(1, 0, c_ltblue, c_black, TERM_COLS - 2, "%s%s", title.c_str(),
-               mode == 1 ? "  (what you leave goes down with her)" :
                mode == 2 ? "  (what you leave goes over the side)" : "");
     w.putstr_n(1, 1, c_ltgray, c_black, TERM_COLS - 2, "Carrying %d/%d weight, %d/%d volume",
                player->current_weight(), player->maximum_weight(),
                player->current_volume(), player->maximum_volume());
-    if (hold.empty()) {
-      w.putstr_n(1, 3, c_dkgray, c_black, TERM_COLS - 2, "Nothing left aboard.");
+    if (lockers) {
+      int used = 0;
+      for (int i = 0; i < boat.lockers.size(); i++) used += boat.lockers[i].get_volume();
+      w.putstr_n(1, 2, c_ltgray, c_black, TERM_COLS - 2, "The %s's lockers: %d/%d volume",
+                 boat.name.c_str(), used, boat.locker_room());
     }
-    for (int i = 0; i < hold.size() && i < 26 && 3 + i < TERM_ROWS - 3; i++) {
-      w.putstr_n(1, 3 + i, c_ltgray, c_black, TERM_COLS - 2, "%c) %s", 'a' + i,
-                 hold[i].get_name_full().c_str());
-      pick.add(1, 3 + i, 50, 'a' + i, std::string(1, char('a' + i)) + ") " + hold[i].get_name_full());
+    if (hold.empty()) {
+      w.putstr_n(1, 4, c_dkgray, c_black, TERM_COLS - 2, "Nothing left aboard.");
+    }
+    int shown = std::min(std::min((int)kinds.size(), 26), TERM_ROWS - 8);
+    for (int i = 0; i < shown; i++) {
+      std::string row = std::string(1, char('a' + i)) + ") " + kinds[i] +
+                        (count[i] > 1 ? " x" + num(count[i]) : "");
+      w.putstr_raw(1, 4 + i, c_ltgray, c_black, row);
+      pick.add(1, 4 + i, 50, 'a' + i, row);
+    }
+    if (kinds.size() > shown) {
+      w.putstr_raw(1, 4 + shown, c_dkgray, c_black, "...and more under it");
     }
     if (!note.empty()) {
       w.putstr_n(1, TERM_ROWS - 3, c_yellow, c_black, TERM_COLS - 2, "%s", note.c_str());
     }
-    w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2,
+    w.putstr_n(1, TERM_ROWS - 1, c_dkgray, c_black, TERM_COLS - 2, "%s", lockers ?
+               "a-z: take   A-Z: into your lockers   ,: take all   .: all into your lockers   Esc: done" :
                "a-z: take   ,: take all that fits   arrows+Enter: take   Esc: done");
     pick.draw(w);
     w.refresh();
@@ -1111,28 +1153,29 @@ void Game::ship_hold_menu(int id, int mode)
     if (ch == KEY_ESC) {                 // (q is an item's letter)
       break;
     }
-    if (ch == ',') {
-      int took = 0, left = 0;
-      for (int i = 0; i < hold.size(); i++) {
-        if (stow_item(hold[i])) {
-          hold.erase(hold.begin() + i);
-          i--;
-          took++;
-        } else {
-          left++;
-        }
-      }
-      note = "You take " + num(took) + (took == 1 ? " thing" : " things") +
-             (left > 0 ? "; the rest won't fit." : ".");
-    } else if (ch >= 'a' && ch < 'a' + (int)std::min((int)hold.size(), 26)) {
-      int k = ch - 'a';
-      std::string n = hold[k].get_name_full();
-      if (stow_item(hold[k])) {
-        hold.erase(hold.begin() + k);
-        note = "You take " + n + ".";
+    bool stow = lockers && (ch == '.' || (ch >= 'A' && ch <= 'Z'));
+    std::string only;                    // one kind, or everything
+    if (ch >= 'a' && ch < 'a' + shown) only = kinds[ch - 'a'];
+    else if (stow && ch != '.' && ch < 'A' + shown) only = kinds[ch - 'A'];
+    else if (ch != ',' && !(stow && ch == '.')) continue;
+    int took = 0, left = 0;
+    for (int i = 0; i < hold.size(); i++) {
+      if (!only.empty() && hold[i].get_name_full() != only) continue;
+      if (stow ? stow_aboard(hold[i], true) : stow_item(hold[i])) {
+        hold.erase(hold.begin() + i);
+        i--;
+        took++;
       } else {
-        note = "No room for " + n + ".";
+        left++;
       }
+    }
+    std::string what = !only.empty() ? only + (took > 1 ? " x" + num(took) : "") :
+                       num(took) + (took == 1 ? " thing" : " things");
+    if (took == 0) {
+      note = left == 0 ? "" : only.empty() ? "No room for any of it." : "No room for " + only + ".";
+    } else {
+      note = (stow ? "You stow " + what + " in the " + boat.name + "'s lockers" :
+                     "You take " + what) + (left > 0 ? "; the rest won't fit." : ".");
     }
   }
   erase();
@@ -1146,11 +1189,16 @@ bool Game::ship_interact()
     return false;
   }
   Ship_info si = ships[id];
+  if (si.stripped) {                       // only what came off her is left to see to
+    ship_hold_menu(id, 0);
+    player->use_ap(100);
+    return true;
+  }
   draw_all();
   std::string label = ship_label(si);
   label[0] = toupper(label[0]);
   long ch = popup_getkey("%s.\n\n  a) Search her (%d %s aboard)\n"
-                         "  b) Strip her - an hour's work, and she sinks after\n\n"
+                         "  b) Strip her for timber and fittings (an hour)\n\n"
                          "  Any other key: leave her",
                          label.c_str(), (int)si.hold.size(),
                          si.hold.size() == 1 ? "thing" : "things");
@@ -1162,6 +1210,32 @@ bool Game::ship_interact()
   if (ch != 'b') {
     return true;
   }
+  if (!aboard && on_ship < 0 && map->has_flag(TF_WATER, player->pos) && !wadeable(player->pos)) {
+    add_msg("You can't work on her treading water.");
+    return true;
+  }
+  if (aboard) throttle = 0;
+  start_work(WORK_STRIP, id, ship_local(si), -1, "", 60,
+             std::string("stripping the ") + ship_word(si));
+  return true;
+}
+
+// The hour's work is done.  What came off her lies in her hold till you've
+// moved it; a trader's crates go into yours, or over the side.
+void Game::finish_strip_ship(int id)
+{
+  if (!ships.count(id) || !ships[id].derelict || ships[id].stripped) return;
+  Ship_info si = ships[id];
+  Tripoint sc = ship_local(si);
+  std::vector<Tripoint> deck = ship_tiles(sc, si, si.hx, si.hy);
+  int reach = 9999;
+  for (int i = 0; i < deck.size(); i++) {
+    reach = std::min(reach, aboard ? hull_distance(deck[i]) : rl_dist(deck[i], player->pos));
+  }
+  if (on_ship != id && reach > 3) {
+    add_msg("The %s has drifted out of reach.", ship_word(si));
+    return;
+  }
 // What comes off her: timber and fittings by size, her gear, her stores
   std::vector<std::pair<std::string, int> > haul;
   haul.push_back(std::make_pair(std::string("wood plank"), 2 + si.cls * 2));
@@ -1170,7 +1244,7 @@ bool Game::ship_interact()
   haul.push_back(std::make_pair(std::string("rag"), rng(1, 3)));
   haul.push_back(std::make_pair(std::string("scrap metal"), rng(1, 2 + si.cls)));
   if (si.kind == SHIP_FISHER && !one_in(3)) haul.push_back(std::make_pair(std::string("fishing net"), 1));
-  if (si.kind == SHIP_PATROL && one_in(3)) haul.push_back(std::make_pair(std::string("machine gun mount"), 1));
+  if (si.kind == SHIP_PATROL && one_in(3)) haul.push_back(std::make_pair(std::string("deck machine gun"), 1));
   if (si.kind == SHIP_NOMAD && one_in(3)) haul.push_back(std::make_pair(std::string("solar still"), 1));
   if (si.kind == SHIP_TRADER && one_in(3)) haul.push_back(std::make_pair(std::string("deck lantern"), 1));
   for (int i = 0; i < haul.size(); i++) {
@@ -1181,32 +1255,13 @@ bool Game::ship_interact()
       ships[id].hold.push_back(it);
     }
   }
-// A trader's cargo: into your hold if your boat's alongside, else over the side
+// A trader's cargo: into your hold while there's room, the rest over the side
+  int cargo = (si.kind == SHIP_TRADER) ? rng(2, 4) : (si.kind == SHIP_NOMAD) ? 1 : 0;
   int crates = 0, floated = 0;
-  bool boat_near = boat.exists && aboard;
-  std::vector<Tripoint> hull_tiles = boat_tiles();
-  Tripoint sc = ship_local(si);
-  for (int i = 0; i < hull_tiles.size() && !boat_near; i++) {
-    boat_near = rl_dist(hull_tiles[i], sc) <= 6;
-  }
-  if ((si.kind == SHIP_TRADER || si.kind == SHIP_NOMAD) && !boat_near) {
-    Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
-    int n = (si.kind == SHIP_TRADER) ? rng(2, 4) : 1;
-    for (int tries = 0; crate && tries < 30 && floated < n; tries++) {
-      Tripoint p(sc.x + rng(-3, 3), sc.y + rng(-3, 3), sc.z);
-      if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) || ship_at(p)) continue;
-      Furniture f;
-      f.set_type(crate);
-      f.set_uid(get_furniture_uid());
-      map->add_furniture(f, p);
-      floated++;
-    }
-  }
-  if ((si.kind == SHIP_TRADER || si.kind == SHIP_NOMAD) && boat_near) {
+  if (boat_beside_ship(id)) {
     const char* goods[] = { "salvage", "food", "fuel", "medical supplies", "liquor" };
     int values[] = { 60, 40, 80, 120, 90 };
-    int n = (si.kind == SHIP_TRADER) ? rng(2, 4) : 1;
-    for (int c = 0; c < n && hold_used() < boat.hold_max; c++) {
+    for (; crates < cargo && hold_used() < boat.hold_max; crates++) {
       int k = rng(0, 4);
       Contract ct;
       ct.cargo = goods[k];
@@ -1219,21 +1274,29 @@ bool Game::ship_interact()
       ct.deadline = 2000000000;
       ct.overdue = false;
       contracts.push_back(ct);
-      crates++;
     }
   }
+  Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
+  for (int tries = 0; crate && tries < 60 && crates + floated < cargo; tries++) {
+    Tripoint p(sc.x + rng(-3, 3), sc.y + rng(-3, 3), sc.z);
+    if (!map->has_flag(TF_WATER, p) || map->furniture_at(p) || ship_at(p) || boat_occupies(p)) continue;
+    Furniture f;
+    f.set_type(crate);
+    f.set_uid(get_furniture_uid());
+    map->add_furniture(f, p);
+    floated++;
+  }
+  ships[id].stripped = true;
+  ships[id].hull = std::min(ships[id].hull, ships[id].hull_max / 6);   // open to the sea
   std::stringstream ss;
   ss << "You strip the " << ship_word(si) << " of everything worth having";
   if (crates > 0) ss << ", and swing " << crates << (crates == 1 ? " crate" : " crates") <<
                   " of her cargo into your hold";
-  if (floated > 0) ss << "; her cargo goes over the side in crates";
-  ss << ".";
+  if (floated > 0) ss << "; " << floated << (floated == 1 ? " crate goes" : " crates go") <<
+                  " over the side";
+  ss << ". She's settling.";
   add_msg("%s", ss.str().c_str());
-  ship_hold_menu(id, 1);                  // pick through it, then she goes
-  add_msg("The bare hull settles and goes under.");
-  remove_ship(id);
-  player->set_activity(PLAYER_ACTIVITY_WAIT, MINUTES(60) * 100);
-  return true;
+  ship_hold_menu(id, 0);
 }
 
 // Test mode (D l): a ship of the given kind a few tiles off

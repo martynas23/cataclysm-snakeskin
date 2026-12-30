@@ -184,6 +184,7 @@ std::string interface_action_name(Interface_action action)
     case IACTION_MESSAGES_SCROLL_FORWARD: return "messages_scroll_forward";
     case IACTION_VIEW_WORLDMAP:           return "view_worldmap";
     case IACTION_LEGENDS:                 return "legends";
+    case IACTION_NOTES:                   return "notes";
     case IACTION_PORT:                    return "port";
     case IACTION_CONTRACTS:               return "contracts";
     case IACTION_FIRE_BOAT:               return "fire_boat_guns";

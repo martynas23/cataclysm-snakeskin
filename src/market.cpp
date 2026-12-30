@@ -548,6 +548,13 @@ int item_value_fresh(Item &it)
       return std::max(1, TOOLS[i].price / 2) * each;
     }
   }
+// Snakeskin: jewelry and the like
+  static const struct { const char* item; int value; } VALUABLES[] = {
+    { "gold ring", 25 }, { "diamond", 90 }, { "diamond necklace", 75 }
+  };
+  for (int i = 0; i < 3; i++) {
+    if (n == VALUABLES[i].item) return VALUABLES[i].value * each;
+  }
   if (it.get_item_class() == ITEM_CLASS_MISC && it.get_type()) {
     int dmg = 0;
     for (int d = 0; d < DAMAGE_MAX; d++) dmg += it.get_type()->damage[d];
@@ -565,7 +572,62 @@ int item_value_fresh(Item &it)
   }
 }
 
-void Game::outfitter_menu(int s)
+// ---------------------------------------------------------------------------
+// Snakeskin: the shelves.  What an outfitter has follows from the place, the
+// item and the week: plenty of the cheap things, a rifle now and then, more in
+// a town than a hamlet, and some weeks nothing.  The staples never run out for
+// long.  What you buy is gone till the next delivery; what you sell goes on sale.
+
+const int SHOP_LUGGER = 100000, SHOP_DAYS = 2;
+
+int Game::outfitter_left(int s, const std::string &item, bool lugger)
+{
+  History &h = worldmap->history;
+  if (s < 0 || s >= h.settlements.size()) return 0;
+  Hist_settlement &set = h.settlements[s];
+  int price = -1;
+  for (int pass = 0; pass < 3 && price < 0; pass++) {
+    const Ware* list = pass == 0 ? WARES : pass == 1 ? TOOLS : CLOTHES;
+    int n = pass == 0 ? NUM_WARES : pass == 1 ? NUM_TOOLS : NUM_CLOTHES;
+    for (int i = 0; i < n; i++) {
+      if (item == list[i].item) { price = list[i].price; break; }
+    }
+  }
+  if (price < 0) return 0;
+  int key = s + (lugger ? SHOP_LUGGER : 0);
+  int period = (time.get_turn() / DAYS(1) + s) / SHOP_DAYS;
+  Shop_state &st = shops[key];
+  if (st.period != period) {               // a delivery: shelves filled, half your things sold on
+    st.period = period;
+    for (std::map<std::string, int>::iterator it = st.delta.begin(); it != st.delta.end(); ) {
+      it->second = std::max(0, it->second) / 2;
+      if (it->second == 0) st.delta.erase(it++);
+      else it++;
+    }
+  }
+  int id = 7;
+  for (int i = 0; i < item.size(); i++) id = id * 31 + (unsigned char)item[i];
+  int place = set.pos.x * 1009 + set.pos.y + (lugger ? 7919 : 0);
+  int size = lugger ? 60 : set.population;
+  int chance = price <= 15 ? 86 : price <= 45 ? 70 : price <= 100 ? 50 : price <= 300 ? 36 : 24;
+  chance = std::min(93, chance + std::max(-14, std::min(24, (size - 100) / 10)));
+  int most = price <= 3 ? 20 : price <= 15 ? 12 : price <= 45 ? 6 : price <= 100 ? 3 :
+             price <= 300 ? 2 : 1;
+  float scale = std::max(0.6f, std::min(1.6f, 0.6f + size / 400.0f));
+  most = std::max(1, (int)(most * scale + 0.5f));
+  int have = 0;
+  if (hash3(place, id, period) % 100 < chance) {
+    have = 1 + hash3(id, period, place + 17) % most;
+  }
+  if (item == "water" || item == "beef jerky" || item == "bandages" || item == "rope") {
+    have = std::max(have, 3 + hash3(place, period, id) % 3);      // the staples
+  }
+  std::map<std::string, int>::iterator d = st.delta.find(item);
+  if (d != st.delta.end()) have += d->second;
+  return std::max(0, have);
+}
+
+void Game::outfitter_menu(int s, bool lugger)
 {
   History &h = worldmap->history;
   extern int TERM_COLS, TERM_ROWS;
@@ -604,11 +666,17 @@ void Game::outfitter_menu(int s)
       int col = k / 16, row = k % 16;
       std::string wn = WARES[stock[k]].item;
       if (wn == "water") wn = "bottle of water";       // it comes in one
-      w.putstr_n(1 + col * 34, 4 + row, c_ltgray, c_black, 26, "%s",
+      int left = outfitter_left(s, WARES[stock[k]].item, lugger);
+      w.putstr_n(1 + col * 36, 4 + row, left > 0 ? c_ltgray : c_dkgray, c_black, 26, "%s",
                  (std::string(1, 'a' + k) + ") " + wn).c_str());
-      pick.add(1 + col * 34, 4 + row, 26, 'a' + k, std::string(1, 'a' + k) + ") " + wn);
-      put(w, 28 + col * 34, 4 + row, c_green,
-          "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
+      pick.add(1 + col * 36, 4 + row, 26, 'a' + k, std::string(1, 'a' + k) + ") " + wn);
+      if (left > 0) {
+        put(w, 27 + col * 36, 4 + row, c_green,
+            "$" + num(ware_price(WARES[stock[k]], ft) * markup / 100));
+        put(w, 32 + col * 36, 4 + row, c_ltgray, "x" + num(left));
+      } else {
+        put(w, 27 + col * 36, 4 + row, c_dkgray, "none");
+      }
     }
     std::vector<Item> &inv = player->inventory;
     const int SELL_ROWS = 26;                        // A-Z; < > for the rest
@@ -678,6 +746,12 @@ void Game::outfitter_menu(int s)
     if (ch >= 'a' && ch < 'a' + (int)std::min((int)stock.size(), 26)) {
       const Ware &wr = WARES[stock[ch - 'a']];
       int p = ware_price(wr, ft) * markup / 100;
+      if (outfitter_left(s, wr.item, lugger) <= 0) {
+        note = one_in(2) ? "\"Sold the last of it. Try us after the next delivery.\"" :
+                           "\"None of that at the moment.\"";
+        note_col = c_yellow;
+        continue;
+      }
       if (cash < p) {
         note = "You can't afford that.";
         note_col = c_yellow;
@@ -691,6 +765,7 @@ void Game::outfitter_menu(int s)
         continue;
       }
       cash -= p;
+      shops[s + (lugger ? SHOP_LUGGER : 0)].delta[wr.item]--;
       player->practice_skill(SKILL_BARTER, 1 + p / 40);
       note = std::string("Bought ") + wr.item + " for $" + num(p) + ".";
       note_col = c_ltgreen;
@@ -708,6 +783,11 @@ void Game::outfitter_menu(int s)
         continue;
       }
       std::string n = inv[k].get_name_full();
+      Item_class ic = inv[k].get_item_class();
+      if (ic != ITEM_CLASS_AMMO && ic != ITEM_CLASS_FOOD) {      // it goes on her shelves
+        outfitter_left(s, inv[k].get_name(), lugger);            // (restocked first, if due)
+        shops[s + (lugger ? SHOP_LUGGER : 0)].delta[inv[k].get_name()] += std::max(1, inv[k].count);
+      }
       inv.erase(inv.begin() + k);
       cash += p;
       player->practice_skill(SKILL_BARTER, 1 + p / 40);

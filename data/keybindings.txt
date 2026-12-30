@@ -34,6 +34,7 @@ E         = eat
 +         = messages_scroll_forward
 :M        = view_worldmap
 L         = legends
+N         = notes
 P         = port
 J         = contracts
 v         = fire_boat_guns

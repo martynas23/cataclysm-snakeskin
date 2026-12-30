@@ -1450,6 +1450,54 @@ name: dead tree
   debris: 2-4 tree branch / 0-1 log
 done
 
+# Snakeskin: trees a note in a bottle goes by (notes.cpp)
+name: lightning-struck tree
+  glyph: 7 yellow black
+  movecost:   0
+  hp: 200
+  destroy: dirt
+  smash:
+    failure_sound: "thunk."
+    success_sound: "crack!"
+    armor: bash 1d20 + 30
+  done
+  flags: flammable mutable
+  debris: 2-4 tree branch / 0-1 log
+done
+
+name: cross-cut oak
+  glyph: 7 ltgreen black
+  movecost:   0
+  hp: 150
+  destroy: stump
+  smash:
+    failure_sound: "Thunk."
+    success_sound: "Crack!"
+    armor: bash 2d6 + 14
+    armor: cut 1d6 + 7
+    armor: pierce 60
+  done
+  flags: opaque flammable
+  debris: 2-2 log / 3-5 tree branch
+done
+
+name: rag-tied pine
+  glyph: 7 ltred black
+  movecost:   0
+  hp: 80
+  destroy: stump
+  smash:
+    failure_sound: "Thunk."
+    success_sound: "Crack!"
+    armor: bash 2d6 + 12
+    armor: cut 1d6 + 5
+    armor: pierce 60
+  done
+  flags: opaque flammable
+  debris: 1-1 log / 2-4 tree branch
+done
+
+
 name: stump
   glyph: o brown black
   movecost:   200

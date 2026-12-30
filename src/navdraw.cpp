@@ -317,10 +317,6 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       bool inb = tx >= 0 && ty >= 0 && tx < WORLDMAP_SIZE && ty < WORLDMAP_SIZE;
       if (inb && wm->charted(tx, ty)) {
         P.rect(sx, sy, ppt, ppt, chart_pixel(wm, tx, ty));
-        if (ppt >= 6) {                  // a faint grid every 10 leagues
-          if (tx % 10 == 0) for (int k = 0; k < ppt; k++) P.blend(sx, sy + k, 0xFFFFFF, 40);
-          if (ty % 10 == 0) for (int k = 0; k < ppt; k++) P.blend(sx + k, sy, 0xFFFFFF, 40);
-        }
       } else {
         for (int yy = sy; yy < sy + ppt; yy++) {
           for (int xx = sx; xx < sx + ppt; xx++) {

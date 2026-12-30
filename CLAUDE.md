@@ -2054,12 +2054,49 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - Faction names from places like "The Breakwater" drop the second "the" (`bare`); old saves are
   mended on load (`one_the`).
 
+### 6.38 Waters, notes and treasure, shelves, fair pay (2026-12-30)
+
+- **Territories** (history.cpp `pick_island`): a people with a harbor settles close to it and hardly
+  ever nearer to someone else's; newcomers and nomads look for open sea; bandits go anywhere. Only a
+  far shore breaks away in a schism, and it takes what lies nearer to it. `finish()` keeps a minimum
+  of civil harbors (founded in their own waters). ~87% of harbors have their own people as nearest
+  neighbor (61% before). `History::waters_of(Point)` / `reach_of(s)`: whose waters (bandits, nomads
+  hold none).
+- `Game::enter_waters`: the HUD place line says "<faction> waters" aboard, and crossing in logs a
+  buoy line by faction type, once a day per people. Crossing or visiting puts them in `factions_met`.
+- **Political map in play** (`legends_browser(world, true)`): only charted tiles, known harbors, met
+  peoples (`faction_known`). From the worldgen screen it shows everything. The Legends lists still
+  name everything in play. The chart has no grid; its panel says whose waters are under the cursor.
+- **Yards** (`Game::yard_level`): 0 skiffs and small jobs, 1 (140+ people) trawlers, engines, machine
+  gun, 2 (400+ people or the biggest town) cutters, coasters, cannon. Military count x5/4. Lairs: 55+
+  people for cannon. Parts in the deck editor follow it (`yard_fits`). What's out of reach is greyed
+  "not here".
+- **Shelves** (`outfitter_left`, market.cpp): stock from a hash of place, item and delivery (every
+  2 days), scaled by size; `shops[key].delta` holds what you bought and sold. Water, jerky, bandages
+  and rope never run out by themselves. A new ware needs only its row in the list.
+- **Job pay** (`voyage_pay`, port.cpp): by the league, more per league the further; crates, goods and
+  danger only add a share (4 crates = x1.6). Medians: $36 at 5-10 lg, $141 at 20-30, $450 at 45+.
+- **Stripping a ship** is `WORK_STRIP`, an hour of real time; the haul goes in her hold
+  (`finish_strip_ship`), and she sinks once empty and you're off her. `ship_hold_menu`: a-z take, A-Z
+  into your lockers, `,` all to the pack, `.` all to the lockers.
+- **Castaway rafts** need 3 (at worst 2) leagues of sea all round, else a bottle drifts in instead.
+- **Notes** (notes.cpp, key `N`): a bottle's note is kept in `sea_notes`. Words, a cache on a wild
+  island ("10 paces north of the pine with a red rag, on an islet several leagues west of X"), or a
+  cache in a fallen village. The chest is real: `place_cache` runs when the island loads, puts the
+  marked tree and the spot down, `dig_for_cache` (e with a shovel) finds it. A note names the
+  reference island, never the exact spot; Enter or a second click opens the chart there.
+- Marked trees: `lightning-struck tree`, `cross-cut oak`, `rag-tied pine` (terrain.dat,
+  `draw_tree_mark` in tiles.cpp, camera tree styles 4-6). Loot: `items_sea_chest*`.
+- Save tags (optional, in XTRA): `stripped`, `shop`, `met`, `note`.
+- Test commands: `{bottle:0-2}` (words, cache, ruins), `{cache:go|tree|dig|x}`, `{economy:x}`,
+  `{holdings:x}`, `{click:x,y}` (mouse, in pixels).
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;
 `E` eat; `x` examine cursor; `X`/`;` look; `g` grab; `i` inventory; `d` drop; `w` wield; `W` wear;
 `T` take off; `a` apply; `R` read; `r`/`(` reload; `t` throw; `f` fire; `F` fire mode; `-`/`+` scroll log;
-`M`/`:` sea chart; `L` legends; `P` port; `J` contracts; `v` boat guns; backtick toggles tiles;
+`M`/`:` sea chart; `L` legends; `P` port; `J` contracts; `N` notes; `v` boat guns; backtick toggles tiles;
 `z`/`]` zoom in; `Z`/`[` zoom out; `V` list around; `c` talk; `&` craft; `*` construct; `B` boat editor;
 `$` sleep; `|` wait menu; `H` helm; `@` status; `K` skills; `S` save+quit; `Q` quit; `D` debug (test).
 Adding an action: enum in keybind.h + name in keybind.cpp `interface_action_name` + binding line +

@@ -817,6 +817,30 @@ bool Game::save_game()
            si.pos.z << " " << si.hx << " " << si.hy << " " << si.hull << " " << si.hull_max << " " <<
            si.faction << " " << si.home << " " << si.hold.size() << "\n";
     for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
+    if (si.stripped) out << "stripped " << si.pos.x << " " << si.pos.y << "\n";   // the one above
+  }
+  for (std::map<int, Shop_state>::iterator it = shops.begin(); it != shops.end(); it++) {
+    int n = 0;                                // what you've bought and sold at the outfitters
+    std::map<std::string, int> &d = it->second.delta;
+    for (std::map<std::string, int>::iterator k = d.begin(); k != d.end(); k++) n += k->second != 0;
+    if (n == 0) continue;
+    out << "shop " << it->first << " " << it->second.period << " " << n << "\n";
+    for (std::map<std::string, int>::iterator k = d.begin(); k != d.end(); k++) {
+      if (k->second != 0) out << k->second << " " << save_str(k->first) << "\n";
+    }
+  }
+  for (int i = 0; i < sea_notes.size(); i++) {      // messages in bottles
+    Sea_note &n = sea_notes[i];
+    out << "note " << n.turn << " " << n.kind << " " << n.island << " " << n.tile.x << " " <<
+           n.tile.y << " " << n.chart.x << " " << n.chart.y << " " << n.dx << " " << n.dy << " " <<
+           n.mark << " " << (n.placed ? 1 : 0) << " " << (n.spotted ? 1 : 0) << " " <<
+           (n.found ? 1 : 0) << " " << n.tree.x << " " << n.tree.y << " " << n.cache.x << " " <<
+           n.cache.y << " " << save_str(n.title) << " " << save_str(n.text) << "\n";
+  }
+  if (!factions_met.empty()) {
+    out << "met " << factions_met.size();
+    for (std::set<int>::iterator it = factions_met.begin(); it != factions_met.end(); it++) out << " " << *it;
+    out << "\n";
   }
   farm_save(out);                             // crops, rain barrels (farming.cpp)
   trap_save(out);                             // your traps (traps.cpp)
@@ -1057,6 +1081,12 @@ bool Game::load_game(std::string world_name)
 // Job boards and markets (older saves don't have them; they rebuild)
   boards.clear();
   markets.clear();
+  shops.clear();
+  factions_met.clear();
+  sea_notes.clear();
+  waters_now = -2;
+  waters_told = -1;
+  waters_told_turn = 0;
   {
     std::string t;
     in >> t;
@@ -1192,6 +1222,7 @@ bool Game::load_game(std::string world_name)
     }
     worldmap->chart_known = &chart;
     worldmap->chart_harbors = &known_harbors;
+    worldmap->chart_factions = &factions_met;
     boat.paint = 0;
     if (t == "PAINT") {
       in >> boat.paint;
@@ -1553,6 +1584,44 @@ bool Game::load_game(std::string world_name)
         si.fetch_stuck = si.stuck = si.shore_quiet = 0;
         si.best_d = 999999;
         ships[next_ship_id++] = si;
+      } else if (tag == "shop") {
+        int key = 0, period = 0, n = 0;
+        in >> key >> period >> n;
+        shops[key].period = period;
+        for (int i = 0; i < n; i++) {
+          int d = 0;
+          in >> d;
+          shops[key].delta[load_str(in)] = d;
+        }
+      } else if (tag == "note") {
+        Sea_note n;
+        int p = 0, sp = 0, fo = 0;
+        n.tree = n.cache = Tripoint(0, 0, 0);
+        in >> n.turn >> n.kind >> n.island >> n.tile.x >> n.tile.y >> n.chart.x >> n.chart.y >>
+              n.dx >> n.dy >> n.mark >> p >> sp >> fo >> n.tree.x >> n.tree.y >> n.cache.x >> n.cache.y;
+        n.title = load_str(in);
+        n.text = load_str(in);
+        n.placed = p != 0;
+        n.spotted = sp != 0;
+        n.found = fo != 0;
+        if (n.mark < 0 || n.mark > 2) n.mark = 0;
+        if (in && n.island >= 0 && n.island < worldmap->history.islands.size()) sea_notes.push_back(n);
+      } else if (tag == "met") {
+        int n = 0;
+        in >> n;
+        for (int i = 0; i < n; i++) {
+          int f = -1;
+          in >> f;
+          if (f >= 0 && f < worldmap->history.factions.size()) factions_met.insert(f);
+        }
+      } else if (tag == "stripped") {
+        int sx = 0, sy = 0;
+        in >> sx >> sy;
+        for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+          if (!it->second.owned && it->second.pos.x == sx && it->second.pos.y == sy) {
+            it->second.stripped = true;
+          }
+        }
       } else {
         std::string rest;                    // a tag from a later version: skip its line
         std::getline(in, rest);

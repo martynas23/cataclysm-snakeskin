@@ -322,6 +322,49 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       }
     }
   }
+// {economy:x}: every harbor's board, yard and shelves, a line each
+  if (cmd == "economy" && worldmap) {
+    History &h = worldmap->history;
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+      std::stringstream es;
+      es << "yard " << yard_level(s) << " pop " << h.settlements[s].population << " type " <<
+            (int)h.factions[h.settlements[s].faction].type << " stock";
+      const char* some[] = { "water", "rope", "wood plank", "nails", "first aid kit", "crowbar",
+                             "Glock 19", "camera", "sea boots", "puffy coat" };
+      for (int i = 0; i < 10; i++) es << " " << outfitter_left(s, some[i]);
+      script_note(es.str());
+      generate_board(s);
+      for (int i = 0; i < boards[s].offers.size(); i++) {
+        Contract &c = boards[s].offers[i];
+        std::stringstream js;
+        js << "job " << rl_dist(h.settlements[s].pos, h.settlements[c.to].pos) << " " << c.crates <<
+              " " << c.value << " " << c.pay;
+        script_note(js.str());
+      }
+      boards.erase(s);
+    }
+  }
+// {bottle:0-2}: read a note (words, chest, ruins).  {cache:go} sails you off the
+// last note's island, {cache:tree} puts you beside the marked tree, {cache:dig}
+// on the spot, {cache:x} tells how things stand
+  if (cmd == "bottle") read_bottle(atoi(arg.c_str()));
+  if (cmd == "cache" && !sea_notes.empty()) {
+    Sea_note &n = sea_notes.back();
+    if (arg == "go") debug_teleport(n.tile);
+    if ((arg == "tree" || arg == "dig") && n.placed) {
+      Tripoint t = to_local(arg == "tree" ? Tripoint(n.tree.x, n.tree.y + 2, 0) : n.cache);
+      aboard = at_helm = false;
+      player->pos = t;
+    }
+    std::stringstream cs;
+    Tripoint lt = to_local(n.tree), lc = to_local(n.cache);
+    cs << "cache kind " << n.kind << " placed " << n.placed << " spotted " << n.spotted << " found " <<
+          n.found << " tile " << n.tile.x << "," << n.tile.y << " off " << n.dx << "," << n.dy <<
+          " size " << (n.island >= 0 ? worldmap->history.islands[n.island].size : 0);
+    if (n.placed) cs << " tree is " << map->get_name(lt) << " chest under " << map->get_name(lc);
+    script_note(cs.str());
+  }
 // {perfreset:x}: start the timing over (skip a teleport's first turns)
   if (cmd == "perfreset") {
     for (int p = 0; p < PERF_MAX; p++) {
@@ -1372,6 +1415,30 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
 // {wear:n}: your wielded item's condition (-1 ++ .. 4 ..)
   if (cmd == "wear" && player && player->weapon.is_real()) {
     player->weapon.wear = std::max(-1, std::min(4, atoi(arg.c_str())));
+  }
+// {holdings:x}: every living settlement (type faction pop defense x y), wars and
+// alliances between civil factions
+  if (cmd == "holdings") {
+    History &h = worldmap->history;
+    std::stringstream ss;
+    ss << "holdings:";
+    for (int i = 0; i < h.settlements.size(); i++) {
+      Hist_settlement &st = h.settlements[i];
+      if (st.state != SETTLEMENT_ALIVE) continue;
+      ss << " " << (int)h.factions[st.faction].type << "," << st.faction << "," << st.population <<
+            "," << st.defense << "," << st.pos.x << "," << st.pos.y;
+    }
+    int wars = 0, pacts = 0;
+    for (int a = 0; a < h.factions.size(); a++) {
+      for (int b = a + 1; b < h.factions.size(); b++) {
+        if (h.factions[a].ended != -1 || h.factions[b].ended != -1 ||
+            h.factions[a].type == FACTION_BANDITS || h.factions[b].type == FACTION_BANDITS) continue;
+        if (h.factions[a].war_since[b] != -1) wars++;
+        if (h.factions[a].allied[b]) pacts++;
+      }
+    }
+    ss << " | wars " << wars << " pacts " << pacts << " settled ever " << h.settlements.size();
+    script_note(ss.str());
   }
 // {drift:0-3}: a crate, raft, bottle or wreck ahead of the bow, off the view
   if (cmd == "drift" && player) {

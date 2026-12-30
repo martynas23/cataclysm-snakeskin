@@ -220,6 +220,19 @@ std::string Game::turns_text(int turns)
   return num(minutes / 60) + "h " + num(minutes % 60) + "m";
 }
 
+// Snakeskin: what a delivery pays.  You're paid for the voyage: so much a league,
+// and more a league the further it is.  Extra crates, dear goods and bad waters
+// add to that by a share - four crates next door never beat one across the world.
+int voyage_pay(int dist, int crates, int value, int danger)
+{
+  static const float LOAD[] = { 1.0f, 1.0f, 1.25f, 1.45f, 1.6f };
+  float rate = std::min(6.0f, 2.5f + dist / 20.0f);
+  float load = LOAD[std::max(1, std::min(4, crates))];
+  float goods = 0.85f + value / 400.0f;
+  float risk = 1.0f + danger / 250.0f;
+  return 8 + (int)(dist * rate * load * goods * risk);
+}
+
 void Game::generate_board(int s)
 {
   History &h = worldmap->history;
@@ -268,17 +281,17 @@ void Game::generate_board(int s)
     Cargo_kind kind = pick_cargo(h.factions[fac].type);
     Contract c;
     c.cargo = kind.name;
-    c.crates = rng(1, 4);
     c.lost = 0;
     c.value = kind.value;
     c.from = s;
     c.to = t;
     c.faction = fac;
     int dist = rl_dist(here.pos, h.settlements[t].pos);
-// Snakeskin: the pay is for the voyage - a share of the goods' value that
-// grows with the distance (1% a league, up to 15%) plus 1.5 a league a crate
-// (a hop next door used to pay nearly what a long haul did)
-    c.pay = c.crates * (c.value * std::min(dist, 15) / 100 + dist * 3 / 2) + 10;
+// Snakeskin: a hop next door is a crate or three; a big load is for a long haul
+    c.crates = dist < 10 ? rng(1, 3) : dist < 25 ? rng(1, 4) : rng(2, 4);
+    if (boat.exists) c.crates = std::min(c.crates, std::max(1, boat.hold_max));
+    c.pay = voyage_pay(dist, c.crates, c.value, worldmap->get_danger(h.settlements[t].pos.x,
+                                                                     h.settlements[t].pos.y));
     if (h.factions[fac].type == FACTION_TRADERS) c.pay = c.pay * 5 / 4;  // they pay well
     c.deadline = 0;       // set when accepted
     c.overdue = false;
@@ -317,7 +330,7 @@ void Game::port_menu(int s)
     put(w, 1, 0, fac.color, set.name + (lair ? ", a bandit lair" : " harbor"));
     int dead = island_zombies(set.island);    // Snakeskin: the dead really there
     put(w, 1, 1, c_ltgray, "Held by " + fac.name + " (" +
-        faction_type_name(fac.type) + "), on " +
+        faction_type_name(fac.type) + "), " + num(set.population) + " people, on " +
         h.islands[set.island].name + " - " +
         (dead == 0 ? "quiet." : dead < 40 ? "troubled by the dead." :
          "half overrun."));
@@ -1026,6 +1039,42 @@ void Game::check_contracts()
   }
 }
 
+// Snakeskin: crossing into a people's waters.  Each marks them its own way; you
+// hear of it once, not every time you tack across the line.
+void Game::enter_waters(Point wt)
+{
+  History &h = worldmap->history;
+  int f = h.waters_of(wt);
+  if (f == waters_now) return;
+  bool known_before = waters_now != -2;     // -2: just loaded or begun
+  waters_now = f;
+  if (f < 0) return;
+  bool met = factions_met.count(f) > 0;
+  factions_met.insert(f);
+  int turn = time.get_turn();
+  if (!known_before) {
+    waters_told = f;
+    waters_told_turn = turn;
+    return;
+  }
+  if (met && f == waters_told && turn - waters_told_turn < DAYS(1)) return;
+  waters_told = f;
+  waters_told_turn = turn;
+  Hist_faction &fac = h.factions[f];
+  const char* mark = "A painted buoy slides by";
+  switch (fac.type) {
+    case FACTION_MILITARY: mark = "A grey buoy slides by, stencilled with a fleet number"; break;
+    case FACTION_FAITH:    mark = "A bell buoy tolls on the swell, a cross painted on its side"; break;
+    case FACTION_TRADERS:  mark = "A line of bright channel buoys bobs past"; break;
+    case FACTION_MEDICS:   mark = "A white buoy with a red cross slides by"; break;
+    case FACTION_SETTLERS: mark = "Crab-pot floats dot the swell, all painted alike"; break;
+    default: break;
+  }
+  bool foe = attacks_on_sight(f);
+  add_msg("%s%s: the waters of %s.%s", foe ? "<c=ltred>" : "", mark, fac.name.c_str(),
+          foe ? "<c=/>" : "");
+}
+
 // Snakeskin goals that count as you go: a new harbor, a league sailed, a
 // ruin searched.  Called every turn from check_contracts().
 void Game::track_goals()
@@ -1064,6 +1113,8 @@ void Game::track_goals()
       if (at_helm) player->practice_skill(SKILL_DRIVING, 2);   // seamanship
     }
   }
+  if (aboard && wt != last_goal_tile) enter_waters(wt);
+  notes_tick();
   last_goal_tile = aboard ? wt : Point(-1, -1);
   if (!aboard) {
     for (int s = 0; s < h.settlements.size(); s++) {
@@ -1099,6 +1150,7 @@ void Game::ensure_chart()
   }
   worldmap->chart_known = &chart;
   worldmap->chart_harbors = &known_harbors;
+  worldmap->chart_factions = &factions_met;
 }
 
 // whole_islands: you've been told of it or bought it (charts, harbor talk,

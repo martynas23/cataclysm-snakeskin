@@ -123,6 +123,32 @@ int Boat::speed_rating()
 
 // ---------------------------------------------------------------------------
 
+// Snakeskin: what a harbor's yard can manage goes by how many hands it has.
+// 0: a slip and a shed - skiffs and small jobs.  1: trawlers, engines, a machine
+// gun.  2: the few big yards: cutters, coasters, deck cannon.  A lair only deals
+// in guns: 2 has cannon.  The navy's harbors do more with fewer people, and the
+// biggest town afloat always has a big yard.
+int Game::yard_level(int s)
+{
+  History &h = worldmap->history;
+  if (s < 0 || s >= h.settlements.size()) return 0;
+  Faction_type ft = h.factions[h.settlements[s].faction].type;
+  int pop = h.settlements[s].population;
+  if (ft == FACTION_BANDITS) return pop >= 55 ? 2 : 1;
+  int most = 0;
+  for (int i = 0; i < h.settlements.size(); i++) {
+    if (h.settlements[i].state != SETTLEMENT_ALIVE ||
+        h.factions[h.settlements[i].faction].type == FACTION_BANDITS) continue;
+    most = std::max(most, h.settlements[i].population);
+  }
+  if (pop >= most) return 2;
+  if (ft == FACTION_MILITARY) pop = pop * 5 / 4;
+  return pop >= 400 ? 2 : pop >= 140 ? 1 : 0;
+}
+
+static const int BOAT_YARD[] = { 0, 2, 1, 2 };           // skiff, cutter, trawler, coaster
+static const char* TOO_BIG = "\"Not here. You'd want a bigger harbor for that.\"";
+
 // No boat at all: the yard will sell you one outright
 void Game::buy_boat_menu(int s, int price_pct)
 {
@@ -131,6 +157,7 @@ void Game::buy_boat_menu(int s, int price_pct)
   History &h = worldmap->history;
   std::string note;
   nc_color note_col = c_yellow;
+  const int level = yard_level(s);
   while (true) {
     w.clear();
     put(w, 1, 0, c_ltblue, "SHIPYARD - " + h.settlements[s].name);
@@ -143,10 +170,11 @@ void Game::buy_boat_menu(int s, int price_pct)
     for (int k = 0; k < NUM_BOAT_CLASSES; k++) {
       const Boat_class &nc = BOAT_CLASSES[k];
       int price = boat_price(k) * price_pct / 100;
-      put(w, 3, y, c_ltgray, num(k + 1) + ") " + (k == 0 ? "used " : "") + nc.name +
+      bool here = level >= BOAT_YARD[k];
+      put(w, 3, y, here ? c_ltgray : c_dkgray, num(k + 1) + ") " + (k == 0 ? "used " : "") + nc.name +
           ": hull " + num(nc.hull) + ", hold " + num(nc.hold) + ", " + num(nc.mounts) +
           (nc.mounts == 1 ? " mount" : " mounts") + ", speed " + num(5000 / nc.move_cost));
-      put(w, 60, y, price > cash ? c_dkgray : c_green, "$" + num(price));
+      put(w, 60, y, !here || price > cash ? c_dkgray : c_green, here ? "$" + num(price) : "not here");
       w.putstr_n(70, y++, c_dkgray, c_black, TERM_COLS - 71, "%s", nc.desc);
     }
     if (!note.empty()) put(w, 1, y + 1, note_col, note);
@@ -158,6 +186,10 @@ void Game::buy_boat_menu(int s, int price_pct)
     if (ch < '1' || ch >= '1' + NUM_BOAT_CLASSES) continue;
     int k = ch - '1';
     int price = boat_price(k) * price_pct / 100;
+    if (level < BOAT_YARD[k]) {
+      note = TOO_BIG;
+      continue;
+    }
     if (cash < price) {
       note = "You can't afford a " + std::string(BOAT_CLASSES[k].name) + ".";
       continue;
@@ -194,9 +226,13 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
   std::string note;
   nc_color note_col = c_ltgray;
   History &h = worldmap->history;
+  const int level = yard_level(s);
 
   while (true) {
     const Boat_class &bc = BOAT_CLASSES[boat.cls];
+// What this yard is up to: each level of the work, and the guns
+    const bool can_plate = boat.plating < 1 + level, can_engine = level >= 1 + boat.engine,
+               can_hold = boat.hold_level < 1 + level, can_mg = level >= 1, can_cannon = level >= 2;
     int mult = 100 + 60 * boat_rank(boat.cls);    // bigger boats cost more to work on
     int cost_plate  = 120 * (boat.plating + 1) * mult / 100 * price_pct / 100;
     int cost_engine = 200 * (boat.engine + 1) * mult / 100 * price_pct / 100;
@@ -237,36 +273,37 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
     } else if (!black_market) {
       put(w, 1, y++, c_white, "WORK ON YOUR BOAT");
       if (boat.plating < MAX_PLATING) {
-        put(w, 3, y++, c_ltgray, std::string("a) ") +
+        put(w, 3, y++, can_plate ? c_ltgray : c_dkgray, std::string("a) ") +
             PLATING_NAMES[boat.plating] + " (+" + num(bc.hull / 5) +
-            " hull)  $" + num(cost_plate));
+            " hull)  " + (can_plate ? "$" + num(cost_plate) : "not here"));
       } else {
         put(w, 3, y++, c_dkgray, "a) hull plating: fully armoured");
       }
       if (boat.engine < MAX_ENGINE) {
-        put(w, 3, y++, c_ltgray, std::string("b) ") +
-            ENGINE_NAMES[boat.engine] + " (faster)  $" + num(cost_engine));
+        put(w, 3, y++, can_engine ? c_ltgray : c_dkgray, std::string("b) ") +
+            ENGINE_NAMES[boat.engine] + " (faster)  " +
+            (can_engine ? "$" + num(cost_engine) : "not here"));
       } else {
         put(w, 3, y++, c_dkgray, "b) engine: as fast as she'll go");
       }
       if (boat.hold_level < MAX_HOLD) {
-        put(w, 3, y++, c_ltgray, std::string("c) ") +
+        put(w, 3, y++, can_hold ? c_ltgray : c_dkgray, std::string("c) ") +
             HOLD_NAMES[boat.hold_level] + " (+" + num(bc.hold / 2) +
-            " crates)  $" + num(cost_hold));
+            " crates)  " + (can_hold ? "$" + num(cost_hold) : "not here"));
       } else {
         put(w, 3, y++, c_dkgray, "c) hold: no more room");
       }
     }
     put(w, 1, y++, c_white, "GUNS AND AMMO");
-    put(w, 3, y++, free_mount ? c_ltgray : c_dkgray,
-        "d) mount a machine gun - bursts, tears limbs  $" + num(cost_mg));
-    put(w, 3, y++, free_mount ? c_ltgray : c_dkgray,
-        "e) mount a deck cannon - explosive, breaks walls  $" +
-        num(cost_cannon));
-    put(w, 3, y++, boat.guns_mg ? c_ltgray : c_dkgray,
-        "f) 50 machine gun rounds  $" + num(cost_rounds));
-    put(w, 3, y++, boat.guns_cannon ? c_ltgray : c_dkgray,
-        "g) 5 cannon shells  $" + num(cost_shells));
+    put(w, 3, y++, free_mount && can_mg ? c_ltgray : c_dkgray,
+        "d) mount a machine gun - bursts, tears limbs  " + (can_mg ? "$" + num(cost_mg) : "not here"));
+    put(w, 3, y++, free_mount && can_cannon ? c_ltgray : c_dkgray,
+        "e) mount a deck cannon - explosive, breaks walls  " +
+        (can_cannon ? "$" + num(cost_cannon) : "not here"));
+    put(w, 3, y++, boat.guns_mg && can_mg ? c_ltgray : c_dkgray,
+        "f) 50 machine gun rounds  " + (can_mg ? "$" + num(cost_rounds) : "not here"));
+    put(w, 3, y++, boat.guns_cannon && can_cannon ? c_ltgray : c_dkgray,
+        "g) 5 cannon shells  " + (can_cannon ? "$" + num(cost_shells) : "not here"));
     if (!black_market) {
       put(w, 3, y++, c_ltgray, "h) rename your boat");
       put(w, 3, y++, c_ltgray, "p) fit out the deck: lockers, plating, motors, "
@@ -280,11 +317,12 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
         }
         const Boat_class &nc = BOAT_CLASSES[k];
         int price = boat_price(k) * price_pct / 100;
-        put(w, 3, y, c_ltgray, num(k + 1) + ") " + nc.name + ": hull " +
+        bool here = level >= BOAT_YARD[k];
+        put(w, 3, y, here ? c_ltgray : c_dkgray, num(k + 1) + ") " + nc.name + ": hull " +
             num(nc.hull) + ", hold " + num(nc.hold) + ", " + num(nc.mounts) +
             (nc.mounts == 1 ? " mount" : " mounts") + ", speed " +
             num(5000 / nc.move_cost));
-        put(w, 56, y, price - trade_in > cash ? c_dkgray : c_green,
+        put(w, 56, y, !here || price - trade_in > cash ? c_dkgray : c_green, !here ? "not here" :
             "$" + num(price) + " (net " + (price - trade_in < 0 ? "+$" : "$") +
             num(abs(price - trade_in)) +
             ")");
@@ -307,6 +345,16 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
     }
     int spend = -1;
     std::string what;
+    bool work = !black_market && !raft;
+    if ((work && ((ch == 'a' && boat.plating < MAX_PLATING && !can_plate) ||
+                  (ch == 'b' && boat.engine < MAX_ENGINE && !can_engine) ||
+                  (ch == 'c' && boat.hold_level < MAX_HOLD && !can_hold))) ||
+        ((ch == 'd' || ch == 'f') && !can_mg) || ((ch == 'e' || ch == 'g') && !can_cannon) ||
+        (!black_market && ch >= '1' && ch < '1' + NUM_BOAT_CLASSES && ch - '1' != boat.cls &&
+         level < BOAT_YARD[ch - '1'])) {
+      note = black_market ? "\"Haven't got one. Ask a bigger crew.\"" : TOO_BIG;
+      continue;
+    }
     if (!black_market && !raft && ch == 'a' && boat.plating < MAX_PLATING) {
       if (cash >= cost_plate) {
         what = PLATING_NAMES[boat.plating];
@@ -351,7 +399,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
         else boat.shells += 5;
       }
     } else if (!black_market && ch == 'p') {
-      boat_editor(true, price_pct);
+      boat_editor(true, price_pct, level);
       continue;
     } else if (ch == 'f' && boat.guns_mg) {
       if (cash >= cost_rounds) {

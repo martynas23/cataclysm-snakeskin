@@ -116,6 +116,26 @@ struct Market_state
   std::vector<int> stock, bought, sold;   // per commodity
   Market_state() : day(-1) { }
 };
+// Snakeskin: what you've bought from and sold to an outfitter's shelves since
+// she last restocked (what she'd have otherwise follows from the place and day)
+struct Sea_note                  // a message out of a bottle (notes.cpp); saved
+{
+  int turn, kind, island;        // when; 0 words, 1 a buried chest, 2 at a ruin; history island
+  Point tile, chart;             // world tile it's buried in; where the chart opens
+  int dx, dy, mark;              // the chest from the tree; which marked tree
+  bool placed, spotted, found;
+  Tripoint tree, cache;          // absolute, once placed
+  Point tried;                   // where you were when it last failed to place (not saved)
+  std::string title, text;
+  Sea_note() : turn(0), kind(0), island(-1), dx(0), dy(0), mark(0), placed(false), spotted(false),
+               found(false), tried(-1, -1) { }
+};
+struct Shop_state
+{
+  int period;
+  std::map<std::string, int> delta;
+  Shop_state() : period(-1) { }
+};
 int commodity_index(const std::string &name);   // -1 if not a market good
 int commodity_value(int c);                      // base price of a good
 
@@ -149,7 +169,8 @@ struct Part_def
 };
 enum Work_kind { WORK_NONE = 0, WORK_CRAFT, WORK_BUILD, WORK_INSTALL,
                  WORK_REMOVE, WORK_MEND, WORK_DIG_GRAVE, WORK_REPAIR, WORK_LOCKPICK,
-                 WORK_PRY };
+                 WORK_PRY, WORK_STRIP,       // stripping a derelict: index is her ship id
+                 WORK_DIG_CACHE };           // digging for what a note in a bottle tells of
 struct Work
 {
   int kind, index, cell;
@@ -217,6 +238,7 @@ struct Port_board
 
 bool is_islander(Entity* ent);   // Snakeskin: settlers and guards
 int fruit_season(const std::string &ter);  // plants.cpp: season it bears, or -1
+int marked_tree(const std::string &ter);    // plants.cpp: one a note goes by (0-2), or -1
 bool is_tree_name(const std::string &ter);  // plants.cpp: can be felled for a log
 int boat_beam(int cls);          // boat_shape.cpp: tiles across
 std::vector<Point> boat_offsets(int length, int beam, int hx, int hy);
@@ -256,6 +278,7 @@ struct Ship_info
   bool lugger = false;            // a merchant lugger: comes to hail you (runs from bandits)
   bool hailed = false;            // ...and has, or has been caught
   bool sighted = false;           // you've seen her
+  bool stripped = false;          // stripped bare: she sinks once her hold is empty (saved)
 };
 
 bool ship_swamped(const Ship_info &si);   // ships.cpp: a wreck, half under water
@@ -532,7 +555,10 @@ public:
   void add_own_crate(int commodity);
   bool remove_own_crate(int commodity);
   void market_menu(int settlement);
-  void outfitter_menu(int settlement);
+  void outfitter_menu(int settlement, bool lugger = false);   // a lugger's own small stock
+  int  outfitter_left(int s, const std::string &item, bool lugger = false);  // on the shelves
+  int  yard_level(int s);              // 0 small boats, 1 trawlers and guns, 2 the big yards
+  std::map<int, Shop_state> shops;     // by settlement (+ SHOP_LUGGER for her luggers); saved
   int  item_value(Item &it);
   std::string price_rumour(Point here);
 
@@ -655,7 +681,9 @@ public:
   int fill_bottles(bool fill, int most); // market.cpp: water into the bottles you carry
   bool beyond_world_edge(Tripoint local); // the fog wall round the world
   bool stow_item(Item it);               // into your pack if it fits; no questions
-  void ship_hold_menu(int id, int mode);  // 0 search, 1 she sinks after, 2 you take her
+  void ship_hold_menu(int id, int mode);  // 0 search, 2 you take her
+  void finish_strip_ship(int id);         // the hour's work done: it all lies in her hold
+  bool boat_beside_ship(int id);          // your boat's lockers and hold in reach of her
   bool step_onto_ship(Tripoint target);  // from your boat, a pier or the shore
 // swim.cpp
   int swim_breath;                       // turns of hard swimming left in you
@@ -828,7 +856,7 @@ public:
   int boat_part_count(const std::string &id);
   bool near_boat();
   void finish_part_work(bool install);
-  void boat_editor(bool yard, int price_pct = 100);
+  void boat_editor(bool yard, int price_pct = 100, int level = 2);
   bool use_paint(Item it);             // workshop.cpp
   void boat_part_effects();
   void boat_part_light();
@@ -859,7 +887,7 @@ public:
   bool spawn_sea_monster(std::string name, int min_d, int max_d);
   Tripoint find_sea_spot_offscreen();   // Snakeskin: past the view's edge, out of sight
   bool spawn_sea_monster_offscreen(std::string name);   // things that sail in
-  Tripoint find_drift_spot(int clear);   // off the edge of the view, ahead of the bow
+  Tripoint find_drift_spot(int clear, bool offshore = false);   // off the edge of the view, ahead of the bow
   bool drift_in(int kind);              // Drift_kind: something floating, ahead of you
   void drift_sighted();                 // ...and what you say when it comes into view
   bool send_raiders(int bandit_fac);    // a gang's boat from over the horizon
@@ -954,6 +982,11 @@ public:
 // The chart (world tiles you know) and the harbors you've heard of
   std::vector<char> chart;
   std::set<int> known_harbors;
+// Snakeskin: whose waters you're in (port.cpp)
+  std::set<int> factions_met;          // peoples you've come across (saved)
+  int waters_now;                      // faction whose waters you're in, -1 open sea
+  int waters_told, waters_told_turn;   // last buoy you were told of
+  void enter_waters(Point wt);
   void ensure_chart();
   void prepare_chart();
   bool preview_job(int to, const std::string &what);
@@ -1053,7 +1086,19 @@ public:
   int storm_left, wind_dx, wind_dy;  // storm turns remaining; wind push
   int fog_left;                      // Snakeskin: fog bank turns remaining
   void rescue_castaway();
-  void read_bottle();
+  void read_bottle(int want = -1);
+// notes.cpp: messages in bottles and the chests they tell of
+  std::vector<Sea_note> sea_notes;
+  int  note_landmark(Point at, int not_this);
+  bool make_cache_note(Sea_note &n, bool ruins);
+  bool make_words_note(Sea_note &n);
+  bool place_cache(Sea_note &n);
+  void notes_tick();
+  bool cache_ground(Tripoint t);
+  bool dig_for_cache(Tripoint t);
+  bool cache_dug(Tripoint t);
+  void finish_dig_cache();
+  void notes_screen();
   std::vector<Tripoint> wake;        // recent boat positions (absolute)
   int raider_faction, patrol_faction;
 

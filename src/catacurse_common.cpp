@@ -1147,6 +1147,12 @@ static int script_getch()
         size_t c = t.find(':');
         std::string cmd = t.substr(0, c), arg = t.substr(c + 1);
         script_mkdir();
+        if (cmd == "click") {                // {click:x,y}: the mouse, in pixels
+            mouse_x = atoi(arg.c_str());
+            size_t comma = arg.find(',');
+            mouse_y = comma == std::string::npos ? 0 : atoi(arg.c_str() + comma + 1);
+            return KEY_MOUSE_CLICK;
+        }
         if (cmd == "shot") script_shot(arg);
         else if (cmd == "text") script_text(arg);
         else if (cmd == "note") script_note(arg);

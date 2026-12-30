@@ -242,7 +242,7 @@ void Game::sea_encounter()
   int w_patrol = (patrol_faction == -1) ? 0 : 35;
   int w_flot = 5;                     // Snakeskin: a lone crate is a rare find
 // Snakeskin: the quieter things that happen at sea
-  int w_castaway = 8, w_bottle = 7, w_derelict = 8, w_shoal = 8,
+  int w_castaway = 8, w_bottle = 10, w_derelict = 8, w_shoal = 8,
       w_fog = (fog_left > 0 ? 0 : 8), w_beast = 5, w_trader = 7;
   w_storm = (storm_left > 0 ? 0 : 14);
   int roll = rng(1, w_storm + w_dead + w_raid + w_patrol + w_flot + w_castaway +
@@ -258,6 +258,8 @@ void Game::sea_encounter()
     if (drift_in(DRIFT_RAFT)) {
       add_msg("<c=ltcyan>Somewhere %s, someone is shouting for help.<c=/>",
               toward(to_local(drifters.back().pos)).c_str());
+    } else {
+      drift_in(DRIFT_BOTTLE);          // too close to land for anyone to be lost here
     }
     return;
   }
@@ -364,7 +366,8 @@ void Game::sea_encounter()
 // when it comes into sight.
 
 // Open water off the view and roughly ahead, with `clear` tiles free all round
-Tripoint Game::find_drift_spot(int clear)
+// (offshore: no land in the world tiles round it, so nobody could have swum in)
+Tripoint Game::find_drift_spot(int clear, bool offshore)
 {
   const int N = MAP_SIZE * SUBMAP_SIZE;
   int cols, rows;
@@ -387,6 +390,18 @@ Tripoint Game::find_drift_spot(int clear)
              !map->furniture_at(q) && !entities.entity_at(q) && !boat_occupies(q) && !ship_at(q);
       }
     }
+    if (ok && offshore) {
+      Tripoint a = to_absolute(p);
+      int wx = a.x / SUBMAP_SIZE, wy = a.y / SUBMAP_SIZE;
+      int far_off = tries < 300 ? 3 : 2;       // leagues of open sea all round
+      for (int x = -far_off; x <= far_off && ok; x++) {
+        for (int y = -far_off; y <= far_off && ok; y++) {
+          int tx = wx + x, ty = wy + y;
+          if (tx < 0 || ty < 0 || tx >= WORLDMAP_SIZE || ty >= WORLDMAP_SIZE) continue;
+          ok = worldmap->get_altitude(tx, ty) <= 0;
+        }
+      }
+    }
     if (ok) return p;
   }
   return Tripoint(-1, -1, -1);
@@ -396,7 +411,7 @@ bool Game::drift_in(int kind)
 {
   const char* names[] = { "floating crate", "castaway raft", "message bottle", "floating crate" };
   Furniture_type* type = FURNITURE_TYPES.lookup_name(names[kind]);
-  Tripoint p = find_drift_spot(kind == DRIFT_WRECK ? 3 : 0);
+  Tripoint p = find_drift_spot(kind == DRIFT_WRECK ? 3 : 0, kind == DRIFT_RAFT);
   if (p.x == -1 || !type) {
     return false;
   }
@@ -734,33 +749,6 @@ void Game::rescue_castaway()
     change_standing(h.settlements[best].faction, 8, false);
   }
   player->gain_experience(30);
-}
-
-// A message in a bottle: someone's last word, and where they left something
-void Game::read_bottle()
-{
-  History &h = worldmap->history;
-  Point here = player_world_tile();
-  std::vector<int> ruins;
-  for (int s = 0; s < h.settlements.size(); s++) {
-    Hist_settlement &set = h.settlements[s];
-    if (set.state != SETTLEMENT_ALIVE && rl_dist(here, set.pos) <= 60 &&
-        !ruins_searched.count(s)) {
-      ruins.push_back(s);
-    }
-  }
-  if (ruins.empty()) {
-    add_msg("You fish out the bottle. The note inside has bled into a blue "
-            "smear.");
-    return;
-  }
-  Hist_settlement &r = h.settlements[ruins[rng(0, ruins.size() - 1)]];
-  reveal_chart(r.pos, 3, true);
-  add_msg("<c=ltcyan>The note is water-stained but legible: \"We held %s "
-          "as long as we could. The stores are under the floor of the big "
-          "house. Whoever finds this - take them.\"<c=/>", r.name.c_str());
-  add_msg("%s is %d leagues %s.", r.name.c_str(),
-          rl_dist(here, r.pos), direction_to(here, r.pos).c_str());
 }
 
 // Water ripples: vary the sea's glyphs by world position (drifting slowly

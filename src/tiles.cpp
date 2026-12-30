@@ -265,6 +265,41 @@ void draw_pier_tile(int px, int py, int mask)
   }
 }
 
+// Snakeskin: the mark on a tree a note tells of (notes.cpp), over its sprite:
+// split and burnt down one side, a cross cut in the bark, a red rag tied round
+void draw_tree_mark(int px, int py, const std::string &kind)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  const float U = TW_DRAW / 16.0f;                 // drawn on a 16 x 16 grid
+  static const char* STRUCK[16] = {
+    "................", ".......k........", "......kyk.......", "......kyk.......",
+    ".......kyk......", ".......kyk......", "......kyk.......", "......kyk.......",
+    ".......kyk......", ".......kyk......", "......kkyk......", "......kyk.......",
+    ".......kk.......", "................", "................", "................" };
+  static const char* CROSS[16] = {
+    "................", "................", "................", "................",
+    "................", "................", "...kk......kk...", "...kwk....kwk...",
+    "....kwk..kwk....", ".....kwkkwk.....", "......kwwk......", ".....kwkkwk.....",
+    "....kwk..kwk....", "...kwk....kwk...", "...kk......kk...", "................" };
+  static const char* RAG[16] = {
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+    "....kkkkkkkk....", "...krrrrrrrrk...", "...kRRRRrrRRk...", "....kkkrrkkkk...",
+    "......krRk......", ".....krrk.......", ".....kRk........", "......k........." };
+  const char** art = kind == "draw_mark_struck" ? STRUCK : kind == "draw_mark_cross" ? CROSS : RAG;
+  for (int y = 0; y < TH_DRAW; y++) {
+    for (int x = 0; x < TW_DRAW; x++) {
+      int X = px + x, Y = py + y;
+      if (X < 0 || Y < 0 || X >= bw || Y >= bh) continue;
+      char c = art[std::min(15, (int)(y / U))][std::min(15, (int)(x / U))];
+      if (c == '.') continue;
+      buf[Y * bw + X] = c == 'k' ? 0x1C1712 : c == 'y' ? 0xF0C878 : c == 'w' ? 0xEBD3A0 :
+                        c == 'r' ? 0xD23A2E : 0x9C2119;
+    }
+  }
+}
+
 // Snakeskin: a boulder, drawn by hand - the tileset gives boulders and rubble
 // the same heap of stones.  One big lumpy rock lit from the upper left, with
 // speckles, a crack, a dark outline and a shadow on the ground below it.
@@ -938,6 +973,10 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   if (id_in == "draw_grave" || id_in == "draw_fresh_grave") {
     draw_grave_tile(px, py, id_in == "draw_fresh_grave");
+    return;
+  }
+  if (id_in.compare(0, 10, "draw_mark_") == 0) {
+    draw_tree_mark(px, py, id_in);
     return;
   }
   if (id_in == "draw_boulder") {
@@ -2246,7 +2285,7 @@ Season_ground season_ground(Terrain* t)
 {
   if (t->has_flag(TF_WATER)) return SG_WATER;
   const std::string &n = t->name;
-  if (n == "pine tree") return SG_EVERGREEN;
+  if (n == "pine tree" || n == "rag-tied pine") return SG_EVERGREEN;
   if (n == "heather") return SG_HEATHER;
   if (n == "ash") return SG_ASH;
   if (n == "cactus" || n == "dry grass") return SG_SAND;

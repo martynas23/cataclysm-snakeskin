@@ -904,20 +904,32 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
       w = isl.capacity * 10 / (d / 3 + 12);
       w = w * (220 - isl.danger) / 220;
     }
-// Snakeskin: everyone spreads out - an island far from any living settlement
-// is worth more, so the sea fills up all over, not just round home
+// Snakeskin: every people has its own waters.  With a harbor already, they
+// settle close to it, and hardly ever nearer to someone else's; newcomers and
+// nomads look for a stretch of sea nobody holds.  Bandits go anywhere.
+    bool crowded = false;
     if (!bandit) {
-      int nearest = 50;
+      bool nomad = (factions[faction].type == FACTION_NOMADS);
+      int own = 9999, other = 9999;
       for (int s = 0; s < settlements.size(); s++) {
-        if (settlements[s].state == SETTLEMENT_ALIVE) {
-          nearest = std::min(nearest, rl_dist(isl.center,
-                                              islands[settlements[s].island].center));
-        }
+        if (settlements[s].state != SETTLEMENT_ALIVE ||
+            factions[settlements[s].faction].type == FACTION_BANDITS) continue;
+        int sd = rl_dist(isl.center, islands[settlements[s].island].center);
+        int &near_s = (settlements[s].faction == faction) ? own : other;
+        near_s = std::min(near_s, sd);
       }
-      w = w * (nearest + 4) / 16;
+      if (!nomad && own < 9999) {
+        if (other <= own || other < 12) continue;      // someone else's waters
+        w = w * 32 / (own + 8);
+      } else {
+        int open = std::min(other, 60);
+        w = w * (open + 4) / 16;
+        crowded = other < 24;
+      }
+      if (crowded) w = std::max(1, w / 20);
     }
     if (share) {
-      w = w * 2 / 5;              // empty islands first
+      w = std::max(1, w * 2 / 5);              // empty islands first
     }
     if (w <= 0) {
       continue;
@@ -937,6 +949,31 @@ int History::pick_island(int faction, Point from, int range, bool reclaim)
     }
   }
   return options.back();
+}
+
+// Snakeskin: how far a harbor's word carries, in leagues
+int History::reach_of(int s)
+{
+  return 14 + std::min(12, settlements[s].population / 50);
+}
+
+// Whose waters these are: the people whose harbor holds the most sway here, or
+// -1 for the open sea.  Bandits and nomads hold no waters.
+int History::waters_of(Point p)
+{
+  int best = -1, best_v = 100;             // percent of a harbor's reach
+  for (int s = 0; s < settlements.size(); s++) {
+    Hist_settlement &set = settlements[s];
+    if (set.state != SETTLEMENT_ALIVE || factions[set.faction].type == FACTION_BANDITS ||
+        factions[set.faction].type == FACTION_NOMADS) continue;
+    int dx = set.pos.x - p.x, dy = set.pos.y - p.y, r = reach_of(s);
+    int v = (dx * dx + dy * dy) * 100 / (r * r);
+    if (v < best_v) {
+      best_v = v;
+      best = set.faction;
+    }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------
@@ -1428,7 +1465,7 @@ void History::faction_affairs()
         if (settlements[own[k]].state != SETTLEMENT_ALIVE || !one_in(9) ||
             kept(own[k])) continue;
         Point at = islands[settlements[own[k]].island].center;
-        int island = pick_island(f, at, 80, true);
+        int island = pick_island(f, at, 50, true);   // they keep to their own stretch of sea
         if (island == -1) continue;
         int pop = settlements[own[k]].population;
         std::string from = settlements[own[k]].name;
@@ -1446,12 +1483,12 @@ void History::faction_affairs()
       Hist_settlement &set = settlements[own[k]];
       int cap = islands[set.island].capacity;
       bool bandit = (type == FACTION_BANDITS);
-      int need = bandit ? 100 : 200;
+      int need = bandit ? 100 : 150;
       if (set.population >= need &&
           (bandit || set.population * 10 >= cap * 4 ||
-           set.population >= 600) && one_in(bandit ? 3 : 5)) {
+           set.population >= 400) && one_in(bandit ? 3 : 4)) {
         int island = pick_island(f, islands[set.island].center,
-                                 bandit ? 70 : 40, true);
+                                 bandit ? 70 : 30, true);
         if (island == -1) {
           continue;
         }
@@ -1512,7 +1549,7 @@ void History::faction_affairs()
 
 // Schisms
     own = faction_settlements(f);
-    if (own.size() >= 3 && type != FACTION_BANDITS && rng(1, 100) <= 3) {
+    if (own.size() >= 3 && type != FACTION_BANDITS && rng(1, 100) <= 4) {
       int capital = own[0];
       int farthest = -1, far_dist = -1;
       for (int k = 1; k < own.size(); k++) {
@@ -1523,7 +1560,10 @@ void History::faction_affairs()
           farthest = own[k];
         }
       }
-      if (farthest != -1 && settlements[farthest].island != 0 && !kept(farthest)) {
+// Snakeskin: only a far shore breaks away, and it takes what lies nearer to it
+// than to the capital, so both keep waters of their own
+      if (farthest != -1 && far_dist >= 24 && settlements[farthest].island != 0 &&
+          !kept(farthest)) {
         Faction_type nt = type;
         if (one_in(4)) {
           nt = random_civil_type();
@@ -1534,8 +1574,8 @@ void History::faction_affairs()
         touched.insert(farthest);
         for (int k = 1; k < own.size(); k++) {
           if (own[k] != farthest && settlements[own[k]].island != 0 && !kept(own[k]) &&
-              island_distance(settlements[own[k]].island,
-                              settlements[farthest].island) <= 12) {
+              island_distance(settlements[own[k]].island, settlements[farthest].island) <
+              island_distance(settlements[own[k]].island, settlements[capital].island)) {
             settlements[own[k]].faction = nf;
             touched.insert(own[k]);
           }
@@ -1856,6 +1896,37 @@ void History::finish()
       int ns = found_settlement(f, island, rng(35, 70), -1);
       log(factions[f].name + " open a new lair at " + settlements[ns].name +
           " on " + island_ref(island) + ".");
+    }
+  }
+// Snakeskin: and never so few harbors that there's nobody to trade with: the
+// peoples left settle more of their own waters, or late boats find empty sea
+  int civil = std::max(3, std::min((int)(13 * area), worth / 5));
+  for (int tries = 0; tries < civil * 3; tries++) {
+    std::vector<int> towns;
+    for (int s = 0; s < settlements.size(); s++) {
+      if (settlements[s].state == SETTLEMENT_ALIVE &&
+          factions[settlements[s].faction].type != FACTION_BANDITS) towns.push_back(s);
+    }
+    if ((int)towns.size() >= civil) break;
+    int from = (towns.empty() || one_in(3)) ? -1 : towns[rng(0, towns.size() - 1)];
+    if (from >= 0) {
+      int f = settlements[from].faction;
+      int island = pick_island(f, islands[settlements[from].island].center, 30, true);
+      if (island == -1) continue;
+      int ns = found_settlement(f, island, rng(50, 130), -1);
+      log("Families from " + settlements[from].name + " found " + settlements[ns].name +
+          " on " + island_ref(island) + ".");
+    } else {
+      int f = new_faction(random_civil_type(), -1, place_name());
+      int island = pick_island(f, Point(WORLDMAP_SIZE / 2, WORLDMAP_SIZE / 2), 0, true);
+      if (island == -1) {
+        factions[f].ended = fall_year + year;
+        continue;
+      }
+      int ns = found_settlement(f, island, rng(80, 180), factions[f].leader);
+      log(figures[factions[f].leader].full_name() + " leads a late flotilla to " +
+          island_ref(island) + ", founding " + settlements[ns].name + " as " +
+          factions[f].name + ".");
     }
   }
   rebuild_markers();

@@ -39,6 +39,18 @@ int PANEL_X = 50, PANEL_W = 30;
 // PIX_SIZE pixels, its top-left corner at (PIX_OX, PIX_OY).  Otherwise the old
 // character overview.
 bool PIX_ON = false;
+// Snakeskin: the political map in play keeps to your chart (legends_browser)
+bool POL_FOG = false;
+std::vector<int> POL_WATERS;           // whose waters each tile is, while that page is up
+
+bool fog_tile(Worldmap* world, int x, int y) { return POL_FOG && !world->charted(x, y); }
+bool fog_place(Worldmap* world, int s)
+{
+  if (!POL_FOG) return false;
+  Hist_settlement &st = world->history.settlements[s];
+  if (st.state == SETTLEMENT_ALIVE) return world->chart_harbors && !world->chart_harbors->count(s);
+  return !world->seen(st.pos.x, st.pos.y);
+}
 int PIX_SIZE = 255, PIX_OX = 0, PIX_OY = 0;
 int PICK_RING = -1;    // settlement the start picker has under its cursor
 bool GEN_KEEP = false; // worldgen for Manage worlds: Enter keeps the world
@@ -574,6 +586,14 @@ void chronicle_page(History &h)
 void political_page(Worldmap* world)
 {
   History &h = world->history;
+  POL_WATERS.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, -1);
+  for (int x = 0; x < WORLDMAP_SIZE; x++) {
+    for (int y = 0; y < WORLDMAP_SIZE; y++) {
+      if (world->get_altitude(x, y) > 0 || fog_tile(world, x, y)) continue;
+      int f = h.waters_of(Point(x, y));
+      if (!POL_FOG || world->faction_known(f)) POL_WATERS[x * WORLDMAP_SIZE + y] = f;
+    }
+  }
   fit_screen();
   Window w(0, 0, SCREEN_X, SCREEN_Y);
   long ch = VIEW_MOVED;
@@ -584,7 +604,7 @@ void political_page(Worldmap* world)
   int y = 2;
   std::vector<std::pair<int, unsigned int> > swatch;   // row, map colour
   for (int f = 0; f < h.factions.size() && y < SCREEN_Y - 8; f++) {
-    if (h.factions[f].ended != -1) {
+    if (h.factions[f].ended != -1 || (POL_FOG && !world->faction_known(f))) {
       continue;
     }
     w.putch(PANEL_X + 1, y, h.factions[f].color, c_black, '#');
@@ -626,6 +646,7 @@ void political_page(Worldmap* world)
   }
   ch = view_input(world, PANEL_X + 1, SCREEN_Y - 3, PANEL_W - 2);
   }
+  POL_WATERS.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -933,7 +954,7 @@ void draw_view_names(Worldmap* world, int R)
     for (int k = 0; k < h.settlements.size(); k++) {
       Hist_settlement &st = h.settlements[k];
       bool alive = st.state == SETTLEMENT_ALIVE;
-      if (alive != (pass == 0) || (!alive && VIEW.zoom < 4)) continue;
+      if (alive != (pass == 0) || (!alive && VIEW.zoom < 4) || fog_place(world, k)) continue;
       Name n = { st.name, VIEW.pixel_x(st.pos.x), VIEW.pixel_y(st.pos.y) - R - fh - 1,
                  alive ? 0xFFFFFFu : 0xA0A0A0u };
       if (VIEW.on_map(n.x, n.y + R + fh + 1)) names.push_back(n);
@@ -942,7 +963,8 @@ void draw_view_names(Worldmap* world, int R)
   if (VIEW.zoom >= 4) {
     for (int k = 0; k < h.islands.size(); k++) {
       Hist_island &isl = h.islands[k];
-      if (isl.name.empty() || isl.size < 6 || isl.id == world->get_mainland_id()) continue;
+      if (isl.name.empty() || isl.size < 6 || isl.id == world->get_mainland_id() ||
+          fog_tile(world, isl.center.x, isl.center.y)) continue;
       Name n = { isl.name, VIEW.pixel_x(isl.center.x), VIEW.pixel_y(isl.center.y) - fh / 2, 0xF0E0A0u };
       if (VIEW.on_map(n.x, n.y)) names.push_back(n);
     }
@@ -987,7 +1009,8 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
         case ISLAND_WILD:     break;
         default: {
           Hist_island* hi = h.get_island(id);
-          if (hi && hi->settlement >= 0 && hi->settlement < h.settlements.size()) {
+          if (hi && hi->settlement >= 0 && hi->settlement < h.settlements.size() &&
+              (hi->second != -1 || !fog_place(world, hi->settlement))) {
             int f = h.settlements[hi->settlement].faction;
             if (f >= 0 && f < h.factions.size()) {
               unsigned int q = h.factions[f].rgb;
@@ -1006,7 +1029,8 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
   for (int x = vx0; x <= vx1; x++) {
     for (int y = vy0; y <= vy1; y++) {
       int alt = world->get_altitude(x, y);
-      unsigned int base = world_pixel(world, x, y, final);
+      if (fog_tile(world, x, y)) continue;                    // off your chart: black
+      unsigned int base = POL_FOG ? chart_pixel(world, x, y) : world_pixel(world, x, y, final);
       int r = (base >> 16) & 255, g = (base >> 8) & 255, b = base & 255;
       if (alt > 0) {
 // History's mark on it
@@ -1019,6 +1043,10 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
           if (hi && hi->second != -1) {
             int s = h.settlement_near(id, Point(x, y));
             int f = (s >= 0) ? h.settlements[s].faction : -1;
+            if (s >= 0 && fog_place(world, s)) {
+              tile_col[x * W + y] = base;
+              continue;
+            }
             if (f >= 0 && f < h.factions.size()) {
               unsigned int q = h.factions[f].rgb;
               c = pix_rgb((q >> 16) & 255, (q >> 8) & 255, q & 255);
@@ -1035,6 +1063,21 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
             b = (b * (255 - a) + (c & 255) * a) / 255;
           }
         }
+      } else if (political && !POL_WATERS.empty() && POL_WATERS[x * W + y] >= 0) {
+// Whose waters: a thin wash of their colour, and a line where they end
+        int f = POL_WATERS[x * W + y];
+        bool edge = false;
+        const int nx[] = { 1, -1, 0, 0 }, ny[] = { 0, 0, 1, -1 };
+        for (int k = 0; k < 4 && !edge; k++) {
+          int ax = x + nx[k], ay = y + ny[k];
+          edge = ax >= 0 && ay >= 0 && ax < W && ay < W && world->get_altitude(ax, ay) <= 0 &&
+                 !fog_tile(world, ax, ay) && POL_WATERS[ax * W + ay] != f;
+        }
+        unsigned int q = h.factions[f].rgb;
+        int a = edge ? 130 : 42;
+        r = (r * (255 - a) + ((q >> 16) & 255) * a) / 255;
+        g = (g * (255 - a) + ((q >> 8) & 255) * a) / 255;
+        b = (b * (255 - a) + (q & 255) * a) / 255;
       }
       tile_col[x * W + y] = pix_rgb(r, g, b);
     }
@@ -1057,7 +1100,7 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
     for (int k = 0; k < h.settlements.size(); k++) {
       Hist_settlement &st = h.settlements[k];
       bool alive = (st.state == SETTLEMENT_ALIVE);
-      if (alive != (pass == 1)) continue;
+      if (alive != (pass == 1) || fog_place(world, k)) continue;
       int cx = VIEW.pixel_x(st.pos.x), cy = VIEW.pixel_y(st.pos.y);
       unsigned int fill = pix_rgb(90, 90, 90);
       if (alive && st.faction >= 0 && st.faction < h.factions.size()) {
@@ -1078,7 +1121,7 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
   }
 // Where you start: a white ring round the starting settlement
   int ring_s = (PICK_RING >= 0) ? PICK_RING : world->start_settlement;
-  if (final && ring_s >= 0 && ring_s < h.settlements.size()) {
+  if (final && ring_s >= 0 && ring_s < h.settlements.size() && !fog_place(world, ring_s)) {
     for (int k = ring_s; k == ring_s; k++) {
       Hist_settlement &st = h.settlements[k];
       if (st.state != SETTLEMENT_ALIVE && PICK_RING < 0) continue;   // castaways: picker only
@@ -1101,8 +1144,10 @@ std::string view_place(Worldmap* world, int px, int py)
   if (!VIEW.on_map(px, py)) return "";
   int x = VIEW.tile_x(px), y = VIEW.tile_y(py);
   History &h = world->history;
+  if (fog_tile(world, x, y)) return "Uncharted";
   int best = -1, best_d = (VIEW.zoom >= 4 ? 2 : 4);
   for (int s = 0; s < h.settlements.size(); s++) {
+    if (fog_place(world, s)) continue;
     int d = rl_dist(h.settlements[s].pos, Point(x, y));
     if (d < best_d || (d == best_d && best >= 0 && h.settlements[s].state == SETTLEMENT_ALIVE)) {
       best = s;
@@ -1121,6 +1166,9 @@ std::string view_place(Worldmap* world, int px, int py)
     World_terrain* t = world->get_tile(x, y)->terrain;
     std::string s = isl && !isl->name.empty() ? isl->name : "A nameless islet";
     return t ? s + ", " + t->get_name() : s;
+  }
+  if (!POL_WATERS.empty() && POL_WATERS[x * WORLDMAP_SIZE + y] >= 0) {
+    return "The waters of " + h.factions[POL_WATERS[x * WORLDMAP_SIZE + y]].name;
   }
   int r = world->roughness(x, y);
   return r >= 2 ? "The storm belt" : r == 1 ? "Heavy seas" : "Calm water";
@@ -1168,6 +1216,7 @@ void draw_world_overview(Window &w, Worldmap* world, int ox, int oy,
 // Settlement markers per cell: living beats ruined
   std::vector<int> mark(cols * rows, -1);
   for (int s = 0; s < h.settlements.size(); s++) {
+    if (fog_place(world, s)) continue;
     int cx = h.settlements[s].pos.x * cols / W,
         cy = h.settlements[s].pos.y * rows / W;
     if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) {
@@ -1187,6 +1236,7 @@ void draw_world_overview(Window &w, Worldmap* world, int ox, int oy,
       World_terrain* ter[8];
       int ter_count[8], nter = 0;
       int isl[4], isl_count[4], nisl = 0;
+      if (fog_tile(world, (x0 + x1) / 2, (y0 + y1) / 2)) continue;
       for (int x = x0; x < x1; x++) {
         for (int y = y0; y < y1; y++) {
           total++;
@@ -1260,6 +1310,7 @@ void draw_world_overview(Window &w, Worldmap* world, int ox, int oy,
             case ISLAND_WILD:     g.fg = c_ltgray; break;
             default: {
               Hist_island* hi = h.get_island(id);
+              if (fog_place(world, hi->settlement)) break;
               g.fg = h.factions[h.settlements[hi->settlement].faction].color;
               g.symbol = '#';
             }
@@ -1918,7 +1969,7 @@ bool start_picker(Worldmap* world, bool settled)
   }
 }
 
-void legends_browser(Worldmap* world)
+void legends_browser(Worldmap* world, bool in_play)
 {
   History &h = world->history;
   if (h.events.empty()) {
@@ -2045,7 +2096,9 @@ void legends_browser(Worldmap* world)
         }
       } break;
       case 5:
+        POL_FOG = in_play;
         political_page(world);
+        POL_FOG = false;
         break;
     }
   }

@@ -1392,7 +1392,9 @@ Tile_look classify(Tile* t)
   if (L.water) return L;
   if (is_tree_name(n) || n == "cactus") {
     L.kind = T_TREE;
-    L.tree = n == "small tree" ? 1 : n == "dead tree" ? 2 : n == "cactus" ? 3 : 0;
+    int mark = marked_tree(n);                  // notes.cpp: struck, a cross, a rag
+    if (mark >= 0) L.rgb = 0x639922;
+    L.tree = mark >= 0 ? 4 + mark : n == "small tree" ? 1 : n == "dead tree" ? 2 : n == "cactus" ? 3 : 0;
     return L;
   }
   if (n == "tall grass" || n == "underbrush" || n == "hedge" || n == "blueberry bush") {
@@ -1968,7 +1970,8 @@ Photo Game::render_photo(float yaw, int pitch)
           Sprite s;
           s.x = mx + 0.5f; s.y = my + 0.5f; s.kind = 1; s.tree = tl.tree;
           s.leaf = (t && t->terrain) ? nc_rgb(t->terrain->sym.fg) : 0x97C459;
-          if (s.leaf == 0x639922) s.leaf = 0x97C459;
+          if (s.leaf == 0x639922 || s.tree == 5) s.leaf = 0x97C459;
+          if (s.tree == 6) s.leaf = 0x5E9440;       // a pine, whatever colour its glyph
           s.id = mx * 7919 + my;
           s.prop = PR_NONE;
           sprites.push_back(s);
@@ -2317,7 +2320,7 @@ Photo Game::render_photo(float yaw, int pitch)
       float th = s.tree == 1 ? 1.1f : s.tree == 3 ? 0.9f : 2.0f;
       float hr = KP * th / ty;
       unsigned int leaf = (w_snow || winter) ? 0xF1EFE8 : s.leaf;
-      if (s.tree == 2 || s.tree == 3) {          // dead tree, cactus: a trunk and arms
+      if (s.tree == 2 || s.tree == 3 || s.tree == 4) {   // dead tree, cactus: a trunk and arms
         unsigned int col = s.tree == 3 ? 0x639922 : 0x854F0B;
         int top = (int)floor(botY - hr), half = std::max(1, (int)(0.25f * th * cpu));
         for (int r = std::max(0, top); r < std::min(PH, (int)ceil(botY)); r++) {
@@ -2327,6 +2330,12 @@ Photo Game::render_photo(float yaw, int pitch)
             bool trunk = fabs(u) < 0.05f;
             bool arm = seg(fabs(u), v, 0.0f, 0.45f, 0.18f, 0.25f, 0.03f) ||
                        (s.tree == 3 && fabs(fabs(u) - 0.18f) < 0.04f && v > 0.15f && v < 0.3f);
+            if (s.tree == 4 && (trunk || arm)) {             // split by lightning: raw wood, char
+              float split = 0.03f * sin(v * 22.0f);
+              bool raw = fabs(u - split) < 0.022f && v > 0.04f && v < 0.85f;
+              set(r, c, raw ? GL_FULL : hr > 8 ? '#' : '|', raw ? 0xF0C878 : 0x5F5E5A);
+              continue;
+            }
             if (trunk || arm) set(r, c, hr > 8 ? (s.tree == 3 ? GL_FULL : '|') : '|', col);
           }
         }
@@ -2339,9 +2348,15 @@ Photo Game::render_photo(float yaw, int pitch)
             float u = (c + 0.5f - scx) / cpu / th, v = (r + 0.5f - (botY - hr)) / hr;
             float bump = 0.04f * sin(atan2(v - 0.33f, u) * 7 + s.id);
             float rv = h01(r, c, s.id % 97);
-            if (el(u, v, 0, 0.33f, 0.3f + bump, 0.33f + bump)) {
+            if (s.tree == 5 && v > 0.69f && v < 0.87f && fabs(u) < 0.075f &&     // the cross
+                fabs(fabs(u) - fabs(v - 0.78f) * 0.85f) < 0.026f) {
+              set(r, c, GL_FULL, 0xEBD3A0);
+            } else if (s.tree == 6 && ((v > 0.70f && v < 0.77f && fabs(u) < 0.12f) ||   // the rag
+                                       (v >= 0.77f && v < 0.90f && fabs(u - 0.05f) < 0.028f))) {
+              set(r, c, GL_FULL, v < 0.77f ? 0xE24B4A : 0xA32D2D);
+            } else if (el(u, v, 0, 0.33f, 0.3f + bump, 0.33f + bump)) {
               set(r, c, rv < 0.3f ? '@' : rv < 0.6f ? '%' : '*', rv < 0.5f ? leaf : mixc(leaf, BG, 0.35f));
-            } else if (fabs(u) < 0.035f && v > 0.55f) {
+            } else if (fabs(u) < (s.tree >= 5 ? 0.10f : 0.035f) && v > 0.55f) {
               set(r, c, rv < 0.5f ? GL_FULL : '|', 0xBA7517);
             }
           }

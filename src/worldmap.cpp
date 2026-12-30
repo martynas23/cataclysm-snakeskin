@@ -103,6 +103,7 @@ Worldmap::Worldmap() :
   chart_known = NULL;
   chart_turn = -1;
   chart_harbors = NULL;
+  chart_factions = NULL;
   chart_accepted = false;
   reset_layers();
 
@@ -546,6 +547,15 @@ Point Worldmap::get_point(int posx, int posy)
         w_panel.putstr_n(px, row++, c_ltgreen, c_black, pw, "friendly (%d)", st);
       } else {
         w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "neutral (%d)", st);
+      }
+    }
+// Snakeskin: whose waters these are, once you've met them
+    if (id != -2 && get_altitude(posx, posy) <= 0) {
+      int wf = history.waters_of(Point(posx, posy));
+      if (wf >= 0 && faction_known(wf)) {
+        w_panel.putstr_n(px, row++, history.factions[wf].color, c_black, pw, "waters of");
+        w_panel.putstr_n(px, row++, history.factions[wf].color, c_black, pw, "%s",
+                         history.factions[wf].name.c_str());
       }
     }
     int lm = seen(posx, posy) ? landmark_at(posx, posy) : -1;
@@ -1448,6 +1458,18 @@ bool Worldmap::charted(int x, int y)
     return false;
   }
   return (*chart_known)[x * WORLDMAP_SIZE + y] != CHART_NONE;
+}
+
+bool Worldmap::faction_known(int f)
+{
+  if (f < 0 || !chart_harbors) return true;
+  if (chart_factions && chart_factions->count(f)) return true;
+  for (std::set<int>::iterator it = chart_harbors->begin(); it != chart_harbors->end(); it++) {
+    if (*it >= 0 && *it < history.settlements.size() &&
+        history.settlements[*it].state == SETTLEMENT_ALIVE &&
+        history.settlements[*it].faction == f) return true;
+  }
+  return false;
 }
 
 // Land with the sea on one side of it

@@ -1258,6 +1258,7 @@ void Game::finish_work()
       built_by_you.insert(Point(a.x, a.y));
     }
     add_msg("<c=ltgreen>Done: %s.<c=/>", work.what.c_str());
+    if (j.category == "digging" || j.needs == "pit_site" || j.needs == "soil") cache_dug(work.target);
     job_practice(player, j, job_xp(j, 4 + j.minutes / 5));
   } else if (work.kind == WORK_INSTALL) {
     finish_part_work(true);
@@ -1269,6 +1270,10 @@ void Game::finish_work()
     finish_pick_lock();
   } else if (work.kind == WORK_PRY) {
     finish_pry_crate();
+  } else if (work.kind == WORK_STRIP) {
+    finish_strip_ship(work.index);
+  } else if (work.kind == WORK_DIG_CACHE) {
+    finish_dig_cache();
   } else if (work.kind == WORK_DIG_GRAVE) {
     finish_dig_grave();
   } else if (work.kind == WORK_REMOVE) {
@@ -1551,8 +1556,19 @@ void Game::finish_part_work(bool install)
   }
 }
 
+// What a yard of this level (Game::yard_level) sells and fits.  They'll fit a
+// plate or a motor you bring them anywhere, but guns take the gear for it.
+static bool yard_fits(const Part_def &pd, int level, bool own)
+{
+  std::string id = pd.id;
+  if (id == "cannon") return level >= 2;
+  if (id == "mg") return level >= 1;
+  if (id == "motor" || id == "plate") return own || level >= 1;
+  return true;
+}
+
 // The deck, drawn as a grid: stern on the left, bow on the right
-void Game::boat_editor(bool yard, int price_pct)
+void Game::boat_editor(bool yard, int price_pct, int level)
 {
   extern int TERM_COLS, TERM_ROWS;
   if (!boat.exists) {
@@ -1643,14 +1659,17 @@ void Game::boat_editor(bool yard, int price_pct)
       const Part_def &pd = PART_DEFS[i];
       std::string line = std::string(1, PART_KEYS[offer.size() - 1]) + ") " +
                          pd.name + " - " + pd.effect;
-      if (yard) {
+      bool here = !yard || yard_fits(pd, level, have > 0);
+      if (!here) {
+        line += "  not here";
+      } else if (yard) {
         line += "  $" + num(pd.price * price_pct / 100) +
                 (have ? "  (or yours: " + num(have) + ")" : "");
       } else {
         line += "  (" + num(pd.minutes) + " min" +
                 (pd.mechanics ? ", mechanics " + num(pd.mechanics) : "") + ")";
       }
-      w.putstr_n(3, py++, c_ltgray, c_black, TERM_COLS - 4, "%s", line.c_str());
+      w.putstr_n(3, py++, here ? c_ltgray : c_dkgray, c_black, TERM_COLS - 4, "%s", line.c_str());
     }
     if (offer.empty()) {
       w.putstr_n(3, py++, c_dkgray, c_black, TERM_COLS - 4, "%s",
@@ -1739,6 +1758,10 @@ void Game::boat_editor(bool yard, int price_pct)
         continue;
       }
       bool own = have_amount(pd.item) > 0;
+      if (yard && !yard_fits(pd, level, own)) {
+        note = "\"Not here. You'd want a bigger harbor for that.\"";
+        continue;
+      }
       if (yard) {
         int price = own ? 20 * price_pct / 100 : pd.price * price_pct / 100;
         if (cash < price) {

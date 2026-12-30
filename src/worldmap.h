@@ -131,6 +131,8 @@ public:
 // tiles draw blank; known harbors show even in uncharted water.
   std::vector<char>* chart_known;
   std::set<int>* chart_harbors;
+  std::set<int>* chart_factions;       // the peoples you've come across
+  bool faction_known(int f);           // one of them, or you know a harbor of theirs
   bool charted(int x, int y);          // seen, or known by its outline
   bool is_shore(int x, int y);
   bool seen(int x, int y);             // seen with your own eyes (CHART_SEEN)

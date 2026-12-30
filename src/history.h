@@ -142,6 +142,8 @@ public:
 // Snakeskin: big islands can hold two settlements
   int  settlement_near(int island_id, Point p);   // nearest living one, or -1
   bool resettled(int s);       // a living settlement now stands on this ruin
+  int  reach_of(int s);        // leagues of sea round a harbor its people hold
+  int  waters_of(Point p);     // the faction whose waters these are, or -1
   void link_islands();         // rebuild `second` from the settlement list
   Hist_island* get_island(int island_id);
 // Snakeskin: how bad the dead are outside a settlement's walls - 0 quiet,

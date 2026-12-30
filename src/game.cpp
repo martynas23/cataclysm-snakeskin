@@ -237,6 +237,11 @@ bool Game::setup_new_game(const std::string &world)
 // Snakeskin: nothing carries over from an earlier game in this session
   chart.clear();
   known_harbors.clear();
+  factions_met.clear();
+  sea_notes.clear();
+  waters_now = -2;
+  waters_told = -1;
+  waters_told_turn = 0;
   tile_memory.clear();
   people_known.clear();
   quests.clear();
@@ -439,6 +444,7 @@ bool Game::setup_new_game(const std::string &world)
   contracts.clear();
   boards.clear();
   markets.clear();
+  shops.clear();
   standing.assign(hist.factions.size(), 0);
   grudge.clear();
   last_port = -1;
@@ -1422,8 +1428,13 @@ there.<c=/>", map->get_name(player->pos).c_str());
       }
       break;
 
+    case IACTION_NOTES:
+      notes_screen();
+      break;
+
     case IACTION_LEGENDS:
-      legends_browser(worldmap);
+      ensure_chart();
+      legends_browser(worldmap, true);
       erase();             // wipe the legends screens; the game redraws itself
       break;
 
@@ -2726,7 +2737,14 @@ void Game::update_hud()
       i_hud.set_data("text_location", worldmap->history.settlements[port].name +
                      " harbor");
     } else {
-      i_hud.set_data("text_location", sm->get_world_ter_name());
+      std::string place = sm->get_world_ter_name();
+      if (aboard && waters_now >= 0 && waters_now < worldmap->history.factions.size()) {
+        Hist_faction &wf = worldmap->history.factions[waters_now];     // whose waters
+        std::string who = wf.name.compare(0, 4, "the ") == 0 ? wf.name.substr(4) : wf.name;
+        if (who.size() <= 26) who += " waters";
+        place = "<c=" + color_tag(wf.color) + ">" + who + "<c=/>";
+      }
+      i_hud.set_data("text_location", place);
     }
   }
 // Update speed
@@ -4616,6 +4634,7 @@ void Game::interact_adjacent()
   }
 // Fruit in season; then a tree: chop it down for a log and branches (the
 // construction job)
+  if (here && dig_for_cache(t)) return;    // Snakeskin: so many paces from a tree (notes.cpp)
   if (rack_interact(t)) return;            // Snakeskin: drying / smoking racks
   if (trap_interact(t)) return;            // Snakeskin: your traps (traps.cpp)
   if (farm_interact(t)) {                   // Snakeskin: soil, crops, a rain barrel
@@ -5008,6 +5027,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       if (farm_terrain(ter)) return true;
       if (trap_terrain(ter)) return true;
       if (t == player->pos && forage_spot(t)) return true;     // herbs underfoot
+      if (t == player->pos && cache_ground(t)) return true;    // where a note says to dig
       if (t != player->pos && climb_target(t, Point(t.x - player->pos.x, t.y - player->pos.y))) return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;
       return map->furniture_at(t) != NULL;
@@ -5027,7 +5047,9 @@ Point Game::pick_adjacent(const std::string &what, int kind)
     }
   }
 // Interacting with your own square only counts if nothing else is about
-  if (kind == 3 && fits.size() > 1) {
+// (but for ground a note may be about: then you're asked)
+  if (kind == 3 && fits.size() > 1 &&
+      !(cache_ground(player->pos) && best_quality("digging") >= 1)) {
     for (int i = 0; i < fits.size(); i++) {
       if (fits[i].x == 0 && fits[i].y == 0) { fits.erase(fits.begin() + i); break; }
     }

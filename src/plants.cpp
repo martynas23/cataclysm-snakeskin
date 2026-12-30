@@ -47,12 +47,19 @@ int fruit_season(const std::string &ter)
   return f ? int(f->season) : -1;
 }
 
+// Snakeskin: the trees a note in a bottle goes by (notes.cpp), or -1:
+// 0 struck by lightning, 1 a cross cut in it, 2 a rag tied round it
+int marked_tree(const std::string &ter)
+{
+  return ter == "lightning-struck tree" ? 0 : ter == "cross-cut oak" ? 1 : ter == "rag-tied pine" ? 2 : -1;
+}
+
 bool is_tree_name(const std::string &ter)
 {
   return ter == "tree" || ter == "small tree" || ter == "fungal tree" ||
          ter == "pine tree" || ter == "old oak" || ter == "dead tree" ||
          ter == "apple tree" || ter == "pear tree" || ter == "cherry tree" ||
-         ter == "plum tree";
+         ter == "plum tree" || marked_tree(ter) >= 0;
 }
 
 bool Game::plant_picked(Tripoint abs)

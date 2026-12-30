@@ -2166,7 +2166,7 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   machine shops (`H_WORKSHOP` with `GEAR`). Item group `crate_machinists`, cargo "engine parts", `PARTS` and
   `DRAWINGS` jobs, roles `ROLES_MACHINISTS`, story The Great Engine (scrap, drawings from a landmark, steel,
   bandits, an island) -> an engine yard colony. Emblems cog, propeller, spanners, anvil.
-- **Sprites of our own**: `tools/add_sprites.py` draws them below the tileset in tiles.png as `sk_<name>`; run it
+- **Sprites of our own**: `tools/add_sprites.py` puts them below the tileset in tiles.png as `sk_<name>`; run it
   again after convert_tileset.py. `tools/tile_audit.py` lists what has only a letter: nothing now but
   militiaman and veteran guard, which are drawn as people. Run it after adding anything.
 - `ground_under` (whole rule: 6.42): an anvil, forge, workbench or rack beside a `room_floor` stands on that floor. Concrete floor
@@ -2182,6 +2182,11 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   any terrain whose sprite leaves part of its square bare (`shows_ground`, `tiles_cover`). They're drawn over
   `ground_under`: the commonest ground within 1, then 2, 3 tiles. Indoor things take the room's floor, fences,
   walls, flags and rubble the commoner side, plants only soil (or water right beside them).
+- New sprites must look like the tileset's (the user, 2026-12-30: flat icons with black outlines didn't). Its
+  items are small shaded paintings: grain, muted colours, a soft dark rim, about 130 shades and 18 x 15 px. So
+  look through the tileset first (it has fish, tins, bowls, tents, engines) and make the new one out of its
+  pictures: `dye`, `turn`, `size`, `keep`, `put`. Only what it has nothing for is drawn, with `paint` (big, lit
+  from the upper left, then shrunk). Compare them side by side with their neighbours before calling it done.
 - `CUTS` in tools/add_sprites.py: stairs, holes, pits and mounds with the floor or earth painted into them
   taken out (`sk_cut_*`). A sprite with a ground baked in goes there.
 - Corpses (`draw_corpse`): the creature's own picture on its side (crabs, rats, rabbits, spiders on their

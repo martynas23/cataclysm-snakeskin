@@ -36,25 +36,6 @@ const char* FEMALE_NAMES[] = {
   "Tess", "Una", "Vera", "Wren", "Zara", "Ines", "Ruth", "Lidia", "Noor", "Ilse",
   "Aiko", "Rosa", "Kai", "Kit", "Quinn"
 };
-// Snakeskin: the gangs' own names, from the Caucasus
-const char* BANDIT_MEN[] = {
-  "Urimat", "Aslan", "Zelimkhan", "Magomed", "Shamil", "Turpal", "Islam", "Khamzat", "Ruslan", "Beslan",
-  "Akhmed", "Rizvan", "Salambek", "Umar", "Movsar", "Lecha", "Adlan", "Ibragim", "Gadzhi", "Rasul",
-  "Murad", "Timur", "Kazbek", "Alikhan", "Bislan", "Sultan", "Vakha", "Isa", "Musa", "Zaur",
-  "Anzor", "Arbi", "Dzhokhar", "Khasan", "Soslan", "Batraz", "Alan", "Inal", "Temirlan", "Said"
-};
-const char* BANDIT_WOMEN[] = {
-  "Zarema", "Madina", "Aset", "Luiza", "Zulai", "Malika", "Fatima", "Patimat", "Aminat", "Khava",
-  "Larisa", "Petimat", "Zalina", "Elina", "Milana", "Seda", "Rukiyat", "Zaira", "Tamila", "Heda",
-  "Markha", "Raisa", "Satsita", "Kheda", "Indira", "Dzerassa", "Fariza", "Madinat"
-};
-const char* BANDIT_SURNAMES[] = {              // a woman's takes an -a
-  "Alisultanov", "Magomadov", "Aliyev", "Gadzhiev", "Bisultanov", "Umarov", "Soltakhanov", "Tsoroev",
-  "Albogachiev", "Ozdoev", "Bekov", "Dzhantemirov", "Saidov", "Akhmadov", "Musayev", "Tagirov", "Murtazaliev",
-  "Omarov", "Ramazanov", "Abdulatipov", "Magomedkhanov", "Tsagaraev", "Dzhioev", "Tedeev", "Khugaev",
-  "Kokoev", "Shogenov", "Kardanov", "Tlisov", "Elmurzaev", "Vakhidov", "Tovsultanov", "Arsamerzaev",
-  "Betrozov", "Muradov", "Isaev", "Khadisov", "Daudov", "Temirkhanov", "Kodzoev"
-};
 const char* SURNAMES[] = {
   "Abbott", "Barlow", "Calder", "Crane", "Dunmore", "Ellery", "Fenwick",
   "Garrow", "Hale", "Harrow", "Ives", "Jessop", "Keel", "Lowell", "Marsh",
@@ -580,7 +561,7 @@ std::string History::faction_name(Faction_type type, std::string place)
           case 1:
           case 2:  ret = "the " + std::string(PICK(BANDIT_COLOR)) + " " +
                          PICK(BANDIT_BEAST); break;
-          case 3:  ret = std::string(PICK(BANDIT_SURNAMES)) + "'s Raiders"; break;
+          case 3:  ret = bandit_surname() + "'s Raiders"; break;
           case 4:  ret = "the " + std::string(PICK(PLACE_PRE)) +
                          "knife Company"; break;
           case 5:  ret = "the Brotherhood of the " +
@@ -2034,12 +2015,6 @@ bool History::marker_at(int x, int y, glyph &sym)
 
 // ---------------------------------------------------------------------------
 // Output
-
-std::string History::bandit_name(bool male)
-{
-  std::string first = male ? PICK(BANDIT_MEN) : PICK(BANDIT_WOMEN);
-  return first + " " + PICK(BANDIT_SURNAMES) + (male ? "" : "a");
-}
 
 std::string History::random_person_name(bool male)
 {

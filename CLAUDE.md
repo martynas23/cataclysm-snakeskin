@@ -2113,8 +2113,11 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   floors from `faction_materials` (port_gen.cpp). Bandits: turbans, keffiyehs, long shirts, chest rigs,
   AK-47s on riflemen; mudbrick villages with walled yards and rugs. Only clothes and gear differ,
   faces are as mixed as everyone's. New ground is only laid where a map hasn't been generated yet.
-- **Bandit names**: `History::bandit_name(male)` (Caucasus first names and surnames, women's with
-  -a), for bandit leaders, "X's Raiders", job givers in lairs and any bandit met (`Game::person`).
+- **Bandit names** (bandit_names.cpp, `History::bandit_name(male)`): four peoples (North Caucasus twice
+  as likely, Georgian, Armenian, Azerbaijani), first name and surname from the same one, mostly from
+  behindthename.com. Women's surnames take -a only after -ov, -ev, -in. A short list keeps real,
+  well-known people from turning up. Used for bandit leaders, "X's Raiders", job givers in lairs and
+  any bandit met (`Game::person`). `{banditnames:n}` logs samples.
 - Save tags (optional, in XTRA): `looks`, `visiting`, `gunboat`; `note` kind 3.
 - Test commands: `Dg<kind>{enter}` biggest harbor of settlers|military|faith|traders|bandits|nomads|
   medics (`<kind>2` a village or camp beside it), `D l 6` a gunboat, `{alongside:gap}` your boat beside

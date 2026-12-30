@@ -154,7 +154,8 @@ public:
 
   std::string chronicle();   // the full history as readable text
   std::string random_person_name(bool male);   // for the player, at the start
-  std::string bandit_name(bool male);          // one of a gang
+  std::string bandit_name(bool male);          // one of a gang (bandit_names.cpp)
+  std::string bandit_surname();
   std::string random_first_name(bool male);
 // Changes during play (story finales).  Each logs its event in the present.
   int  colonize(int faction, int island, int population, std::string text);

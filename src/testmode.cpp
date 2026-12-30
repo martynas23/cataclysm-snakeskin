@@ -889,6 +889,11 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     (cmd == "hunger" ? player->hunger : player->thirst) = atoi(arg.c_str());
   }
 // {hp:left leg=0}: set a body part's hit points (0 on a limb = broken)
+  if (cmd == "banditnames" && worldmap) {   // {banditnames:n}: n men, n women
+    for (int i = 0; i < 2 * atoi(arg.c_str()); i++) {
+      add_msg("(name) %s", worldmap->history.bandit_name(i % 2 == 0).c_str());
+    }
+  }
   if (cmd == "names" && worldmap) {         // {names:x}: who people here would be
     int n = 0;
     for (std::list<Entity*>::iterator it = entities.instances.begin();

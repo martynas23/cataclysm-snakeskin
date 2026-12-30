@@ -189,6 +189,7 @@ void crate_contents(const std::string &cargo, std::vector<std::string> &out)
   const char* salvage[] = { "wood plank", "metal pole", "steel pipe", "nails",
                             "rope", "tarp", "data cable", "RAM", "processor",
                             "batteries", "rag" };
+  const char* parts[] = { "steel pipe", "data cable", "steel bar", "wrench", "batteries" };
   const char* liquor[] = { "whisky", "vodka", "rum", "tequila", "wine",
                            "beer" };
   const char* ammo[] = { "9mm", ".45 ACP", "00 shot", "5.56 NATO",
@@ -231,6 +232,9 @@ void crate_contents(const std::string &cargo, std::vector<std::string> &out)
     out.push_back("flashlight");
     out.push_back("batteries");
     out.push_back("batteries");
+  } else if (cargo == "engine parts") {
+    PICK(parts, 4);
+    out.push_back("scrap metal");
   } else if (cargo == "blankets") {
     out.push_back("puffy coat");
     out.push_back("wool sweater");

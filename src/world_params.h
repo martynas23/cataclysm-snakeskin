@@ -28,6 +28,7 @@ enum World_param {
   WP_ISLES,       // 0..4: how big the islands run
   WP_SHAPE,       // 0..3: scattered, in chains, a ring, in clusters
   WP_COAST,       // percent of the map's depth that is mainland
+  WP_PEOPLES,     // bits (1 << Faction_type) of the peoples picked; 0: a random handful
   WP_MAX
 };
 
@@ -43,6 +44,8 @@ struct World_params {
   int v[WP_MAX];
   int seed;            // -1: roll one when the world is made
   std::string seed_text;   // as typed or rolled: KRAKEN7 ("" in worlds from before: the number)
+  int mix;             // bits of the peoples this world has besides settlers and bandits (saved)
+  void pick_mix();     // the ones picked, or a handful the seed chooses
   World_params();
   int  operator[](int i) const { return v[i]; }
   void set(int which, int value);          // snapped to the slider's steps
@@ -82,6 +85,11 @@ extern World_params WORLD_RULES;  // the current world's settings
 extern World_params NEW_WORLD;    // what the settings screen starts from (--set, last used)
 extern int FIXED_SEED;            // --seed: the first world made, and all its dice; -1 none
 extern std::string FIXED_SEED_TEXT;   // as it was given
+
+// The peoples a world may have or lack, in the order the settings screen shows them
+struct World_people { int type; const char* name; };
+extern const World_people WORLD_PEOPLES[];
+extern const int NUM_WORLD_PEOPLES;
 
 // Scrambles n: rand() starts out much alike from seeds that are close together
 unsigned int stir(unsigned int n);

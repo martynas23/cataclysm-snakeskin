@@ -67,7 +67,7 @@ void Game::world_turn(int year)
   h.keep_isl.clear();
   if (story_chapter >= 1 && story_chapter <= 5) {
     int kind = home_kind();
-    if (kind == FACTION_SETTLERS || kind == FACTION_NOMADS) {
+    if (kind == FACTION_SETTLERS || kind == FACTION_NOMADS || kind == FACTION_MACHINISTS) {
       if (story_target >= 0) h.keep_isl.insert(story_target);
     } else if (kind == FACTION_TRADERS) {
       if (story_target >= 0) h.keep_set.insert(story_target);

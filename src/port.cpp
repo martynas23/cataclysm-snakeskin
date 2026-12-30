@@ -49,6 +49,10 @@ const Cargo_kind MEDIC_CARGO[] = {
   { "medical supplies", 120 }, { "blankets", 35 }, { "fresh water", 30 },
   { "food", 40 }
 };
+const Cargo_kind MACHINIST_CARGO[] = {
+  { "tools", 70 }, { "salvage", 60 }, { "fuel", 80 }, { "engine parts", 110 },
+  { "engine parts", 110 }
+};
 const Cargo_kind TRADER_CARGO[] = {
   { "salvage", 60 }, { "fuel", 80 }, { "tools", 70 }, { "liquor", 90 },
   { "ammunition", 150 }
@@ -66,6 +70,7 @@ Cargo_kind pick_cargo(Faction_type type)
     case FACTION_TRADERS:  return TRADER_CARGO[rng(0, COUNT(TRADER_CARGO) - 1)];
     case FACTION_NOMADS:   return NOMAD_CARGO[rng(0, COUNT(NOMAD_CARGO) - 1)];
     case FACTION_MEDICS:   return MEDIC_CARGO[rng(0, COUNT(MEDIC_CARGO) - 1)];
+    case FACTION_MACHINISTS: return MACHINIST_CARGO[rng(0, COUNT(MACHINIST_CARGO) - 1)];
     default:               return SETTLER_CARGO[rng(0, COUNT(SETTLER_CARGO) - 1)];
   }
 }
@@ -1076,6 +1081,7 @@ void Game::enter_waters(Point wt)
     case FACTION_FAITH:    mark = "A bell buoy tolls on the swell, a cross painted on its side"; break;
     case FACTION_TRADERS:  mark = "A line of bright channel buoys bobs past"; break;
     case FACTION_MEDICS:   mark = "A white buoy with a red cross slides by"; break;
+    case FACTION_MACHINISTS: mark = "An oil drum buoy clanks by, a cogwheel welded on top"; break;
     case FACTION_SETTLERS: mark = "Crab-pot floats dot the swell, all painted alike"; break;
     case FACTION_BANDITS:  mark = "A burnt hull lies awash, a black rag nailed to the stump of her mast"; break;
     default: break;
@@ -1392,14 +1398,14 @@ void Game::buy_island_chart(int s, int pct)
 
 // Snakeskin: a medics' harbor - the doctor patches you up, for a price
 // Snakeskin: the smith mends your gear back to good order (||) for money;
-// military harbors also reinforce guns and blades (++), traders anything.
+// military and machinist harbors also reinforce guns and blades (++), traders anything.
 // Soldiers are cheap on guns, settlers and nomads on tools and blades,
 // settlers and the faithful on clothes; bandit fences charge more for all.
 bool Game::smith_reinforces(Item &it, int s)
 {
   int ft = worldmap->history.factions[worldmap->history.settlements[s].faction].type;
   if (ft == FACTION_TRADERS) return true;
-  return ft == FACTION_MILITARY && it.get_item_class() != ITEM_CLASS_CLOTHING;
+  return (ft == FACTION_MILITARY || ft == FACTION_MACHINISTS) && it.get_item_class() != ITEM_CLASS_CLOTHING;
 }
 
 int Game::smith_price(Item &it, int s, bool reinforce)
@@ -1416,7 +1422,7 @@ int Game::smith_price(Item &it, int s, bool reinforce)
     f = (ft == FACTION_SETTLERS || ft == FACTION_FAITH) ? 80 :
         ft == FACTION_BANDITS ? 140 : 100;
   } else {
-    f = ft == FACTION_SETTLERS ? 70 : ft == FACTION_NOMADS ? 80 :
+    f = ft == FACTION_MACHINISTS ? 60 : ft == FACTION_SETTLERS ? 70 : ft == FACTION_NOMADS ? 80 :
         ft == FACTION_BANDITS ? 140 : 100;
   }
   if (get_standing(fac) >= 50) f = f * 80 / 100;

@@ -54,7 +54,7 @@ def resolve(kind, name):
         if t == "none":
             return "(nothing)", (-1, -1)
         layers = t.split("+")
-        if all(l in ids or l.startswith("boat_") for l in layers):
+        if all(l in ids or l.startswith(("boat_", "draw_")) for l in layers):
             fg, bg = -1, -1
             for l in layers:
                 if l in ids:

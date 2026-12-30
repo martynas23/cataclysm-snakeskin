@@ -64,6 +64,16 @@ const Fetch_kind FETCHES[] = {
   { "rag",           6, 8,  3, "The healer's run out of anything to make dressings." }
 };
 const int NUM_FETCHES = sizeof(FETCHES) / sizeof(FETCHES[0]);
+// What machinists mostly send you for
+const Fetch_kind PARTS[] = {
+  { "scrap metal",   8, 12,  5, "The furnace is lit and there's nothing to feed it." },
+  { "steel bar",     2, 4,  16, "There's a crankshaft on the bench and no steel to finish it." },
+  { "steel pipe",    2, 4,  18, "Every fuel line in the shop is weeping." },
+  { "data cable",    2, 3,  14, "I've an engine that won't spark for want of good wire." },
+  { "wrench",        1, 2,  26, "Somebody's walked off with the big wrenches. Again." },
+  { "work gloves",   2, 3,  10, "Two burned hands this week already." }
+};
+const int NUM_PARTS = sizeof(PARTS) / sizeof(PARTS[0]);
 
 // How many of a thing an item is: its charges (jerky, water) or its stack
 int item_qty(Item &it)
@@ -171,6 +181,9 @@ const Retrieve_kind RETRIEVES[] = {
   { "bundle of photographs", "My mother's photographs are at the %s on %s. "
     "Everything else is gone. Please." },
 };
+const Retrieve_kind DRAWINGS =
+  { "engine drawings", "There was a firm that built marine engines. Their man had the drawings with him "
+    "when he holed up at the %s on %s. We could build from those." };
 const int NUM_RETRIEVES = sizeof(RETRIEVES) / sizeof(RETRIEVES[0]);
 
 // The settlement holding the island at this local position, or -1
@@ -200,7 +213,9 @@ static std::string fetch_noun(const std::string &t, int n)
 {
   if (n <= 1) return t;
   if (t == "tree branch") return "tree branches";
-  if (t == "wood plank" || t == "rope" || t == "rag" || t == "lighter" || t == "rock") return t + "s";
+  if (t == "wood plank" || t == "rope" || t == "rag" || t == "lighter" || t == "rock" ||
+      t == "steel bar" || t == "steel pipe" || t == "data cable") return t + "s";
+  if (t == "wrench") return "wrenches";
   return t;
 }
 
@@ -368,7 +383,8 @@ bool Game::make_quest(int s, Quest &q, int pref)
                 "you when it arrives.";
     } break;
     case QUEST_FETCH: {
-      const Fetch_kind &f = FETCHES[rng(0, NUM_FETCHES - 1)];
+      bool shop = h.factions[here.faction].type == FACTION_MACHINISTS && !one_in(4);
+      const Fetch_kind &f = shop ? PARTS[rng(0, NUM_PARTS - 1)] : FETCHES[rng(0, NUM_FETCHES - 1)];
       q.target = f.item;
       q.need = rng(f.min, f.max);
       q.cash = f.value * q.need * 3 / 2;
@@ -381,7 +397,8 @@ bool Game::make_quest(int s, Quest &q, int pref)
     case QUEST_RETRIEVE: {
       int L = places[rng(0, places.size() - 1)];
       Worldmap::Landmark &lm = worldmap->landmarks[L];
-      const Retrieve_kind &r = RETRIEVES[rng(0, NUM_RETRIEVES - 1)];
+      const Retrieve_kind &r = h.factions[here.faction].type == FACTION_MACHINISTS && !one_in(3) ?
+                               DRAWINGS : RETRIEVES[rng(0, NUM_RETRIEVES - 1)];
       int d = rl_dist(here.pos, lm.pos);
       Hist_island* li = h.get_island(lm.island);
       q.target = r.item;

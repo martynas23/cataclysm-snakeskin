@@ -32,6 +32,7 @@ enum Faction_type
   FACTION_BANDITS,      // raiders with stolen rifles: live off everyone else
   FACTION_NOMADS,       // sea folk on rafts and hulks: never stay anywhere long
   FACTION_MEDICS,       // clinics and hospital ships: patch anyone up, for a price
+  FACTION_MACHINISTS,   // shipwrights' fitters and mill hands: engines nobody else can build
   FACTION_MAX
 };
 
@@ -205,6 +206,8 @@ private:
   int  bandit_gangs();                // living bandit factions
   int  bandit_lairs();                // living bandit settlements
   void spawn_bandits();
+  Faction_type civil_type(bool first = false);   // one of this world's peoples; first: one that
+                                                 // hasn't set sail yet, if there is one
   void finish();
 
   int  new_faction(Faction_type type, int parent, std::string place);

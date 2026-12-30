@@ -678,8 +678,76 @@ const Motif MOTIFS[] = {
     "......X.X........",
     "........X........",
     ".......XXX.......", NULL } },
+  { "cog", false, 3, { { P_ORANGE, P_BLACK, P_GOLD }, { P_GREY, P_BLACK, P_ORANGE }, { P_TEAL, P_SILVER, P_GOLD } }, {
+    ".......XXX.......",
+    ".......XXX.......",
+    "...XX..XXX..XX...",
+    "..XXXXXXXXXXXXX..",
+    "..XXXXXXXXXXXXX..",
+    "...XXXXXXXXXXX...",
+    "...XXX.....XXX...",
+    "XXXXXX.ooo.XXXXXX",
+    "XXXXXX.ooo.XXXXXX",
+    "XXXXXX.ooo.XXXXXX",
+    "...XXX.....XXX...",
+    "...XXXXXXXXXXX...",
+    "..XXXXXXXXXXXXX..",
+    "..XXXXXXXXXXXXX..",
+    "...XX..XXX..XX...",
+    ".......XXX.......",
+    ".......XXX......." } },
+  { "propeller", false, 3, { { P_NAVY, P_SILVER, P_ORANGE }, { P_CRIMSON, P_SILVER, P_GOLD }, { P_JADE, P_WHITE, P_BLACK } }, {
+    ".......XX........",
+    "......XXXX.......",
+    "......XXXX.......",
+    ".....XXXXX.......",
+    "......XXXX.......",
+    "......XXXX.......",
+    "......XXX........",
+    ".......ooo.......",
+    ".......oooXXXXX..",
+    "...XXXXoooXXXXXX.",
+    "..XXXXXX..XXXXXX.",
+    ".XXXXXXX...XXXXXX",
+    ".XXXXXX.....XXXX.",
+    ".XXXXX...........",
+    ".................",
+    ".................",
+    "................." } },
+  { "pair of spanners", false, 3, { { P_BLACK, P_SILVER, P_ORANGE }, { P_BLUE, P_SILVER, P_GOLD }, { P_OCHRE, P_BLACK, P_RED } }, {
+    "..XXX.......XXX..",
+    "...XXX.....XXX...",
+    "X...XXX...XXX...X",
+    "XX..XXX...XXX..XX",
+    "XXXXXXX...XXXXXXX",
+    ".XXXXXX...XXXXXX.",
+    "..XXXXXX.XXXXXX..",
+    "......XXXXX......",
+    ".......XXX.......",
+    "......XXXXX......",
+    ".....XXX.XXX.....",
+    "...XXXX...XXXX...",
+    ".XXXXX.....XXXXX.",
+    ".XXXXX.....XXXXX.",
+    ".XXXX.......XXXX.",
+    "..XXX.......XXX..",
+    "................." } },
+  { "anvil", true, 3, { { P_BROWN, P_SILVER, P_GOLD }, { P_BLACK, P_SILVER, P_ORANGE }, { P_OLIVE, P_CREAM, P_GOLD } }, {
+    "........o........",
+    "...o....o....o...",
+    "....o...o...o....",
+    ".................",
+    "XXXXXXXXXXXXXXXX.",
+    ".XXXXXXXXXXXXXXXX",
+    "...XXXXXXXXXXXXX.",
+    "......XXXXXXX....",
+    ".......XXXXX.....",
+    ".......XXXXX.....",
+    "......XXXXXXX....",
+    "....XXXXXXXXXXX..",
+    "....XXXXXXXXXXX..", NULL } },
 };
-enum { M_ANCHOR, M_CHEVRON, M_HELM, M_DOUBLE_AXE, M_EAGLE, M_DOUBLE_EAGLE, M_WOLF, M_LAUREL, M_CROSS, M_DAGGER, M_LION, M_BOW, M_STAR, M_ANKH, M_EYE, M_HORNED_DISC, M_SUNBURST, M_FIGURE, M_CRESCENT, M_WINGED_STAFF, M_DIAMOND, M_OWL, M_CROWN, M_PEACOCK, M_OCTOPUS, M_PALM, M_WHEEL, M_SERPENT, M_TRIDENT, M_THUNDERBOLT, M_BOAR, M_STAG, M_STAG_HEAD, M_RUNNING_HORSE, M_HORSE_HEAD, M_HOUND, M_THUNDERBIRD, M_SWALLOW, M_RAM, M_ROD };
+enum { M_ANCHOR, M_CHEVRON, M_HELM, M_DOUBLE_AXE, M_EAGLE, M_DOUBLE_EAGLE, M_WOLF, M_LAUREL, M_CROSS, M_DAGGER, M_LION, M_BOW, M_STAR, M_ANKH, M_EYE, M_HORNED_DISC, M_SUNBURST, M_FIGURE, M_CRESCENT, M_WINGED_STAFF, M_DIAMOND, M_OWL, M_CROWN, M_PEACOCK, M_OCTOPUS, M_PALM, M_WHEEL, M_SERPENT, M_TRIDENT, M_THUNDERBOLT, M_BOAR, M_STAG, M_STAG_HEAD, M_RUNNING_HORSE, M_HORSE_HEAD, M_HOUND, M_THUNDERBIRD, M_SWALLOW, M_RAM, M_ROD, M_COG, M_PROPELLER, M_SPANNERS, M_ANVIL };
 const int MOTIF_COUNT = sizeof(MOTIFS) / sizeof(MOTIFS[0]);
 
 // The motifs that suit each kind of faction, best first
@@ -700,6 +768,8 @@ std::vector<int> pool_for(int type)
                                   M_CRESCENT, M_STAG_HEAD, M_HOUND, M_STAG, M_BOW, M_TRIDENT, -1 };
   static const int MEDICS[]   = { M_ROD, M_OWL, M_SWALLOW, M_SUNBURST, M_EYE, M_PALM, M_FIGURE,
                                   M_WHEEL, M_HORNED_DISC, -1 };
+  static const int MACHINISTS[] = { M_COG, M_PROPELLER, M_SPANNERS, M_ANVIL, M_WHEEL, M_THUNDERBOLT,
+                                    M_ANCHOR, M_OCTOPUS, -1 };
   const int* p = SETTLERS;
   switch (type) {
     case FACTION_MILITARY: p = MILITARY; break;
@@ -708,6 +778,7 @@ std::vector<int> pool_for(int type)
     case FACTION_BANDITS:  p = BANDITS;  break;
     case FACTION_NOMADS:   p = NOMADS;   break;
     case FACTION_MEDICS:   p = MEDICS;   break;
+    case FACTION_MACHINISTS: p = MACHINISTS; break;
     default: break;
   }
   std::vector<int> v;

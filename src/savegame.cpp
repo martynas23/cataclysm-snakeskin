@@ -833,10 +833,12 @@ bool Game::save_game()
         for (int i = 0; i < si.hold.size(); i++) out << si.hold[i].save_data() << "\n";
       }
       out << "fleetfuel " << k << " " << si.stored.fuel << "\n";
+      if (si.stored.tuning) out << "fleettuning " << k << " " << si.stored.tuning << "\n";
       k++;
     }
   }
   if (boat.exists) out << "fuel " << boat.fuel << "\n";
+  if (boat.exists && boat.tuning) out << "tuning " << boat.tuning << "\n";
   for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
     Ship_info &si = it->second;               // derelicts drift where they are, with their loot
     if (si.owned || !si.derelict) continue;
@@ -1676,6 +1678,16 @@ bool Game::load_game(std::string world_name)
         int f = 0;
         in >> f;
         boat.fuel = std::max(0, std::min(boat.fuel_max, f));
+      } else if (tag == "tuning") {
+        int n = 0;
+        in >> n;
+        boat.tuning = std::max(0, std::min(3, n));
+      } else if (tag == "fleettuning") {
+        int k = -1, n = 0;
+        in >> k >> n;
+        if (k >= 0 && k < fleet_ids.size() && ships.count(fleet_ids[k])) {
+          ships[fleet_ids[k]].stored.tuning = std::max(0, std::min(3, n));
+        }
       } else if (tag == "fleetfuel") {
         int k = -1, f = 0;
         in >> k >> f;

@@ -478,9 +478,9 @@ int gen_settlement()
 void faction_materials(Port_ctx &c, int type)
 {
   const char* walls[FACTION_MAX]  = { NULL, "concrete wall", "stone wall", "brick wall",
-                                      "mudbrick wall", "canvas wall", "plaster wall" };
+                                      "mudbrick wall", "canvas wall", "plaster wall", "sheet metal wall" };
   const char* floors[FACTION_MAX] = { NULL, "concrete floor", "flagstone floor", NULL,
-                                      "clay floor", "clay floor", "tiled floor" };
+                                      "clay floor", "clay floor", "tiled floor", "concrete floor" };
   if (type < 0 || type >= FACTION_MAX) return;
   Terrain* w = walls[type] ? TERRAIN.lookup_name(walls[type]) : NULL;
   Terrain* f = floors[type] ? TERRAIN.lookup_name(floors[type]) : NULL;
@@ -932,7 +932,8 @@ void Submap::wall_settlement(World_terrain* terrain[5])
         fence = palisade;
         int ft = h.factions[set.faction].type;         // Snakeskin: or what they build with
         const char* own = ft == FACTION_BANDITS ? "mudbrick wall" : ft == FACTION_MILITARY ? "concrete wall" :
-                          ft == FACTION_TRADERS ? "brick wall" : NULL;
+                          ft == FACTION_TRADERS ? "brick wall" :
+                          ft == FACTION_MACHINISTS ? "sheet metal wall" : NULL;
         Terrain* o = own ? TERRAIN.lookup_name(own) : NULL;
         if (o) fence = o;
       }
@@ -1003,6 +1004,7 @@ void Submap::wall_settlement(World_terrain* terrain[5])
 //   bandits   mudbrick houses with rugs, walled yards, dirt lanes, a well
 //   nomads    small canvas huts scattered round fire pits, no lanes to speak of
 //   medics    a clinic full of beds, cottages, herb gardens
+//   machinists  sheet iron machine shops and stores on paved yards, hardly a tree
 namespace {
 
 enum House_kind { H_COTTAGE = 0, H_LONGHOUSE, H_STORE, H_WORKSHOP, H_SHED,
@@ -1070,6 +1072,13 @@ Village_style village_style(int type, unsigned seed)
       v.weight[H_STORE] = 1;
       v.garden = 1; v.square = 0;
       break;
+    case FACTION_MACHINISTS:
+      v.straight = true; v.wide = 1;
+      v.weight[H_WORKSHOP] = 6; v.weight[H_WAREHOUSE] = 3; v.weight[H_COTTAGE] = 3;
+      v.weight[H_LONGHOUSE] = 2; v.weight[H_SHED] = 1;
+      v.houses_lo = 5; v.houses_hi = 8;
+      v.garden = 0; v.trees_lo = 0; v.trees_hi = 3;
+      break;
     default:            // settlers, and anyone else
       v.weight[H_COTTAGE] = 6; v.weight[H_LONGHOUSE] = 2; v.weight[H_SHED] = 2;
       v.weight[H_WORKSHOP] = 1; v.weight[H_STORE] = 1;
@@ -1083,6 +1092,7 @@ Village_style village_style(int type, unsigned seed)
   v.lane_kind = (type == FACTION_NOMADS || type == FACTION_BANDITS) ? 2 : (roll(4) == 0 ? 1 : (roll(5) == 0 ? 2 : 0));
   v.floor_kind = (type == FACTION_NOMADS) ? 3 : v.stone ? (roll(2) ? 1 : 2) : (roll(4) == 0 ? 1 : 0);
   if (!v.stone && type != FACTION_NOMADS && roll(4) == 0) v.stone = true;   // a stone-building lot
+  if (type == FACTION_MACHINISTS) { v.stone = false; v.lane_kind = 1; v.floor_kind = 2; }
   v.fence_kind = roll(4);
   v.grow = roll(3) - 1;
   v.houses_lo = std::max(2, v.houses_lo - v.grow);
@@ -1094,6 +1104,7 @@ Village_style village_style(int type, unsigned seed)
   int fav = roll(H_KINDS);                  // a kind of building they're fond of
   if (v.weight[fav] > 0) v.weight[fav] += 3;
   if (type != FACTION_NOMADS && type != FACTION_MILITARY && type != FACTION_BANDITS) v.square = roll(3);
+  if (type == FACTION_MACHINISTS) v.square = 2;
   return v;
 }
 
@@ -1137,7 +1148,8 @@ int gen_faction_type()
 void stock_crates(Port_ctx &c)
 {
   static const char* groups[FACTION_MAX] = { "crate_settlers", "crate_military",
-    "crate_faith", "crate_traders", "crate_bandits", "crate_nomads", "crate_medics" };
+    "crate_faith", "crate_traders", "crate_bandits", "crate_nomads", "crate_medics",
+    "crate_machinists" };
   int ft = gen_faction_type();
   if (ft < 0 || ft >= FACTION_MAX) return;
   Item_group* g = ITEM_GROUPS.lookup_name(groups[ft]);
@@ -1415,6 +1427,16 @@ void Submap::randomize_village(World_terrain* terrain[5])
           }
           break;
         case H_WORKSHOP:
+          if (type == FACTION_MACHINISTS) {     // a machine shop: benches, lathes, an anvil or a forge
+            static const char* GEAR[] = { "workbench", "machinery", "anvil", "workbench", "machinery" };
+            const char* g = n < 5 && n < (int)inside.size() / 3 ? GEAR[n] : NULL;
+            if (n == 2 && one_in(2)) g = "forge";
+            Terrain* gear = g ? TERRAIN.lookup_name(g) : NULL;
+            if (gear) set_ter(c, p.x, p.y, gear);
+            else if (n < 7 && c.crate) put_furn(c, p.x, p.y, one_in(3) ? c.tall_crate : c.crate);
+            else scatter_items(c, p.x, p.y, "crate_machinists", 14);
+            break;
+          }
           if (n == 0 && c.table) put_furn(c, p.x, p.y, c.table);
           else if (n < 4 && c.crate) put_furn(c, p.x, p.y, one_in(3) ? c.tall_crate : c.crate);
           scatter_items(c, p.x, p.y, "items_small_tools", 15);

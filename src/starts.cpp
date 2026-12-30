@@ -125,6 +125,23 @@ const Start_role ROLES_MEDICS[] = {
     10, 10, 10, 10, { SKILL_COOKING, SKILL_SURVIVAL, SKILL_BARTER, NOSK }, { 3, 1, 1, 0 },
     { "cooking pot", "frying pan", "lighter", "4 beef jerky", NULL }, 0 },
 };
+const Start_role ROLES_MACHINISTS[] = {
+  { "Fitter", "Can hear what's wrong with an engine.",
+    11, 11, 10, 10, { SKILL_MECHANICS, SKILL_ELECTRONICS, SKILL_CONSTRUCTION, NOSK }, { 4, 1, 1, 0 },
+    { "wrench", "screwdriver", "work gloves", NULL }, 0 },
+  { "Smith", "Keeps the tools sharp and the hinges hung.",
+    12, 10, 9, 10, { SKILL_MECHANICS, SKILL_BASH, NOSK, NOSK }, { 3, 1, 0, 0 },
+    { "hammer", "tongs", "2 steel bar", NULL }, 0 },
+  { "Electrician", "Finds the one bad wire in fifty.",
+    9, 12, 11, 11, { SKILL_ELECTRONICS, SKILL_MECHANICS, NOSK, NOSK }, { 3, 2, 0, 0 },
+    { "screwdriver", "2 data cable", "flashlight", "batteries", NULL }, 0 },
+  { "Scrapper", "Takes apart what other people walk past.",
+    12, 10, 10, 9, { SKILL_MECHANICS, SKILL_SURVIVAL, SKILL_BASH, NOSK }, { 2, 1, 2, 0 },
+    { "crowbar", "hand saw", "3 scrap metal", NULL }, 0 },
+  { "Test pilot", "Somebody has to open the throttle first.",
+    10, 11, 11, 9, { SKILL_DRIVING, SKILL_MECHANICS, SKILL_DODGE, NOSK }, { 3, 2, 1, 0 },
+    { "wrench", "lighter", NULL }, 10 },
+};
 const Start_role ROLES_BANDITS[] = {
   { "Gunman", "Shoots first.",
     11, 11, 11, 8, { SKILL_RIFLES, SKILL_DODGE, NOSK, NOSK }, { 3, 1, 0, 0 },
@@ -169,6 +186,7 @@ const Start_role* start_roles(int faction_type, int &count)
     case FACTION_TRADERS:  ROLES(ROLES_TRADERS);
     case FACTION_NOMADS:   ROLES(ROLES_NOMADS);
     case FACTION_MEDICS:   ROLES(ROLES_MEDICS);
+    case FACTION_MACHINISTS: ROLES(ROLES_MACHINISTS);
     case FACTION_BANDITS:  ROLES(ROLES_BANDITS);
     default:               ROLES(ROLES_SETTLERS);
   }
@@ -183,6 +201,7 @@ int kind_base(Faction_type t)
     case FACTION_SETTLERS: return 1;
     case FACTION_TRADERS:  return 1;
     case FACTION_MEDICS:   return 2;
+    case FACTION_MACHINISTS: return 2;
     case FACTION_FAITH:    return 2;
     case FACTION_MILITARY: return 3;
     case FACTION_NOMADS:   return 3;
@@ -335,6 +354,7 @@ std::string start_blurb(int faction_type)
     case FACTION_TRADERS:  return "Merchants. More money and better pay.";
     case FACTION_NOMADS:   return "Sea folk. A skiff of your own and little else.";
     case FACTION_MEDICS:   return "Doctors. Medicine, first aid, a free clinic.";
+    case FACTION_MACHINISTS: return "Engine builders. Tools, steel, and the fastest boats afloat.";
     case FACTION_BANDITS:  return "Raiders. A skiff and a rifle. Every harbor but a lair is shut to you.";
     default:               return "";
   }
@@ -422,6 +442,7 @@ void Game::faction_start()
   switch (kind) {
     case FACTION_TRADERS:  cash = 120; break;
     case FACTION_MEDICS:   cash = 60;  break;
+    case FACTION_MACHINISTS: cash = 50; break;
     case FACTION_MILITARY: cash = 60;  break;
     case FACTION_NOMADS:   cash = 15;  break;
     case FACTION_BANDITS:  cash = 20;  break;

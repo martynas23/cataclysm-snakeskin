@@ -184,6 +184,7 @@ void Worldmap::generate()
       params.roll_seed();
     }
   }
+  params.pick_mix();
   seed_dice(0);
 // Snakeskin: forget the last world's stamped settlements (a reroll)
   port_original.clear();

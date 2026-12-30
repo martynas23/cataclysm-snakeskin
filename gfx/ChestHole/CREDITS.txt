@@ -10,3 +10,6 @@ https://creativecommons.org/licenses/by-sa/3.0/
 Changes for Snakeskin: none to the images.  tiles.idx is generated from
 tile_config.json by tools/convert_tileset.py, and data/tiles_map.txt maps
 Snakeskin's terrain, furniture and monster names onto these tile ids.
+
+The sprites named sk_* in tiles.idx (the last rows of tiles.png) were drawn for Snakeskin
+by tools/add_sprites.py, under the same license as the tileset.

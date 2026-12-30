@@ -214,6 +214,11 @@ void Game::opening_lines()
       line = "The clinic at " + place + " is quiet for once. " + Fac + " sent for " +
              a_role + " and you came; you've barely seen past the clinic door.";
       break;
+    case FACTION_MACHINISTS:
+      line = "The shift bell goes at " + place + " and the hammers start. " + Fac + " gave you a "
+             "bunk and a bench as " + a_role + " last week. You still can't tell the foreman "
+             "from the fitters under the soot.";
+      break;
     case FACTION_NOMADS:
       line = "Your skiff rides at anchor off " + place + ". You fell in with " + fac +
              " last season. They never stay anywhere long, and neither does " + a_role + ".";

@@ -19,6 +19,7 @@
  *   nomads    The Far Water   a haven out in the storm belt
  *   medics    The Cure        the dead thin out on every island
  *   bandits   King of the Sea a harbor taken for your gang
+ *   machinists  The Great Engine  a new engine yard; their engine work at half price (engine_pct)
  */
 
 int quest_landmark(const Quest &q);                         // quests.cpp
@@ -35,7 +36,7 @@ std::string num(int n)
 
 const char* ARC_TITLE[FACTION_MAX] = {
   "New Ground", "Clear the Sea", "Burn the Dead", "The Sea-Road",
-  "King of the Sea", "The Far Water", "The Cure"
+  "King of the Sea", "The Far Water", "The Cure", "The Great Engine"
 };
 
 } // namespace
@@ -73,6 +74,15 @@ void Game::story_look_for_targets(bool anywhere)
   story_target = story_target2 = -1;
   int best = -1, best_score = 99999;
   switch (kind) {
+    case FACTION_MACHINISTS:              // ...and the drawings: a landmark, the nearer the better
+      for (int i = 0; i < worldmap->landmarks.size(); i++) {
+        Worldmap::Landmark &L = worldmap->landmarks[i];
+        int score = rl_dist(home, L.pos) + abs(L.difficulty - 2) * 25;
+        if (score < best_score) { best_score = score; best = i; }
+      }
+      story_target2 = best;
+      best = -1;
+      best_score = 99999;
     case FACTION_SETTLERS:
     case FACTION_NOMADS:
       for (int i = 0; i < h.islands.size(); i++) {
@@ -80,11 +90,11 @@ void Game::story_look_for_targets(bool anywhere)
         if (isl.id == worldmap->get_mainland_id() || isl.id == worldmap->start_island ||
             isl.size < (kind == FACTION_NOMADS ? 8 : 12) ||
             (h.island_state(isl.id) != ISLAND_WILD &&      // or, failing that, ruins
-             !(anywhere && kind == FACTION_SETTLERS &&
+             !(anywhere && kind != FACTION_NOMADS &&
                h.island_state(isl.id) == ISLAND_RUINS))) continue;
         int d = rl_dist(home, isl.center);
         int score;
-        if (kind == FACTION_SETTLERS) {
+        if (kind != FACTION_NOMADS) {
           if (!anywhere && (d < 12 || d > 50)) continue;
           score = abs(d - 25) + isl.danger +
                   (h.island_state(isl.id) == ISLAND_RUINS ? 1000 : 0);
@@ -390,6 +400,35 @@ bool Game::make_story_quest(int chapter, Quest &q, std::string &title)
         }
       }
       return true;
+    case FACTION_MACHINISTS:
+      if (T < 0) return false;
+      switch (chapter) {
+        case 1: title = "Cold iron"; q.type = QUEST_FETCH; q.target = "scrap metal"; q.need = 12;
+          q.pitch = "Every engine afloat is older than the people running it. We're going to "
+                    "build a new one, from nothing. Start with iron: 12 pieces of scrap metal.";
+          break;
+        case 2: {
+          if (T2 < 0) return false;
+          Hist_island* li = h.get_island(worldmap->landmarks[T2].island);
+          title = "The drawings"; q.type = QUEST_RETRIEVE; q.target = "engine drawings";
+          q.target_place = -10 - T2; q.need = 1;
+          q.pitch = "The last engineer who knew how took the drawings to the " +
+                    worldmap->landmark_name(T2) + " on " +
+                    (li ? li->name : std::string("an island")) + ". Bring them home.";
+        } break;
+        case 3: title = "Cast and forged"; q.type = QUEST_FETCH; q.target = "steel bar"; q.need = 5;
+          q.pitch = "The block came out of the sand whole. Now the crank and the rods. Bring me 5 "
+                    "steel bars, good ones.";
+          break;
+        case 4: title = "Word gets round"; q.type = QUEST_BOUNTY; q.target = "bandit"; q.need = 4;
+          q.pitch = "Somebody's been selling what they saw through our door. Boats with no lights, "
+                    "two nights running. Kill 4 bandits and the rest will think again.";
+          break;
+        default: title = "The Great Engine"; q.type = QUEST_REACH; q.target_place = T; q.need = 1;
+          q.pitch = "She runs. She shakes the windows out, but she runs. A thing like that wants a "
+                    "yard of its own. Look over " + island_ref(T) + " and tell me there's a landing.";
+      }
+      return true;
     case FACTION_BANDITS:
       if (T < 0) return false;
       switch (chapter) {
@@ -522,13 +561,15 @@ void Game::story_finale()
   switch (kind) {
     case FACTION_SETTLERS:
     case FACTION_NOMADS:
+    case FACTION_MACHINISTS:
     case FACTION_TRADERS: {
       int isl = (kind == FACTION_TRADERS) ? story_target2 : story_target;
       if (isl < 0 || (h.island_state(isl) != ISLAND_WILD &&
-                      !(kind == FACTION_SETTLERS &&
+                      !((kind == FACTION_SETTLERS || kind == FACTION_MACHINISTS) &&
                         h.island_state(isl) == ISLAND_RUINS))) break;
       std::string what = kind == FACTION_SETTLERS ? "found a colony on" :
                          kind == FACTION_TRADERS ? "open a trading post on" :
+                         kind == FACTION_MACHINISTS ? "raise an engine yard on" :
                          "make a haven on";
       int s = h.colonize(home_faction, isl, kind == FACTION_TRADERS ? 60 : 90,
                          h.factions[home_faction].name + " " + what + " " +
@@ -538,6 +579,10 @@ void Game::story_finale()
       reveal_chart(h.settlements[s].pos, 3, true);
       add_msg("<c=ltgreen>Boats follow your wake. Within the month %s stands on %s.<c=/>",
               h.settlements[s].name.c_str(), h.islands[isl].name.c_str());
+      if (kind == FACTION_MACHINISTS) {
+        add_msg("<c=ltgreen>The great engine turns over there at first light. \"Bring your boat to any "
+                "yard of ours,\" says %s. \"You pay half, from now on.\"<c=/>", leader_name().c_str());
+      }
       if (kind == FACTION_TRADERS) {
         for (int f = 0; f < h.factions.size(); f++) {
           if (h.factions[f].ended == -1 && h.factions[f].type != FACTION_BANDITS) {

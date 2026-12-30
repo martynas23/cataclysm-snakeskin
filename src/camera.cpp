@@ -176,9 +176,9 @@ Look look_for(Game &g, Entity* e)
           { 0x993C1D, 0x4E5A66, 0xE0B21C }, { 0x5E6A3A, 0x6E5A3A, 0x3B4A22 },
           { 0x26262A, 0xA9702C, 0x26262A }, { 0x5E7690, 0x2C2C30, 0x9A7A54 },
           { 0xE6E2D8, 0xA9702C, 0xC2A070 }, { 0x2C46A8, 0x6E5638, 0xC2A070 },
-          { 0xF1EFE8, 0x5E86A0, 0xF1EFE8 } };
+          { 0xF1EFE8, 0x5E86A0, 0xF1EFE8 }, { 0x7E6040, 0x94744E, 0x7A2E20 } };
         static const unsigned int B[FACTION_MAX] = { 0x2F4E78, 0x3B4A22, 0x2C2C2A, 0x3A3A3E, 0x6E6250,
-                                                     0x5E4426, 0x8A9AA6 };
+                                                     0x5E4426, 0x8A9AA6, 0x4C5058 };
         L.top = T[ftype][(h >> 9) % 3];
         L.bot = B[ftype];
         L.coatc = L.top;
@@ -194,6 +194,7 @@ Look look_for(Game &g, Entity* e)
           if (ftype == FACTION_MILITARY) { L.head = HD_BEANIE; L.hat = 0x5A3020; }
           if (ftype == FACTION_NOMADS) { L.head = HD_BEANIE; L.hat = 0x8A6A40; }
         }
+        if (ftype == FACTION_MACHINISTS && part < 2) { L.head = HD_HELMET; L.hat = 0xF2B80C; }   // hard hats
         return L;
       }
       if (!male) {
@@ -247,6 +248,8 @@ Look look_for(Game &g, Entity* e)
         L.top = 0xBA7517; L.bot = 0x5F5E5A; L.coat = CT_PONCHO;
         L.coatc = PICK(PONCHOS, fh >> 3);
         L.head = HD_BEANIE; L.hat = 0xA32D2D; break;
+      case FACTION_MACHINISTS:
+        L.top = 0x7E6040; L.bot = 0x4C5058; L.head = HD_HELMET; L.hat = 0xF2B80C; break;
       default:
         L.top = PICK(MILITIA, fh >> 3);
         L.bot = 0x185FA5; L.head = HD_BRIM;
@@ -1523,6 +1526,7 @@ Tile_look classify(Tile* t)
   else if (!structure && (has(n, "shel") || has(n, "rack") || has(n, "bookcase"))) L.tex = 5;
   else if (!structure && L.indoors) L.tex = 4;
   else if (n == "canvas wall") { L.tex = 1; L.rgb = 0xA08E68; }        // Snakeskin: by who built it
+  else if (n == "sheet metal wall") { L.tex = 12; L.rgb = 0x909AA0; }
   else if (n == "plaster wall") { L.tex = 6; L.rgb = 0xE4E6E0; }
   else if (n == "concrete wall") { L.tex = 2; L.rgb = 0x868A88; }
   else if (n == "mudbrick wall") { L.tex = 3; L.rgb = 0xC2966A; }
@@ -2310,6 +2314,14 @@ Photo Game::render_photo(float yaw, int pitch)
           if (wy > s.h - 0.16f * dd) continue;
           col = dd > 0.82f ? mixc(base, BG, 0.55f) : mixc(base, dd < 0.4f ? 0xF1EFE8 : BG, dd < 0.4f ? 0.1f : 0.2f * dd);
           if (r == t0 && tf > 0) { Cell &k = CELL(r, c); k.ch = ch; k.fg = col; k.bg = BG; k.d = s.d; k.gd = INF; k.sky = false; continue; }
+        } else if (s.tl.tex == 12) {                         // corrugated iron: ridges, a lap, rust
+          float rr = fmod(s.u * 8 + 8, 1.0f);
+          int sheet = (int)floor(s.u * 8), half = hv > 0.5f;
+          bool rust = h01((float)floor(s.u * 2.5f), half, 41) < 0.35f &&    // streaks down from the laps
+                      1 - fmod(hv * 2, 1.0f) < 0.15f + 0.75f * h01(sheet, half, 24);
+          if (rust) base = mixc(0x9A6238, base, 0.3f);
+          if (fabs(hv - 0.5f) < std::max(0.012f, chh * 0.3f)) col = mixc(base, BG, 0.5f);
+          else col = rr < 0.35f ? mixc(base, 0xF1EFE8, 0.22f) : rr > 0.7f ? mixc(base, BG, 0.38f) : base;
         } else if (s.tl.tex == 1 && fmod(hv * 7.0f, 1.0f) < 0.12f) {
           col = mixc(base, BG, 0.45f);                       // board seams
         } else if (s.tl.tex >= 2) {

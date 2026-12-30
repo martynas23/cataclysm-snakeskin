@@ -65,6 +65,7 @@ struct Boat
   int length;      // tiles, for drawing
   int fuel = 0, fuel_max = 0;      // diesel, in millilitres (fuel.cpp); fuel_max 0: no engine
   int burn_rate(int throttle);     // millilitres a tile
+  int tuning = 0;                  // the machinists' work on her engine, 0-3: burns less (saved in XTRA)
   std::vector<Item> lockers;       // Snakeskin: what you've stowed aboard
   int locker_room() { return 120 + 40 * hold_max; }   // volume (lockers, hold upgrades)
   std::vector<std::string> deck;   // Snakeskin: part per deck square
@@ -870,7 +871,9 @@ public:
   int boat_part_count(const std::string &id);
   bool near_boat();
   void finish_part_work(bool install);
-  void boat_editor(bool yard, int price_pct = 100, int level = 2);
+  void boat_editor(bool yard, int price_pct = 100, int level = 2, bool works = false);
+  int  engine_pct(int s);              // what a machinists' harbor asks for engine work, of the usual;
+                                       // 0: no machinists here (shipyard.cpp)
   bool use_paint(Item it);             // workshop.cpp
   void boat_part_effects();
   void boat_part_light();

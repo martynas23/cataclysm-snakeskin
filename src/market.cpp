@@ -124,6 +124,11 @@ int Game::price_factor(int s, int c)
       if (c == C_MEDICAL) m *= 0.6f;
       if (c == C_LIQUOR || c == C_RIFLES) m *= 1.3f;
       break;
+    case FACTION_MACHINISTS:                    // tools out, scrap iron in
+      if (c == C_TOOLS) m *= 0.65f;
+      if (c == C_SALVAGE) m *= 1.35f;
+      if (c == C_FOOD || c == C_SEED) m *= 1.2f;
+      break;
     default:
       break;
   }
@@ -397,8 +402,10 @@ const Ware WARES[] = {
   { "Glock 19",     220, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
                          (1 << FACTION_BANDITS) },
   { "00 shot",       35, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) |
-                         (1 << FACTION_BANDITS) },
-  { "Remington 870", 300, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) },
+                         (1 << FACTION_BANDITS) |
+                          (1 << FACTION_MACHINISTS) },
+  { "Remington 870", 300, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) |
+                          (1 << FACTION_MACHINISTS) },
   { "7.62 NATO",     55, (1 << FACTION_MILITARY) | (1 << FACTION_BANDITS) },
   { "FN FAL",       650, (1 << FACTION_MILITARY) },
   { "AK-47",        420, (1 << FACTION_BANDITS) },
@@ -419,14 +426,17 @@ const Ware WARES[] = {
   { "cabbage seeds",  5, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) |
                          (1 << FACTION_NOMADS) | (1 << FACTION_TRADERS) },
   { "funnel",         4, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) |
-                         (1 << FACTION_TRADERS) },
+                         (1 << FACTION_TRADERS) |
+                          (1 << FACTION_MACHINISTS) },
   { "watering can",  20, (1 << FACTION_SETTLERS) | (1 << FACTION_FAITH) },
   { "salt",           3, (1 << FACTION_TRADERS) | (1 << FACTION_NOMADS) |
                          (1 << FACTION_FAITH) | (1 << FACTION_MILITARY) | (1 << FACTION_MEDICS) },
   { "wooden bucket", 12, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
   { "5 L water tank", 30, (1 << FACTION_TRADERS) | (1 << FACTION_MILITARY) |
-                          (1 << FACTION_NOMADS) },
-  { "10 L water tank", 55, (1 << FACTION_TRADERS) | (1 << FACTION_MILITARY) }
+                          (1 << FACTION_NOMADS) |
+                          (1 << FACTION_MACHINISTS) },
+  { "10 L water tank", 55, (1 << FACTION_TRADERS) | (1 << FACTION_MILITARY) |
+                          (1 << FACTION_MACHINISTS) }
 };
 
 // Snakeskin: each kind of faction is good at something, and it shows in the
@@ -445,7 +455,12 @@ int ware_price(const Ware &w, Faction_type ft)
                n == "dry rice" || n == "beans");
   bool sea = (n == "rope" || n == "tarp" || n == "plastic bottle" ||
               n == "wood plank" || n == "nails");
+  bool iron = (n == "hammer" || n == "screwdriver" || n == "wrench" || n == "hand saw" ||
+               n == "shovel" || n == "pickaxe" || n == "crowbar" || n == "hatchet" || n == "tongs" ||
+               n == "steel pipe" || n == "steel bar" || n == "scrap metal" || n == "nails" ||
+               n == "data cable");
   switch (ft) {
+    case FACTION_MACHINISTS: if (iron) p = p * 70 / 100; break;
     case FACTION_MEDICS:   if (med) p = p * 60 / 100; break;
     case FACTION_MILITARY: if (gun) p = p * 80 / 100; break;
     case FACTION_SETTLERS: if (food) p = p * 70 / 100; break;
@@ -468,7 +483,8 @@ const Ware TOOLS[] = {
   { "wrench",         20, 0 },
   { "hand saw",       22, 0 },
   { "shovel",         25, 0 },
-  { "pickaxe",        40, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) },
+  { "pickaxe",        40, (1 << FACTION_SETTLERS) | (1 << FACTION_MILITARY) |
+                          (1 << FACTION_MACHINISTS) },
   { "crowbar",        25, 0 },
   { "hatchet",        30, 0 },
   { "large axe",      55, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
@@ -478,9 +494,11 @@ const Ware TOOLS[] = {
   { "camera",         60, (1 << FACTION_SETTLERS) | (1 << FACTION_TRADERS) |
                           (1 << FACTION_FAITH) | (1 << FACTION_MEDICS) },
   { "cooking pot",    18, 0 },
-  { "steel pipe",     14, (1 << FACTION_TRADERS) },
+  { "steel pipe",     14, (1 << FACTION_TRADERS) |
+                          (1 << FACTION_MACHINISTS) },
   { "scrap metal",     4, 0 },
-  { "steel bar",      12, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) },
+  { "steel bar",      12, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
+                          (1 << FACTION_MACHINISTS) },
   { "charcoal",        3, 0 },
   { "leather scrap",   6, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
   { "wood arrow",     10, (1 << FACTION_NOMADS) | (1 << FACTION_SETTLERS) },
@@ -497,9 +515,14 @@ const Ware TOOLS[] = {
   { "lock pick",            35, (1 << FACTION_BANDITS) },
   { "Simple Structures", 35, 0 },
   { "The DIY Handbook",  35, 0 },
-  { "How to Fix Anything", 70, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) },
+  { "How to Fix Anything", 70, (1 << FACTION_MILITARY) | (1 << FACTION_TRADERS) |
+                          (1 << FACTION_MACHINISTS) },
   { "23 Camping Tips",   30, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) |
                              (1 << FACTION_FAITH) },
+  { "tongs",             18, (1 << FACTION_MACHINISTS) },
+  { "data cable",         8, (1 << FACTION_MACHINISTS) },
+  { "Universal Car Repair", 45, (1 << FACTION_MACHINISTS) },
+  { "Mechanical Engineering", 90, (1 << FACTION_MACHINISTS) },
   { "Orienteering and You", 60, (1 << FACTION_NOMADS) | (1 << FACTION_TRADERS) },
 };
 const int NUM_TOOLS = sizeof(TOOLS) / sizeof(TOOLS[0]);

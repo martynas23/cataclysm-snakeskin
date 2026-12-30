@@ -37,7 +37,8 @@ int Boat::burn_rate(int throttle)
   static const int EASE[] = { 0, 75, 100, 125, 150 };
   int motors = std::count(deck.begin(), deck.end(), std::string("motor"));
   int t = std::min(4, std::abs(throttle));
-  return BOAT_CLASSES[cls].burn * EASE[t] / 100 * (100 + 10 * engine + 15 * motors) / 100;
+  int ml = BOAT_CLASSES[cls].burn * EASE[t] / 100 * (100 + 10 * engine + 15 * motors) / 100;
+  return (ml * (100 - 15 * tuning) + 50) / 100;
 }
 
 // She's made a tile under power

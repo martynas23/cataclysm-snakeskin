@@ -1341,7 +1341,7 @@ bool world_settings_screen(Worldmap* world)
   const int ROW_NAME = 0, ROW_PRESET = 1, ROW_SEED = 2, ROW_FIRST = 3,
             ROWS = ROW_FIRST + WP_MAX, HALF = (WP_MAX + 1) / 2;
   const int COLW = (SCREEN_X - 4) / 2, BAR = COLW - 22;
-  int sel = ROW_PRESET;
+  int sel = ROW_PRESET, who = 0;       // who: 0 a random handful, then WORLD_PEOPLES
   while (true) {
     int preset = -1;
     for (int i = 0; i < NUM_WORLD_PRESETS; i++) {
@@ -1375,6 +1375,18 @@ bool world_settings_screen(Worldmap* world)
       int at = (p[k] - d.lo) * (BAR - 1) / (d.hi - d.lo),
           normal = (d.normal - d.lo) * (BAR - 1) / (d.hi - d.lo);
       put(w, x, y, on ? c_white : c_ltgray, COLW - 2, d.name);
+      if (k == WP_PEOPLES) {               // not a slider: who's in, who's out
+        int px = x, py = y + 1;
+        for (int i = 0; i <= NUM_WORLD_PEOPLES; i++) {
+          std::string s = i == 0 ? "random" : WORLD_PEOPLES[i - 1].name;
+          bool in = i == 0 ? p[k] == 0 : (p[k] & (1 << WORLD_PEOPLES[i - 1].type)) != 0;
+          if (px + (int)s.size() > x + COLW - 2) { px = x; py++; }
+          w.putstr_n(px, py, in ? c_yellow : c_dkgray, on && who == i ? c_blue : c_black, s.size(),
+                     "%s", s.c_str());
+          px += s.size() + 1;
+        }
+        continue;
+      }
       for (int i = 0; i < BAR; i++) {
         w.putch(x + i, y + 1, on ? c_white : c_ltgray, bg, i == normal ? '+' : '-');
       }
@@ -1425,6 +1437,8 @@ bool world_settings_screen(Worldmap* world)
     put(w, 4, SCREEN_Y - 3, c_dkgray, SCREEN_X - 6,
         sel == ROW_NAME ? "Type a name   Up/Down: choose   Enter: finish   Esc: back" :
         sel == ROW_SEED ? "Type letters or numbers   Up/Down: choose   Enter: finish   Esc: back" :
+        sel == ROW_FIRST + WP_PEOPLES ?
+        "Up/Down: choose   Left/Right: which people   Space: in or out   Enter: finish   Esc: back" :
         "Up/Down: choose   Left/Right: change   Tab: other side   Enter: finish   Esc: back");
     w.refresh();
 
@@ -1476,6 +1490,15 @@ bool world_settings_screen(Worldmap* world)
       step = -1;
     } else if (ch == KEY_RIGHT || ch == 'l' || ch == '6') {
       step = 1;
+    }
+    if (sel == ROW_FIRST + WP_PEOPLES) {
+      who = (who + step + NUM_WORLD_PEOPLES + 1) % (NUM_WORLD_PEOPLES + 1);
+      if (ch == ' ') {                     // settlers' bit: picked by hand, even if it's nobody else
+        int v = p[WP_PEOPLES];
+        p.set(WP_PEOPLES, who == 0 ? (v ? 0 : 1 << FACTION_SETTLERS) :
+              (v | (1 << FACTION_SETTLERS)) ^ (1 << WORLD_PEOPLES[who - 1].type));
+      }
+      continue;
     }
     if (step && sel == ROW_PRESET) {
       std::string seed = p.seed_label();

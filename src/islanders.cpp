@@ -625,6 +625,7 @@ void Game::ask_about_self(Entity* ent)
       case FACTION_MEDICS:   v.push_back("\"I've patients waiting, love. Another time.\""); break;
       case FACTION_MILITARY: v.push_back("\"That'll do. Move along.\""); break;
       case FACTION_FAITH:    v.push_back("\"Enough talk. Go with grace.\""); break;
+      case FACTION_MACHINISTS: v.push_back("\"Shift's not over. Talk to me after.\""); break;
       default:               v.push_back("\"That's enough about me for one day.\"");
                              v.push_back("\"You ask a lot of questions.\""); break;
     }
@@ -665,6 +666,10 @@ void Game::ask_about_self(Entity* ent)
         break;
       case FACTION_TRADERS:
         v.push_back("\"Information's worth money. You're not paying.\"");
+        break;
+      case FACTION_MACHINISTS:
+        v.push_back("\"Can't hear you over the lathe.\"");
+        v.push_back("\"Mind the belts. And mind your own business.\"");
         break;
       default:
         v.push_back("\"I'd rather keep myself to myself, if it's all the same.\"");
@@ -710,6 +715,8 @@ void Game::ask_about_self(Entity* ent)
       case FACTION_NOMADS:   v.push_back("\"The water calls me %N.\"");
                              v.push_back("\"%N, off the hulks.\""); break;
       case FACTION_TRADERS:  v.push_back("\"%N. If you're buying, I'm your %N.\""); break;
+      case FACTION_MACHINISTS: v.push_back("\"%N. I'd shake your hand, but look at it.\"");
+                             v.push_back("\"%N. If it turns, I've had it in pieces.\""); break;
       default:               v.push_back("\"I'm %N.\"");
                              v.push_back("\"Name's %N. Pleased to meet you.\""); break;
     }
@@ -735,6 +742,10 @@ void Game::ask_about_self(Entity* ent)
         break;
       case FACTION_MILITARY:
         v.push_back("\"%A. Signed on at %S.\"");
+        break;
+      case FACTION_MACHINISTS:
+        v.push_back(s);
+        v.push_back("\"%A. The lathe's older. Runs better, too.\"");
         break;
       default:
         v.push_back(s);
@@ -766,6 +777,10 @@ void Game::ask_about_self(Entity* ent)
       case FACTION_NOMADS:
         v.push_back("\"%F don't stay. Staying is how you die.\"");
         v.push_back("\"We go where the fish go. %F have always been like that.\"");
+        break;
+      case FACTION_MACHINISTS:
+        v.push_back("\"%F built half the engines you hear out there. The good half.\"");
+        v.push_back("\"Nobody else can cast a cylinder head. That's %F, and that's all of it.\"");
         break;
       default:
         v.push_back("\"%F are good folk. Hard work, but we get by.\"");
@@ -829,6 +844,12 @@ void Game::ask_about_self(Entity* ent)
         if (mood <= -2) v.push_back("\"%F chase us off every beach. We'll remember.\"");
         else if (mood >= 1) v.push_back("\"%F let us drop anchor. That's friendship, out here.\"");
         else v.push_back("\"%F build walls and call it living. Not for us.\"");
+        break;
+      case FACTION_MACHINISTS:
+        if (mood <= -2) v.push_back("\"%F? Not one bolt goes to them. Not one.\"");
+        else if (bandit_o) v.push_back("\"%F bring us engines with holes in them and other people's names on them.\"");
+        else if (mood >= 1) v.push_back("\"%F look after their engines. I like that in people.\"");
+        else v.push_back("\"%F run them dry, run them hot, and then ask why they stopped.\"");
         break;
       default:
         if (mood <= -2) v.push_back("\"We're at war with %F. My cousin went out with the boats and didn't come back.\"");

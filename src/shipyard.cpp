@@ -16,6 +16,8 @@
  * explosive, knocks down walls).  You can buy a whole new boat; the old one is
  * traded in for half its class price plus half of what you put into it, and
  * your guns move across if the new boat has the mounts.
+ * Machinists' harbors do engine work no other yard can, tune the engine to burn
+ * less, and fit motors cheaply (Game::engine_pct).
  * Bandit lairs run a black market: guns and ammo only, at a markup.
  *
  * Firing (v): pick a gun if you have both, then a target.
@@ -42,7 +44,7 @@ int boat_price(int cls)
 }
 const int NUM_BOAT_CLASSES = 4;
 
-const int MAX_PLATING = 3, MAX_ENGINE = 2, MAX_HOLD = 2;
+const int MAX_PLATING = 3, MAX_ENGINE = 2, WORKS_ENGINE = 4, MAX_TUNING = 3, MAX_HOLD = 2;
 const int MG_PRICE = 400, CANNON_PRICE = 650;
 
 namespace {
@@ -61,7 +63,10 @@ void put(Window &w, int x, int y, nc_color fg, const std::string &s)
 
 const char* PLATING_NAMES[] = { "riveted plate", "double plating",
                                 "armoured belt" };
-const char* ENGINE_NAMES[]  = { "engine overhaul", "salvaged diesel" };
+const char* ENGINE_NAMES[]  = { "engine overhaul", "salvaged diesel", "rebuilt marine diesel",
+                                "twin turbo diesel" };
+const int ENGINE_PRICES[] = { 200, 400, 700, 1100 };
+const char* TUNING_NAMES[]  = { "injectors cleaned and set", "fuel pump rebuilt", "balanced crankshaft" };
 const char* HOLD_NAMES[]    = { "hold expansion", "cargo deck" };
 
 } // namespace
@@ -106,7 +111,7 @@ void Boat::recompute()
   hull_max  = c.hull * (100 + 20 * plating) / 100 + 12 * plates;
   hull      = std::max(1, hull_max - std::max(0, damage));
   hold_max  = c.hold + (c.hold / 2) * hold_level + 2 * lockers;
-  move_cost = std::max(20, c.move_cost - 7 * engine - 10 * motors);
+  move_cost = std::max(engine > MAX_ENGINE ? 17 : 20, c.move_cost - 7 * engine - 10 * motors);
   fuel_max  = c.tank * 1000;
   fuel      = std::max(0, std::min(fuel, fuel_max));
   length    = c.length;
@@ -146,6 +151,17 @@ int Game::yard_level(int s)
   if (pop >= most) return 2;
   if (ft == FACTION_MILITARY) pop = pop * 5 / 4;
   return pop >= 400 ? 2 : pop >= 140 ? 1 : 0;
+}
+
+// The machinists do engines for less than anyone, and at half the usual price for
+// one of their own who has built the great engine (story.cpp)
+int Game::engine_pct(int s)
+{
+  History &h = worldmap->history;
+  if (s < 0 || s >= h.settlements.size()) return 0;
+  int f = h.settlements[s].faction;
+  if (h.factions[f].type != FACTION_MACHINISTS) return 0;
+  return f == home_faction && story_chapter > 5 ? 50 : 70;
 }
 
 static const int BOAT_YARD[] = { 0, 2, 1, 2 };           // skiff, cutter, trawler, coaster
@@ -230,15 +246,20 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
   nc_color note_col = c_ltgray;
   History &h = worldmap->history;
   const int level = yard_level(s);
+  const int works = black_market ? 0 : engine_pct(s);
+  const int top_engine = works ? WORKS_ENGINE : MAX_ENGINE;
 
   while (true) {
     const Boat_class &bc = BOAT_CLASSES[boat.cls];
 // What this yard is up to: each level of the work, and the guns
-    const bool can_plate = boat.plating < 1 + level, can_engine = level >= 1 + boat.engine,
+    const bool can_plate = boat.plating < 1 + level, can_engine = boat.engine < top_engine &&
+                 (works ? boat.engine < WORKS_ENGINE - 1 || level >= 1 : level >= 1 + boat.engine),
                can_hold = boat.hold_level < 1 + level, can_mg = level >= 1, can_cannon = level >= 2;
     int mult = 100 + 60 * boat_rank(boat.cls);    // bigger boats cost more to work on
     int cost_plate  = 120 * (boat.plating + 1) * mult / 100 * price_pct / 100;
-    int cost_engine = 200 * (boat.engine + 1) * mult / 100 * price_pct / 100;
+    int cost_engine = boat.engine >= WORKS_ENGINE ? 0 :
+                      ENGINE_PRICES[boat.engine] * mult / 100 * price_pct / 100 * (works ? works : 100) / 100;
+    int cost_tuning = 45 * (boat.tuning + 1) * mult / 100 * price_pct / 100 * works / 70;
     int cost_hold   = 150 * (boat.hold_level + 1) * mult / 100 * price_pct / 100;
     int cost_mg     = MG_PRICE * price_pct / 100;
     int cost_cannon = CANNON_PRICE * price_pct / 100;
@@ -282,12 +303,18 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
       } else {
         put(w, 3, y++, c_dkgray, "a) hull plating: fully armoured");
       }
-      if (boat.engine < MAX_ENGINE) {
+      if (boat.engine < top_engine) {
         put(w, 3, y++, can_engine ? c_ltgray : c_dkgray, std::string("b) ") +
             ENGINE_NAMES[boat.engine] + " (faster)  " +
             (can_engine ? "$" + num(cost_engine) : "not here"));
       } else {
-        put(w, 3, y++, c_dkgray, "b) engine: as fast as she'll go");
+        put(w, 3, y++, c_dkgray, boat.engine >= WORKS_ENGINE ? "b) engine: as fast as she'll go" :
+            "b) engine: as good as this yard can make it");
+      }
+      if (works) {
+        put(w, 3, y++, boat.tuning < MAX_TUNING ? c_ltgray : c_dkgray, boat.tuning < MAX_TUNING ?
+            std::string("t) ") + TUNING_NAMES[boat.tuning] + " (burns less diesel)  $" + num(cost_tuning) :
+            "t) tuning: she sips it");
       }
       if (boat.hold_level < MAX_HOLD) {
         put(w, 3, y++, can_hold ? c_ltgray : c_dkgray, std::string("c) ") +
@@ -350,7 +377,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
     std::string what;
     bool work = !black_market && !raft;
     if ((work && ((ch == 'a' && boat.plating < MAX_PLATING && !can_plate) ||
-                  (ch == 'b' && boat.engine < MAX_ENGINE && !can_engine) ||
+                  (ch == 'b' && boat.engine < top_engine && !can_engine) ||
                   (ch == 'c' && boat.hold_level < MAX_HOLD && !can_hold))) ||
         ((ch == 'd' || ch == 'f') && !can_mg) || ((ch == 'e' || ch == 'g') && !can_cannon) ||
         (!black_market && ch >= '1' && ch < '1' + NUM_BOAT_CLASSES && ch - '1' != boat.cls &&
@@ -365,7 +392,22 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
         boat.plating++;
         boat.invested += cost_plate;
       }
-    } else if (!black_market && !raft && ch == 'b' && boat.engine < MAX_ENGINE) {
+    } else if (work && ch == 'b' && boat.engine >= top_engine && boat.engine < WORKS_ENGINE) {
+      bool any = false;
+      for (int i = 0; i < h.settlements.size() && !any; i++) {
+        any = h.settlements[i].state == SETTLEMENT_ALIVE && engine_pct(i) > 0;
+      }
+      note = any ? "\"That's as far as I can take her. You'd want machinists.\"" :
+                   "\"That's as far as anyone can take her.\"";
+      continue;
+    } else if (work && works && ch == 't' && boat.tuning < MAX_TUNING) {
+      if (cash >= cost_tuning) {
+        what = TUNING_NAMES[boat.tuning];
+        spend = cost_tuning;
+        boat.tuning++;
+        boat.invested += cost_tuning;
+      }
+    } else if (!black_market && !raft && ch == 'b' && boat.engine < top_engine) {
       if (cash >= cost_engine) {
         what = ENGINE_NAMES[boat.engine];
         spend = cost_engine;
@@ -402,7 +444,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
         else boat.shells += 5;
       }
     } else if (!black_market && ch == 'p') {
-      boat_editor(true, price_pct, level);
+      boat_editor(true, price_pct, level, works > 0);
       continue;
     } else if (ch == 'f' && boat.guns_mg) {
       if (cash >= cost_rounds) {
@@ -463,7 +505,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
                " would fit. Try a bigger harbor.";
         continue;
       }
-      boat.plating = boat.engine = boat.hold_level = 0;
+      boat.plating = boat.engine = boat.hold_level = boat.tuning = 0;
       boat.invested = 0;
       int sold = fit_deck(old_deck);
       cash += sold;

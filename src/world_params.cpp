@@ -1,6 +1,8 @@
 #include "world_params.h"
 #include "rng.h"
+#include "history.h"
 #include <sstream>
+#include <vector>
 #include <algorithm>
 #include <cmath>
 
@@ -37,7 +39,18 @@ const World_param_def WORLD_PARAM_DEFS[WP_MAX] = {
     "How the islands lie: scattered, in long chains, in a ring round you, or in clusters far apart." },
   { "coast",    "Depth of the mainland",    10,  22,  2,  14,
     "How far the dead mainland reaches out from its edge of the map." },
+  { "peoples",  "Peoples of the islands",    0, 0x7fff, 1, 0,
+    "Who lives out here besides settlers and bandits. At random, every world gets a different handful." },
 };
+
+const World_people WORLD_PEOPLES[] = {
+  { FACTION_MILITARY, "military" }, { FACTION_FAITH, "faith" }, { FACTION_TRADERS, "traders" },
+  { FACTION_NOMADS, "nomads" }, { FACTION_MEDICS, "medics" }, { FACTION_MACHINISTS, "machinists" }
+};
+const int NUM_WORLD_PEOPLES = sizeof(WORLD_PEOPLES) / sizeof(WORLD_PEOPLES[0]);
+// Worlds from before the mix had all of these
+const int OLD_MIX = (1 << FACTION_MILITARY) | (1 << FACTION_FAITH) | (1 << FACTION_TRADERS) |
+                    (1 << FACTION_NOMADS) | (1 << FACTION_MEDICS);
 
 namespace {
 
@@ -76,6 +89,28 @@ World_params::World_params()
 {
   for (int i = 0; i < WP_MAX; i++) v[i] = WORLD_PARAM_DEFS[i].normal;
   seed = -1;
+  mix = OLD_MIX;
+}
+
+// Worked out from the seed without touching the dice, once, when the world is
+// made: peoples added to the game later don't turn up in worlds already made
+void World_params::pick_mix()
+{
+  mix = 0;
+  if (v[WP_PEOPLES]) {
+    for (int i = 0; i < NUM_WORLD_PEOPLES; i++) mix |= v[WP_PEOPLES] & (1 << WORLD_PEOPLES[i].type);
+    return;
+  }
+  unsigned int roll = stir((unsigned int)seed ^ 0x6d697821u);
+  int want = std::min(NUM_WORLD_PEOPLES, 3 + (int)(roll % 3));
+  std::vector<int> left;
+  for (int i = 0; i < NUM_WORLD_PEOPLES; i++) left.push_back(WORLD_PEOPLES[i].type);
+  for (int n = 0; n < want; n++) {
+    roll = stir(roll + n + 1);
+    int k = roll % left.size();
+    mix |= 1 << left[k];
+    left.erase(left.begin() + k);
+  }
 }
 
 void World_params::set(int which, int value)
@@ -170,6 +205,7 @@ void World_params::randomize()
     roll = stir(roll + i + 1);
     v[i] = d.lo + d.step * (int)(roll % ((d.hi - d.lo) / d.step + 1));
   }
+  v[WP_PEOPLES] = 0;                 // a roll of its own (pick_mix)
   set_seed("");
 }
 
@@ -243,6 +279,7 @@ std::string World_params::text(int which) const
     case WP_ISLES:    ss << ISLE_WORDS[v[which]]; break;
     case WP_SHAPE:    ss << SHAPE_WORDS[v[which]]; break;
     case WP_SEASON:   ss << v[which] << " days"; break;
+    case WP_PEOPLES:  ss << (v[which] ? "chosen" : "a random handful"); break;
     default:          ss << v[which] << "%"; break;
   }
   return ss.str();
@@ -253,7 +290,7 @@ std::string World_params::save_data() const
 {
   std::stringstream ss;
   bool text = !seed_text.empty();
-  ss << "WORLD_SETTINGS " << WP_MAX + 1 + text << " seed " << seed;
+  ss << "WORLD_SETTINGS " << WP_MAX + 2 + text << " seed " << seed << " mix " << mix;
   if (text) ss << " seedtext_" << seed_text << " 1";     // older versions skip it
   for (int i = 0; i < WP_MAX; i++) {
     ss << " " << WORLD_PARAM_DEFS[i].key << " " << v[i];
@@ -271,6 +308,7 @@ void World_params::load_data(std::istream &in)
     int value;
     in >> key >> value;
     if (key.compare(0, 9, "seedtext_") == 0) seed_text = key.substr(9);
+    else if (key == "mix") mix = value;
     else set(key, value);
   }
 }

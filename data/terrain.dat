@@ -323,6 +323,21 @@ name: concrete wall
   debris: 1-3 rock
 done
 
+# Snakeskin: a machinists' town, corrugated iron on a frame
+name: sheet metal wall
+  glyph: # ltcyan black
+  movecost: 0
+  hp: 450
+  destroy: rubble
+  flags: opaque
+  smash:
+    failure_sound: "clang!"
+    success_sound: "crash!"
+    armor: bash 12
+  done
+  debris: 1-3 scrap metal
+done
+
 # Snakeskin: a clinic's white walls
 name: plaster wall
   glyph: # white black
@@ -687,7 +702,7 @@ done
 name: concrete floor
   glyph: . ltgray black
   movecost: 100
-  flags: floor
+  flags: floor indoors
 done
 
 name: wood floor

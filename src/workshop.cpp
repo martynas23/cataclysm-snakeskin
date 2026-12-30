@@ -740,6 +740,10 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     return true;
   }
   if (job.needs == "pit_site") {             // Snakeskin: a trap pit (traps.cpp)
+    if (p.z > 0) {
+      why = "There's a room under this floor, not earth.";
+      return false;
+    }
     if (ter == "hole") return true;
     if (map->has_flag(TF_INDOORS, p) || map->has_flag(TF_WATER, p) || !pit_ground(ter) ||
         t->furniture.is_real() || map->has_flag(TF_STAIRS_UP, p) ||
@@ -770,6 +774,10 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     return true;
   }
 // ground: open floor, not water, nothing on it
+  if (p.z > 0 && (job.terrain == "hole" || job.terrain == "dirt mound")) {
+    why = "There's a room under this floor, not earth.";
+    return false;
+  }
   if (map->has_flag(TF_WATER, p) || !map->has_flag(TF_FLOOR, p) ||
       t->furniture.is_real() || map->move_cost(p.x, p.y) == 0) {
     why = "You need clear, open ground for that.";
@@ -1212,6 +1220,7 @@ void Game::finish_work()
     }
     if (!j.terrain.empty()) {
       std::string tn = flooded ? "seeping water" : j.terrain;
+      if (work.target.z > 0 && tn == "dirt") tn = "wood floor";   // upstairs: the boards, not earth
       if (j.needs == "shallows" && work.target.z < 0) {
         tn = "earth floor";         // a flooded square underground, filled
       }
@@ -1558,17 +1567,25 @@ void Game::finish_part_work(bool install)
 
 // What a yard of this level (Game::yard_level) sells and fits.  They'll fit a
 // plate or a motor you bring them anywhere, but guns take the gear for it.
-static bool yard_fits(const Part_def &pd, int level, bool own)
+static bool yard_fits(const Part_def &pd, int level, bool own, bool works)
 {
   std::string id = pd.id;
+  if (id == "motor" && works) return true;            // the machinists: any size of harbor
   if (id == "cannon") return level >= 2;
   if (id == "mg") return level >= 1;
   if (id == "motor" || id == "plate") return own || level >= 1;
   return true;
 }
 
+// What a yard asks for a part; machinists all but give motors away
+static int yard_price(const Part_def &pd, int price_pct, bool works)
+{
+  int p = pd.price * price_pct / 100;
+  return works && std::string(pd.id) == "motor" ? p * 55 / 100 : p;
+}
+
 // The deck, drawn as a grid: stern on the left, bow on the right
-void Game::boat_editor(bool yard, int price_pct, int level)
+void Game::boat_editor(bool yard, int price_pct, int level, bool works)
 {
   extern int TERM_COLS, TERM_ROWS;
   if (!boat.exists) {
@@ -1659,11 +1676,11 @@ void Game::boat_editor(bool yard, int price_pct, int level)
       const Part_def &pd = PART_DEFS[i];
       std::string line = std::string(1, PART_KEYS[offer.size() - 1]) + ") " +
                          pd.name + " - " + pd.effect;
-      bool here = !yard || yard_fits(pd, level, have > 0);
+      bool here = !yard || yard_fits(pd, level, have > 0, works);
       if (!here) {
         line += "  not here";
       } else if (yard) {
-        line += "  $" + num(pd.price * price_pct / 100) +
+        line += "  $" + num(yard_price(pd, price_pct, works)) +
                 (have ? "  (or yours: " + num(have) + ")" : "");
       } else {
         line += "  (" + num(pd.minutes) + " min" +
@@ -1758,12 +1775,12 @@ void Game::boat_editor(bool yard, int price_pct, int level)
         continue;
       }
       bool own = have_amount(pd.item) > 0;
-      if (yard && !yard_fits(pd, level, own)) {
+      if (yard && !yard_fits(pd, level, own, works)) {
         note = "\"Not here. You'd want a bigger harbor for that.\"";
         continue;
       }
       if (yard) {
-        int price = own ? 20 * price_pct / 100 : pd.price * price_pct / 100;
+        int price = own ? 20 * price_pct / 100 : yard_price(pd, price_pct, works);
         if (cash < price) {
           note = "That's $" + num(price) + ". You don't have it.";
           continue;

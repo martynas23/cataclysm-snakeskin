@@ -276,17 +276,13 @@ const unsigned int BANDIT_RGB[] = {
   0xC05A50
 };
 
-// Settlers 35%, military 20%, faith 20%, traders 25%
-Faction_type random_civil_type()
-{
-  int r = rng(1, 100);
-  if (r <= 28) return FACTION_SETTLERS;
-  if (r <= 46) return FACTION_MILITARY;
-  if (r <= 61) return FACTION_FAITH;
-  if (r <= 76) return FACTION_TRADERS;
-  if (r <= 89) return FACTION_NOMADS;
-  return FACTION_MEDICS;
-}
+// How common each people is, of those a world has (World_params::mix).  The first
+// six add up to 100: a world from before the mix rolls as it always did
+const struct { Faction_type type; int weight; } PEOPLES[] = {
+  { FACTION_SETTLERS, 28 }, { FACTION_MILITARY, 18 }, { FACTION_FAITH, 15 }, { FACTION_TRADERS, 15 },
+  { FACTION_NOMADS, 13 }, { FACTION_MEDICS, 11 }, { FACTION_MACHINISTS, 14 }
+};
+const int NUM_PEOPLES = sizeof(PEOPLES) / sizeof(PEOPLES[0]);
 
 int clamp_int(int v, int lo, int hi)
 {
@@ -294,6 +290,34 @@ int clamp_int(int v, int lo, int hi)
 }
 
 } // namespace
+
+Faction_type History::civil_type(bool first)
+{
+  int mix = world->params.mix | (1 << FACTION_SETTLERS);
+  if (first) {
+    std::vector<Faction_type> missing;
+    for (int i = 0; i < NUM_PEOPLES; i++) {
+      if (!(mix & (1 << PEOPLES[i].type))) continue;
+      bool found = false;
+      for (int f = 0; f < factions.size() && !found; f++) {
+        found = factions[f].type == PEOPLES[i].type;
+      }
+      if (!found) missing.push_back(PEOPLES[i].type);
+    }
+    if (!missing.empty()) return missing[rng(0, missing.size() - 1)];
+  }
+  int total = 0;
+  for (int i = 0; i < NUM_PEOPLES; i++) {
+    if (mix & (1 << PEOPLES[i].type)) total += PEOPLES[i].weight;
+  }
+  int r = rng(1, total);
+  for (int i = 0; i < NUM_PEOPLES; i++) {
+    if (!(mix & (1 << PEOPLES[i].type))) continue;
+    r -= PEOPLES[i].weight;
+    if (r <= 0) return PEOPLES[i].type;
+  }
+  return FACTION_SETTLERS;
+}
 
 void History::pick_colors(int faction)
 {
@@ -382,6 +406,7 @@ std::string faction_type_name(Faction_type type)
     case FACTION_BANDITS:  return "bandits";
     case FACTION_NOMADS:   return "sea nomads";
     case FACTION_MEDICS:   return "medics";
+    case FACTION_MACHINISTS: return "machinists";
     default:               return "unknown";
   }
 }
@@ -555,6 +580,14 @@ std::string History::faction_name(Faction_type type, std::string place)
           default: ret = "the " + std::string(PICK(SURNAMES)) + " Clinic"; break;
         }
         break;
+      case FACTION_MACHINISTS:
+        switch (rng(1, 4)) {
+          case 1:  ret = "the " + bare(place) + " Engine Works"; break;
+          case 2:  ret = "the Fitters of " + place; break;
+          case 3:  ret = "the " + std::string(PICK(SURNAMES)) + " Foundry"; break;
+          default: ret = "the " + bare(place) + " Machinists' Union"; break;
+        }
+        break;
       case FACTION_BANDITS:
       default:
         switch (rng(1, 6)) {
@@ -588,6 +621,7 @@ std::string History::title_for(Faction_type type)
     case FACTION_BANDITS:  return one_in(2) ? "Boss" : "Warlord";
     case FACTION_NOMADS:   return one_in(2) ? "Skipper" : "Navigator";
     case FACTION_MEDICS:   return one_in(2) ? "Doctor" : "Matron";
+    case FACTION_MACHINISTS: return one_in(2) ? "Foreman" : "Chief Engineer";
     default:               return "Leader";
   }
 }
@@ -1153,7 +1187,7 @@ void History::the_fall()
     } else if (i <= gangs || (i == gangs + 1 && one_in(2))) {
       type = FACTION_BANDITS;
     } else {
-      type = random_civil_type();
+      type = civil_type(true);         // every people of this world's gets a boat first
     }
     int fac = new_faction(type, -1, place_name());
     factions[fac].founded = fall_year;   // all set sail in the year of the Fall
@@ -1242,7 +1276,7 @@ void History::arrivals()
 // Late in the first decade, a new group may form out at sea
   if (year >= 3 && year <= 35 &&
       one_in(std::max(1, (int)(6 / world->params.scale() + 0.5f)))) {
-    Faction_type type = one_in(4) ? FACTION_BANDITS : random_civil_type();
+    Faction_type type = one_in(4) ? FACTION_BANDITS : civil_type();
     int f = new_faction(type, -1, place_name());
     int island = pick_island(f, mainland_pt, 0, true);
     if (island == -1) {
@@ -1581,7 +1615,7 @@ void History::faction_affairs()
           !kept(farthest)) {
         Faction_type nt = type;
         if (one_in(4)) {
-          nt = random_civil_type();
+          nt = civil_type();
         }
         int nf = new_faction(nt, f, settlements[farthest].name);
         std::string leaver = settlements[farthest].name;
@@ -1916,14 +1950,26 @@ void History::finish()
 // Snakeskin: and never so few harbors that there's nobody to trade with: the
 // peoples left settle more of their own waters, or late boats find empty sea
   int civil = std::max(3, std::min((int)(13 * area), worth / 5));
+  std::set<int> tried;
   for (int tries = 0; tries < civil * 3; tries++) {
     std::vector<int> towns;
     for (int s = 0; s < settlements.size(); s++) {
       if (settlements[s].state == SETTLEMENT_ALIVE &&
           factions[settlements[s].faction].type != FACTION_BANDITS) towns.push_back(s);
     }
-    if ((int)towns.size() >= civil) break;
-    int from = (towns.empty() || one_in(3)) ? -1 : towns[rng(0, towns.size() - 1)];
+// Everyone this world is meant to have holds at least one harbor, if there's room
+    int people = -1;
+    for (int i = 0; i < NUM_PEOPLES && people < 0; i++) {
+      if (!(world->params.mix & (1 << PEOPLES[i].type)) || tried.count(PEOPLES[i].type)) continue;
+      bool here = false;
+      for (int s = 0; s < towns.size() && !here; s++) {
+        here = factions[settlements[towns[s]].faction].type == PEOPLES[i].type;
+      }
+      if (!here) people = PEOPLES[i].type;
+    }
+    if ((int)towns.size() >= civil && people < 0) break;
+    if (people >= 0) tried.insert(people);
+    int from = (people >= 0 || towns.empty() || one_in(3)) ? -1 : towns[rng(0, towns.size() - 1)];
     if (from >= 0) {
       int f = settlements[from].faction;
       int island = pick_island(f, islands[settlements[from].island].center, 30, true);
@@ -1932,7 +1978,7 @@ void History::finish()
       log("Families from " + settlements[from].name + " found " + settlements[ns].name +
           " on " + island_ref(island) + ".");
     } else {
-      int f = new_faction(random_civil_type(), -1, place_name());
+      int f = new_faction(people >= 0 ? Faction_type(people) : civil_type(), -1, place_name());
       int island = pick_island(f, Point(WORLDMAP_SIZE / 2, WORLDMAP_SIZE / 2), 0, true);
       if (island == -1) {
         factions[f].ended = fall_year + year;

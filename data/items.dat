@@ -616,6 +616,17 @@ weapon
 done
 
 weapon
+  name: engine drawings
+  description:
+    A roll of blueprints for a marine engine, every bolt numbered.  Someone
+    wants it back.
+  done
+  glyph: ? ltblue black
+  weight: 1
+  volume: 2
+done
+
+weapon
   name: strongbox
   description:
     A small locked steel box, heavier than it looks.  Someone wants it
@@ -4981,6 +4992,18 @@ tool
   name: crate of blankets
   description:
     A sealed crate of blankets, stowed in your boat's hold.  Apply it to break it
+    open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
+    count it as stolen.<c=/>
+  done
+  glyph: # brown black
+  weight: 0
+  volume: 0
+done
+
+tool
+  name: crate of engine parts
+  description:
+    A sealed crate of engine parts, stowed in your boat's hold.  Apply it to break it
     open and use what's inside.  <c=ltred>If it's hired cargo, its owners will
     count it as stolen.<c=/>
   done

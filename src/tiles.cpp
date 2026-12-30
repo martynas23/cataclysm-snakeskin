@@ -440,6 +440,17 @@ void draw_built_tile(const std::string &kind, int px, int py, int mask)
         r = 226; g = 228; b = 222;
         r += grit; g += grit; b += grit;
         if (!s && y >= 14 && y < 20) { r = 88; g = 142; b = 156; }   // a painted band
+      } else if (k == "sheet") {                    // corrugated iron, lapped and rusting
+        static const int RIDGE[6] = { 26, 14, -4, -24, -16, 6 };
+        int v = RIDGE[wx % 6];
+        r = 136 + v; g = 146 + v; b = 150 + v;
+        unsigned int each = ((unsigned int)(wx / 6) * 2654435761u) ^ ((unsigned int)(wy / 12) * 40503u);
+        each = (each ^ (each >> 13)) * 1274126177u;
+        int run = (int)((each >> 16) % 5);                        // rust runs down from the laps
+        if (run < 2 && wy % 12 < 5 + run * 5) { r = 142 + v / 2; g = 86 + v / 2; b = 48 + v / 3; }
+        if (wy % 12 == 0) { r -= 44; g -= 44; b -= 42; }          // the lap, and its bolts
+        if (wy % 12 == 1 && wx % 12 == 3) { r = 214; g = 214; b = 208; }
+        r += grit; g += grit; b += grit;
       } else if (k == "canvas") {
         r = 158; g = 142; b = 104;
         int fold = wx % 12;
@@ -1969,7 +1980,10 @@ void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
         { "hat_fur", "", "bandana", "", "", "hat_fur" }, { "patchwork_scarf", "", "", "" } },
       { { "coat_lab", "technician_shirt_blue", "longshirt", "coat_lab", "jacket_chef", "technician_shirt_blue" },   // medics
         { "pants", "technician_pants_blue", "pants" }, { "sneakers", "sneakers" },
-        { "", "", "mask_dust", "", "", "" }, { "gloves_medical", "", "", "" } }
+        { "", "", "mask_dust", "", "", "" }, { "gloves_medical", "", "", "" } },
+      { { "jumpsuit", "technician_shirt_gray", "apron_leather", "jumpsuit", "technician_shirt_gray", "vest_leather" },   // machinists
+        { "technician_pants_gray", "jeans", "pants_cargo" }, { "boots_steel", "boots" },
+        { "hat_hard", "", "hat_hard", "hat_ball", "", "bandana" }, { "gloves_leather", "goggles_swim", "gloves_leather", "" } }
     };
     const Dress &d = DRESS[ftype];
     out.push_back(PICKV(d.legs, h >> 5));
@@ -2071,6 +2085,17 @@ void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
       out.push_back("boots");
       out.push_back("gloves_medical");
       out.push_back(std::string("wield:") + PICKV(guns7, (fh >> 11) + (h >> 5) % 2));
+    } break;
+    case FACTION_MACHINISTS: {
+      const char* tops8[] = { "jumpsuit", "apron_leather", "jacket_leather" };
+      const char* guns8[] = { "remington_870", "nailgun", "pipe_shotgun" };
+      out.push_back("pants_cargo");
+      out.push_back("technician_shirt_gray");
+      out.push_back(PICKV(tops8, fh >> 3));
+      out.push_back("boots_steel");
+      out.push_back("gloves_leather");
+      out.push_back("hat_hard");
+      out.push_back(std::string("wield:") + PICKV(guns8, (fh >> 11) + (h >> 5) % 2));
     } break;
     default: {      // settlers' militia: work clothes and hunting guns
       const char* coats5[] = { "jacket_flannel", "coat_rain", "vest_leather",
@@ -2387,11 +2412,18 @@ bool stands_on_ground(const std::string &ter)
          (ids[0] == "t_dirt" || ids[0] == "t_grass" || ids[0] == "t_sand");
 }
 
+bool room_floor(const std::string &ter)
+{
+  return ter == "floor" || ter == "woven rug" ||
+         (ter.size() > 6 && ter.compare(ter.size() - 6, 6, " floor") == 0 && ter != "hole in the floor");
+}
+
 // The commonest open ground next to (x, y): "grass", "sand", "ash" or "dirt"
 // (the four sides count double the corners)
 std::string ground_under(Map* map, int x, int y, int z)
 {
   int grass = 0, sand = 0, ash = 0, dirt = 0, water = 0;
+  std::map<std::string, int> floors;        // Snakeskin: indoors it stands on the room's floor
   std::map<std::string, int> waters;        // Snakeskin: a rock out in the water
   for (int dx = -1; dx <= 1; dx++) {
     for (int dy = -1; dy <= 1; dy++) {
@@ -2400,6 +2432,7 @@ std::string ground_under(Map* map, int x, int y, int z)
       if (!n || !n->terrain) continue;
       const std::string &nn = n->terrain->name;
       int wgt = (dx == 0 || dy == 0) ? 2 : 1;
+      if (room_floor(nn)) floors[nn] += wgt;
       if (nn == "grass" || nn == "wildflowers" || nn == "bluebells" ||
           nn == "tall grass" || nn == "grave") grass += wgt;
       else if (nn == "sand" || nn == "beach sand" || nn == "dry grass" ||
@@ -2410,6 +2443,17 @@ std::string ground_under(Map* map, int x, int y, int z)
         water += wgt;
         waters[nn] += wgt;
       }
+    }
+  }
+  if (!floors.empty()) {
+    const std::string &me = map->get_tile(x, y, z)->terrain->name;
+    if (standing_object(me) && me != "boulder" && me.find("faction") == std::string::npos &&
+        me != "great flag") {
+      std::string best;
+      for (std::map<std::string, int>::iterator it = floors.begin(); it != floors.end(); it++) {
+        if (best.empty() || it->second > floors[best]) best = it->first;
+      }
+      return best;
     }
   }
   if (water > grass && water > sand && water > ash && water > dirt) {
@@ -2761,7 +2805,8 @@ void Game::draw_tiles_view()
 // (pass 2b leaves the thing itself alone)
         if (visible && !standing_plant(ter)) {
           Season_ground ug = (under == "sand") ? SG_SAND : (under == "ash") ? SG_ASH :
-                             (under.find("water") != std::string::npos) ? SG_WATER : SG_PLANTS;
+                             (under.find("water") != std::string::npos) ? SG_WATER :
+                             room_floor(under) ? SG_BUILT : SG_PLANTS;
           season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ug,
                       abs_pos.x, abs_pos.y);
         }

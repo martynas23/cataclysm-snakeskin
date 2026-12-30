@@ -382,8 +382,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 
 ### 6.2 History (`history.cpp`)
 - Fall year = STARTING_YEAR - 45..70. 9-13 flotillas at the Fall: #0 settlers (takes home island 0),
-  #1-2 (sometimes #3) bandits, rest `random_civil_type()` (settlers 28, military 18, faith 15, traders 15,
-  nomads 13, medics 11 %). Each lands from a random point (spread).
+  #1-2 (sometimes #3) bandits, rest `civil_type()`: the peoples this world has (`World_params::mix`, 6.41), each once first, then by
+  weight (settlers 28, military 18, faith 15, traders 15, nomads 13, medics 11, machinists 14). Each lands from a random point (spread).
 - Yearly: growth/famine, storms, walls, overrun by the dead (`p = 0.0015 + 0.05*d^2*(1-defense)`),
   wars/raids, colonies (civil at pop>=200, bandits at 100 1-in-3), nomad relocation (1-in-9/yr, up to 80
   lg), late flotillas (years 3-35, 1-in-6), bandit respawn when < 2 gangs.
@@ -411,6 +411,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | bandits | lairs; outfitter +20%; black-market shipyard |
 | nomads | relocate over history; chart shop `r` sea-roads (harbors + landmarks within 70 lg, $110); repair $2/pt; rope/tarp/bottles/planks/nails 60% |
 | medics | port `h` clinic: full heal $2/missing HP ($1 if trusted); medical 60% |
+| machinists | engine levels 3-4, tuning, engine work 70%, motors 55%; tools and metal 70% (6.41) |
 - Names/titles per type in `faction_name()` / `title_for()`; NPC guard looks per type in tiles.cpp.
 - Place names (history.cpp): settlements `PLACE_WHOLE` 1 in 6, else `PLACE_PRE`+`PLACE_SUF`; islands
   40% `REAL_ISLANDS` (real world), else prefix/surname + `ISLAND_KIND`, `ISLAND_SUF`, `ISLAND_WHOLE`.
@@ -2121,7 +2122,7 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   any bandit met (`Game::person`). `{banditnames:n}` logs samples.
 - Save tags (optional, in XTRA): `looks`, `visiting`, `gunboat`; `note` kind 3.
 - Test commands: `Dg<kind>{enter}` biggest harbor of settlers|military|faith|traders|bandits|nomads|
-  medics (`<kind>2` a village or camp beside it), `D l 6` a gunboat, `{alongside:gap}` your boat beside
+  medics|machinists (`<kind>2` a village or camp beside it), `D l 6` a gunboat, `{alongside:gap}` your boat beside
   the newest ship, `{abandon:x}` kills her crew, `{raids:x}` raid odds by distance from a lair. `{names:x}`
   names of people about and of lair job givers, `{hp:all}` full health.
   Scripts that start worlds should pass `--save-dir` so they stay out of `save/`.
@@ -2143,6 +2144,33 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   round, digits type, and with only one to be had it doesn't ask.
 - `ware_label` (market.cpp): the outfitter lists how much a price buys, "9mm (50 rounds)".
 - Test command `{fuel:ml}`; `{chart:label}` logs fuel, position and cash.
+
+### 6.41 Machinists, a mix of peoples per world, own sprites (2026-12-30)
+- The user: every faction the best at one specific thing, and not all of them in every world. Agreed for
+  later, only when asked: shipwrights, refiners, scholars, salvors, gunsmiths, a real specialty for the
+  faith. Nothing that could be had before may come to depend on a faction that can be missing.
+- **Mix**: settlers and bandits always; of the rest (`WORLD_PEOPLES`, world_params.cpp) `pick_mix` takes 3-5
+  from the seed, without the dice. `WP_PEOPLES` 0 = at random, else bits `1 << Faction_type` (bit 0 marks
+  "picked by hand"); on the settings screen Left/Right and Space. The result is `World_params::mix`, saved as
+  `mix` in the WORLD_SETTINGS line; a world without it has the old five and no machinists. `civil_type(true)`
+  deals each people a flotilla first; `finish()` founds a harbor for any that has none. A seed's land is
+  what it was, its history isn't. A new faction: enum, `PEOPLES` (history.cpp), `WORLD_PEOPLES`, and never
+  `OLD_MIX`.
+- **Machinists**: `Game::engine_pct(settlement)` = percent of the usual price, 0 = not machinists; 50 at your own
+  faction's yards once the story is done. Engine levels to 4 (`WORKS_ENGINE`; other yards `MAX_ENGINE` 2), any
+  yard of theirs to 3, level 4 from yard level 1; the move cost floor is 17 past level 2, else 20. `Boat::tuning`
+  0-3, -15 % burn each (key `t`); XTRA tags `tuning`, `fleettuning`; lost with a trade-in.
+  Town: `sheet metal wall` (`draw_wall_sheet`; camera tex 12), concrete floors, paved straight lanes,
+  machine shops (`H_WORKSHOP` with `GEAR`). Item group `crate_machinists`, cargo "engine parts", `PARTS` and
+  `DRAWINGS` jobs, roles `ROLES_MACHINISTS`, story The Great Engine (scrap, drawings from a landmark, steel,
+  bandits, an island) -> an engine yard colony. Emblems cog, propeller, spanners, anvil.
+- **Sprites of our own**: `tools/add_sprites.py` draws them below the tileset in tiles.png as `sk_<name>`; run it
+  again after convert_tileset.py. `tools/tile_audit.py` lists what has only a letter: nothing now but
+  militiaman and veteran guard, which are drawn as people. Run it after adding anything.
+- `ground_under`: an anvil, forge, workbench or rack beside a `room_floor` stands on that floor. Concrete floor
+  is `indoors` now (rain came through).
+- No pits, trap pits or mounds above ground level (`site_ok`); filling an old one up there leaves boards.
+- Test commands: `Dgmachinists~`, `{view:<kind>2}` centres on that village, `--set peoples=239` = everyone.
 
 ## 7. Keybindings (data/keybindings.txt)
 

@@ -965,7 +965,9 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     std::string part;
     while (nv < 4 && std::getline(vs, part, ',')) v[nv++] = atoi(part.c_str());
     if (arg.find(',') == std::string::npos) {
-      SCRIPT_VIEW = Tripoint(-1, -1, -1);
+      Point at = arg.empty() || arg == "off" ? Point(-1, -1) : debug_place(arg);
+      SCRIPT_VIEW = at.x < 0 ? Tripoint(-1, -1, -1) :        // {view:faith2}: that village
+                    Tripoint(at.x * SUBMAP_SIZE + SUBMAP_SIZE / 2, at.y * SUBMAP_SIZE + SUBMAP_SIZE / 2, 0);
     } else if (nv == 4) {      // {view:wx,wy,dx,dy}: a world tile's middle, plus tiles
       SCRIPT_VIEW = Tripoint(v[0] * SUBMAP_SIZE + SUBMAP_SIZE / 2 + v[2],
                              v[1] * SUBMAP_SIZE + SUBMAP_SIZE / 2 + v[3], 0);
@@ -1707,7 +1709,7 @@ Point Game::debug_place(std::string where)
   }
 // a kind of faction: its biggest harbor; with a 2 after it, the village behind it
   static const char* KINDS[FACTION_MAX] = { "settlers", "military", "faith", "traders", "bandits",
-                                            "nomads", "medics" };
+                                            "nomads", "medics", "machinists" };
   for (int k = 0; k < FACTION_MAX; k++) {
     bool village = where == std::string(KINDS[k]) + "2";
     if (where != KINDS[k] && !village) continue;

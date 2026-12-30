@@ -967,6 +967,19 @@ void tiles_blit(int which, int index, int tile_w, int tile_h, int px, int py,
 }
 
 // Direct access to the back buffer, for things drawn pixel by pixel
+// Snakeskin: how much of a sprite is painted, 0 .. 1
+float tiles_cover(int which, int index, int tw, int th)
+{
+    if (which < 0 || which >= 4 || index < 0 || sheets[which].w == 0) return 0;
+    Sprite_sheet *sh = &sheets[which];
+    int per_row = sh->w / tw, sx0 = (index % per_row) * tw, sy0 = (index / per_row) * th, n = 0;
+    if (sy0 + th > sh->h) return 0;
+    for (int y = 0; y < th; y++) {
+        for (int x = 0; x < tw; x++) n += (sh->px[(sy0 + y) * sh->w + sx0 + x] >> 24) > 200;
+    }
+    return n / (float)(tw * th);
+}
+
 unsigned int* tiles_buffer(int &w, int &h)
 {
     w = WindowWidth;

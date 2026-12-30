@@ -174,6 +174,7 @@ int TW_DRAW = 24, TH_DRAW = 24;   // drawn size of a tile, in pixels
 // background, so a cactus stands on sand rather than on a dirt square).
 std::string TILE_SEASON;
 bool TILE_PICKED = false, TILE_UPPER = false, TILE_ON_GROUND = false;
+std::set<std::string> LETTERS_DRAWN;   // Snakeskin: what's been drawn as a letter, for the test log
 Point TILE_AT(0, 0);    // Snakeskin: absolute x,y of the tile being drawn (seamless textures)
 
 void blit_ref(const Tile_ref &r, int px, int py, int rot)
@@ -1183,6 +1184,7 @@ void draw_thing(const std::string &kind, const std::string &name, glyph g,
 {
   const std::vector<std::string> &ids = resolve(kind, name);
   if (ids.empty()) {
+    LETTERS_DRAWN.insert(kind + ": " + name);
     draw_glyph(g, px, py);
     return;
   }
@@ -1192,7 +1194,7 @@ void draw_thing(const std::string &kind, const std::string &name, glyph g,
 // Snakeskin: standing on the ground of its neighbours - its own dirt or grass
 // layer would only paint a square over it
     if (i == 0 && TILE_ON_GROUND && ids.size() > 1 &&
-        (ids[0] == "t_dirt" || ids[0] == "t_grass" || ids[0] == "t_sand")) {
+        (ids[0] == "t_dirt" || ids[0] == "t_grass" || ids[0] == "t_sand" || ids[0] == "t_rock_floor")) {
       continue;
     }
 // No flowers under the snow
@@ -1522,7 +1524,7 @@ const char* part_sprite(const std::string &id)
   if (id == "locker")  return "vp_cargo_space";
   if (id == "plate")   return "vp_hdboard_horizontal";
   if (id == "mg")      return "vp_m249";
-  if (id == "cannon")  return "vp_mounted_browning";
+  if (id == "cannon")  return "sk_deck_cannon";
   if (id == "motor")   return "vp_engine_1cyl";
   if (id == "net")     return "rope_30";
   if (id == "lantern") return "vp_floodlight";
@@ -1940,10 +1942,18 @@ void draw_overlay(const std::string &id, int px, int py)
   }
 }
 
+// The name an item's picture goes by: its shown name, or its plain one ("RAM", shown as
+// "stick of RAM")
+std::string item_picture_name(Item &it)
+{
+  std::string n = it.get_name();
+  return resolve("item", n).empty() && it.get_type() ? it.get_type()->name : n;
+}
+
 // The tile id an item resolves to ("t shirt" -> "tshirt"), or ""
 std::string item_tile_id(Item &it)
 {
-  const std::vector<std::string> &ids = resolve("item", it.get_name());
+  const std::vector<std::string> &ids = resolve("item", item_picture_name(it));
   return ids.empty() ? "" : ids[0];
 }
 
@@ -1999,6 +2009,15 @@ void outfit_for(const std::string &role, unsigned int h, unsigned int fh,
                          "sweater", "jacket_flannel", "coat_rain",
                          "apron_leather", "dress_shirt", "jacket_jean",
                          "tank_top", "house_coat" };
+  if (role == "miner") {
+    const char* tops9[] = { "tank_top", "jacket_flannel", "longshirt" };
+    out.push_back("pants_cargo");
+    out.push_back(PICKV(tops9, h >> 5));
+    out.push_back("boots_steel");
+    out.push_back("hat_hard");
+    out.push_back("wield:pickaxe");
+    return;
+  }
   const char* bottoms[] = { "jeans", "pants", "pants_cargo", "shorts" };
   const char* dresses[] = { "dress", "sundress", "skirt" };
   const char* heads[] = { "", "", "", "", "straw_hat", "hat_ball", "hat_cotton",
@@ -2253,10 +2272,181 @@ std::string islander_role(const std::string &name)
   if (name == "veteran guard") return "veteran";
   if (name == "bandit") return "bandit";
   if (name == "bandit rifleman") return "rifleman";
+  if (name == "miner") return "miner";
   return "";
 }
 
+// Snakeskin: a body - the creature's own picture, lying where it fell in its
+// blood; people in the clothes they had on.  The picture is painted twice over a
+// corner of the screen (on black, on white) to cut it out, and kept.
+struct Body_look { std::vector<unsigned int> px; };       // 0xAARRGGBB, TW_DRAW x TH_DRAW
+
+void draw_corpse(Item &it, int px, int py)
+{
+  static std::map<std::string, Body_look> looks;
+  std::string name = it.get_corpse()->name;
+  int who = it.body_who(), T = TW_DRAW;
+  std::string role = islander_role(name);
+  std::string key = name + "/" + std::to_string(role.empty() ? who % 6 : who) + "/" +
+                    std::to_string(it.body_side()) + "/" + std::to_string(T);
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  std::map<std::string, Body_look>::iterator f = looks.find(key);
+  if (f == looks.end()) {
+    if (looks.size() > 400) looks.clear();
+    std::vector<unsigned int> keep(T * T), on[2];
+    for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) keep[y * T + x] = buf[y * bw + x];
+    std::string season = TILE_SEASON;
+    bool upper = TILE_UPPER, ground = TILE_ON_GROUND;
+    TILE_SEASON = "";
+    for (int k = 0; k < 2; k++) {
+      for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) buf[y * bw + x] = k ? 0xFFFFFF : 0;
+      if (!role.empty()) {
+        draw_islander(role, who, it.body_side(), 0, 0);
+      } else {
+        std::string n = name;
+        if (n == "zombie" || n == "horde zombie") n = "zombie " + std::to_string(1 + who % 3);
+        const std::vector<std::string> &ids = resolve("monster", n);
+        TILE_UPPER = true;                                  // without its shadow
+        for (int i = 0; i < ids.size(); i++) {
+          if (ids[i].compare(0, 5, "boat_") != 0) draw_id(ids[i], 0, 0, 0);
+        }
+      }
+      on[k].resize(T * T);
+      for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) on[k][y * T + x] = buf[y * bw + x] & 0xFFFFFF;
+    }
+    TILE_SEASON = season; TILE_UPPER = upper; TILE_ON_GROUND = ground;
+    for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) buf[y * bw + x] = keep[y * T + x];
+    Body_look bl;
+    bl.px.assign(T * T, 0);
+    std::string genus = it.get_corpse()->genus ? it.get_corpse()->genus->name : "";
+    bool dead_already = genus == "zombies" || name == "drowned";
+    bool cold = genus == "crabs" || name.find("spider") != std::string::npos;
+    unsigned int blood = dead_already ? 0x3E1C16 : cold ? 0x3C5450 : 0x6E1512;
+// Two feet or a view from the front: on its side.  Drawn side-on: on its back
+    bool back = cold || name.find("rat") != std::string::npos || name.find("rabbit") != std::string::npos;
+    bool lying = name == "crawler", mirror = (who / 6) % 2;
+    for (int y = 0; y < T; y++) {
+      for (int x = 0; x < T; x++) {
+        float fx = (x + 0.5f) / T - 0.5f, fy = (y + 0.5f) / T - 0.56f;
+        float edge = 1.0f + 0.16f * std::sin(std::atan2(fy, fx) * 5 + who % 7) +
+                     0.08f * std::sin(std::atan2(fy, fx) * 11 + who % 5);
+        float d = std::sqrt(fx * fx / 0.2f + fy * fy / 0.11f);
+        if (d < edge) bl.px[y * T + x] = (d < edge - 0.16f ? 0xD0000000u : 0x80000000u) | blood;
+      }
+    }
+    for (int y = 0; y < T; y++) {
+      for (int x = 0; x < T; x++) {
+        int sx, sy;
+        int mx = mirror ? T - 1 - x : x;
+        if (lying) { sx = mx; sy = y; }
+        else if (back) { sx = mx; sy = T - 1 - y; }
+        else { sx = y; sy = mx; }                           // head to the left (or right)
+        unsigned int a = on[0][sy * T + sx], b = on[1][sy * T + sx];
+        int al = 255 - ((int)((b >> 8) & 255) - (int)((a >> 8) & 255));
+        if (al < 40) continue;
+        int c[3], grey;
+        for (int k = 0; k < 3; k++) c[k] = std::min(255, (int)((a >> (16 - 8 * k)) & 255) * 255 / al);
+        grey = (c[0] * 30 + c[1] * 59 + c[2] * 11) / 100;
+        for (int k = 0; k < 3; k++) c[k] = (c[k] * 3 + grey) / 4 * 82 / 100;
+        bl.px[y * T + x] = ((unsigned int)(al > 150 ? 255 : al) << 24) | (c[0] << 16) | (c[1] << 8) | c[2];
+      }
+    }
+    f = looks.insert(std::make_pair(key, bl)).first;
+  }
+  for (int y = std::max(0, -py); y < T && py + y < bh; y++) {
+    for (int x = std::max(0, -px); x < T && px + x < bw; x++) {
+      unsigned int s = f->second.px[y * T + x], a = s >> 24;
+      if (!a) continue;
+      unsigned int &d = buf[(py + y) * bw + px + x], n = 255 - a;
+      d = ((((s >> 16) & 255) * a + ((d >> 16) & 255) * n) / 255) << 16 |
+          ((((s >> 8) & 255) * a + ((d >> 8) & 255) * n) / 255) << 8 | (((s & 255) * a + (d & 255) * n) / 255);
+    }
+  }
+}
+
+void draw_item(Item &it, int px, int py)
+{
+  if (it.get_item_class() == ITEM_CLASS_CORPSE && it.get_corpse()) draw_corpse(it, px, py);
+  else draw_thing("item", item_picture_name(it), it.top_glyph(), px, py);
+}
+
+// What lies on a square: the top thing.  A body shows under what fell on it, that small
+void draw_pile(std::vector<Item> &items, int px, int py)
+{
+  int body = -1;
+  for (int i = 0; i < items.size(); i++) {
+    if (items[i].get_item_class() == ITEM_CLASS_CORPSE && items[i].get_corpse()) body = i;
+  }
+  if (body >= 0) draw_item(items[body], px, py);
+  if (body == (int)items.size() - 1) return;
+  int full = TW_DRAW;
+  if (body >= 0) {
+    TW_DRAW = TH_DRAW = full * 5 / 8;
+    px += full - TW_DRAW;
+    py += full - TW_DRAW;
+  }
+  draw_item(items.back(), px, py);
+  TW_DRAW = TH_DRAW = full;
+}
+
+// Snakeskin: aiming over the water - a dot along the way, a cross-hair on the spot
+void draw_mark(glyph g, int px, int py)
+{
+  int bw, bh, T = TW_DRAW;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  bool cross = g.symbol == 'X';
+  unsigned int col = cross ? 0xF04038 : 0xF0D040;
+  float w = std::max(1.0f, T / 14.0f);
+  for (int y = 0; y < T; y++) {
+    for (int x = 0; x < T; x++) {
+      int xx = px + x, yy = py + y;
+      if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue;
+      float fx = std::fabs(x + 0.5f - T * 0.5f), fy = std::fabs(y + 0.5f - T * 0.5f);
+      float d = std::sqrt(fx * fx + fy * fy), off;
+      if (cross) {
+        off = std::fabs(d - T * 0.3f) - w * 0.5f;
+        float tick = std::min(fx, fy) - w * 0.5f;
+        if (d > T * 0.18f && d < T * 0.46f) off = std::min(off, tick);
+      } else {
+        off = d - T * 0.1f;
+      }
+      if (off <= 0) buf[yy * bw + xx] = col;
+      else if (off <= 1.0f) buf[yy * bw + xx] = 0x241408;
+    }
+  }
+}
+
 } // namespace
+
+// Snakeskin: test log - every name the game can put on the map that has no picture
+std::string letters_drawn()
+{
+  std::string out;
+  for (std::set<std::string>::iterator it = LETTERS_DRAWN.begin(); it != LETTERS_DRAWN.end(); it++) out += " [" + *it + "]";
+  return out;
+}
+
+template <class P> static void letters_in(P &pool, const char* kind, std::string &out, int &n)
+{
+  for (auto it = pool.instances.begin(); it != pool.instances.end(); it++, n++) {
+    std::string name = (*it)->name;
+    if (std::string(kind) == "monster" && !islander_role(name).empty()) continue;
+    if (name != "corpse" && resolve(kind, name).empty()) out += std::string(" [") + kind + ": " + name + "]";
+  }
+}
+
+std::string letters_possible()
+{
+  std::string out;
+  int n = 0;
+  letters_in(TERRAIN, "terrain", out, n);
+  letters_in(FURNITURE_TYPES, "furniture", out, n);
+  letters_in(FIELDS, "field", out, n);
+  letters_in(ITEM_TYPES, "item", out, n);
+  letters_in(MONSTER_TYPES, "monster", out, n);
+  return std::to_string(n) + " things checked, letters:" + (out.empty() ? " none" : out);
+}
 
 // Snakeskin: whether an islander is a man or a woman - once you know them
 // (Game::person, saved), from that; otherwise from their uid
@@ -2397,76 +2587,140 @@ bool standing_object(const std::string &ter)
          ter == "drying rack" || ter == "smoking rack";
 }
 
+// Does the picture leave part of its square bare?
+bool shows_ground(const std::string &id)
+{
+  if (id.compare(0, 5, "draw_") == 0) return id != "draw_boulder" ? id.compare(0, 11, "draw_floor_") != 0 : true;
+  const char* pieces[] = { "", "@center", "@unconnected", "@edge", "@corner", "@end_piece", "@t_connection" };
+  for (int i = 0; i < 7; i++) {
+    std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id + pieces[i]);
+    if (it == TS.ids.end()) continue;
+    if (it->second.fg < 0) return it->second.bg < 0 || tiles_cover(SHEET_TILES, it->second.bg, TS.tw, TS.th) < 0.97f;
+    if (tiles_cover(SHEET_TILES, it->second.fg, TS.tw, TS.th) < 0.97f) return true;
+  }
+  return false;
+}
+
+bool own_ground(const std::string &id)
+{
+  return id == "t_dirt" || id == "t_grass" || id == "t_sand" || id == "t_rock_floor";
+}
+
 // Snakeskin: anything drawn see-through over the ground of its neighbours:
-// trees and boulders, and the terrains whose tile is a ground layer with
-// something on it (rubble, low walls, graves, fences) - but not the ground
-// covers themselves (flowers, ash, dry grass)
-bool stands_on_ground(const std::string &ter)
+// trees and boulders, terrains whose tile is a ground layer with something on it
+// (rubble, low walls, graves, fences), and any whose picture doesn't fill its square
+// (doors, counters, ladders, pumps) - but not the ground covers themselves
+bool find_stands(const std::string &ter)
 {
   if (standing_plant(ter) || standing_object(ter)) return true;
-  if (ter == "wildflowers" || ter == "bluebells" || ter == "ash" || ter == "dry grass") {
+  if (ter == "grass" || ter == "wildflowers" || ter == "bluebells" || ter == "ash" || ter == "dry grass" ||
+      ter == "wooden pier" || ter == "empty" || ter.find("pavement") != std::string::npos ||
+      ter.find("water") != std::string::npos) {
     return false;
   }
   const std::vector<std::string> &ids = resolve("terrain", ter);
-  return ids.size() > 1 &&
-         (ids[0] == "t_dirt" || ids[0] == "t_grass" || ids[0] == "t_sand");
+  if (ids.empty() || ids[0].empty()) return false;
+  if (ids.size() == 1) return ids[0].compare(0, 5, "draw_") != 0 && shows_ground(ids[0]);
+  if (ids[0] == "t_rock_floor") return shows_ground(ids[1]);
+  if (ids[0].compare(0, 7, "sk_cut_") == 0) return true;
+  return own_ground(ids[0]);
 }
+
+bool stands_on_ground(const std::string &ter)
+{
+  static std::map<std::string, bool> known;
+  std::map<std::string, bool>::iterator it = known.find(ter);
+  if (it == known.end()) it = known.insert(std::make_pair(ter, find_stands(ter))).first;
+  return it->second;
+}
+
+// Snakeskin: sorts what's next to something into what it can be standing on
+enum Under_kind { UNDER_NONE, UNDER_SOIL, UNDER_WATER, UNDER_BUILT };
 
 bool room_floor(const std::string &ter)
 {
-  return ter == "floor" || ter == "woven rug" ||
+  return ter == "floor" || ter == "woven rug" || ter == "roof" ||
          (ter.size() > 6 && ter.compare(ter.size() - 6, 6, " floor") == 0 && ter != "hole in the floor");
 }
 
-// The commonest open ground next to (x, y): "grass", "sand", "ash" or "dirt"
-// (the four sides count double the corners)
+bool built_ground(const std::string &ter)
+{
+  return room_floor(ter) || ter == "stone path" || ter == "wooden pier" ||
+         ter.find("pavement") != std::string::npos;
+}
+
+Under_kind under_kind(Terrain* t, std::string &as)
+{
+  const std::string &n = t->name;
+  as = n;
+  if (built_ground(n)) {
+    if (n.find("pavement") != std::string::npos) as = "pavement";     // no stray road markings
+    return UNDER_BUILT;
+  }
+  if (n == "grass" || n == "wildflowers" || n == "bluebells" || n == "tall grass" ||
+      n == "grave" || n == "grave plot") as = "grass";
+  else if (n == "sand" || n == "beach sand" || n == "dry grass" || n == "cactus" || n == "beach") as = "sand";
+  else if (n == "ash") as = "ash";
+  else if (n == "dirt" || n == "mud" || n == "fresh grave" || n == "dirt mound" ||
+           n == "tilled soil" || n == "planted soil" || n.find(" crop") != std::string::npos) as = "dirt";
+  else return t->has_flag(TF_WATER) ? UNDER_WATER : UNDER_NONE;
+  return UNDER_SOIL;
+}
+
+// What (x, y) stands on: the commonest ground next to it, looking a little
+// further if it's hemmed in (the sides count double the corners).  Indoor things
+// take the room's floor; what stands on a border, the commoner side; plants
+// keep to soil.
 std::string ground_under(Map* map, int x, int y, int z)
 {
-  int grass = 0, sand = 0, ash = 0, dirt = 0, water = 0;
-  std::map<std::string, int> floors;        // Snakeskin: indoors it stands on the room's floor
-  std::map<std::string, int> waters;        // Snakeskin: a rock out in the water
-  for (int dx = -1; dx <= 1; dx++) {
-    for (int dy = -1; dy <= 1; dy++) {
-      if (!dx && !dy) continue;
-      Tile* n = map->get_tile(x + dx, y + dy, z);
-      if (!n || !n->terrain) continue;
-      const std::string &nn = n->terrain->name;
-      int wgt = (dx == 0 || dy == 0) ? 2 : 1;
-      if (room_floor(nn)) floors[nn] += wgt;
-      if (nn == "grass" || nn == "wildflowers" || nn == "bluebells" ||
-          nn == "tall grass" || nn == "grave") grass += wgt;
-      else if (nn == "sand" || nn == "beach sand" || nn == "dry grass" ||
-               nn == "cactus" || nn == "beach") sand += wgt;
-      else if (nn == "ash") ash += wgt;
-      else if (nn == "dirt" || nn == "mud" || nn == "fresh grave") dirt += wgt;
-      else if (n->terrain->has_flag(TF_WATER) && nn != "wooden pier") {
-        water += wgt;
-        waters[nn] += wgt;
+  Tile* mine = map->get_tile(x, y, z);
+  const std::string me = mine && mine->terrain ? mine->terrain->name : "";
+  bool plant = standing_plant(me);
+  static const char* OPEN[] = { "fence", "palisade", "railing", "wall", "faction", "flag", "boulder",
+                                "rubble", "pump", "ladder" };
+  bool open_air = false;                     // as likely outside a house as in it
+  for (int i = 0; i < 10 && !open_air; i++) open_air = me.find(OPEN[i]) != std::string::npos;
+  for (int r = 1; r <= 3; r++) {
+    std::map<std::string, int> soil, water, built;
+    int rooms = 0;
+    for (int dx = -r; dx <= r; dx++) {
+      for (int dy = -r; dy <= r; dy++) {
+        if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
+        Tile* n = map->get_tile(x + dx, y + dy, z);
+        if (!n || !n->terrain) continue;
+        std::string as;
+        Under_kind k = under_kind(n->terrain, as);
+        int wgt = (dx == 0 || dy == 0) ? 2 : 1;
+        if (k == UNDER_SOIL) soil[as] += wgt;
+        else if (k == UNDER_WATER && (r == 1 || !plant)) water[as] += wgt;
+        else if (k == UNDER_BUILT && !plant) {
+          built[as] += wgt;
+          if (room_floor(as)) rooms += wgt;
+        }
       }
     }
-  }
-  if (!floors.empty()) {
-    const std::string &me = map->get_tile(x, y, z)->terrain->name;
-    if (standing_object(me) && me != "boulder" && me.find("faction") == std::string::npos &&
-        me != "great flag") {
-      std::string best;
-      for (std::map<std::string, int>::iterator it = floors.begin(); it != floors.end(); it++) {
-        if (best.empty() || it->second > floors[best]) best = it->first;
+    std::string best[3];
+    int most[3] = { 0, 0, 0 };
+    std::map<std::string, int>* all[3] = { &soil, &water, &built };
+    for (int k = 0; k < 3; k++) {
+      for (std::map<std::string, int>::iterator it = all[k]->begin(); it != all[k]->end(); it++) {
+        if (k == 2 && rooms > 0 && !open_air && !room_floor(it->first)) continue;
+        if (it->second > most[k]) { most[k] = it->second; best[k] = it->first; }
       }
-      return best;
+    }
+    if (rooms > 0 && !open_air) return best[2];
+    if (most[2] > most[0] && most[2] >= most[1]) return best[2];
+    if (most[1] > most[0]) return best[1];
+    if (most[0] > 0) {
+      const char* order[] = { "dirt", "grass", "ash", "sand" };       // on a tie, the later
+      for (int i = 0; i < 4; i++) {
+        if (soil.count(order[i]) && soil[order[i]] == most[0]) best[0] = order[i];
+      }
+      return best[0];
     }
   }
-  if (water > grass && water > sand && water > ash && water > dirt) {
-    std::string best;
-    int most = 0;
-    for (std::map<std::string, int>::iterator it = waters.begin(); it != waters.end(); it++) {
-      if (it->second > most) { most = it->second; best = it->first; }
-    }
-    return best;
-  }
-  if (sand > grass && sand > ash && sand >= dirt) return "sand";
-  if (ash > grass && ash >= dirt) return "ash";
-  if (grass > 0 && grass >= dirt) return "grass";
+  if (z < 0) return z == -1 ? "earth floor" : "cave floor";
+  if (!plant && (z > 0 || (mine && mine->terrain && mine->terrain->has_flag(TF_INDOORS)))) return "wood floor";
   return "dirt";
 }
 
@@ -2772,7 +3026,7 @@ void Game::draw_tiles_view()
         if (b->furniture.is_real()) {
           draw_thing("furniture", b->furniture.get_name(), b->furniture.get_glyph(), px, py);
         } else if (!b->items.empty()) {
-          draw_thing("item", b->items.back().get_name(), b->items.back().top_glyph(), px, py);
+          draw_pile(b->items, px, py);
         }
         below_cell(cv, px, py, visible);
         continue;
@@ -2806,7 +3060,7 @@ void Game::draw_tiles_view()
         if (visible && !standing_plant(ter)) {
           Season_ground ug = (under == "sand") ? SG_SAND : (under == "ash") ? SG_ASH :
                              (under.find("water") != std::string::npos) ? SG_WATER :
-                             room_floor(under) ? SG_BUILT : SG_PLANTS;
+                             built_ground(under) ? SG_BUILT : SG_PLANTS;
           season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ug,
                       abs_pos.x, abs_pos.y);
         }
@@ -2830,48 +3084,6 @@ void Game::draw_tiles_view()
         }
         grey_cell(cv, px, py);
         continue;
-      }
-      if (t->furniture.is_real()) {
-// Furniture joins its own kind next door (a pool table two tiles long)
-        std::string fname = t->furniture.get_name();
-        int fmask = 0;
-        for (int d = 0; d < 4; d++) {
-          Tile* n = map->get_tile(tx + dx[d], ty + dy[d], z);
-          if (n && n->furniture.is_real() && n->furniture.get_name() == fname) {
-            fmask |= (1 << d);
-          }
-        }
-        draw_thing("furniture", fname, t->furniture.get_glyph(), px, py, fmask);
-      } else if (!t->items.empty()) {
-        Item &it = t->items.back();
-        draw_thing("item", it.get_name(), it.top_glyph(), px, py);
-      }
-      if (t->field.is_valid() && t->field.type && t->field.type->name == "hearth fire") {
-// A fire laid in a stove or pit: small flames over it, not the tileset's
-// solid blaze (which hides the stove)
-        int w = TW_DRAW, h = TH_DRAW;
-        unsigned int seed = hash3(tx, ty, GAME.time.get_turn());
-        for (int k = 0; k < 3; k++) {
-          float cx = px + w * (0.32f + 0.18f * k) + (int)((seed >> (k * 3)) % 3) - 1;
-          float base = py + h * 0.78f;
-          float fh = h * (k == 1 ? 0.42f : 0.30f) * (0.85f + ((seed >> (k * 5)) % 4) * 0.08f);
-          float fw = w * 0.11f;
-          for (int yy = 0; yy < (int)fh; yy++) {
-            float f = yy / fh;                 // 0 at the base, 1 at the tip
-            float half = fw * (1.0f - f) * (f < 0.25f ? 0.7f + f * 1.2f : 1.0f);
-            for (int xx = (int)(-half); xx <= (int)half; xx++) {
-              float edge = half > 0 ? std::fabs((float)xx) / (half + 0.5f) : 1.0f;
-              unsigned int col = (edge < 0.4f && f < 0.6f) ? 0xFFF2A0 :
-                                 (edge < 0.75f ? 0xFFA020 : 0xD8401A);
-              int x = (int)cx + xx, y = (int)base - yy;
-              if (cv.visible(x, y)) cv.blend(x, y, col, 235);
-            }
-          }
-        }
-      } else if (t->field.is_valid()) {
-// By the field's type ("acid"), not its strength ("acid splatter")
-        draw_thing("field", t->field.type ? t->field.type->name :
-                   t->field.get_name(), t->field.top_glyph(), px, py);
       }
     }
   }
@@ -2958,6 +3170,60 @@ void Game::draw_tiles_view()
       }
       season_cell(cv.px, cv.w, ox + cx * TW_DRAW, oy + cy * TH_DRAW, TW_DRAW, TH_DRAW,
                   pw, ph, season, sg, a.x, a.y);
+    }
+  }
+
+// Pass 2c: what lies or stands on it, after the season (the grass's green used to
+// run over everything lying in it)
+  const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+  for (int cx = 0; cx < cols; cx++) {
+    for (int cy = 0; cy < rows; cy++) {
+      if (!seen[cx * rows + cy]) continue;
+      int tx = x0 + cx, ty = y0 + cy;
+      int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
+      Tile* t = map->get_tile(tx, ty, z);
+      if (!t || !t->terrain || (z > 0 && t->terrain->has_flag(TF_OPEN_SPACE))) continue;
+      if (t->furniture.is_real()) {
+// Furniture joins its own kind next door (a pool table two tiles long)
+        std::string fname = t->furniture.get_name();
+        int fmask = 0;
+        for (int d = 0; d < 4; d++) {
+          Tile* n = map->get_tile(tx + dx[d], ty + dy[d], z);
+          if (n && n->furniture.is_real() && n->furniture.get_name() == fname) {
+            fmask |= (1 << d);
+          }
+        }
+        draw_thing("furniture", fname, t->furniture.get_glyph(), px, py, fmask);
+      } else if (!t->items.empty()) {
+        draw_pile(t->items, px, py);
+      }
+      if (t->field.is_valid() && t->field.type && t->field.type->name == "hearth fire") {
+// A fire laid in a stove or pit: small flames over it, not the tileset's
+// solid blaze (which hides the stove)
+        int w = TW_DRAW, h = TH_DRAW;
+        unsigned int seed = hash3(tx, ty, GAME.time.get_turn());
+        for (int k = 0; k < 3; k++) {
+          float cx = px + w * (0.32f + 0.18f * k) + (int)((seed >> (k * 3)) % 3) - 1;
+          float base = py + h * 0.78f;
+          float fh = h * (k == 1 ? 0.42f : 0.30f) * (0.85f + ((seed >> (k * 5)) % 4) * 0.08f);
+          float fw = w * 0.11f;
+          for (int yy = 0; yy < (int)fh; yy++) {
+            float f = yy / fh;                 // 0 at the base, 1 at the tip
+            float half = fw * (1.0f - f) * (f < 0.25f ? 0.7f + f * 1.2f : 1.0f);
+            for (int xx = (int)(-half); xx <= (int)half; xx++) {
+              float edge = half > 0 ? std::fabs((float)xx) / (half + 0.5f) : 1.0f;
+              unsigned int col = (edge < 0.4f && f < 0.6f) ? 0xFFF2A0 :
+                                 (edge < 0.75f ? 0xFFA020 : 0xD8401A);
+              int x = (int)cx + xx, y = (int)base - yy;
+              if (cv.visible(x, y)) cv.blend(x, y, col, 235);
+            }
+          }
+        }
+      } else if (t->field.is_valid()) {
+// By the field's type ("acid"), not its strength ("acid splatter")
+        draw_thing("field", t->field.type ? t->field.type->name :
+                   t->field.get_name(), t->field.top_glyph(), px, py);
+      }
     }
   }
 
@@ -3112,6 +3378,7 @@ void Game::draw_tiles_view()
           draw_thing("monster", name, ent->get_glyph(), px, py);
         }
       } else {
+        LETTERS_DRAWN.insert("creature: " + ent->get_name());
         draw_glyph(ent->get_glyph(), px, py);
       }
     }
@@ -3275,7 +3542,7 @@ void Game::draw_tiles_view()
       int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
       std::map<int, glyph>::iterator ov = tile_overlays.find(tx * 100000 + ty);
       if (ov != tile_overlays.end()) {
-        draw_glyph(ov->second, px, py);
+        draw_mark(ov->second, px, py);
       }
       if (tile_path.count(tx * 100000 + ty)) {
         for (int y = py; y < py + TH_DRAW; y++) {
@@ -3383,3 +3650,5 @@ void Game::refresh_map_view()
   }
 }
 
+// Snakeskin: for the test layouts (testmode.cpp {things})
+bool tile_stands_on_ground(const std::string &ter) { return stands_on_ground(ter); }

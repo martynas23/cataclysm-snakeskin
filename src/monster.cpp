@@ -173,6 +173,7 @@ void Monster::die()
   } else if (type) {
     Item corpse( ITEM_TYPES.lookup_name("corpse") );
     corpse.set_corpse(type);
+    corpse.set_body(uid, GAME.faction_of(this));
     GAME.map->add_item( corpse, pos.x, pos.y, pos.z );
     drop_loot();
   }

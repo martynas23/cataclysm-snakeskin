@@ -45,6 +45,9 @@ std::string strip_tags(std::string s)
 }
 
 extern bool SCRIPT_SEE_ALL;
+std::string letters_drawn();      // tiles.cpp
+std::string letters_possible();
+bool tile_stands_on_ground(const std::string &ter);
 extern Tripoint SCRIPT_VIEW;
 extern int TILE_ZOOM;
 
@@ -199,6 +202,7 @@ void Game::script_report()
            (hostile ? near_d : -1) << "), " << other << " others; unspawned here " <<
            pending << "; " << entities.instances.size() << " entities loaded\n";
 // The weather and how warm and wet you are, per part (head torso arms legs)
+    out << "letters drawn:" << letters_drawn() << "\n";
     out << "climate: " << weather_name(weather_now()) << " air " << air_temperature() <<
            " base " << base_air_temperature() << " local mean " <<
            worldmap->get_temperature(player_world_tile().x, player_world_tile().y) <<
@@ -1288,6 +1292,82 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     if (a.size() == 3) {
       script_note(test_build(a[0], Tripoint(player->pos.x + atoi(a[1].c_str()),
                                             player->pos.y + atoi(a[2].c_str()), player->pos.z)));
+    }
+  }
+  if (cmd == "aimgun" && player) aim_boat_gun(18, "machine gun");      // the boat gun's aiming marks
+  if (cmd == "letters") script_note("letters: " + letters_possible());
+// {things:terrain|bare|furniture|item|corpse|field,<ground>,<page>}: all of a kind laid
+// out round you on one ground, 9 x 7 a page (bare: terrain that shows what it stands on)
+  if (cmd == "things" && player) {
+    std::vector<std::string> a, names;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    Terrain* base = a.size() == 3 ? TERRAIN.lookup_name(a[1]) : NULL;
+    if (base) {
+      if (a[0] == "terrain" || a[0] == "bare") {
+        for (std::list<Terrain*>::iterator it = TERRAIN.instances.begin(); it != TERRAIN.instances.end(); it++) {
+          if (a[0] == "terrain" || tile_stands_on_ground((*it)->name)) names.push_back((*it)->name);
+        }
+      } else if (a[0] == "furniture") {
+        for (std::list<Furniture_type*>::iterator it = FURNITURE_TYPES.instances.begin(); it != FURNITURE_TYPES.instances.end(); it++) names.push_back((*it)->name);
+      } else if (a[0] == "item") {
+        for (std::list<Item_type*>::iterator it = ITEM_TYPES.instances.begin(); it != ITEM_TYPES.instances.end(); it++) names.push_back((*it)->name);
+      } else if (a[0] == "field") {
+        for (std::list<Field_type*>::iterator it = FIELDS.instances.begin(); it != FIELDS.instances.end(); it++) names.push_back((*it)->name);
+      } else if (a[0] == "corpse") {
+        for (std::list<Monster_type*>::iterator it = MONSTER_TYPES.instances.begin(); it != MONSTER_TYPES.instances.end(); it++) names.push_back((*it)->name);
+      }
+      int k = atoi(a[2].c_str()) * 9 * 7;
+      std::stringstream ss;
+      ss << "things " << arg << " of " << names.size() << ":";
+      for (int dy = -8; dy <= 8; dy++) {
+        for (int dx = -14; dx <= 14; dx++) {
+          Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+          Tile* t = map->get_tile(p);
+          if (!t) continue;
+          t->set_terrain(base);
+          t->items.clear();
+          t->furniture = Furniture();
+          t->field = Field();
+          if (std::abs(dx) > 8 || std::abs(dy) > 6 || dx % 2 || dy % 2 || k >= (int)names.size()) continue;
+          const std::string &n = names[k++];
+          ss << " " << n << ",";
+          if (a[0] == "terrain" || a[0] == "bare") {
+            if (dx || dy) t->set_terrain(TERRAIN.lookup_name(n));
+          } else if (a[0] == "furniture") {
+            Furniture f;
+            f.set_type(FURNITURE_TYPES.lookup_name(n));
+            f.set_uid(get_furniture_uid());
+            map->add_furniture(f, p);
+          } else if (a[0] == "field") {
+            map->add_field(FIELDS.lookup_name(n), p);
+          } else {
+            Item it(ITEM_TYPES.lookup_name(a[0] == "item" ? n : "corpse"));
+            if (a[0] == "corpse") {
+              it.set_corpse(MONSTER_TYPES.lookup_name(n));
+              it.set_body(it.get_uid(), faction_at(p));
+            }
+            map->add_item(it, p);
+          }
+        }
+      }
+      script_note(ss.str());
+      draw_all();
+    }
+  }
+  if (cmd == "body" && player) {                       // {body:guard,1,0}: one lying there
+    std::vector<std::string> a;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    Monster_type* mt = a.size() == 3 ? MONSTER_TYPES.lookup_name(a[0]) : NULL;
+    if (mt) {
+      Item b(ITEM_TYPES.lookup_name("corpse"));
+      Tripoint at(player->pos.x + atoi(a[1].c_str()), player->pos.y + atoi(a[2].c_str()), player->pos.z);
+      b.set_corpse(mt);
+      b.set_body(b.get_uid(), faction_at(at));
+      map->add_item(b, at);
     }
   }
   if (cmd == "ter" && player) {          // {ter:chain-link fence,1,0}

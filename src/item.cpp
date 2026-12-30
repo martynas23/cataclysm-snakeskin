@@ -23,6 +23,7 @@ Item::Item(Item_type* T)
   rot_turn = -1;
   hp = 100;   // TODO: Use Item_type durability instead
   corpse = NULL;
+  body_uid = body_faction = -1;
   active = ITEM_ACTIVE_OFF;
   if (type) {
     uid = GAME.get_item_uid();
@@ -55,6 +56,8 @@ Item::Item(const Item &rhs)
   fire_mode   = rhs.fire_mode;
   active      = rhs.active;
   corpse      = rhs.corpse;
+  body_uid    = rhs.body_uid;
+  body_faction = rhs.body_faction;
   hp          = rhs.hp;
   wear        = rhs.wear;
   rot         = rhs.rot;
@@ -84,6 +87,8 @@ Item& Item::operator=(const Item& rhs)
   fire_mode   = rhs.fire_mode;
   uid         = rhs.uid;    // Will this cause bugs?
   corpse      = rhs.corpse;
+  body_uid    = rhs.body_uid;
+  body_faction = rhs.body_faction;
   hp          = rhs.hp;
   wear        = rhs.wear;
   rot         = rhs.rot;
@@ -1287,6 +1292,7 @@ std::string Item::save_data()
   }
   if (corpse) {
     ret << "Corpse: " << corpse->name << std::endl;
+    if (body_uid >= 0) ret << "Body: " << body_uid << " " << body_faction << std::endl;
   }
 // Snakeskin: what's inside (water in its bottle, beans in their can)
   if (!contents.empty()) {
@@ -1390,6 +1396,10 @@ bool Item::load_data(std::istream& data)
         return false;
       }
       active = Item_active_type(tmpact);   // Snakeskin: was read and dropped (lit things went out)
+      std::getline(data, junk);
+
+    } else if (ident == "body:") {
+      data >> body_uid >> body_faction;
       std::getline(data, junk);
 
     } else if (ident == "corpse:") {

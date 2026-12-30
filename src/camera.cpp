@@ -1402,7 +1402,7 @@ Tile_look classify(Tile* t)
   Terrain* ter = t->terrain;
   const std::string &n = ter->name;
   glyph g = ter->sym;
-  L.rgb = nc_rgb(g.fg);
+  L.rgb = n == "machinery" ? 0x5A636B : nc_rgb(g.fg);
   L.ch = (g.symbol > 32 && g.symbol < 127) ? (unsigned char)g.symbol : '.';
   L.indoors = ter->has_flag(TF_INDOORS);
   if (ter->has_flag(TF_WATER)) L.water = has(n, "deep") ? 2 : 1;
@@ -1559,6 +1559,34 @@ bool item_decal(Tile &t, int tx, int ty, float lx, float ly, float cw, unsigned 
     float cy = k == 0 ? 0.5f + (h01(tx, ty, 41) - 0.5f) * 0.2f : 0.22f + h01(tx, ty, 42 + k) * 0.56f;
     float a = h01(tx, ty, 50 + k) * 3.14159265f, ca = cos(a), sa = sin(a);
     float dx = lx - cx, dy = ly - cy;
+    const std::string &kname = it.get_type() ? it.get_type()->name : std::string();
+    if (kname == "corpse" || kname == "rotting body" || kname == "skeleton") {     // Snakeskin: someone lying there
+      Monster_type* mt = it.get_corpse();
+      std::string who = mt ? mt->name : "", gen = mt && mt->genus ? mt->genus->name : "people";
+      bool man = gen == "people" || gen == "bandits" || gen == "zombies" || who == "drowned";
+      bool bones = kname == "skeleton", rotten = kname == "rotting body" || gen == "zombies" || who == "drowned";
+      float big = has(who, "rat") || has(who, "rabbit") ? 1.9f : 1.0f;
+      float bu = (dx * ca + dy * sa) * big, bv = (-dx * sa + dy * ca) * big, lw = std::max(bones ? 0.02f : 0.04f, cw * 0.5f);
+      unsigned int cloth = mt ? nc_rgb(mt->sym.fg) : 0x6A5A48, skin = rotten ? 0x7C8A5A : 0xC99A72;
+      if (cloth == 0x2C2C2A) cloth = 0x5F5E5A;
+      if (bones) cloth = skin = 0xD8D2BC;
+      if (el(bu, bv, -0.36f, 0, 0.08f, 0.075f)) { ch = GL_FULL; col = man || bones ? skin : cloth; return true; }
+      bool trunk = bones ? (fabs(bv) < lw && bu > -0.3f && bu < 0.1f) ||
+                           (fabs(bv) < 0.1f && bu > -0.24f && bu < 0.06f && fmod(bu * 14 + 9, 1.0f) < 0.45f)
+                         : el(bu, bv, -0.1f, 0, 0.2f, man ? 0.12f : 0.14f);
+      bool legs = bu > 0.04f && bu < (man || bones ? 0.44f : 0.24f) && fabs(fabs(bv) - 0.03f - bu * 0.16f) < lw;
+      bool arms = bu > -0.24f && bu < 0.04f && fabs(fabs(bv) - 0.14f - (bu + 0.24f) * 0.25f) < lw * 0.8f;
+      if (trunk || legs || arms) {
+        ch = GL_FULL;
+        col = arms && man ? skin : legs ? mixc(cloth, BG, 0.35f) : cloth;
+        return true;
+      }
+      if (!bones && el(bu, bv, 0, 0.05f, 0.36f, 0.24f) && h01((int)(bu * 40), (int)(bv * 40), 3) < 0.8f) {
+        ch = GL_MED; col = rotten ? 0x4A2018 : 0x8E1C16;
+        return true;
+      }
+      continue;
+    }
     if (fabs(dx) > 0.3f || fabs(dy) > 0.3f) continue;
     float u = (dx * ca + dy * sa) / 1.3f, v = (-dx * sa + dy * ca) / 1.3f;   // a little larger than life
     float tw = std::max(0.025f, cw * 0.5f);        // never thinner than a cell

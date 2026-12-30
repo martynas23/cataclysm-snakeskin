@@ -424,6 +424,7 @@ void Game::finish_dig_grave()
     if (ct) {
       Item body(ct);
       if (who) body.set_corpse(who);
+      body.set_body(body.get_uid(), faction_at(t));
       map->add_item(body, t);
     }
   } else {

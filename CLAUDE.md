@@ -225,7 +225,9 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   helm), else opens a cursor (then Enter). Script accordingly.
 - Headless world inspection: `--dump-world`, then `python tools/render_world.py worlddump_color.txt out.png 3`
   or a land/sea mask from the `== altitude` layer of `worlddump.txt` ('~' = sea).
-- `tools/tile_audit.py out.png` renders every terrain/furniture/monster/field/item with its tile.
+- `tools/tile_audit.py out.png` renders every terrain/furniture/monster/field/item with its tile. It reads
+  names from the data files; the game knows better: `{letters:1}` checks every pool, and log.txt's
+  `letters drawn:` lists what a run really drew as a letter (names made in play, like corpses).
 - Screenshots: crop with PIL in the scratchpad; Read the PNG to view.
 
 ---
@@ -2167,10 +2169,28 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - **Sprites of our own**: `tools/add_sprites.py` draws them below the tileset in tiles.png as `sk_<name>`; run it
   again after convert_tileset.py. `tools/tile_audit.py` lists what has only a letter: nothing now but
   militiaman and veteran guard, which are drawn as people. Run it after adding anything.
-- `ground_under`: an anvil, forge, workbench or rack beside a `room_floor` stands on that floor. Concrete floor
+- `ground_under` (whole rule: 6.42): an anvil, forge, workbench or rack beside a `room_floor` stands on that floor. Concrete floor
   is `indoors` now (rain came through).
 - No pits, trap pits or mounds above ground level (`site_ok`); filling an old one up there leaves boards.
 - Test commands: `Dgmachinists~`, `{view:<kind>2}` centres on that village, `--set peoples=239` = everyone.
+
+### 6.42 Pictures and what's behind them (2026-12-30)
+- The user: nothing on the map may show as a letter, and every background must match what a thing stands on.
+- Order in `draw_tiles_view`: ground (pass 1), season (2b), then furniture, items and fields (2c): the
+  season's green and snow used to be painted over whatever lay on the grass.
+- `stands_on_ground` (cached by name) = plants, `standing_object`, aliases that start with a ground tile, and
+  any terrain whose sprite leaves part of its square bare (`shows_ground`, `tiles_cover`). They're drawn over
+  `ground_under`: the commonest ground within 1, then 2, 3 tiles. Indoor things take the room's floor, fences,
+  walls, flags and rubble the commoner side, plants only soil (or water right beside them).
+- `CUTS` in tools/add_sprites.py: stairs, holes, pits and mounds with the floor or earth painted into them
+  taken out (`sk_cut_*`). A sprite with a ground baked in goes there.
+- Corpses (`draw_corpse`): the creature's own picture on its side (crabs, rats, rabbits, spiders on their
+  back) in blood, people in the clothes they died in: `Item::set_body(uid, faction)`, saved as `Body:`.
+  `draw_pile`: loot lies small on top of a body. In photos: `item_decal`.
+- `draw_mark`: the boat gun's aim, dots and a cross-hair.
+- Look at the picture, not only that there is one: a gold ring was a watch, machinery a letter "&".
+- Tests: `{things:terrain|bare|furniture|item|corpse|field,<ground>,<page>}` lays them all out round you,
+  `{body:guard,1,0}`, `{aimgun:1}`.
 
 ## 7. Keybindings (data/keybindings.txt)
 

@@ -32,6 +32,10 @@ public:
   void set_type(Item_type* T);
 
   void set_corpse(Monster_type* type) { corpse = type; }
+// Snakeskin: whose body it is, so it's drawn in the clothes they died in
+  void set_body(int who, int faction) { body_uid = who; body_faction = faction; }
+  int body_who() { return body_uid >= 0 ? body_uid : uid; }
+  int body_side() { return body_faction; }
   Monster_type* get_corpse() { return corpse; }
 
   Item_class get_item_class();
@@ -159,6 +163,7 @@ private:
 
   Item_type* type;
   Monster_type* corpse;
+  int body_uid, body_faction;
 };
 
 std::string list_items(std::vector<Item> *items);

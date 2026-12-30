@@ -215,54 +215,21 @@ void piece_for(int mask, std::string &piece, int &rot)
   }
 }
 
-// Draw one tile id, joined to its neighbours (mask) where it can be
-// Snakeskin: a pier, drawn by hand so it fills the tile (the tileset's
-// pier pieces are a narrow walkway).  Planks run across the walkway; the
-// sides open to the water get a dark edge and a post at each end.
+// Snakeskin: a pier that fills its tile: the tileset's dock planks laid across the
+// walkway, a shaded edge and a post at each end where it's open to the water
 void draw_pier_tile(int px, int py, int mask)
 {
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  bool ns = (mask & 5) && !(mask & 10);       // a north-south run
-  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
-  float sc = T / 24.0f;
-  int plank = std::max(3, (int)(5 * sc));
-  for (int y = 0; y < T; y++) {
-    int yy = py + y;
-    if (yy < 0 || yy >= bh) continue;
-    for (int x = 0; x < T; x++) {
-      int xx = px + x;
-      if (xx < 0 || xx >= bw) continue;
-      int across = ns ? y : x;                 // planks laid across the run
-      int k = across / plank;
-      int shade = (k % 3 == 0) ? 10 : (k % 3 == 1) ? 0 : -8;
-      int r = 128 + shade, g = 90 + shade, b = 54 + shade;
-      if (across % plank == 0) { r -= 46; g -= 36; b -= 26; }   // gaps
-// Dark edge where the pier meets water
-      int edge = std::max(1, (int)(2 * sc));
-      bool open_edge = (!n && y < edge) || (!s && y >= T - edge) ||
-                       (!w && x < edge) || (!e && x >= T - edge);
-      if (open_edge) { r = 52; g = 34; b = 20; }
-      buf[yy * bw + xx] = (r << 16) | (g << 8) | b;
-    }
+  auto piece = [&](const char* id, int rot) {
+    std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id);
+    if (it != TS.ids.end()) blit_ref(it->second, px, py, rot);
+  };
+  piece("sk_pier", (mask & 10) && !(mask & 5) ? 1 : 0);
+  for (int k = 0; k < 4; k++) {                      // north, east, south, west
+    if (!(mask & (1 << k))) piece("sk_pier_edge", k);
   }
-// Posts at the corners of open sides
-  int pr = std::max(2, (int)(2.5f * sc));
-  int cx[4] = { 0, T - 1, 0, T - 1 }, cy[4] = { 0, 0, T - 1, T - 1 };
-  bool want[4] = { !n || !w, !n || !e, !s || !w, !s || !e };
-  for (int c = 0; c < 4; c++) {
-    if (!want[c]) continue;
-    for (int dy = -pr; dy <= pr; dy++) {
-      for (int dx = -pr; dx <= pr; dx++) {
-        if (dx * dx + dy * dy > pr * pr) continue;
-        int xx = px + cx[c] + dx + (cx[c] == 0 ? pr : -pr);
-        int yy = py + cy[c] + dy + (cy[c] == 0 ? pr : -pr);
-        if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue;
-        buf[yy * bw + xx] = (dx * dx + dy * dy < (pr - 1) * (pr - 1)) ?
-                            0x5A3A22 : 0x2A1A10;
-      }
-    }
+  for (int k = 0; k < 4; k++) {                      // the corner before each side
+    int open = !(mask & (1 << k)) + !(mask & (1 << ((k + 3) % 4)));
+    if (open == 2 || (open == 1 && k % 2 == 0 && (TILE_AT.x + TILE_AT.y) % 2 == 0)) piece("sk_pier_post", k);
   }
 }
 
@@ -297,55 +264,6 @@ void draw_tree_mark(int px, int py, const std::string &kind)
       if (c == '.') continue;
       buf[Y * bw + X] = c == 'k' ? 0x1C1712 : c == 'y' ? 0xF0C878 : c == 'w' ? 0xEBD3A0 :
                         c == 'r' ? 0xD23A2E : 0x9C2119;
-    }
-  }
-}
-
-// Snakeskin: a boulder, drawn by hand - the tileset gives boulders and rubble
-// the same heap of stones.  One big lumpy rock lit from the upper left, with
-// speckles, a crack, a dark outline and a shadow on the ground below it.
-void draw_boulder_tile(int px, int py)
-{
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  float cx = T * 0.5f, cy = T * 0.54f, rx = T * 0.44f, ry = T * 0.38f;
-  for (int y = 0; y < T; y++) {
-    int yy = py + y;
-    if (yy < 0 || yy >= bh) continue;
-    for (int x = 0; x < T; x++) {
-      int xx = px + x;
-      if (xx < 0 || xx >= bw) continue;
-      float fx = (x + 0.5f - cx) / rx, fy = (y + 0.5f - cy) / ry;
-      float ang = std::atan2(fy, fx);
-      float lump = 1.0f + 0.06f * std::sin(ang * 3.0f + 0.7f) + 0.04f * std::sin(ang * 5.0f);
-      float d = std::sqrt(fx * fx + fy * fy) / lump;
-      unsigned int &dst = buf[yy * bw + xx];
-      if (d > 1.0f) {
-// The shadow it throws, low and to the right
-        float sx = (x + 0.5f - cx - T * 0.06f) / (rx * 1.02f);
-        float sy = (y + 0.5f - cy - T * 0.12f) / (ry * 0.95f);
-        if (sx * sx + sy * sy <= 1.0f) dst = (dst >> 1) & 0x7F7F7F;
-        continue;
-      }
-      if (d > 1.0f - std::max(1.0f, T / 18.0f) / ry) {                 // outline
-        dst = 0x2B2925;
-        continue;
-      }
-      float nz = std::sqrt(std::max(0.0f, 1.0f - d * d));
-      float lit = -0.55f * fx - 0.65f * fy + 0.55f * nz;            // light from upper left
-      int shade = (int)(lit * 70.0f);
-      unsigned int hsh = (unsigned int)(x * 73856093u) ^ (unsigned int)(y * 19349663u);
-      int speck = (int)(hsh % 17) - 8;
-      if (hsh % 23 == 0) speck -= 22;
-      int r = 120 + shade + speck, g = 116 + shade + speck, b = 108 + shade + speck;
-// A crack across the face
-      float crack = fx - 0.35f * fy - 0.25f + 0.08f * std::sin(fy * 9.0f);
-      if (std::fabs(crack) < 0.07f && fy > -0.55f && fy < 0.15f) { r -= 34; g -= 34; b -= 30; }
-      r = std::max(0, std::min(255, r));
-      g = std::max(0, std::min(255, g));
-      b = std::max(0, std::min(255, b));
-      dst = (r << 16) | (g << 8) | b;
     }
   }
 }
@@ -814,149 +732,6 @@ void draw_crop_tile(int px, int py)
   }
 }
 
-// Snakeskin: graves, drawn by hand over the ground (the tileset has none).
-// An old grave: a grey headstone with a rounded top and a grassed-over mound
-// below it.  A fresh one: a long mound of turned earth with a wooden cross.
-void draw_grave_tile(int px, int py, bool fresh)
-{
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  float sc = T / 24.0f;
-  auto put = [&](int x, int y, int r, int g, int b) {
-    int xx = px + x, yy = py + y;
-    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
-    buf[yy * bw + xx] = (std::max(0, std::min(255, r)) << 16) |
-                        (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
-  };
-  auto shade = [&](int x, int y, int pct) {   // darken what's there
-    int xx = px + x, yy = py + y;
-    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
-    unsigned int c = buf[yy * bw + xx];
-    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-    buf[yy * bw + xx] = ((r * pct / 100) << 16) | ((g * pct / 100) << 8) | (b * pct / 100);
-  };
-// The mound: an oval down the lower part of the tile
-  float mcx = T / 2.0f, mcy = T * 0.66f, mrx = T * 0.34f, mry = T * 0.30f;
-  for (int y = 0; y < T; y++) {
-    for (int x = 0; x < T; x++) {
-      float dx = (x + 0.5f - mcx) / mrx, dy = (y + 0.5f - mcy) / mry;
-      float d = dx * dx + dy * dy;
-      if (d > 1.0f) continue;
-      if (fresh) {
-        int k = ((x * 7 + y * 13) % 5) * 4;           // clods
-        int top = (dy < -0.2f) ? 18 : (dy > 0.55f ? -22 : 0);
-        put(x, y, 104 + top + k, 74 + top + k, 46 + top + k / 2);
-      } else {
-        shade(x, y, dy < -0.3f ? 112 : (dy > 0.5f ? 78 : 92));
-      }
-    }
-  }
-  if (fresh) {
-// A wooden cross at the head of the mound
-    int cx = T / 2, w = std::max(2, (int)(3 * sc));
-    int top = (int)(1 * sc), bot = (int)(T * 0.56f), arm = (int)(T * 0.22f);
-    int ay = top + (int)(4 * sc);
-    for (int y = top; y < bot; y++) {
-      for (int x = cx - w / 2 - (w > 1 ? 0 : 0); x < cx - w / 2 + w; x++) {
-        put(x, y, 182, 142, 92);
-      }
-      put(cx - w / 2 + w, y, 58, 38, 20);
-    }
-    for (int x = cx - arm; x <= cx + arm; x++) {
-      for (int y = ay; y < ay + w; y++) put(x, y, 182, 142, 92);
-      put(x, ay + w, 58, 38, 20);
-    }
-    return;
-  }
-// The headstone: a slab with a rounded top, lit from the upper left
-  int sw = (int)(T * 0.42f), sh = (int)(T * 0.50f);
-  int x0 = (T - sw) / 2, y0 = (int)(2 * sc), rad = sw / 2;
-  for (int y = y0; y < y0 + sh; y++) {
-    for (int x = x0; x < x0 + sw; x++) {
-      int ry = y - (y0 + rad);
-      if (ry < 0) {
-        int rx = x - (x0 + rad);
-        if (rx * rx + ry * ry > rad * rad) continue;
-      }
-      bool edge = (x == x0 || x == x0 + sw - 1 || y == y0 + sh - 1);
-      if (ry < 0) {
-        int rx = x - (x0 + rad);
-        edge = edge || (rx * rx + ry * ry > (rad - 1) * (rad - 1));
-      }
-      int v = 150 - (x - x0) * 30 / std::max(1, sw) - (y - y0) * 20 / std::max(1, sh);
-      if (edge) v = 70;
-      put(x, y, v, v, v - 6);
-    }
-  }
-// A line cut across it
-  int ly = y0 + rad + std::max(1, (int)(2 * sc));
-  for (int x = x0 + 3; x < x0 + sw - 3; x++) put(x, ly, 92, 92, 88);
-// Its shadow on the grass
-  for (int x = x0 + 1; x < x0 + sw + 1; x++) shade(x, y0 + sh, 60);
-}
-
-// Snakeskin: a low picket fence, seen from above: weathered white pickets
-// with pointed tops along two rails, joined to the fence next door; a post
-// where it turns or ends.
-void draw_picket_tile(int px, int py, int mask)
-{
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
-  auto put = [&](int x, int y, unsigned int c) {
-    int xx = px + x, yy = py + y;
-    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
-    buf[yy * bw + xx] = c;
-  };
-  const unsigned int WOOD = 0xD8D2C2, LIGHT = 0xF0ECE0, DARK = 0x6A6458, SHADOW = 0x3A4A26;
-  int c = T / 2, step = std::max(3, T / 6), pw = std::max(2, T / 10);
-// East-west: pickets standing up from a rail across the tile
-  if (e || w || (!n && !s)) {
-    int x0 = w ? 0 : c - pw, x1 = e ? T : c + pw + 1;
-    for (int x = x0; x < x1; x++) {                 // rails, and a shadow under them
-      put(x, c - T / 8, DARK);
-      put(x, c + T / 8, DARK);
-      put(x, c + T / 8 + 2, SHADOW);
-    }
-    for (int x = x0 + 1; x < x1; x += step) {
-      for (int k = 0; k < pw; k++) {
-        int top = c - T / 4 + (k == 0 || k == pw - 1 ? 1 : 0);
-        for (int y = top; y <= c + T / 6; y++) {
-          put(x + k, y, k == 0 ? LIGHT : (k == pw - 1 ? DARK : WOOD));
-        }
-        put(x + k, c + T / 6 + 1, SHADOW);
-      }
-    }
-  }
-// North-south: seen end-on, a line of picket tops down the middle
-  if (n || s) {
-    int y0 = n ? 0 : c - pw, y1 = s ? T : c + pw + 1;
-    for (int y = y0; y < y1; y++) {
-      put(c - 1, y, DARK);
-      put(c + 2, y, SHADOW);
-    }
-    for (int y = y0 + 1; y < y1; y += step) {
-      for (int k = 0; k < pw; k++) {
-        put(c, y + k, LIGHT);
-        put(c + 1, y + k, WOOD);
-      }
-    }
-  }
-// A post where it turns or ends
-  int turns = (n || s) && (e || w);
-  int ends = (n + e + s + w) <= 1;
-  if (turns || ends) {
-    int r = std::max(2, T / 8);
-    for (int y = c - r; y <= c + r; y++) {
-      for (int x = c - r; x <= c + r; x++) {
-        put(x, y, (x == c - r || y == c - r) ? LIGHT : (x == c + r || y == c + r) ? DARK : WOOD);
-      }
-    }
-  }
-}
-
 // Snakeskin: packed earth, hand-drawn (the tileset only has solid rock).
 // Brown, mottled, flecked with pebbles and darker clods; the texture runs on
 // from tile to tile (worked out from the world position), and a face toward
@@ -1067,10 +842,6 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   if (id_in.empty()) {
     return;
   }
-  if (id_in == "draw_picket") {
-    draw_picket_tile(px, py, mask);
-    return;
-  }
   if (id_in == "draw_crop") {             // Snakeskin: farming
     draw_crop_tile(px, py);
     return;
@@ -1083,16 +854,8 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
     draw_rack_tile(px, py);
     return;
   }
-  if (id_in == "draw_grave" || id_in == "draw_fresh_grave") {
-    draw_grave_tile(px, py, id_in == "draw_fresh_grave");
-    return;
-  }
   if (id_in.compare(0, 10, "draw_mark_") == 0) {
     draw_tree_mark(px, py, id_in);
-    return;
-  }
-  if (id_in == "draw_boulder") {
-    draw_boulder_tile(px, py);
     return;
   }
   if (id_in == "draw_roots") {
@@ -1321,7 +1084,19 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
     if (y >= H - 3 && hsh % 3 == 0) return -1;
     return 80 + (int)(hsh % 30);
   };
-  const unsigned int GOLD = 0xE8C050;
+// Cloth like the tileset's: duller, woven, falling in folds, with a dark rim
+  const unsigned int RIM = 0x15130E;
+  auto cloth = [&](unsigned int c, int x, int y, int W, int pct) -> unsigned int {
+    int gx = x * 24 / T, gy = y * 24 / T, r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    int l = (r * 30 + g * 59 + b * 11) / 100;
+    unsigned int hsh = ((unsigned int)gx * 73856093u) ^ ((unsigned int)gy * 19349663u);
+    hsh = (hsh ^ (hsh >> 13)) * 1274126177u;
+    int p = pct * (92 + (int)((hsh >> 16) % 15) + (int)(13 * sinf(gx * 1.15f + gy * 0.12f))) / 100;
+    r = (r * 4 + l) / 5; g = (g * 4 + l) / 5; b = (b * 4 + l) / 5;
+    return shade_rgb((r << 16) | (g << 8) | b, p);
+  };
+  int rim = std::max(1, T / 24);
+  const unsigned int GOLD = 0xC49A3C;
 // Steel for a standard and the great flag, wood for the rest
   bool metal = (kind >= 2);
   if (kind == 3) kind = 1;                          // otherwise it's a banner
@@ -1335,6 +1110,7 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
   int shadow = (base - top) / 3;
   for (int k = 0; k < shadow; k++) cv.blend(pcx + pw + k / 2, base - k / 3, 0x101810, 90);
   for (int y = top; y <= base; y++) {
+    for (int k = 1; k <= rim; k++) { put(pcx - k, y, RIM); put(pcx + pw - 1 + k, y, RIM); }
     for (int k = 0; k < pw; k++) {
       put(pcx + k, y, k == 0 ? WOOD_LIT : (k == pw - 1 && pw > 1) ? WOOD : WOOD_MID);
     }
@@ -1367,9 +1143,8 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
           if (r < 0 || x > FW - 3 - (int)(rag(y, x, FH) % 4)) continue;
           sh = sh * r / 100;
         }
-        if (y == 0 || x == FW - 1) sh = sh * 80 / 100;
-        if (y == FH - 1) sh = sh * 70 / 100;
-        put(fx0 + x, fy0 + y + wob, shade_rgb(field, sh));
+        bool edge = y < rim || y >= FH - rim || x >= FW - rim;
+        put(fx0 + x, fy0 + y + wob, edge ? RIM : cloth(field, x, y, FW, sh));
       }
     }
     if (!have) return;
@@ -1384,7 +1159,7 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
       for (int j = 0; j < M; j++) {
         int v = banner_motif(mask, M, i, j);
         if (!v) continue;
-        put(fx0 + x, fy0 + margin + j + wob, shade_rgb(v == 2 ? accent : ink, light));
+        put(fx0 + x, fy0 + margin + j + wob, cloth(v == 2 ? accent : ink, x, margin + j, FW, light));
       }
     }
     return;
@@ -1407,9 +1182,10 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
         if (r < 0) continue;
         c = shade_rgb(field, r);
       }
-      int pct = (x == 0) ? 118 : (x == W - 1 || y == H - 1) ? 70 : 100;
-      if (y == 0) pct = 80;
-      put(cx0 + x, ct + y, shade_rgb(c, pct));
+      int below = d + rim;                                  // the rim follows the swallowtail
+      bool edge = x < rim || x >= W - rim || y >= H - rim ||
+                  (below > 0 && mid < below * W / (2 * notch));
+      put(cx0 + x, ct + y, edge && have ? RIM : cloth(c, x, y, W, y < rim ? 78 : 104 - 16 * y / H));
     }
   }
   if (!have) return;
@@ -1420,7 +1196,7 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
     for (int i = 0; i < M; i++) {
       int v = banner_motif(mask, M, i, j);
       if (!v) continue;
-      put(cx0 + margin + i, ct + margin + j, v == 2 ? accent : shade_rgb(ink, j < M / 2 ? 100 : 92));
+      put(cx0 + margin + i, ct + margin + j, cloth(v == 2 ? accent : ink, margin + i, margin + j, W, 102 - 14 * j / M));
     }
   }
 }
@@ -2590,7 +2366,7 @@ bool standing_object(const std::string &ter)
 // Does the picture leave part of its square bare?
 bool shows_ground(const std::string &id)
 {
-  if (id.compare(0, 5, "draw_") == 0) return id != "draw_boulder" ? id.compare(0, 11, "draw_floor_") != 0 : true;
+  if (id.compare(0, 5, "draw_") == 0) return id.compare(0, 11, "draw_floor_") != 0;
   const char* pieces[] = { "", "@center", "@unconnected", "@edge", "@corner", "@end_piece", "@t_connection" };
   for (int i = 0; i < 7; i++) {
     std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id + pieces[i]);

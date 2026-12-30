@@ -1000,9 +1000,9 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 ### 6.20 Churchyards, burials, grave robbing (burial.cpp, 2026-11-29)
 - Every non-bandit harbor layout (`randomize_port` step 3b, laid out right after the office so
   it gets room) gets a churchyard (`churchyard()` in port_gen.cpp): `churchyard fence`
-  (hand-drawn white picket, `draw_picket`, see-through) round 9x8 .. 6x5, gate facing the office,
+  (white picket, `sk_picket_h`, see-through) round 9x8 .. 6x5, gate facing the office,
   rows of `grave plot` every other row (walks between), filled from the far row by the place's
-  age (15% + 1%/year, max 85%) with `grave` (hand-drawn headstone, `draw_grave`, impassable).
+  age (15% + 1%/year, max 85%) with `grave` (headstone, `sk_grave`, impassable).
   A fallen harbor's ruins keep one (`Submap::ruin_churchyard`, from Submap::generate for world
   terrain "ruins" on the settlement's tile, not if resettled or a lair): graves for the years
   it stood, fence broken 1 in 4, no gate path; it clears rubble but not walls or water.
@@ -1214,7 +1214,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   and read as stone blocks): `draw_earth` (brown mottle, pebbles and clods from world-position
   noise via `TILE_AT`, so it runs on across tiles; a dark rim and lighter lip on any face toward
   something not in `connect_group` 4 = earth/stone/roots, i.e. a dug face), `buried stone` =
-  `draw_earth+draw_boulder`, `draw_roots` (earth with pale strands crossing at offsets set by
+  `draw_earth+sk_boulder`, `draw_roots` (earth with pale strands crossing at offsets set by
   the tile's row/column, so neighbours join; outlines drawn first, cores over them).
 - Test commands: `{raidplan:r}` (a stocked crate behind a locked door with dry, plain earth
   2 and 3 squares north of it; stands you 2 north), `{tile:dx,dy,dz}` (terrain there),
@@ -1564,7 +1564,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Fences: `e` puts you ON the fence (`player->pos` = fence tile), then "Climb down which way?";
   Esc stays up; a move key from the top climbs down (`on_climbable`, `climb_down`; not onto
   anything solid or deep water).
-- Tiles: hand-drawn `draw_boulder` (the tileset gave boulders the rubble sprite).
+- Tiles: `sk_boulder` (the tileset gave boulders the rubble sprite).
   `stands_on_ground`: trees (`standing_plant`), `standing_object` (boulder, forge, anvils,
   workbench) and any terrain whose alias starts with t_dirt/t_grass/t_sand (rubble, low walls,
   graves, fences; not flowers/ash/dry grass) draw over `ground_under` (sides weigh double;
@@ -2187,6 +2187,10 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   look through the tileset first (it has fish, tins, bowls, tents, engines) and make the new one out of its
   pictures: `dye`, `turn`, `size`, `keep`, `put`. Only what it has nothing for is drawn, with `paint` (big, lit
   from the upper left, then shrunk). Compare them side by side with their neighbours before calling it done.
+- Boulders (hay heap in grey), graves, the churchyard fence (`sk_picket_h`, turned `t_fence_h`, with its `_v`
+  twin) and the pier (`draw_pier_tile` lays `sk_pier` planks, `_edge`, `_post`) are tileset art since then too; flags
+  get `cloth` in `draw_banner` (woven, folds, dark rim). Still drawn in code: earth and roots, dry-stone and
+  faction walls and floors, crops, traps, racks, tree marks, boats.
 - `CUTS` in tools/add_sprites.py: stairs, holes, pits and mounds with the floor or earth painted into them
   taken out (`sk_cut_*`). A sprite with a ground baked in goes there.
 - Corpses (`draw_corpse`): the creature's own picture on its side (crabs, rats, rabbits, spiders on their

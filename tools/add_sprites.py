@@ -396,12 +396,67 @@ def beef_jerky():
     return dye(t("bacon"), 0x6E3826, 0.75)
 
 
+def boulder():
+    s = dye(t("f_hay"), 0x77756E)
+    cleft = lambda x, y, q: tuple(int(v * 0.6) for v in q[:3]) + (q[3],) if abs(x - 15 + (y - 6) // 3) < 1 and 6 < y < 15 else q
+    return each(s, cleft)
+
+
+def mound():                                    # the tileset's heap of earth without its square
+    return keep(t("t_dirtmound"), lambda x, y, q: ((x - 11.5) / 9.5) ** 2 + ((y - 12) / 8.5) ** 2 < 1)
+
+
+def grave():
+    slab = paint((0x8C8C84, lambda d: (d.rectangle([v * Z for v in (6.5, 6.5, 17.5, 16.5)], fill=255),
+                                       d.ellipse([v * Z for v in (6.5, 1.5, 17.5, 12)], fill=255)), 0.9))
+    grit = t("t_concrete")
+    g = [[lum(grit.getpixel((x, y))) for y in range(T)] for x in range(T)]
+    m = sum(map(sum, g)) / T / T
+    slab = each(slab, lambda x, y, q: tuple(v + (g[x][y] - m) * 1.2 for v in q[:3]) + (q[3],) if lum(q) > 40 else q)
+    cut = {(x, y) for x in range(9, 16) for y in (7, 10)} - {(9, 10), (15, 10)} | {(x, 13) for x in range(10, 14)}
+    slab = each(slab, lambda x, y, q: tuple(v * 0.6 for v in q[:3]) + (q[3],) if (x, y) in cut else q)
+    turf = dye(size(mound(), 20, 11), 0x4E5426, 0.8, 0.9)
+    return put((each(turf, lambda x, y, q: q[:3] + (q[3] * 0.75,)), 2, 13), (slab, 0, 0))
+
+
+def fresh_grave():
+    wood = dye(t("frame_wood"), 0x94704A, 0.9)
+    post = tight(keep(wood, lambda x, y, q: 8 < x < 16 and q[3] > 60))
+    bar = tight(wood).crop((0, 7, 24, 16))
+    return put((size(mound(), 24, 18), 0, 8), (size(post, 6, 16), 9, 0), (size(bar, 14, 6), 5, 3), (size(post, 6, 16).crop((1, 0, 5, 6)), 10, 0))
+
+
+def picket_h():
+    return dye(turn(t("t_fence_h"), 90), 0xBDB6A2, 0.9)
+
+
+def picket_v():
+    return dye(t("t_fence_v"), 0xBDB6A2, 0.9)
+
+
+def pier():                                     # the dock's planks, the width of the square
+    return t("t_dock@edge").crop((8, 0, 16, T)).resize((T, T), Image.LANCZOS)
+
+
+def pier_edge():
+    im = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    for x in range(T):
+        for y, a in enumerate((235, 150, 60)):
+            im.putpixel((x, y), (26, 17, 10, a))
+    return im
+
+
+def pier_post():
+    return put((size(tight(dye(t("t_trunk"), 0x6E4E30, 0.7)), 8, 8), 0, 0))
+
+
 SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly_pear, whetstone,
            iron_ore, fire_drill, poultice, souwester, foot_wraps, rag_hood, soup, drawings,
            machinery, deck_cannon, fruit_pie, straw_hat, castaway,
            gold_ring, diamond, diamond_necklace, showerhead, dumbbell, watering_can, pretzels, chocolate_bar, rake,
            pitchfork, pruning_shears, cooked_rice, crab, raw_fish, cooked_fish, dried_fish, patchwork_cloak,
-           bunk, flower_pot, wooden_bucket, ice_pick, fishing_net, plastic_bag, beef_jerky, crisps, loppers, wooden_can]
+           bunk, flower_pot, wooden_bucket, ice_pick, fishing_net, plastic_bag, beef_jerky, crisps, loppers, wooden_can,
+           boulder, grave, fresh_grave, picket_h, picket_v, pier, pier_edge, pier_post]
 # The tileset's own pictures with the floor or earth painted into them taken out, so
 # they stand on whatever they're really on: name -> the ground in it
 CUTS = {"t_stairs_up": "t_floor", "t_stairs_down": "t_floor", "t_hole": "t_dirt", "t_pit": "t_dirt",

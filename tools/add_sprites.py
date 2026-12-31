@@ -446,8 +446,31 @@ def pier_edge():
     return im
 
 
-def pier_post():
-    return put((size(tight(dye(t("t_trunk"), 0x6E4E30, 0.7)), 8, 8), 0, 0))
+def pier_post(x, y):                            # seen from straight above: a stump's sawn top, bark round it
+    wood = tight(t("t_trunk"))
+    wood = dye(wood.crop((4, 1, wood.width - 4, 8)), 0x8A673F, 0.85, 0.85).resize((48, 48), Image.BICUBIC).convert("RGB")
+    out, top, all_ = Image.new("RGB", (48, 48), (58, 40, 24)), Image.new("L", (48, 48), 0), Image.new("L", (48, 48), 0)
+    ImageDraw.Draw(top).ellipse((7, 7, 39, 39), fill=255)
+    ImageDraw.Draw(all_).ellipse((0, 0, 47, 47), fill=255)
+    out.paste(wood, (0, 0), top)
+    out.putalpha(all_)
+    return rim(put((out.convert("RGBa").resize((6, 6), Image.BOX).convert("RGBA"), x + 1, y + 1)))
+
+
+def pier_post_nw():
+    return pier_post(0, 0)
+
+
+def pier_post_ne():
+    return pier_post(16, 0)
+
+
+def pier_post_se():
+    return pier_post(16, 16)
+
+
+def pier_post_sw():
+    return pier_post(0, 16)
 
 
 SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly_pear, whetstone,
@@ -456,7 +479,8 @@ SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly
            gold_ring, diamond, diamond_necklace, showerhead, dumbbell, watering_can, pretzels, chocolate_bar, rake,
            pitchfork, pruning_shears, cooked_rice, crab, raw_fish, cooked_fish, dried_fish, patchwork_cloak,
            bunk, flower_pot, wooden_bucket, ice_pick, fishing_net, plastic_bag, beef_jerky, crisps, loppers, wooden_can,
-           boulder, grave, fresh_grave, picket_h, picket_v, pier, pier_edge, pier_post]
+           boulder, grave, fresh_grave, picket_h, picket_v, pier, pier_edge,
+           pier_post_nw, pier_post_ne, pier_post_se, pier_post_sw]
 # The tileset's own pictures with the floor or earth painted into them taken out, so
 # they stand on whatever they're really on: name -> the ground in it
 CUTS = {"t_stairs_up": "t_floor", "t_stairs_down": "t_floor", "t_hole": "t_dirt", "t_pit": "t_dirt",

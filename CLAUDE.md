@@ -2188,7 +2188,7 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   pictures: `dye`, `turn`, `size`, `keep`, `put`. Only what it has nothing for is drawn, with `paint` (big, lit
   from the upper left, then shrunk). Compare them side by side with their neighbours before calling it done.
 - Boulders (hay heap in grey), graves, the churchyard fence (`sk_picket_h`, turned `t_fence_h`, with its `_v`
-  twin) and the pier (`draw_pier_tile` lays `sk_pier` planks, `_edge`, `_post`) are tileset art since then too; flags
+  twin) and the pier (`draw_pier_tile` lays `sk_pier` planks, `_edge`, and `_post_nw/ne/se/sw`: round tops seen from straight above (upright ones looked wrong to the user), paired, water sides only) are tileset art since then too; flags
   get `cloth` in `draw_banner` (woven, folds, dark rim). Still drawn in code: earth and roots, dry-stone and
   faction walls and floors, crops, traps, racks, tree marks, boats.
 - `CUTS` in tools/add_sprites.py: stairs, holes, pits and mounds with the floor or earth painted into them

@@ -216,7 +216,9 @@ void piece_for(int mask, std::string &piece, int &rot)
 }
 
 // Snakeskin: a pier that fills its tile: the tileset's dock planks laid across the
-// walkway, a shaded edge and a post at each end where it's open to the water
+// walkway, a shaded edge where it ends and posts along the water (their tops, from above), in
+// pairs across from each other.  Bits 16-128 of the mask: land on that side, no posts;
+// 256, 512: the pier ends one square north, west (its corner posts are close enough)
 void draw_pier_tile(int px, int py, int mask)
 {
   auto piece = [&](const char* id, int rot) {
@@ -227,9 +229,16 @@ void draw_pier_tile(int px, int py, int mask)
   for (int k = 0; k < 4; k++) {                      // north, east, south, west
     if (!(mask & (1 << k))) piece("sk_pier_edge", k);
   }
-  for (int k = 0; k < 4; k++) {                      // the corner before each side
-    int open = !(mask & (1 << k)) + !(mask & (1 << ((k + 3) % 4)));
-    if (open == 2 || (open == 1 && k % 2 == 0 && (TILE_AT.x + TILE_AT.y) % 2 == 0)) piece("sk_pier_post", k);
+  const char* post[4] = { "sk_pier_post_nw", "sk_pier_post_ne", "sk_pier_post_se", "sk_pier_post_sw" };
+  for (int k = 0; k < 4; k++) {
+    int ns = k < 2 ? 0 : 2, ew = (k == 0 || k == 3) ? 3 : 1;        // the corner's two sides
+    bool ns_open = !(mask & (1 << ns)), ew_open = !(mask & (1 << ew));
+    bool ns_water = ns_open && !(mask & (16 << ns)), ew_water = ew_open && !(mask & (16 << ew));
+    bool here;
+    if (ns_open && ew_open) here = ns_water || ew_water;
+    else if (ns_open)       here = ns_water && ew == 3 && TILE_AT.x % 2 == 0 && !(mask & 512);
+    else                    here = ew_water && ns == 0 && TILE_AT.y % 2 == 0 && !(mask & 256);
+    if (here) piece(post[k], 0);
   }
 }
 
@@ -2817,6 +2826,12 @@ void Game::draw_tiles_view()
         const std::string &nn = n->terrain->name;
         if (nn == ter || (group != 0 && connect_group(nn) == group)) {
           mask |= (1 << d);
+          if (ter == "wooden pier" && (d == 0 || d == 3)) {
+            Tile* past = map->get_tile(tx + 2 * dx[d], ty + 2 * dy[d], z);
+            if (past && past->terrain && past->terrain->name != ter) mask |= (d == 0 ? 256 : 512);
+          }
+        } else if (ter == "wooden pier" && !n->terrain->has_flag(TF_WATER)) {
+          mask |= (16 << d);             // land: no posts there (draw_pier_tile)
 // Snakeskin: a boulder (or rubble...) out in the water stands on that water,
 // so the water round it runs on under it with no shore edge
         } else if (n->terrain->has_flag(TF_WATER) != t->terrain->has_flag(TF_WATER) &&

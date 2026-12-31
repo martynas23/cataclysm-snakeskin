@@ -434,27 +434,38 @@ def picket_v():
     return dye(t("t_fence_v"), 0xBDB6A2, 0.9)
 
 
-def pier():                                     # the dock's planks, the width of the square
-    return t("t_dock@edge").crop((8, 0, 16, T)).resize((T, T), Image.LANCZOS)
-
-
-def pier_edge():
-    im = Image.new("RGBA", (T, T), (0, 0, 0, 0))
-    for x in range(T):
-        for y, a in enumerate((235, 150, 60)):
-            im.putpixel((x, y), (26, 17, 10, a))
+def flat(rows):
+    """A picture from rows of pixels."""
+    im = Image.new("RGBA", (len(rows[0]), len(rows)))
+    im.putdata([q for r in rows for q in r])
     return im
 
 
-def pier_post(x, y):                            # seen from straight above: a stump's sawn top, bark round it
-    wood = tight(t("t_trunk"))
-    wood = dye(wood.crop((4, 1, wood.width - 4, 8)), 0x8A673F, 0.85, 0.85).resize((48, 48), Image.BICUBIC).convert("RGB")
-    out, top, all_ = Image.new("RGB", (48, 48), (58, 40, 24)), Image.new("L", (48, 48), 0), Image.new("L", (48, 48), 0)
-    ImageDraw.Draw(top).ellipse((7, 7, 39, 39), fill=255)
-    ImageDraw.Draw(all_).ellipse((0, 0, 47, 47), fill=255)
-    out.paste(wood, (0, 0), top)
-    out.putalpha(all_)
-    return rim(put((out.convert("RGBa").resize((6, 6), Image.BOX).convert("RGBA"), x + 1, y + 1)))
+def pier():                                     # the dock's own boards, laid the width of the square
+    a, b = t("t_dock@end_piece"), t("t_dock@edge")
+    rows = [(a, y) for y in range(8, 23)] + [(b, y) for y in range(15, 24)]
+    return flat([[im.getpixel((8 + (x % 16 if x % 16 < 8 else 15 - x % 16), y)) for x in range(T)] for im, y in rows])
+
+
+def pier_edge():                                # its side beam
+    im, dock = Image.new("RGBA", (T, T), (0, 0, 0, 0)), t("t_dock@edge")
+    for x in range(T):
+        im.putpixel((x, 0), dock.getpixel((6, x)))
+        im.putpixel((x, 1), (30, 18, 8, 90))
+    return im
+
+
+def pier_post(x, y):                            # and its post heads
+    wood, dark = t("t_dock@end_piece").getpixel((6, 6)), t("t_dock@end_piece").getpixel((7, 6))
+    im = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    for u in range(5):
+        for v in range(5):
+            if (u in (0, 4)) and (v in (0, 4)):
+                continue
+            c = dark if u in (0, 4) or v in (0, 4) else wood
+            k = 1.25 if (u, v) in ((1, 1), (2, 1), (1, 2)) else 0.8 if u in (0, 4) or v in (0, 4) else 1
+            im.putpixel((x + u, y + v), tuple(min(255, int(q * k)) for q in c[:3]) + (255,))
+    return im
 
 
 def pier_post_nw():
@@ -462,15 +473,615 @@ def pier_post_nw():
 
 
 def pier_post_ne():
-    return pier_post(16, 0)
+    return pier_post(19, 0)
 
 
 def pier_post_se():
-    return pier_post(16, 16)
+    return pier_post(19, 19)
 
 
 def pier_post_sw():
-    return pier_post(0, 16)
+    return pier_post(0, 19)
+
+
+# --- things that join up: a picture for each way of joining (see piece_for in tiles.cpp)
+ARMS = {"center": "NESW", "corner": "ES", "edge": "NS", "end_piece": "S", "t_connection": "ESW", "unconnected": ""}
+
+
+def like(base, f):
+    """The tileset's own joined-up thing, each piece changed by f(picture, its arms)."""
+    return {p: f(t(base + "@" + p) if base + "@" + p in BASE else t(base), a) for p, a in ARMS.items()}
+
+
+def grey(im, by):
+    return each(im, lambda x, y, q: tuple(v + (lum(q) - v) * by for v in q[:3]) + (q[3],))
+
+
+def two(im, stones, cap, light=1.0, cap_light=1.0):
+    """A wall in new colours: its stones, and the pale coping along its top."""
+    pale = lambda q: lum(q) > 118 and max(q[:3]) - min(q[:3]) < 62 and q[0] >= q[1] >= q[2]
+    a, b = dye(im, stones, 1, light, lambda x, y, q: not pale(q)), dye(im, cap, 1, cap_light, lambda x, y, q: pale(q))
+    return each(im, lambda x, y, q: b.getpixel((x, y)) if pale(q) else a.getpixel((x, y)))
+
+
+def stonework(stones, cap):
+    """The tileset's block wall in other colours; its T piece has no stem, so that one's cut from the log wall."""
+    out = like("t_rock", lambda im, a: two(im, stones, cap))
+    tee = t("t_wall_log@t_connection")
+    top = lambda x, y: 10 <= y <= 13 or (10 <= x <= 13 and y > 13)
+    a, b = dye(tee, stones, 1, 1.0), dye(tee, cap, 1, 0.95)
+    out["t_connection"] = each(tee, lambda x, y, q: (b if top(x, y) else a).getpixel((x, y)))
+    return out
+
+
+def wall_stone():                               # dry stone, grey
+    return stonework(0x85827A, 0xB4AEA2)
+
+
+def wall_brick():
+    return like("t_wall_h", lambda im, a: two(im, 0x8E4A34, 0xB09A84, 1.0))
+
+
+def wall_mudbrick():
+    return stonework(0x9A7446, 0xC6A472)
+
+
+def wall_concrete():
+    return like("t_wall_metal_v", lambda im, a: two(im, 0x83857F, 0xBDBCB2, 1.0))
+
+
+def wall_plaster():
+    return like("t_wall_log", lambda im, a: dye(im, 0xB9BBB0, 0.95, 0.95))
+
+
+def wall_sheet():                               # corrugated sheets, rust running down them
+    def f(im, a):
+        dice = random.Random(len(a) * 7 + 3)
+        rust = {(x, y) for _ in range(6) for x0, y0, n in [(dice.randrange(1, 22), dice.randrange(T), dice.randrange(3, 9))]
+                for x in (x0, x0 + 1) for y in range(y0, min(T, y0 + n))}
+        im = two(im, 0x6E7C84, 0xA9B4B8)
+        r = dye(im, 0x8A5630, 0.8)
+        along = "N" in a or "S" in a             # the ribs stand across the run of the wall
+        across = "E" in a or "W" in a
+
+        def px(x, y, q):
+            if q[3] < 200 or lum(q) < 40:
+                return q
+            if (x, y) in rust:
+                q = r.getpixel((x, y))
+            k = y if along and not across or (along and across and abs(x - 11.5) < 11.5 and not 1 < y < 22) else x
+            return tuple(int(min(255, v * (1.16, 1.0, 0.74)[k % 3])) for v in q[:3]) + (q[3],)
+        return each(im, px)
+    return like("t_wall_metal_v", f)
+
+
+def wall_canvas():                              # canvas laced over poles
+    def f(im, a):
+        flat_ = dye(im, 0xA08E64, 1.0)
+        return each(flat_, lambda x, y, q: q if lum(q) < 34 else tuple(int(q[i] * 0.55 + (150, 132, 92)[i] * 0.45) for i in range(3)) + (q[3],))
+    return like("t_wall_log", f)
+
+
+def low(im, arms, wide=7):
+    """Only the middle of a wall: one low enough to climb, the ground showing beside it."""
+    def on(x, y):
+        dx, dy = x - 11.5, y - 11.5
+        return (abs(dx) < wide and abs(dy) < wide) or \
+            (abs(dx) < wide and ((dy < 0 and "N" in arms) or (dy > 0 and "S" in arms))) or \
+            (abs(dy) < wide and ((dx < 0 and "W" in arms) or (dx > 0 and "E" in arms)))
+    return rim(keep(im, lambda x, y, q: on(x, y)))
+
+
+def wall_low():
+    return {p: low(im, ARMS[p]) for p, im in wall_stone().items()}
+
+
+def floor_clay():
+    return dye(t("t_dirt"), 0x8C6A48, 0.85, 1.0)
+
+
+def floor_tiled():
+    return grey(dye(t("t_floor_green"), 0xA9B4A6, 0.8, 0.95), 0.2)
+
+
+def floor_rug():                                # red carpet, bordered where it ends
+    red, gold, blue = dye(t("t_carpet_red"), 0x7E2A2C, 0.9), dye(t("t_carpet_yellow"), 0xA8843C, 0.9), dye(t("t_carpet_red"), 0x2C3A56, 1)
+
+    def f(im, arms):
+        def c(x, y, q):
+            d = min([99] + [n for k, n in (("N", y), ("E", 23 - x), ("S", 23 - y), ("W", x)) if k not in arms])
+            m = abs(x - 11.5) + abs(y - 11.5)
+            src = (gold if (x + y) % 2 else blue) if d == 0 else blue if d <= 2 else gold if d == 3 else \
+                gold if 5 < m < 7 or m > 22 else blue if m < 3 else red
+            return src.getpixel((x, y))
+        return each(red, c)
+    return like("t_carpet_red", f)
+
+
+# --- the ground, dug: earth, its cut face, roots
+def earth(k):
+    im = t("t_dirt")
+    im = [im, ImageOps.mirror(im), ImageOps.flip(im), im.rotate(180)][k]
+    return dye(im, 0x553C26, 0.85, 1.0)
+
+
+def earth_a():
+    return earth(0)
+
+
+def earth_b():
+    return earth(1)
+
+
+def earth_c():                                  # with a few stones in it
+    st = tight(dye(t("f_rubble_rock"), 0x6E604E, 0.8))
+    return Image.alpha_composite(earth(2), put((size(st.crop((0, 0, 11, 10)), 7, 6), 3, 5), (size(st.crop((9, 8, 20, 18)), 6, 5), 14, 14)))
+
+
+def earth_d():
+    return earth(3)
+
+
+def face(seed, lip, deep):
+    """Where it's been cut away: a dark ragged edge, light catching the lip behind it."""
+    dice, im, n = random.Random(seed), Image.new("RGBA", (T, T), (0, 0, 0, 0)), 3
+    for x in range(T):
+        n = max(2, min(deep, n + dice.choice((-2, -1, 0, 0, 1, 2)))) if 2 < x < T - 3 else 3
+        for y in range(n):
+            im.putpixel((x, y), (15, 12, 9, 255 if y < n - 1 else 190))
+        for y, a in ((n, 80), (n + 1, 45), (n + 2, 20)):
+            im.putpixel((x, y), lip + (a,))
+    return im
+
+
+def earth_face_a():
+    return face(5, (158, 118, 76), 6)
+
+
+def earth_face_b():
+    return face(11, (158, 118, 76), 6)
+
+
+def rock_face_a():
+    return face(6, (186, 184, 174), 8)
+
+
+def rock_face_b():
+    return face(23, (186, 184, 174), 8)
+
+
+def veins(share, light=True):
+    """Only the winding lines of the fungus ground (or, not light, the hollows between)."""
+    im = t("t_fungus")
+    ls = sorted(lum(im.getpixel((x, y))) for x in range(T) for y in range(T))
+    cut = ls[int(len(ls) * (1 - share if light else share))]
+    return keep(im, lambda x, y, q: lum(q) >= cut if light else lum(q) <= cut)
+
+
+def roots():                                    # roots, winding like the veins of the fungus ground
+    im = dye(veins(0.12), 0x866944, 0.9, 1.0)
+    dark = ImageChops.offset(each(im, lambda x, y, q: (24, 16, 10, 150)), 0, 1)
+    return Image.alpha_composite(dark, im)
+
+
+def rock(k):                                    # living rock: rough and cracked, nothing laid or squared
+    im = grey(dye(t("t_dirt"), 0x64635E, 0.95), 0.2)
+    if k % 2:
+        im = ImageOps.flip(im)
+    big = t("fd_rubble") if "fd_rubble" in BASE else im           # broken up into uneven lumps
+    lump = size(big.crop((0, 0, 12, 12)), T, T)
+    if k > 1:
+        lump = lump.rotate(90 * k)
+    ls = sorted(lum(lump.getpixel((x, y))) for x in range(T) for y in range(T))
+    m = max(1.0, ls[len(ls) // 2])
+    im = each(im, lambda x, y, q: tuple(v * (0.55 + 0.45 * max(0.5, min(1.6, lum(lump.getpixel((x, y))) / m))) for v in q[:3]) + (255,))
+    cracks = veins(0.10).rotate(90 * k)
+    return each(im, lambda x, y, q: tuple(v * 0.5 for v in q[:3]) + (255,) if cracks.getpixel((x, y))[3] else q)
+
+
+def rock_a():
+    return rock(0)
+
+
+def rock_b():
+    return rock(1)
+
+
+def rock_c():
+    return rock(2)
+
+
+def rock_d():
+    return rock(3)
+
+
+def lode(arms, seed, r):                        # which part of the square the ore runs through: an uneven patch,
+    dice, big = random.Random(seed), Image.new("L", (T * Z, T * Z), 0)          # reaching to the squares that have it too
+    d = ImageDraw.Draw(big)
+
+    def blob(x, y, w):
+        d.ellipse(((x - w) * Z, (y - w) * Z, (x + w) * Z, (y + w) * Z), fill=255)
+    for _ in range(9):
+        blob(12 + dice.uniform(-r, r) * 0.7, 12 + dice.uniform(-r, r) * 0.7, r * dice.uniform(0.35, 0.6))
+    for k, dx, dy in (("N", 0, -1), ("E", 1, 0), ("S", 0, 1), ("W", -1, 0)):
+        for i in range(0, 16, 2) if k in arms else ():
+            side = dice.uniform(-2.5, 2.5) * (1 - i / 15.0)
+            blob(12 + dx * i + dy * side, 12 + dy * i + dx * side, r * (0.75 if i > 11 else dice.uniform(0.55, 0.95)))
+    for a, b, x, y in (("N", "E", 18, 6), ("E", "S", 18, 18), ("S", "W", 6, 18), ("W", "N", 6, 6)):
+        if a in arms and b in arms:              # squares of it all round that corner: solid there
+            d.rectangle(((x - 6) * Z, (y - 6) * Z, (x + 6) * Z, (y + 6) * Z), fill=255)
+    return big.resize((T, T), Image.BOX)
+
+
+def ore(base, colour, light, seed, r):
+    """The coloured grains of the tileset's ore in a patch, the rock dark round them."""
+    src, out = dye(t(base), colour, 0.9, light), {}
+    grain = keep(t(base), lambda x, y, q: max(q[:3]) - min(q[:3]) > 48)
+    for n, (p, arms) in enumerate(ARMS.items()):
+        m, im = lode(arms, seed + n, r).load(), Image.new("RGBA", (T, T), (0, 0, 0, 0))
+        for x in range(T):
+            for y in range(T):
+                if m[x, y] > 100:
+                    im.putpixel((x, y), src.getpixel((x, y)) if grain.getpixel((x, y))[3] else (30, 27, 25, 110))
+        out[p] = im
+    return out
+
+
+def ore_iron():
+    return ore("t_rock_red", 0x8A4C30, 0.95, 4, 8)
+
+
+def ore_coal():
+    return {p: each(im, lambda x, y, q: (20, 19, 22, 235) if q[3] < 200 else (62, 62, 70, 255) if (x * 7 + y * 3) % 11 == 0 else (28, 27, 31, 255))
+            for p, im in ore("t_rock_blue", 0x1D1C20, 0.9, 9, 9).items()}
+
+
+def ore_gem():
+    return ore("t_rock_green", 0x58B8AC, 1.1, 2, 5)
+
+
+def pool():                                     # still water in a hollow of the floor
+    src, out = dye(t("t_water_pool"), 0x35606A, 0.6, 0.85), {}
+    for n, (p, arms) in enumerate(ARMS.items()):
+        m, im = lode(arms, 60 + n, 11).load(), Image.new("RGBA", (T, T), (0, 0, 0, 0))
+        solid = lambda x, y: m[max(0, min(T - 1, x)), max(0, min(T - 1, y))] > 110
+        for x in range(T):
+            for y in range(T):
+                if solid(x, y):
+                    q = src.getpixel((x, y))
+                    f = 0.5 if not solid(x, y - 1) or not solid(x - 1, y) else 1.0       # under the near lip
+                    im.putpixel((x, y), tuple(int(v * f) for v in q[:3]) + (255,))
+                elif solid(x, y - 1) or solid(x - 1, y) or solid(x, y + 1) or solid(x + 1, y):
+                    im.putpixel((x, y), (9, 9, 10, 170))
+        out[p] = im
+    return out
+
+
+def buried():                                   # rock showing through the earth, one mass where there's more of it
+    src, out = rock(0), {}
+    for n, (p, arms) in enumerate(ARMS.items()):
+        m, im = lode(arms, 40 + n, 10).load(), Image.new("RGBA", (T, T), (0, 0, 0, 0))
+        solid = lambda x, y: m[max(0, min(T - 1, x)), max(0, min(T - 1, y))] > 110
+        for x in range(T):
+            for y in range(T):
+                if solid(x, y):
+                    q, f = src.getpixel((x, y)), 1.0
+                    if not solid(x, y + 1) or not solid(x + 1, y):
+                        f = 0.45
+                    elif not solid(x, y - 1) or not solid(x - 1, y):
+                        f = 1.35
+                    im.putpixel((x, y), tuple(int(min(255, v * f)) for v in q[:3]) + (255,))
+                elif solid(x, y - 1) or solid(x - 1, y):
+                    im.putpixel((x, y), (16, 11, 7, 150))
+        out[p] = im
+    return out
+
+
+# --- crops, made of the tileset's plants and vegetables
+def patch(*plants):
+    """(picture, x, y): plants standing in a plot, by the middle of the foot, the far ones first.
+    A fourth number lifts one up: a flower or a head on the plant before it."""
+    plants = sorted([(q + (0,))[:4] for q in plants], key=lambda q: q[2])
+    return put(*[(im, x - im.width // 2, y - up - im.height + 1) for im, x, y, up in plants])
+
+
+FOUR, SIX = ((7, 11), (17, 10), (6, 21), (17, 22)), ((5, 9), (12, 8), (19, 9), (5, 20), (12, 21), (19, 20))
+
+
+def bit(name, w, h, c=None, light=1.0, mix=0.9, deg=0):
+    im = t(name)
+    if c is not None:
+        im = dye(im, c, mix, light)
+    im = tight(im)
+    if deg:
+        im = tight(turn(im, deg))
+    return size(im, w, h)
+
+
+def crop_sown():
+    s = bit("seed_barley", 7, 5, 0x2E2014)
+    return patch(*[(s, x, y) for x in (6, 17) for y in (8, 15, 22)])
+
+
+def crop_potatoes_1():
+    return patch(*[(bit("t_shrub_blueberry_harvested", 8, 7), x, y) for x, y in FOUR])
+
+
+def crop_potatoes_2():
+    bush, fl = bit("t_shrub_blueberry_harvested", 12, 11, 0x4C7A34, 1.0, 0.6), bit("f_dahlia", 10, 7)
+    return patch(*([(bush, x, y) for x, y in FOUR] + [(fl, x, y, 3) for x, y in FOUR[1:3]]))
+
+
+def crop_potatoes_3():
+    bush, spud = bit("t_shrub_blueberry_harvested", 11, 9, 0x8C8436, 1.0, 0.85), bit("potato_raw", 7, 5, 0x94703E, 1.1, 0.7)
+    return patch(*([(bush, x, y - 2) for x, y in FOUR] + [(spud, x + 2, y + 1) for x, y in FOUR]))
+
+
+def fronds(w, h, light=1.0):
+    return bit("veggy_wild", w, h, 0x4E9A3C, light, 0.7, 45)
+
+
+def crop_carrots_1():
+    return patch(*[(fronds(6, 6, 1.1), x, y - 1) for x, y in SIX])
+
+
+def crop_carrots_2():
+    return patch(*[(fronds(8, 10), x, y) for x, y in SIX])
+
+
+def crop_carrots_3():
+    root = size(tight(dye(turn(t("carrot"), -45), 0xD8772A, 0.0)), 6, 16).crop((0, 6, 6, 10))
+    return patch(*([(root, x, y + 1) for x, y in SIX] + [(fronds(8, 9), x, y - 2) for x, y in SIX]))
+
+
+def crop_cabbage_1():
+    return patch(*[(bit("f_plant_seedling", 9, 8, 0x86B070, 1.0, 0.6), x, y) for x, y in FOUR])
+
+
+def cabbage(leaf, head):
+    a, b = bit("t_shrub", leaf, leaf - 2, 0x4E7E62, 1.0, 0.85), bit("lettuce", head, head - 1, 0x8CBC82, 1.0, 0.75)
+    return patch(*[q for x, y in FOUR for q in ((a, x, y), (b, x, y, 1))])
+
+
+def crop_cabbage_2():
+    return cabbage(10, 6)
+
+
+def crop_cabbage_3():
+    return cabbage(12, 9)
+
+
+def blades(w, h, c, light=1.0):
+    return bit("t_underbrush", w, h, c, light, 0.9)
+
+
+def crop_wheat_1():
+    return patch(*[(blades(8, 5, 0x6E9A3A), x, y) for x, y in SIX])
+
+
+def crop_wheat_2():
+    return patch(*[(blades(9, 11, 0x7E9A3C), x + d, y) for x, y in ((5, 11), (12, 11), (19, 11), (4, 17), (12, 17), (20, 17), (5, 23), (12, 23), (19, 23)) for d in (0,)])
+
+
+def crop_wheat_3():
+    stalk, ear = blades(8, 11, 0xB08A3A), bit("wheat", 4, 8, 0xD8AE54, 1.05, 0.5)
+    at = ((5, 13), (12, 12), (19, 13), (5, 22), (12, 23), (19, 22))
+    return patch(*([(stalk, x, y) for x, y in at] + [(ear, x + d, y - 6 - (d > 0)) for x, y in at for d in (-2, 2)]))
+
+
+# --- racks, traps, marks on trees
+def shade(x0, y0, x1, y1, a=90):
+    big = Image.new("L", (T * Z, T * Z), 0)
+    ImageDraw.Draw(big).ellipse((x0 * Z, y0 * Z, x1 * Z, y1 * Z), fill=a)
+    im = Image.new("RGBA", (T, T), (10, 8, 5, 0))
+    im.putalpha(big.resize((T, T), Image.BOX))
+    return im
+
+
+def frame(c, light=1.0):
+    im = dye(t("vp_frame_wood_horizontal2"), c, 0.7, light)
+    return tight(im)
+
+
+def rack():
+    f = frame(0x8A6236)
+    rail = f.crop((3, 0, f.width - 3, 4))
+    return put((shade(1, 18, 23, 24), 0, 0), (size(f, 24, 20), 0, 3), (size(rail, 18, 3), 3, 12))
+
+
+def smoke_rack():
+    f = frame(0x4E3A2A, 0.9)
+    rail = f.crop((3, 0, f.width - 3, 4))
+    return put((shade(1, 18, 23, 24), 0, 0), (bit("f_ash", 14, 6), 5, 18), (size(f, 24, 20), 0, 3), (size(rail, 18, 3), 3, 12))
+
+
+def strip(c, light):                            # one strip of meat, hung up; the rack puts up to six side by side
+    im = size(tight(turn(dye(t("bacon"), c, 0.8, light), 90)).crop((1, 0, 6, 17)), 4, 11)
+    return put((im, 0, 0))
+
+
+def strip_raw():
+    return strip(0xB4443C, 1.05)
+
+
+def strip_done():
+    return strip(0x6E3A22, 0.95)
+
+
+def strip_rotten():
+    return strip(0x6E7A3C, 0.95)
+
+
+def rope(h, c=0xB49A62):                        # a length of rope, straight down
+    im = dye(t("vp_frame_wood_vertical"), c, 0.9)
+    return size(tight(im).crop((0, 0, tight(im).width, 24)), 3, h)
+
+
+def trunk(w, h, deg=0):
+    im = dye(t("log"), 0x6E5236, 0.75, 1.05)
+    return size(tight(turn(im, deg) if deg else im), w, h)
+
+
+def stake(w, h, deg=45, c=0x9A7444):
+    return size(tight(turn(dye(t("shaft_wood_heavy"), c, 0.6), deg)), w, h)
+
+
+def trap_snapped():
+    wire = keep(t("tr_tripwire"), lambda x, y, q: not (8 <= x <= 14 and 5 <= y <= 14))
+    return put((wire, 0, 0), (bit("can_food", 6, 7), 13, 15), (bit("bottle_glass", 5, 7), 8, 16))
+
+
+def trap_deadfall():
+    return put((shade(2, 15, 22, 23), 0, 0), (stake(3, 11), 16, 10), (bit("meat", 7, 5), 11, 17), (trunk(22, 14, 28), 1, 2))
+
+
+def trap_fallen():
+    return put((shade(1, 13, 23, 22), 0, 0), (trunk(23, 11), 0, 9), (stake(9, 3, -45), 14, 19))
+
+
+def mesh():
+    return dye(t("fishing_net") if "fishing_net" in BASE else keep(t("fd_web@center"), lambda x, y, q: q[3] > 60), 0xB8A680, 0.85)
+
+
+def trap_net():
+    return put((shade(2, 8, 22, 23, 45), 0, 0), (rope(8), 11, 0), (size(tight(mesh()), 20, 16), 2, 7))
+
+
+def trap_netheap():
+    n = tight(mesh())
+    return put((shade(3, 12, 21, 22), 0, 0), (rope(11), 11, 0), (rim(put((size(n, 17, 9), 3, 11))), 0, 0), (size(n, 11, 7), 7, 9))
+
+
+def trap_brush():
+    st = lambda w, h, d: size(tight(turn(dye(t("stick"), 0x7A5630, 0.7), d)), w, h)
+    return put((stake(17, 4, -45, 0x6A4A2A), 3, 8), (st(14, 9, 0), 4, 7), (stake(16, 5, -35, 0x7A5630), 5, 12), (st(13, 9, 180), 8, 9),
+               (bit("splinter", 11, 8, 0x7E5C36), 3, 10))
+
+
+def trap_log():
+    return put((shade(3, 18, 21, 23, 60), 0, 0), (rope(6), 5, 0), (rope(6), 16, 0), (trunk(21, 9), 1, 3),
+               (dye(size(tight(t("vp_xlframe_vertical")), 1, 11), 0xA8A8A0), 12, 11))
+
+
+def trap_swung():
+    return put((shade(2, 17, 22, 23), 0, 0), (rope(13), 5, 0), (rope(13), 16, 0), (trunk(22, 10), 1, 10))
+
+
+def trap_iron():
+    sp = size(tight(turn(t("spike"), 45)), 4, 10)
+    sp = dye(sp, 0x9AA0A6, 0.7, 1.05)
+    return patch(*[(sp, x, y) for x, y in ((8, 14), (13, 13), (17, 14), (6, 18), (11, 19), (16, 18))])
+
+
+def mark_struck():                              # split and burnt down the trunk, the wood pale in the split
+    return paint((0x1E1A17, ln(2.8, (12, 2), (13, 7), (11.3, 12), (12.5, 17), (12, 22)), 0.7),
+                 (0xB08850, ln(1.1, (12, 4), (13, 7.5), (11.4, 12), (12.4, 16), (12, 20)), 0.4))
+
+
+def mark_cross():
+    return paint((0x3A2816, ln(2.6, (8, 12), (16, 20)), 0.5), (0x3A2816, ln(2.6, (16, 12), (8, 20)), 0.5),
+                 (0xBC965E, ln(1.3, (8.5, 12.5), (15.5, 19.5)), 0.4), (0xBC965E, ln(1.3, (15.5, 12.5), (8.5, 19.5)), 0.4))
+
+
+def mark_rag():
+    return put((bit("bandana", 15, 8), 4, 13))
+
+
+# --- boats: the hull is shaped in tiles.cpp and laid with these; everything has the bow upward
+def boat_deck():
+    return pier().rotate(90)
+
+
+def boat_plate():
+    return t("t_metal_floor").convert("RGBA")
+
+
+def boat_rail():                                # the log wall's cap, lying fore and aft
+    im = t("t_wall_log@edge")
+    return flat([[im.getpixel((10 + x % 4, 4 + y % 16)) for x in range(T)] for y in range(T)])
+
+
+def raft_logs(cut_top, cut_end):
+    """Four logs side by side, a length of them; roped across, sawn at the ends."""
+    bark = tight(dye(t("log"), 0x7A5A38, 0.6, 1.1))
+    bark = bark.crop((3, 3, 15, bark.height - 2))
+    lash, out = size(turn(rope(12), 90), 24, 2), Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    for k in range(4):
+        n = size(turn(ImageOps.flip(bark) if k % 2 else bark, 90), 6, 24)
+        top, end = (1 + k * 3 % 4) if cut_top else 0, 24 - (1 + k * 5 % 4 if cut_end else 0)
+        for x in range(6):
+            for y in range(top, end):
+                q = n.getpixel((x, y))
+                f = (0.35, 0.95, 1.2, 1.1, 0.85, 0.35)[x]
+                if (cut_top and y < top + 2) or (cut_end and y >= end - 2):
+                    q = (186, 150, 100)
+                out.putpixel((k * 6 + x, y), tuple(int(min(255, v * f)) for v in q[:3]) + (255,))
+    y = 7 if cut_top else 15 if cut_end else 11
+    return put((out, 0, 0), (each(lash, lambda x, y, q: (30, 22, 12, 150)), 0, y + 1), (lash, 0, y))
+
+
+def raft_bow():
+    return raft_logs(True, False)
+
+
+def raft_mid():
+    return raft_logs(False, False)
+
+
+def raft_stern():
+    return raft_logs(False, True)
+
+
+def no_red(im):                                 # the car it was painted on
+    return keep(im, lambda x, y, q: not (q[0] > q[1] * 1.45 and q[0] > 38) and 0 < y < 23 and 0 < x < 23)
+
+
+def deck_helm():
+    return rim(no_red(t("vp_controls")))
+
+
+def deck_mg():
+    return rim(put((size(tight(t("vp_wheel_caster")), 14, 8), 5, 15), (no_red(t("vp_m249")), 0, 0)))
+
+
+def deck_lamp():
+    return rim(put((bit("oil_lamp", 10, 18), 7, 3)))
+
+
+def deck_still():
+    return rim(dye(t("vp_water_tank"), 0xA8703E, 1.0, 1.0))
+
+
+def deck_plate():
+    return rim(put((dye(t("t_metal_floor"), 0x80868C).crop((2, 2, 22, 22)), 2, 2)))
+
+
+def deck_canopy():
+    im = dye(t("vp_roof"), 0xB09A70, 1.0)
+    im = each(im, lambda x, y, q: tuple(int(v * (1.12 if x in (1, 12) else 0.82 if x in (11, 22) else 1)) for v in q[:3]) + (255,))
+    return rim(put((im.crop((1, 1, 23, 23)), 1, 1)))
+
+
+def deck_locker():
+    return t("f_crate_c")
+
+
+def deck_net():
+    return mesh()
+
+
+def flag_staff():
+    return rim(put((dye(size(tight(t("vp_frame_wood_vertical")), 2, 17), 0x6E5030), 11, 1)))
+
+
+def flag_cloth():                               # pale: her owners' colour goes on in the game
+    weave = grey(t("t_carpet_red") if "t_carpet_red" in BASE else t("vp_roof"), 1.0)
+    im, dip = Image.new("RGBA", (T, T), (0, 0, 0, 0)), (0, 0, 0, 1, 1, 1, 0, 0, 0, 1)
+    for x in range(10):
+        for y in range(7):
+            v = min(255, lum(weave.getpixel((x + 2, y + 2))) * 0.3 + (205, 215, 205, 175, 160, 185, 215, 205, 180, 160)[x])
+            im.putpixel((13 + x, 2 + y + dip[x]), (int(v),) * 3 + (255,))
+    return rim(im)
 
 
 SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly_pear, whetstone,
@@ -480,7 +1091,17 @@ SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly
            pitchfork, pruning_shears, cooked_rice, crab, raw_fish, cooked_fish, dried_fish, patchwork_cloak,
            bunk, flower_pot, wooden_bucket, ice_pick, fishing_net, plastic_bag, beef_jerky, crisps, loppers, wooden_can,
            boulder, grave, fresh_grave, picket_h, picket_v, pier, pier_edge,
-           pier_post_nw, pier_post_ne, pier_post_se, pier_post_sw]
+           pier_post_nw, pier_post_ne, pier_post_se, pier_post_sw,
+           floor_clay, floor_tiled, earth_a, earth_b, earth_c, earth_d, earth_face_a, earth_face_b, roots,
+           rock_a, rock_b, rock_c, rock_d, rock_face_a, rock_face_b, crop_sown,
+           crop_potatoes_1, crop_potatoes_2, crop_potatoes_3, crop_carrots_1, crop_carrots_2, crop_carrots_3,
+           crop_cabbage_1, crop_cabbage_2, crop_cabbage_3, crop_wheat_1, crop_wheat_2, crop_wheat_3,
+           rack, smoke_rack, strip_raw, strip_done, strip_rotten, trap_snapped, trap_deadfall, trap_fallen, trap_net,
+           trap_netheap, trap_brush, trap_log, trap_swung, trap_iron, mark_struck, mark_cross, mark_rag,
+           boat_deck, boat_plate, boat_rail, raft_bow, raft_mid, raft_stern, deck_helm, deck_mg, deck_lamp, deck_still,
+           deck_plate, deck_canopy, deck_locker, deck_net, flag_staff, flag_cloth]
+JOINED = [wall_stone, wall_brick, wall_mudbrick, wall_concrete, wall_plaster, wall_sheet, wall_canvas, wall_low, floor_rug,
+          ore_iron, ore_coal, ore_gem, buried, pool]
 # The tileset's own pictures with the floor or earth painted into them taken out, so
 # they stand on whatever they're really on: name -> the ground in it
 CUTS = {"t_stairs_up": "t_floor", "t_stairs_down": "t_floor", "t_hole": "t_dirt", "t_pit": "t_dirt",
@@ -494,7 +1115,7 @@ def main():
     png, idx = os.path.join(GFX, "tiles.png"), os.path.join(GFX, "tiles.idx")
     old = Image.open(png).convert("RGBA")
     per = old.width // T
-    rows = BASE_ROWS + (len(SPRITES) + len(CUTS) + per - 1) // per
+    rows = BASE_ROWS + (len(SPRITES) + len(CUTS) + len(JOINED) * len(ARMS) + per - 1) // per
     new = Image.new("RGBA", (old.width, rows * T), (0, 0, 0, 0))
     new.paste(old.crop((0, 0, old.width, BASE_ROWS * T)), (0, 0))
     lines = [l for l in open(idx, encoding="utf-8").read().split("\n")
@@ -502,8 +1123,10 @@ def main():
     at = {l.split()[0]: l.split()[1] for l in lines if len(l.split()) > 1}
     for l in lines:
         f = l.split()
-        if len(f) > 1 and f[1].isdigit() and f[0] not in BASE and int(f[1]) < BASE_ROWS * per:
-            k = int(f[1])
+        if len(f) < 3 or not f[1].lstrip("-").isdigit() or f[0] in BASE:
+            continue
+        k = int(f[1]) if int(f[1]) >= 0 else int(f[2])          # some are all background
+        if 0 <= k < BASE_ROWS * per:
             BASE[f[0]] = old.crop((k % per * T, k // per * T, k % per * T + T, k // per * T + T))
     for i, f in enumerate(SPRITES):
         k = BASE_ROWS * per + i
@@ -524,10 +1147,16 @@ def main():
                     a.putpixel((x, y), (0, 0, 0, 0))
         new.paste(a, (k % per * T, k // per * T))
         lines.append("sk_cut_%s %d -1 0" % (n[2:], k))
-    for w, like in WORN.items():
-        lines.append("overlay_worn_%s %s -1 0" % (w, at["overlay_worn_" + like]))
-    for w, like in HELD.items():
-        lines.append("overlay_wielded_%s %s -1 0" % (w, at["overlay_wielded_" + like]))
+    k = BASE_ROWS * per + len(SPRITES) + len(CUTS)
+    for f in JOINED:
+        for p, im in f().items():
+            new.paste(im, (k % per * T, k // per * T))
+            lines += ["sk_%s %d -1 0" % (f.__name__, k)] * (p == "center") + ["sk_%s@%s %d -1 1" % (f.__name__, p, k)]
+            k += 1
+    for w, as_ in WORN.items():
+        lines.append("overlay_worn_%s %s -1 0" % (w, at["overlay_worn_" + as_]))
+    for w, as_ in HELD.items():
+        lines.append("overlay_wielded_%s %s -1 0" % (w, at["overlay_wielded_" + as_]))
     new.save(png)
     open(idx, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print(len(SPRITES), "sprites added")

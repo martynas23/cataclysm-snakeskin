@@ -30,8 +30,8 @@ bool rack_look(int ax, int ay, int az, int &kind, int &pieces, int &cured, bool 
  * Things that join up (walls, fences, water, grass, docks) use the tileset's
  * multitile pieces, picked and turned from their neighbours, the way CDDA
  * does it.  Doors and windows turn to sit in their wall, and "_h" ids switch
- * to their "_v" twin in north-south runs.  Boats, the wake and ripples are
- * drawn by hand, since the tileset has no boats.
+ * to their "_v" twin in north-south runs.  Boats are shaped
+ * here and laid with its planks; what it lacks is in tools/add_sprites.py.
  *
  * ` toggles tiles and ASCII; [ ] and z zoom.
  */
@@ -111,6 +111,7 @@ int connect_group(const std::string &name)
       name.find("column") != std::string::npos) return 3;
   if (name == "packed earth" || name == "buried stone" ||       // Snakeskin: the ground
       name == "root-bound earth") return 4;
+  if (name == "solid rock" || name == "iron vein" || name == "coal seam" || name == "gem pocket") return 5;
   return 0;
 }
 
@@ -218,14 +219,15 @@ void piece_for(int mask, std::string &piece, int &rot)
 // Snakeskin: a pier that fills its tile: the tileset's dock planks laid across the
 // walkway, a shaded edge where it ends and posts along the water (their tops, from above), in
 // pairs across from each other.  Bits 16-128 of the mask: land on that side, no posts;
-// 256, 512: the pier ends one square north, west (its corner posts are close enough)
+// 256, 512: the pier ends one square north, west (its corner posts are close enough);
+// 1024: it runs east and west, so its boards lie north and south
 void draw_pier_tile(int px, int py, int mask)
 {
   auto piece = [&](const char* id, int rot) {
     std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id);
     if (it != TS.ids.end()) blit_ref(it->second, px, py, rot);
   };
-  piece("sk_pier", (mask & 10) && !(mask & 5) ? 1 : 0);
+  piece("sk_pier", (mask & 1024) ? 1 : 0);
   for (int k = 0; k < 4; k++) {                      // north, east, south, west
     if (!(mask & (1 << k))) piece("sk_pier_edge", k);
   }
@@ -242,370 +244,29 @@ void draw_pier_tile(int px, int py, int mask)
   }
 }
 
-// Snakeskin: the mark on a tree a note tells of (notes.cpp), over its sprite:
-// split and burnt down one side, a cross cut in the bark, a red rag tied round
-void draw_tree_mark(int px, int py, const std::string &kind)
+// Snakeskin: one of our own pictures (tools/add_sprites.py), its place in 24ths of a tile
+void blit_own(const std::string &id, int px, int py, int rot = 0, float dx = 0, float dy = 0)
 {
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  const float U = TW_DRAW / 16.0f;                 // drawn on a 16 x 16 grid
-  static const char* STRUCK[16] = {
-    "................", ".......k........", "......kyk.......", "......kyk.......",
-    ".......kyk......", ".......kyk......", "......kyk.......", "......kyk.......",
-    ".......kyk......", ".......kyk......", "......kkyk......", "......kyk.......",
-    ".......kk.......", "................", "................", "................" };
-  static const char* CROSS[16] = {
-    "................", "................", "................", "................",
-    "................", "................", "...kk......kk...", "...kwk....kwk...",
-    "....kwk..kwk....", ".....kwkkwk.....", "......kwwk......", ".....kwkkwk.....",
-    "....kwk..kwk....", "...kwk....kwk...", "...kk......kk...", "................" };
-  static const char* RAG[16] = {
-    "................", "................", "................", "................",
-    "................", "................", "................", "................",
-    "....kkkkkkkk....", "...krrrrrrrrk...", "...kRRRRrrRRk...", "....kkkrrkkkk...",
-    "......krRk......", ".....krrk.......", ".....kRk........", "......k........." };
-  const char** art = kind == "draw_mark_struck" ? STRUCK : kind == "draw_mark_cross" ? CROSS : RAG;
-  for (int y = 0; y < TH_DRAW; y++) {
-    for (int x = 0; x < TW_DRAW; x++) {
-      int X = px + x, Y = py + y;
-      if (X < 0 || Y < 0 || X >= bw || Y >= bh) continue;
-      char c = art[std::min(15, (int)(y / U))][std::min(15, (int)(x / U))];
-      if (c == '.') continue;
-      buf[Y * bw + X] = c == 'k' ? 0x1C1712 : c == 'y' ? 0xF0C878 : c == 'w' ? 0xEBD3A0 :
-                        c == 'r' ? 0xD23A2E : 0x9C2119;
-    }
-  }
+  std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id);
+  if (it != TS.ids.end()) blit_ref(it->second, px + (int)(dx * TW_DRAW / 24), py + (int)(dy * TH_DRAW / 24), rot);
 }
 
-// Snakeskin: a dry-stone wall, drawn by hand (the tileset's "rock wall" is a
-// white lattice).  Staggered grey blocks with dark mortar, a light top edge on
-// each, joined to neighbouring walls; open sides get a dark outline and the
-// south face a shadow band, so it stands up off the ground.  half: a low wall
-// (the lower part only).
-void draw_stone_wall_tile(int px, int py, int mask, bool half)
-{
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
-  int rows = 3, rh = std::max(3, T / rows), bwid = std::max(4, T / 2);
-  int mortar = std::max(1, T / 24);
-  int edge = std::max(1, T / 14), shadow = std::max(2, T / 7);
-  int top = half ? T * 2 / 5 : 0;
-  for (int y = top; y < T; y++) {
-    int yy = py + y;
-    if (yy < 0 || yy >= bh) continue;
-    int row = y / rh, yin = y % rh;
-    int off = (row % 2) ? bwid / 2 : 0;
-    for (int x = 0; x < T; x++) {
-      int xx = px + x;
-      if (xx < 0 || xx >= bw) continue;
-      int xb = (x + off) % T, col = (x + off) / bwid, xin = xb % bwid;
-// Each block a slightly different grey
-      unsigned int hsh = (unsigned int)(row * 7919 + col * 104729 + (off ? 31 : 0));
-      int shade = (int)(hsh % 23) - 11;
-      int r = 132 + shade, g = 128 + shade, b = 118 + shade;
-      if (yin < mortar || xin < mortar) { r = 62; g = 58; b = 52; }      // mortar
-      else if (yin < mortar + std::max(1, T / 16)) { r += 22; g += 22; b += 20; }
-      else if (yin >= rh - std::max(1, T / 16)) { r -= 18; g -= 18; b -= 16; }
-// Open sides: an outline, and a shadow along the south face
-      bool out = (!n && y < top + edge) || (!w && x < edge) || (!e && x >= T - edge);
-      if (!s && y >= T - shadow) { r = r * 45 / 100; g = g * 45 / 100; b = b * 45 / 100; }
-      if (out) { r = 40; g = 38; b = 34; }
-      buf[yy * bw + xx] = (r << 16) | (g << 8) | b;
-    }
-  }
-}
-
-// Snakeskin: the walls and floors each kind of faction builds with, on the
-// tileset's 24-pixel grid.  Joined like the stone wall: open sides outlined, a
-// shadow along the south face.
-void draw_built_tile(const std::string &kind, int px, int py, int mask)
-{
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  bool n = mask & 1, e = mask & 2, s = mask & 4, w = mask & 8;
-  bool wall = kind.compare(0, 5, "wall_") == 0;
-  std::string k = kind.substr(kind.find('_') + 1);
-  for (int py0 = 0; py0 < T; py0++) {
-    int yy = py + py0;
-    if (yy < 0 || yy >= bh) continue;
-    int y = py0 * 24 / T;
-    for (int px0 = 0; px0 < T; px0++) {
-      int xx = px + px0;
-      if (xx < 0 || xx >= bw) continue;
-      int x = px0 * 24 / T;
-      int wx = TILE_AT.x * 24 + x, wy = TILE_AT.y * 24 + y;      // unbroken across tiles
-      unsigned int hs = ((unsigned int)wx * 73856093u) ^ ((unsigned int)wy * 19349663u);
-      hs = (hs ^ (hs >> 13)) * 1274126177u;
-      int grit = (int)((hs >> 16) % 9) - 4;
-      int r = 0, g = 0, b = 0;
-      if (k == "mudbrick") {                       // daub over brick, worn through in places
-        r = 190; g = 148; b = 98;
-        int row = y / 6, xo = (wx + (row % 2) * 6) % 12;
-        bool joint = y % 6 == 5 || xo == 0;
-        unsigned int patch = ((unsigned int)(wx / 7) * 2654435761u) ^ ((unsigned int)(wy / 6) * 40503u);
-        if ((patch >> 9) % 3 == 0) {
-          if (joint) { r -= 46; g -= 42; b -= 34; } else { r -= 10; g -= 12; b -= 14; }
-        }
-        if (hs % 41 == 0) { r += 26; g += 24; b += 10; }         // straw
-        r += grit * 2; g += grit * 2; b += grit;
-      } else if (k == "brick") {
-        int row = y / 4, xo = (wx + (row % 2) * 4) % 8;
-        unsigned int each = ((unsigned int)((wx + (row % 2) * 4) / 8) * 7919u + (unsigned int)(wy / 4) * 104729u) * 2654435761u;
-        int v = (int)((each >> 20) % 27) - 13;
-        r = 150 + v; g = 66 + v / 2; b = 50 + v / 2;
-        if (y % 4 == 3 || xo == 0) { r = 176; g = 160; b = 142; }
-        else if (y % 4 == 0) { r += 16; g += 10; b += 8; }
-      } else if (k == "concrete") {
-        r = 128; g = 131; b = 130;
-        r += grit; g += grit; b += grit;
-        if (x == 0 || y == 12) { r -= 34; g -= 34; b -= 32; }     // poured in panels
-        if ((x == 5 || x == 18) && (y == 5 || y == 18)) { r = 72; g = 74; b = 74; }
-        if (y == 13) { r += 14; g += 14; b += 14; }
-      } else if (k == "plaster") {
-        r = 226; g = 228; b = 222;
-        r += grit; g += grit; b += grit;
-        if (!s && y >= 14 && y < 20) { r = 88; g = 142; b = 156; }   // a painted band
-      } else if (k == "sheet") {                    // corrugated iron, lapped and rusting
-        static const int RIDGE[6] = { 26, 14, -4, -24, -16, 6 };
-        int v = RIDGE[wx % 6];
-        r = 136 + v; g = 146 + v; b = 150 + v;
-        unsigned int each = ((unsigned int)(wx / 6) * 2654435761u) ^ ((unsigned int)(wy / 12) * 40503u);
-        each = (each ^ (each >> 13)) * 1274126177u;
-        int run = (int)((each >> 16) % 5);                        // rust runs down from the laps
-        if (run < 2 && wy % 12 < 5 + run * 5) { r = 142 + v / 2; g = 86 + v / 2; b = 48 + v / 3; }
-        if (wy % 12 == 0) { r -= 44; g -= 44; b -= 42; }          // the lap, and its bolts
-        if (wy % 12 == 1 && wx % 12 == 3) { r = 214; g = 214; b = 208; }
-        r += grit; g += grit; b += grit;
-      } else if (k == "canvas") {
-        r = 158; g = 142; b = 104;
-        int fold = wx % 12;
-        int v = fold < 3 ? 16 : fold < 6 ? 6 : fold < 9 ? -8 : -20;
-        r += v + grit; g += v + grit; b += v + grit;
-        if (y == 5 && wx % 3 != 0) { r -= 50; g -= 48; b -= 40; }    // stitching
-      } else if (k == "clay") {
-        r = 146 + grit * 2; g = 110 + grit * 2; b = 74 + grit;
-        if (hs % 53 == 0) { r -= 26; g -= 24; b -= 18; }
-      } else if (k == "tiled") {
-        bool light = ((wx / 12) + (wy / 12)) % 2 == 0;
-        r = light ? 206 : 150; g = light ? 212 : 176; b = light ? 206 : 178;
-        if (x % 12 == 0 || y % 12 == 0) { r -= 40; g -= 40; b -= 38; }
-      } else {                                      // a rug: border, then diamonds
-        r = 138; g = 34; b = 38;
-        int dx = abs(x - 12), dy = abs(y - 12), d = (x < 12 ? 11 - x : x - 12) + (y < 12 ? 11 - y : y - 12);
-        if (d < 3) { r = 214; g = 170; b = 84; }
-        else if (d < 5) { r = 30; g = 44; b = 78; }
-        else if (d == 8 || d == 9) { r = 206; g = 158; b = 80; }
-        else if (d >= 18) { r = 30; g = 44; b = 78; }
-        (void)dx; (void)dy;
-        int in = 99;                                // how far from an open edge
-        if (!n) in = std::min(in, y);
-        if (!s) in = std::min(in, 23 - y);
-        if (!w) in = std::min(in, x);
-        if (!e) in = std::min(in, 23 - x);
-        if (in == 0) { r = ((x + y) % 2) ? 216 : 96; g = ((x + y) % 2) ? 200 : 72; b = ((x + y) % 2) ? 164 : 52; }
-        else if (in <= 2) { r = 30; g = 44; b = 78; }
-        else if (in == 3) { r = 214; g = 170; b = 84; }
-        r += grit; g += grit; b += grit;
-      }
-      if (wall) {
-        if (!n && y >= 2 && y < 4) { r += 20; g += 20; b += 18; }
-        if (!s && y >= 20) { r = r * 50 / 100; g = g * 50 / 100; b = b * 50 / 100; }
-        if (k == "mudbrick" && !s && y >= 14 && y < 18 && (x % 12) >= 4 && (x % 12) < 7) {
-          r = y == 14 ? 128 : 84; g = y == 14 ? 90 : 56; b = y == 14 ? 54 : 34;    // roof poles
-        }
-        if ((!n && y < 2) || (!w && x < 2) || (!e && x >= 22)) {
-          r = r * 30 / 100; g = g * 30 / 100; b = b * 30 / 100;
-        }
-      }
-      r = std::max(0, std::min(255, r));
-      g = std::max(0, std::min(255, g));
-      b = std::max(0, std::min(255, b));
-      buf[yy * bw + xx] = (r << 16) | (g << 8) | b;
-    }
-  }
-}
-
-// Snakeskin: crops (farming.cpp), drawn by hand over the tilled soil - the
-// tileset's plant sprites are the same for every crop.  Soil: dark when
-// watered, pale and cracked when dry.  Each crop at each stage (0 sown,
-// 1 young, 2 growing, 3 ripe): potatoes as leafy bushes that flower, then yellow
-// with tubers showing; carrots as rows of feathery fronds, orange shoulders when
-// ripe; cabbages as rosettes closing into round heads; wheat as close green
-// blades, then tall stalks, then gold ears.
-
-// Snakeskin: a drying or smoking rack - two posts and rails of branches, and
-// what hangs on it: red raw strips, brown cured ones, green-grey if spoiled
+// Snakeskin: a drying or smoking rack, and the strips that hang on it: raw, cured, spoiled
 void draw_rack_tile(int px, int py)
 {
   int kind = 0, pieces = 0, cured = 0;
   bool rotten = false;
   rack_look(TILE_AT.x, TILE_AT.y, GAME.player ? GAME.player->pos.z : 0, kind, pieces, cured, rotten);
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  float sc = T / 24.0f;
-  auto put = [&](int x, int y, int r, int g, int b) {
-    int xx = px + x, yy = py + y;
-    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
-    buf[yy * bw + xx] = (std::max(0, std::min(255, r)) << 16) |
-                        (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
-  };
-  auto rect = [&](float x0, float y0, float x1, float y1, int r, int g, int b) {
-    for (int y = (int)(y0 * sc); y < (int)(y1 * sc + 0.5f); y++)
-      for (int x = (int)(x0 * sc); x < (int)(x1 * sc + 0.5f); x++) put(x, y, r, g, b);
-  };
-  int wr = kind ? 70 : 120, wg = kind ? 52 : 84, wb = kind ? 38 : 48;     // smoked wood is sooty
-// shadow, posts, rails
-  rect(4, 20, 21, 22, 30, 24, 18);
-  rect(3, 4, 5, 21, wr, wg, wb);
-  rect(19, 4, 21, 21, wr, wg, wb);
-  rect(2, 4, 22, 6, wr + 25, wg + 18, wb + 10);
-  rect(3, 11, 21, 12, wr - 10, wg - 8, wb - 6);
-  if (kind) rect(11.5f, 6, 12.5f, 20, wr, wg, wb);  // the smoking rack's middle pole
-// what hangs there (up to 6 strips under the top rail)
+  blit_own(kind ? "sk_smoke_rack" : "sk_rack", px, py);
   int show = std::min(6, pieces);
   for (int i = 0; i < show; i++) {
-    float x = 6.0f + i * 2.4f;
-    bool done = i < cured;
-    int r = done ? 168 : 214, g = done ? 92 : 64, b = done ? 46 : 58;
-    if (rotten && i == show - 1) { r = 128; g = 150; b = 80; }
-    float len = done ? 10.0f : 11.0f;
-    rect(x, 6, x + 1.6f, 6 + len, r, g, b);
-    rect(x, 6 + len - 1, x + 1.6f, 6 + len, r * 3 / 4, g * 3 / 4, b * 3 / 4);
+    blit_own(rotten && i == show - 1 ? "sk_strip_rotten" : i < cured ? "sk_strip_done" : "sk_strip_raw",
+             px, py, 0, 4 + i * 2.7f, 6);
   }
 }
 
-// Snakeskin: traps the tileset has no sprite for (traps.cpp), drawn over the
-// ground: a sprung tripwire, a deadfall set and fallen, a net trap set and
-// sprung, brushwood in a fire trench, a log slung up in a tree and swung down,
-// and iron spikes in a pit.  kind: what follows "draw_trap_" in tiles_map.txt.
-void draw_trap_tile(const std::string &kind, int px, int py)
-{
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  float sc = T / 24.0f;
-  auto put = [&](int x, int y, int r, int g, int b) {
-    int xx = px + x, yy = py + y;
-    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
-    buf[yy * bw + xx] = (std::max(0, std::min(255, r)) << 16) |
-                        (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
-  };
-  auto shade = [&](int x, int y, int a) {         // darken what's there (shadows)
-    int xx = px + x, yy = py + y;
-    if (x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh) return;
-    unsigned int &d = buf[yy * bw + xx];
-    int r = ((d >> 16) & 255) * (255 - a) / 255, g = ((d >> 8) & 255) * (255 - a) / 255,
-        b = (d & 255) * (255 - a) / 255;
-    d = (r << 16) | (g << 8) | b;
-  };
-  auto rect = [&](float x0, float y0, float x1, float y1, int r, int g, int b) {
-    for (int y = (int)(y0 * sc); y < (int)(y1 * sc + 0.5f); y++)
-      for (int x = (int)(x0 * sc); x < (int)(x1 * sc + 0.5f); x++) put(x, y, r, g, b);
-  };
-  // a thick line, in 24-pixel units
-  auto line = [&](float x0, float y0, float x1, float y1, float w, int r, int g, int b) {
-    float len = std::max(1.0f, std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
-    int steps = (int)(len * sc * 2) + 1;
-    float hw = std::max(0.5f, w * sc * 0.5f);
-    for (int i = 0; i <= steps; i++) {
-      float t = (float)i / steps, cx = (x0 + (x1 - x0) * t) * sc, cy = (y0 + (y1 - y0) * t) * sc;
-      for (int y = (int)(cy - hw); y <= (int)(cy + hw); y++)
-        for (int x = (int)(cx - hw); x <= (int)(cx + hw); x++)
-          if ((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy) <= hw * hw + 0.3f)
-            put(x, y, r, g, b);
-    }
-  };
-  auto oval_shadow = [&](float cx, float cy, float rx, float ry, int a) {
-    for (int y = 0; y < T; y++)
-      for (int x = 0; x < T; x++) {
-        float fx = (x + 0.5f - cx * sc) / (rx * sc), fy = (y + 0.5f - cy * sc) / (ry * sc);
-        if (fx * fx + fy * fy <= 1.0f) shade(x, y, a);
-      }
-  };
-  // a log lying from (x0,y0) to (x1,y1): bark, a lighter top, the cut end
-  auto log = [&](float x0, float y0, float x1, float y1, float w) {
-    line(x0, y0 + 1, x1, y1 + 1, w, 70, 44, 22);
-    line(x0, y0, x1, y1, w, 120, 80, 42);
-    line(x0, y0 - w * 0.25f, x1, y1 - w * 0.25f, w * 0.35f, 150, 104, 58);
-    line(x1, y1, x1 + 0.1f, y1 + 0.1f, w * 1.05f, 196, 160, 100);   // cut end
-    line(x1, y1, x1 + 0.1f, y1 + 0.1f, w * 0.45f, 150, 112, 64);
-  };
-  const int RR = 196, RG = 172, RB = 120;          // rope
-  if (kind == "snapped") {
-    rect(2, 9, 4, 17, 110, 74, 40);                // stakes
-    rect(20, 9, 22, 17, 110, 74, 40);
-    line(3, 11, 9, 15, 1, 170, 170, 165);          // the wire, broken and hanging
-    line(21, 11, 16, 16, 1, 170, 170, 165);
-    rect(10, 16, 12, 19, 90, 160, 170);            // bottles lying where they fell
-    rect(13, 18, 16, 20, 90, 160, 170);
-    rect(6, 18, 8, 20, 150, 150, 150);
-  } else if (kind == "deadfall") {
-    oval_shadow(12, 18, 10, 3, 90);
-    line(16, 10, 16, 19, 1.4f, 150, 112, 64);      // the prop stick
-    line(15, 19, 20, 19, 1.2f, 150, 112, 64);      // the trigger bar
-    log(3, 19, 19, 7, 4.5f);                       // the log, propped up
-    rect(12, 18, 14, 20, 200, 60, 50);             // bait
-  } else if (kind == "fallen") {
-    oval_shadow(12, 18, 11, 3, 90);
-    log(2, 15, 21, 15, 5);
-    line(17, 19, 21, 18, 1.2f, 150, 112, 64);      // the prop, knocked aside
-  } else if (kind == "net" || kind == "netheap") {
-    bool heap = kind == "netheap";
-    if (!heap) {
-      line(12, 0, 12, 8, 1, RR, RG, RB);           // the line up into the tree
-      for (int i = 0; i < 7; i++) {                // spread flat over the ground
-        float o = 5 + i * 2.4f;
-        line(o, 8, o, 21, 0.8f, 200, 200, 190);
-        line(4, o + 2, 20, o + 2, 0.8f, 200, 200, 190);
-      }
-    } else {
-      oval_shadow(12, 17, 9, 5, 70);
-      line(12, 0, 12, 10, 1, RR, RG, RB);
-      for (int i = 0; i < 6; i++) {                // gathered up in a heap
-        float a = i * 0.52f;
-        line(12 - 7 * std::cos(a), 16 - 4 * std::sin(a), 12 + 7 * std::cos(a), 16 + 4 * std::sin(a),
-             0.8f, 210, 210, 200);
-      }
-      for (int i = 0; i < 4; i++) line(6 + i * 3.5f, 11, 7 + i * 3, 20, 0.8f, 180, 180, 172);
-    }
-  } else if (kind == "brush") {
-    oval_shadow(12, 13, 9, 7, 60);
-    rect(7, 12, 17, 16, 130, 112, 40);             // oil gleaming in the bottom
-    rect(9, 13, 13, 14, 200, 180, 90);
-    for (int i = 0; i < 5; i++) {                  // brushwood heaped along the trench
-      float y = 7 + i * 2.6f, tilt = (i % 2) ? 2.0f : -1.5f;
-      line(4 + (i % 3), y - tilt, 20 - (i % 2) * 2, y + tilt, 1.5f, 104 + i * 6, 70 + i * 4, 38);
-      line(9 + i * 2, y, 11 + i * 2, y - 2.5f, 0.8f, 130, 92, 50);   // twigs
-    }
-  } else if (kind == "log" || kind == "swung") {
-    bool swung = kind == "swung";
-    if (!swung) {
-      oval_shadow(12, 20, 9, 2.5f, 60);
-      line(1, 0, 6, 4, 1, RR, RG, RB);              // slung up to one side
-      line(14, 0, 18, 4, 1, RR, RG, RB);
-      log(4, 5, 19, 4, 4.5f);
-      line(12, 4, 12, 21, 0.7f, 170, 170, 165);    // the trip line down to the ground
-      rect(9, 20, 15, 21, 150, 150, 145);
-    } else {
-      oval_shadow(12, 21, 10, 2.5f, 100);
-      line(5, 0, 6, 11, 1, RR, RG, RB);            // swung down, hanging low
-      line(18, 0, 18, 11, 1, RR, RG, RB);
-      log(3, 13, 20, 13, 5);
-    }
-  } else if (kind == "iron") {
-    for (int i = 0; i < 9; i++) {                  // barbed iron points, glinting
-      float x = 5 + (i % 3) * 6 + (i / 3 % 2) * 2, y = 8 + (i / 3) * 5;
-      line(x, y + 4, x, y, 1.6f, 90, 94, 100);
-      line(x - 0.3f, y + 1.5f, x - 0.3f, y, 0.7f, 200, 206, 214);
-      put((int)(x * sc), (int)((y - 0.6f) * sc), 235, 240, 245);
-    }
-  }
-}
-
+// Snakeskin: crops (farming.cpp) over the tilled soil, dark when it's watered, pale when it's
+// dry.  Stages: 0 sown, 1 young, 2 growing, 3 ripe
 void draw_crop_tile(int px, int py)
 {
   int kind, stage;
@@ -613,236 +274,28 @@ void draw_crop_tile(int px, int py)
   if (!crop_look(TILE_AT.x, TILE_AT.y, kind, stage, wet)) return;
   int bw, bh;
   unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  float sc = T / 24.0f;
-  auto inb = [&](int x, int y) {
-    int xx = px + x, yy = py + y;
-    return !(x < 0 || y < 0 || x >= T || y >= T || xx < 0 || yy < 0 || xx >= bw || yy >= bh);
-  };
-  auto put = [&](int x, int y, int r, int g, int b) {
-    if (!inb(x, y)) return;
-    buf[(py + y) * bw + px + x] = (std::max(0, std::min(255, r)) << 16) |
-                                  (std::max(0, std::min(255, g)) << 8) | std::max(0, std::min(255, b));
-  };
-  auto mix = [&](int x, int y, int r, int g, int b, int pct) {
-    if (!inb(x, y)) return;
-    unsigned int c = buf[(py + y) * bw + px + x];
-    int r0 = (c >> 16) & 255, g0 = (c >> 8) & 255, b0 = c & 255;
-    put(x, y, r0 + (r - r0) * pct / 100, g0 + (g - g0) * pct / 100, b0 + (b - b0) * pct / 100);
-  };
-// Soil
-  for (int y = 0; y < T; y++) {
-    for (int x = 0; x < T; x++) {
-      if (wet) mix(x, y, 40, 26, 14, 30);
-      else mix(x, y, 168, 146, 112, 30);
+  int r = wet ? 40 : 168, g = wet ? 26 : 146, b = wet ? 14 : 112;
+  for (int y = std::max(0, py); y < std::min(bh, py + TH_DRAW); y++) {
+    for (int x = std::max(0, px); x < std::min(bw, px + TW_DRAW); x++) {
+      unsigned int &d = buf[y * bw + x];
+      d = ((((d >> 16) & 255) * 3 + r) / 4) << 16 | ((((d >> 8) & 255) * 3 + g) / 4) << 8 | (((d & 255) * 3 + b) / 4);
     }
   }
-  if (!wet) {                                  // cracks
-    unsigned int h = (unsigned int)(TILE_AT.x * 73856093) ^ (unsigned int)(TILE_AT.y * 19349663);
-    for (int k = 0; k < 3; k++) {
-      int x = (int)((h >> (k * 5)) % (unsigned)T), y = (int)((h >> (k * 7 + 3)) % (unsigned)T);
-      for (int s = 0; s < (int)(5 * sc); s++) {
-        put(x, y, 70, 56, 40);
-        x += ((h >> (k + s)) & 1) ? 1 : 0;
-        y += ((h >> (k + s + 2)) & 1) ? 1 : -1;
-      }
-    }
-  }
-  auto blob = [&](float cx, float cy, float r, int cr, int cg, int cb) {   // in 24ths
-    float R = r * sc;
-    for (int y = (int)((cy - r) * sc) - 1; y <= (int)((cy + r) * sc) + 1; y++) {
-      for (int x = (int)((cx - r) * sc) - 1; x <= (int)((cx + r) * sc) + 1; x++) {
-        float dx = x + 0.5f - cx * sc, dy = y + 0.5f - cy * sc;
-        float d = (dx * dx + dy * dy) / (R * R);
-        if (d > 1.0f) continue;
-        int lit = (dy < -R * 0.3f) ? 22 : (dy > R * 0.4f ? -26 : 0);
-        put(x, y, cr + lit, cg + lit, cb + lit);
-      }
-    }
-  };
-  auto line = [&](float x0, float y0, float x1, float y1, int r, int g, int b) {
-    int n = std::max(1, (int)(std::max(fabsf(x1 - x0), fabsf(y1 - y0)) * sc * 1.5f));
-    for (int i = 0; i <= n; i++) {
-      float t = (float)i / n;
-      put((int)((x0 + (x1 - x0) * t) * sc), (int)((y0 + (y1 - y0) * t) * sc), r, g, b);
-    }
-  };
-  if (stage == 0) {                            // sown: little dark holes along two furrows
-    for (int r = 0; r < 2; r++) {
-      for (int k = 0; k < 4; k++) blob(5 + k * 4.7f, 8 + r * 9, 0.9f, 52, 36, 22);
-    }
-    return;
-  }
-  if (kind == 0) {                             // potatoes: four bushes
-    const float P[4][2] = { { 7, 7 }, { 17, 7 }, { 7, 17 }, { 17, 17 } };
-    for (int i = 0; i < 4; i++) {
-      float x = P[i][0], y = P[i][1];
-      if (stage == 1) {
-        blob(x - 1.2f, y, 1.6f, 70, 140, 50); blob(x + 1.2f, y, 1.6f, 70, 140, 50);
-        blob(x, y - 1.4f, 1.6f, 84, 154, 58);
-      } else if (stage == 2) {
-        blob(x - 2, y + 1, 2.6f, 44, 112, 40); blob(x + 2, y + 1, 2.6f, 44, 112, 40);
-        blob(x, y - 1.5f, 2.8f, 56, 128, 46);
-        put((int)((x - 1) * sc), (int)((y - 2) * sc), 236, 232, 244);
-        put((int)((x + 1.5f) * sc), (int)(y * sc), 214, 190, 236);
-      } else {
-        blob(x - 2, y, 2.4f, 140, 128, 52); blob(x + 2, y, 2.2f, 120, 110, 46);
-        blob(x, y - 1.5f, 2.2f, 150, 136, 60);
-        blob(x + 1.5f, y + 3, 1.4f, 196, 162, 108);  // a tuber pushing out of the earth
-      }
-    }
-  } else if (kind == 1) {                      // carrots: three rows of fronds
-    for (int r = 0; r < 3; r++) {
-      for (int k = 0; k < 3; k++) {
-        float x = 5 + k * 7, y = 7 + r * 6.5f;
-        float h = (stage == 1) ? 2.5f : 5.0f;
-        int g = (stage == 1) ? 160 : 140;
-        line(x, y, x - 1.8f, y - h, 60, g, 50);
-        line(x, y, x, y - h - 0.8f, 70, g + 10, 56);
-        line(x, y, x + 1.8f, y - h, 60, g, 50);
-        if (stage >= 2) {
-          line(x - 1.8f, y - h, x - 2.8f, y - h - 0.8f, 80, g + 20, 60);
-          line(x + 1.8f, y - h, x + 2.8f, y - h - 0.8f, 80, g + 20, 60);
-        }
-        if (stage == 3) blob(x, y + 0.8f, 1.2f, 232, 124, 32);   // orange shoulders
-      }
-    }
-  } else if (kind == 2) {                      // cabbages: four rosettes / heads
-    const float P[4][2] = { { 7, 7 }, { 17, 7 }, { 7, 17 }, { 17, 17 } };
-    for (int i = 0; i < 4; i++) {
-      float x = P[i][0], y = P[i][1];
-      if (stage == 1) {
-        blob(x - 1.3f, y, 1.3f, 110, 170, 100); blob(x + 1.3f, y, 1.3f, 110, 170, 100);
-        blob(x, y - 1.3f, 1.3f, 120, 180, 110); blob(x, y + 1.3f, 1.3f, 100, 160, 92);
-      } else if (stage == 2) {
-        blob(x, y, 3.4f, 70, 140, 96);
-        blob(x, y - 0.3f, 2.0f, 150, 200, 140);
-      } else {
-        blob(x, y, 4.0f, 62, 126, 100);                   // outer leaves
-        blob(x, y - 0.4f, 3.0f, 168, 212, 160);           // the head
-        line(x - 1.6f, y - 1.6f, x + 1.0f, y + 1.2f, 120, 176, 128);
-      }
-    }
-  } else {                                     // wheat: close stalks
-    for (int k = 0; k < 9; k++) {
-      for (int r = 0; r < 3; r++) {
-        float x = 2.5f + k * 2.4f + (r & 1), y = 8 + r * 7;
-        if (stage == 1) {
-          line(x, y, x + 0.4f, y - 3, 92, 168, 62);
-        } else if (stage == 2) {
-          line(x, y, x + 0.6f, y - 6.5f, 96, 156, 60);
-          line(x + 0.6f, y - 6.5f, x + 0.8f, y - 7.5f, 120, 176, 72);
-        } else {
-          line(x, y, x + 1.2f, y - 6.5f, 200, 168, 74);
-          blob(x + 1.4f, y - 7.2f, 1.0f, 222, 186, 92);  // the ear
-        }
-      }
-    }
-  }
+  static const char* NAMES[] = { "potatoes", "carrots", "cabbage", "wheat" };
+  if (stage == 0) blit_own("sk_crop_sown", px, py);
+  else if (kind >= 0 && kind < 4) blit_own(std::string("sk_crop_") + NAMES[kind] + "_" + std::to_string(stage), px, py);
 }
 
-// Snakeskin: packed earth, hand-drawn (the tileset only has solid rock).
-// Brown, mottled, flecked with pebbles and darker clods; the texture runs on
-// from tile to tile (worked out from the world position), and a face toward
-// anything that isn't earth gets a dark rim with a crumbly lip, so a tunnel
-// reads as cut into the ground.
-unsigned int earth_hash(int x, int y)
+// Snakeskin: solid ground, "earth" or "rock": rough all through, with a ragged edge wherever it's
+// been dug away.  Which picture goes where comes from the place, so it never changes
+void draw_ground_tile(const std::string &kind, int px, int py, int mask)
 {
-  unsigned int h = (unsigned int)x * 374761393u + (unsigned int)y * 668265263u;
+  unsigned int h = (unsigned int)TILE_AT.x * 374761393u + (unsigned int)TILE_AT.y * 668265263u;
   h = (h ^ (h >> 13)) * 1274126177u;
-  return h ^ (h >> 16);
-}
-
-float earth_noise(float x, float y)
-{
-  int x0 = (int)std::floor(x), y0 = (int)std::floor(y);
-  float fx = x - x0, fy = y - y0;
-  fx = fx * fx * (3 - 2 * fx);
-  fy = fy * fy * (3 - 2 * fy);
-  float a = (earth_hash(x0, y0) & 1023) / 1023.0f, b = (earth_hash(x0 + 1, y0) & 1023) / 1023.0f;
-  float c = (earth_hash(x0, y0 + 1) & 1023) / 1023.0f, d = (earth_hash(x0 + 1, y0 + 1) & 1023) / 1023.0f;
-  return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
-}
-
-void draw_earth_tile(int px, int py, int mask)
-{
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  float k = 24.0f / T;                       // texture in 24-px tile units
-  int rim = std::max(3, T / 6);
-  for (int y = 0; y < T; y++) {
-    int yy = py + y;
-    if (yy < 0 || yy >= bh) continue;
-    for (int x = 0; x < T; x++) {
-      int xx = px + x;
-      if (xx < 0 || xx >= bw) continue;
-      float wx = TILE_AT.x * 24.0f + x * k, wy = TILE_AT.y * 24.0f + y * k;
-      float m = earth_noise(wx / 11.0f, wy / 11.0f) * 0.6f + earth_noise(wx / 4.0f, wy / 4.0f) * 0.4f;
-      int r = 78 + (int)(m * 34), g = 56 + (int)(m * 24), b = 38 + (int)(m * 14);
-      unsigned int h = earth_hash((int)wx, (int)wy);
-      int fine = (int)(h % 11) - 5;
-      r += fine; g += fine; b += fine;
-// pebbles (grey flecks) and dark clods, on a coarser grid
-      unsigned int hp = earth_hash((int)(wx / 4), (int)(wy / 4) + 7919);
-      if (hp % 71 == 0) { r = 150 + fine; g = 128 + fine; b = 100 + fine; }      // a stone
-      else if (hp % 71 == 1) { r = 112 + fine; g = 96 + fine; b = 78 + fine; }   // a smaller one
-      else if (hp % 23 == 2) { r -= 24; g -= 20; b -= 14; }                    // a clod
-// a dug face: dark rim toward the open, a lighter crumbly lip behind it
-      int dn = 99;
-      if (!(mask & 1)) dn = std::min(dn, y);
-      if (!(mask & 2)) dn = std::min(dn, T - 1 - x);
-      if (!(mask & 4)) dn = std::min(dn, T - 1 - y);
-      if (!(mask & 8)) dn = std::min(dn, x);
-      int jag = (int)(earth_hash((int)wx / 2, (int)wy / 2 + 31) % 2);
-      if (dn < rim - 1 + jag) { r = r * 45 / 100; g = g * 45 / 100; b = b * 45 / 100; }
-      else if (dn < rim + 1 + jag) { r += 22; g += 16; b += 10; }
-      r = std::max(0, std::min(255, r));
-      g = std::max(0, std::min(255, g));
-      b = std::max(0, std::min(255, b));
-      buf[yy * bw + xx] = (r << 16) | (g << 8) | b;
-    }
-  }
-}
-
-// Snakeskin: earth bound with roots - the earth, with pale roots winding
-// through it.  Strands cross each tile from edge to edge at a place set by its
-// row (across) or column (down), so roots in neighbouring tiles join.
-void draw_roots_tile(int px, int py, int mask)
-{
-  draw_earth_tile(px, py, mask);
-  int bw, bh;
-  unsigned int* buf = tiles_buffer(bw, bh);
-  int T = TW_DRAW;
-  float th = std::max(1.5f, T / 10.0f);
-  for (int pass = 0; pass < 2; pass++) {     // outlines, then the pale cores over them
-  for (int k = 0; k < 4; k++) {
-    bool across = (k % 2 == 0);
-    unsigned int h = across ? earth_hash(TILE_AT.y * 3 + k, 911) : earth_hash(TILE_AT.x * 3 + k, 577);
-    float base = T * (0.15f + 0.7f * ((h & 255) / 255.0f));
-    float amp = T * (0.08f + 0.12f * (((h >> 8) & 255) / 255.0f));
-    float freq = 0.8f + 1.6f * (((h >> 16) & 255) / 255.0f);
-    float ph = ((h >> 24) & 255) / 40.0f;
-    float w = th * (k < 2 ? 1.0f : 0.7f);
-    for (int t = 0; t < T * 3; t++) {
-      float u = t / 3.0f;                         // along the strand, in px
-      float g = across ? TILE_AT.x * (float)T + u : TILE_AT.y * (float)T + u;
-      float v = base + amp * std::sin(g / T * 6.283f * freq + ph);
-      int cx = across ? (int)u : (int)v, cy = across ? (int)v : (int)u;
-      for (int dy = -(int)w; dy <= (int)w; dy++) {
-        for (int dx = -(int)w; dx <= (int)w; dx++) {
-          if (dx * dx + dy * dy > w * w + 0.5f) continue;
-          int x = cx + dx, y = cy + dy;
-          if (x < 0 || y < 0 || x >= T || y >= T) continue;
-          int xx = px + x, yy = py + y;
-          if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue;
-          float rr = std::sqrt((float)(dx * dx + dy * dy));
-          if (pass == 0) buf[yy * bw + xx] = 0x3A2A1C;
-          else if (rr <= w - 0.9f) buf[yy * bw + xx] = rr < w * 0.3f ? 0xE0C898 : 0xC4A472;
-        }
-      }
-    }
-  }
+  h ^= h >> 16;
+  blit_own("sk_" + kind + "_" + "abdabdabdabc"[h % 12], px, py);
+  for (int k = 0; k < 4; k++) {                      // north, east, south, west
+    if (!(mask & (1 << k))) blit_own("sk_" + kind + "_face_" + "ab"[(h >> (8 + k)) & 1], px, py, k);
   }
 }
 
@@ -855,36 +308,16 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
     draw_crop_tile(px, py);
     return;
   }
-  if (id_in.compare(0, 10, "draw_trap_") == 0) {   // Snakeskin: traps.cpp
-    draw_trap_tile(id_in.substr(10), px, py);
-    return;
-  }
   if (id_in == "draw_rack") {             // Snakeskin: curing racks
     draw_rack_tile(px, py);
     return;
   }
-  if (id_in.compare(0, 10, "draw_mark_") == 0) {
-    draw_tree_mark(px, py, id_in);
-    return;
-  }
-  if (id_in == "draw_roots") {
-    draw_roots_tile(px, py, mask);
-    return;
-  }
-  if (id_in == "draw_earth") {
-    draw_earth_tile(px, py, mask);
+  if (id_in == "draw_earth" || id_in == "draw_rock") {
+    draw_ground_tile(id_in.substr(5), px, py, mask);
     return;
   }
   if (id_in == "draw_pier") {
     draw_pier_tile(px, py, mask);
-    return;
-  }
-  if (id_in == "draw_stone_wall" || id_in == "draw_stone_wall_half") {
-    draw_stone_wall_tile(px, py, mask, id_in == "draw_stone_wall_half");
-    return;
-  }
-  if (id_in.compare(0, 10, "draw_wall_") == 0 || id_in.compare(0, 11, "draw_floor_") == 0) {
-    draw_built_tile(id_in.substr(5), px, py, mask);
     return;
   }
   std::string id = id_in;
@@ -975,7 +408,8 @@ void draw_thing(const std::string &kind, const std::string &name, glyph g,
       continue;
     }
     TILE_UPPER = (i > 0) || TILE_ON_GROUND;
-    draw_id(ids[i], px, py, (i + 1 < ids.size()) ? 15 : mask);
+    bool solid = ids[0] == "draw_earth" || ids[0] == "draw_rock";     // Snakeskin: what's in it joins its own kind
+    draw_id(ids[i], px, py, solid ? (i == 0 ? mask : (mask >> 11) & 15) : (i + 1 < ids.size()) ? 15 : mask);
   }
   TILE_UPPER = false;
 }
@@ -1242,7 +676,6 @@ struct Hull_paint
   int r, g, b;          // deck planks
   int er, eg, eb;       // outline
   int rr, rg, rb;       // gunwale stripe
-  bool seams;
 };
 
 // The player's hull changes as it's plated: bare timber, tarred and
@@ -1255,22 +688,22 @@ Hull_paint paint_for(Hull_style st, int plating, int paint = 0)
   Hull_paint p;
   if (st == HULL_RAIDER) {
     p.r = 92; p.g = 70; p.b = 52;  p.er = 30; p.eg = 20; p.eb = 16;
-    p.rr = 150; p.rg = 42; p.rb = 30; p.seams = true;
+    p.rr = 150; p.rg = 42; p.rb = 30;
   } else if (st == HULL_PATROL) {
     p.r = 128; p.g = 134; p.b = 138;  p.er = 40; p.eg = 44; p.eb = 48;
-    p.rr = 210; p.rg = 170; p.rb = 40; p.seams = false;
+    p.rr = 210; p.rg = 170; p.rb = 40;
   } else if (plating <= 0) {           // bare timber
     p.r = 138; p.g = 94; p.b = 52;  p.er = 52; p.eg = 32; p.eb = 18;
-    p.rr = 178; p.rg = 128; p.rb = 74;  p.seams = true;
+    p.rr = 178; p.rg = 128; p.rb = 74;
   } else if (plating == 1) {           // tarred, with a painted rail
     p.r = 84; p.g = 60; p.b = 42;  p.er = 26; p.eg = 18; p.eb = 12;
-    p.rr = 196; p.rg = 158; p.rb = 70;  p.seams = true;
+    p.rr = 196; p.rg = 158; p.rb = 70;
   } else if (plating == 2) {           // painted over riveted plate
     p.r = 64; p.g = 92; p.b = 120;  p.er = 22; p.eg = 30; p.eb = 40;
-    p.rr = 214; p.rg = 214; p.rb = 206;  p.seams = true;
+    p.rr = 214; p.rg = 214; p.rb = 206;
   } else {                             // armoured: grey steel, red stripe
     p.r = 112; p.g = 116; p.b = 120;  p.er = 34; p.eg = 36; p.eb = 40;
-    p.rr = 176; p.rg = 48; p.rb = 40;  p.seams = false;
+    p.rr = 176; p.rg = 48; p.rb = 40;
   }
 // A coat of paint over whatever the hull is made of
   if (st == HULL_PLAYER && paint > 0 && paint < NUM_PAINTS) {
@@ -1282,162 +715,44 @@ Hull_paint paint_for(Hull_style st, int plating, int paint = 0)
   return p;
 }
 
-// Half-width of the hull at u (along the keel, -L..L), as a fraction of the
-// beam: a pointed bow, straight sides, a slightly rounded flat stern.
-float hull_width(float u, float L)
-{
-  float bow = L * 0.42f;
-  if (u > L - bow) {
-    float t = (u - (L - bow)) / bow;
-    if (t > 1.0f) return -1.0f;
-    return 1.0f - t * t;
-  }
-  float stern = L * 0.18f;
-  if (u < -L + stern) {
-    float t = ((-L + stern) - u) / stern;
-    if (t > 1.0f) return -1.0f;
-    return 1.0f - 0.3f * t * t;
-  }
-  return 1.0f;
-}
-
-// A boat seen from above.  (cx, cy) is the centre in pixels, (hx, hy) the
-// unit heading, L the half length and W the half beam in pixels.
 // Snakeskin: the sprite drawn for each deck part (workshop.cpp)
 const char* part_sprite(const std::string &id)
 {
-  if (id == "locker")  return "vp_cargo_space";
-  if (id == "plate")   return "vp_hdboard_horizontal";
-  if (id == "mg")      return "vp_m249";
+  if (id == "locker")  return "sk_deck_locker";
+  if (id == "plate")   return "sk_deck_plate";
+  if (id == "mg")      return "sk_deck_mg";
   if (id == "cannon")  return "sk_deck_cannon";
   if (id == "motor")   return "vp_engine_1cyl";
-  if (id == "net")     return "rope_30";
-  if (id == "lantern") return "vp_floodlight";
+  if (id == "net")     return "sk_fishing_net";
+  if (id == "lantern") return "sk_deck_lamp";
   if (id == "bunk")    return "vp_bed";
-  if (id == "still")   return "vp_water_tank";
-  if (id == "canopy")  return "vp_roof";
+  if (id == "still")   return "sk_deck_still";
+  if (id == "canopy")  return "sk_deck_canopy";
   return "";
 }
 
-void draw_hull(const Canvas &cv, float cx, float cy, float hx, float hy,
-               float L, float W, Hull_style st, int cls, int mg, int cannon,
-               int plating, const std::vector<std::string>* deck = NULL,
-               int paint = 0)
+int sprite_index(const char* id)
 {
-  Hull_paint p = paint_for(st, plating, paint);
-  float scale = TW_DRAW / 24.0f;
-  float px_x = -hy, px_y = hx;           // across the deck (to starboard)
-  float reach = L + W + 4;
-  int x0 = (int)(cx - reach), x1 = (int)(cx + reach);
-  int y0 = (int)(cy - reach), y1 = (int)(cy + reach);
-  float edge = 1.6f * scale, rim = 1.8f * scale;
-  float plank = 3.6f * scale;
-// Shadow on the water first, offset down and right
-  float sh = 2.5f * scale;
-  for (int y = y0; y <= y1 + 4; y++) {
-    for (int x = x0; x <= x1 + 4; x++) {
-      float dx = x + 0.5f - cx - sh, dy = y + 0.5f - cy - sh;
-      float u = dx * hx + dy * hy, v = dx * px_x + dy * px_y;
-      float wf = hull_width(u, L);
-      if (wf > 0 && fabs(v) <= W * wf) {
-        cv.darken(x, y, 90);
-      }
-    }
-  }
-  for (int y = y0; y <= y1; y++) {
-    for (int x = x0; x <= x1; x++) {
-      float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-      float u = dx * hx + dy * hy, v = dx * px_x + dy * px_y;
-      float wf = hull_width(u, L);
-      if (wf <= 0) continue;
-      float half = W * wf;
-      float av = fabs(v);
-      if (av > half) continue;
-      float in_side = half - av;                 // distance to the side
-      float in_end = std::min(L * 0.999f - u, u + L);   // to stern / bow tip
-      float inner = std::min(in_side, in_end < 0 ? 0 : in_end);
-      unsigned int col;
-      if (inner < edge) {
-        col = rgb(p.er, p.eg, p.eb);
-      } else if (inner < edge + rim) {
-        int lit = (v < 0) ? 18 : -8;             // sun from the port side
-        col = rgb(p.rr + lit, p.rg + lit, p.rb + lit);
-      } else {
-        float across = v + W;
-        int k = (int)(across / plank);
-        float f = across - k * plank;
-        int shade = (k % 2) ? -10 : 0;
-        shade += (int)((hash3(k, cls, 7) % 9)) - 4;
-        if (v < 0) shade += 8;
-        col = rgb(p.r + shade, p.g + shade, p.b + shade);
-        if (p.seams) {
-          float joint = fmodf(u + L * 3 + (hash3(k, 3, cls) % 17) * scale,
-                              15.0f * scale);
-          if (f < 0.9f * scale || joint < 0.9f * scale) {
-            col = rgb(p.r - 38, p.g - 30, p.b - 22);
-          }
-        }
-      }
-      cv.blend(x, y, col, 255);
-    }
-  }
-// Fittings: wheelhouse for the bigger boats, a mast, guns on the foredeck
-  if (st == HULL_PLAYER && cls >= 2) {          // trawler, coaster: cabin
-    float cu0 = -L * 0.62f, cu1 = -L * 0.12f, cw = W * 0.62f;
-    for (int y = y0; y <= y1; y++) {
-      for (int x = x0; x <= x1; x++) {
-        float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-        float u = dx * hx + dy * hy, v = dx * px_x + dy * px_y;
-        if (u < cu0 || u > cu1 || fabs(v) > cw) continue;
-        bool rim_px = (u - cu0 < 1.4f * scale || cu1 - u < 1.4f * scale ||
-                       cw - fabs(v) < 1.4f * scale);
-        cv.blend(x, y, rim_px ? rgb(70, 62, 54) :
-                       rgb(196 + (v < 0 ? 10 : -6), 188, 170), 255);
-      }
-    }
-  }
-  if (st == HULL_PLAYER && (cls == 1 || cls == 3)) {   // cutter, coaster: mast
-    float mu = (cls == 3) ? L * 0.25f : L * 0.1f;
-    soft_disc(cv, cx + hx * mu + 1, cy + hy * mu + 1, 3.0f * scale, 0x101010, 120);
-    soft_disc(cv, cx + hx * mu, cy + hy * mu, 2.4f * scale, rgb(74, 50, 30), 255);
-    soft_disc(cv, cx + hx * mu - 0.6f, cy + hy * mu - 0.6f, 1.0f * scale,
-              rgb(150, 110, 70), 255);
-  }
-// Fitted parts, each on its deck square (stern to bow, port and starboard)
-  if (deck && !deck->empty()) {
-    int len = deck->size() / 2;
-    float step = 2.0f * L / std::max(1, len);
-    int size = std::max(8, (int)std::min(step * 0.85f, W * 1.25f));
-    for (int i = 0; i < deck->size(); i++) {
-      const char* spr = part_sprite((*deck)[i]);
-      if (!*spr) continue;
-      std::map<std::string, Tile_ref>::iterator it = TS.ids.find(spr);
-      if (it == TS.ids.end()) continue;
-      int idx = it->second.fg >= 0 ? it->second.fg : it->second.bg;
-      float u = -L + (i / 2 + 0.5f) * step;
-      float v = ((i % 2) ? 1.0f : -1.0f) * W * 0.48f;
-      float qx = cx + hx * u + px_x * v, qy = cy + hy * u + px_y * v;
-      if (!cv.visible((int)qx, (int)qy)) continue;
-      soft_disc(cv, qx + 1, qy + 1, size * 0.45f, 0x101010, 70);
-      tiles_blit(SHEET_TILES, idx, TS.tw, TS.th, (int)(qx - size / 2),
-                 (int)(qy - size / 2), size, size, 0);
-    }
-    return;
-  }
-  int guns = mg + cannon;
-  for (int i = 0; i < guns; i++) {
-    bool is_cannon = (i >= mg);
-    float gu = L * (0.48f - 0.3f * (i / 2)), gv = (guns == 1) ? 0 :
-               ((i % 2) ? 1 : -1) * W * 0.42f;
-    float gx = cx + hx * gu + px_x * gv, gy = cy + hy * gu + px_y * gv;
-    float r = (is_cannon ? 2.8f : 2.0f) * scale;
-    soft_disc(cv, gx, gy, r + 0.8f, 0x101010, 200);
-    soft_disc(cv, gx, gy, r, is_cannon ? rgb(48, 50, 54) : rgb(96, 100, 104), 255);
-    float blen = (is_cannon ? 6.0f : 7.0f) * scale;
-    for (float t = 0; t < blen; t += 0.5f) {
-      float bx = gx + hx * t, by = gy + hy * t;
-      cv.blend((int)bx, (int)by, is_cannon ? rgb(30, 30, 34) : rgb(60, 62, 66), 255);
-      if (is_cannon) cv.blend((int)(bx + px_x), (int)(by + px_y), rgb(30, 30, 34), 255);
+  std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id);
+  return it == TS.ids.end() ? -1 : it->second.fg >= 0 ? it->second.fg : it->second.bg;
+}
+
+// Snakeskin: a sprite lying at any angle: (cx, cy) its middle, (ux, uy) where its top points,
+// long_ and wide its size in pixels
+void blit_turned(const Canvas &cv, const char* id, float cx, float cy, float ux, float uy, float long_, float wide,
+                 int alpha = 255)
+{
+  int idx = sprite_index(id);
+  if (idx < 0) return;
+  int rad = (int)((long_ + wide) * 0.5f) + 1;
+  for (int y = (int)cy - rad; y <= (int)cy + rad; y++) {
+    for (int x = (int)cx - rad; x <= (int)cx + rad; x++) {
+      if (!cv.visible(x, y)) continue;
+      float rx = x + 0.5f - cx, ry = y + 0.5f - cy;
+      float along = rx * ux + ry * uy, across = ry * ux - rx * uy;
+      unsigned int q = tiles_texel(SHEET_TILES, idx, TS.tw, TS.th, (int)floorf(12 + across * 24 / wide),
+                                   (int)floorf(12 - along * 24 / long_));
+      if (q >> 24) cv.blend(x, y, q & 0xFFFFFF, (int)(q >> 24) * alpha / 255);
     }
   }
 }
@@ -1485,36 +800,13 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
   else if (plating == 2) { wood = false; tr = 66; tg = 88; tb = 120; }
   else if (plating >= 3) { wood = false; }
   if (cls == BOAT_RAFT) {
-// A raft: logs lying fore and aft, rope lashings across, square ends
+// A raft: logs lying fore and aft, roped together
     float hl = std::sqrt((float)(hx * hx + hy * hy));
-    float ux = hx / hl, uy = hy / hl, vx = -uy, vy = ux;
-    float s = T / 24.0f;
-    float half_len = (BOAT_CLASSES[cls].length / 2) * T * hl + T * 0.46f;
-    float half_w = T * (cardinal ? 0.46f : 0.59f), lw = half_w / 2;
-    int r = (int)(half_len + half_w) + 2;
-    for (int y = (int)dcy - r; y <= (int)dcy + r; y++) {
-      for (int x = (int)dcx - r; x <= (int)dcx + r; x++) {
-        if (!cv.visible(x, y)) continue;
-        float rx = x + 0.5f - dcx, ry = y + 0.5f - dcy;
-        float along = rx * ux + ry * uy, across = rx * vx + ry * vy;
-        if (fabs(across) > half_w) continue;
-        float a = (across + half_w) / lw;
-        int k = (int)a;
-        float f = a - k;
-        float end = half_len - (hash3(k, 11, 5) % 5) * s;      // ragged ends
-        if (fabs(along) > end) continue;
-        if (f < 0.07f || f > 0.93f) continue;                 // water between logs
-        float round_ = std::sin(f * 3.14159f);
-        int bark = (int)(hash3((int)(along / (2 * s)), k, 3) % 13) - 6;
-        int lit = (int)(round_ * 70) - 30 + bark;
-        unsigned int col = rgb(112 + lit, 80 + lit * 3 / 4, 48 + lit / 2);
-        if (fabs(along) > end - 1.5f * s) col = rgb(170 + bark, 140 + bark, 96);  // cut end
-        for (int m = -1; m <= 1; m++) {                        // lashings
-          float lash = m * (half_len - T * 0.35f);
-          if (fabs(along - lash) < 1.3f * s) col = rgb(196, 176, 128);
-        }
-        cv.blend(x, y, col, 255);
-      }
+    float ux = hx / hl, uy = hy / hl;
+    int half = BOAT_CLASSES[cls].length / 2;
+    for (int k = -half; k <= half; k++) {
+      blit_turned(cv, k == half ? "sk_raft_bow" : k == -half ? "sk_raft_stern" : "sk_raft_mid",
+                  dcx + ux * k * T * hl, dcy + uy * k * T * hl, ux, uy, T * hl, T * (cardinal ? 1.0f : 1.2f));
     }
   } else {
     float hl = std::sqrt((float)(hx * hx + hy * hy));
@@ -1529,45 +821,68 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
     float stern = amin - T * 0.5f * big, tip = amax + T * 0.5f * big;
     float bowbase = tip - T * 1.05f * big;
     float bc = (bmin + bmax) / 2, hw = (bmax - bmin) / 2 + T * 0.49f * big;
-    int br = std::min(255, 150 * tr / 100), bg = std::min(255, (wood ? 108 : 150) * tg / 100),
-        bb = std::min(255, (wood ? 64 : 150) * tb / 100);
-    int rw = std::max(2, T / 9);
+    int deck_tex = sprite_index(plating >= 2 || style == 2 ? "sk_boat_plate" : "sk_boat_deck");
+    int rail_tex = sprite_index("sk_boat_rail");
+// The tileset's pictures are 24 pixels a square: hers are the same size, however far you zoom
+    float cell = std::max(1.0f, T / 24.0f);
+    auto texel = [&](int tex, float a, float b) {
+      int tx = (int)floorf(b * 24 / T), ty = (int)floorf(-a * 24 / T);
+      return tiles_texel(SHEET_TILES, tex, TS.tw, TS.th, ((tx % 24) + 24) % 24, ((ty % 24) + 24) % 24);
+    };
+    auto tint = [](unsigned int q, int r, int g, int b, int light) {      // r g b: 100 leaves it as it is
+      return rgb((int)((q >> 16) & 255) * r / 100 * light / 100, (int)((q >> 8) & 255) * g / 100 * light / 100,
+                 (int)(q & 255) * b / 100 * light / 100);
+    };
+    auto dyed = [](unsigned int q, int r, int g, int b, int mean, int light) {   // its light and shade in a colour
+      int l = (int)(((q >> 16) & 255) * 30 + ((q >> 8) & 255) * 59 + (q & 255) * 11) / mean * light / 100;
+      return rgb(r * l / 100, g * l / 100, b * l / 100);
+    };
+    bool timber = deck_tex == sprite_index("sk_boat_deck");
+    int br = std::min(255, 130 * tr / 100), bg = std::min(255, 130 * tg / 100), bb = std::min(255, 130 * tb / 100);
     int rad = (int)(std::max(fabsf(stern), fabsf(tip)) + hw) + 6;
     for (int pass = 0; pass < 2; pass++) {            // 0 shadow, 1 hull
       for (int y = (int)dcy - rad; y <= (int)dcy + rad; y++) {
         for (int x = (int)dcx - rad; x <= (int)dcx + rad; x++) {
           if (!cv.visible(x, y)) continue;
           float rx = x + 0.5f - dcx - (pass == 0 ? 3 : 0), ry = y + 0.5f - dcy - (pass == 0 ? 3 : 0);
+          if (cell > 1) {                          // zoomed in: her pixels grow with everyone's
+            rx = (floorf(rx / cell) + 0.5f) * cell;
+            ry = (floorf(ry / cell) + 0.5f) * cell;
+          }
           float a = rx * ux + ry * uy, b = rx * vx + ry * vy - bc;
           if (a < stern || a > tip) continue;
           float half = hw;
           if (a > bowbase) {                       // the bow curves in to a point
             float f = (a - bowbase) / (tip - bowbase);
-            half = hw * (1 - f * f);
+            half = hw * (1 - powf(f, beam + 1));     // (a broad one is blunter)
           }
           if (fabsf(b) > half) continue;
           if (pass == 0) { cv.darken(x, y, 70); continue; }
           float e = std::min(half - fabsf(b), a - stern);
-          if (a > bowbase) e *= 0.75f;
+          if (a > bowbase) e *= 0.8f;
+          e /= cell;
           unsigned int col;
-          if (e < rw * 0.5f) {
-            col = rgb(hp.er, hp.eg, hp.eb);                 // the hull's outer edge
-          } else if (e < rw * 1.4f) {
-            col = rgb(hp.rr, hp.rg, hp.rb);                 // gunwale
+          int lit = b * (vx * -0.5f + vy * -0.8f) > 0 ? 112 : 84;      // the rail towards the sun
+          if (e < 1.0f) {
+            col = rgb(hp.er / 2, hp.eg / 2, hp.eb / 2);               // the dark edge everything has
+          } else if (e < 3.4f) {                                        // gunwale
+            unsigned int q = texel(rail_tex, a, b);
+            bool painted = paint > 0 || plating > 0 || style != 0;
+            col = painted ? dyed(q, hp.rr, hp.rg, hp.rb, 118, lit) : tint(q, 100, 100, 100, lit);
+            if (e >= 2.6f) col = shade_rgb(col, 72);
           } else {
-            float pw_ = T * big / 4.0f;                           // planks fore and aft
-            float pa = (b + hw) / pw_;
-            int pk = (int)floor(pa);
-            float f = pa - pk;
-            int sh = (int)(hash3(pk, cls, 17) % 15) - 7;
-            float along = a + pk * T * 0.41f;
-            float seg = along / (T * 1.6f);
-            bool butt = (seg - floor(seg)) < 0.04f;
-            int grain = (int)(hash3((int)(along / 2), pk, 5) % 7) - 3;
-            int lit = sh + grain;
-            if (f < 0.09f || butt) lit -= 34;                // seams
-            col = rgb(std::max(0, std::min(255, br + lit)), std::max(0, std::min(255, bg + lit * 3 / 4)),
-                      std::max(0, std::min(255, bb + lit / 2)));
+            unsigned int q = texel(deck_tex, a, b + hw);
+            int light = e < 5.0f ? 62 : 100;                              // in the lee of the rail
+            float beam_ = a - (bowbase + 2 * cell), tran = a - stern - T * 0.22f;
+            bool thwart = (beam_ >= 0 && beam_ < 3 * cell) || (tran >= 0 && tran < 2 * cell);
+            if (thwart) {                                               // a beam across at the bow, one at the stern
+              q = texel(rail_tex, b, a);
+              light = std::min(light, 88);
+            } else if ((beam_ < 0 && beam_ > -1.5f * cell) || (tran < 0 && tran > -1.5f * cell)) {
+              light = 58;
+            }
+            if (!wood) col = dyed(q, br, bg, bb, timber || thwart ? 74 : 92, light);
+            else col = tint(q, tr, tg, tb, light * 118 / 100);
           }
           cv.blend(x, y, col, 255);
         }
@@ -1581,18 +896,31 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
     for (int i = 0; i < deck->size() && i < slots.size(); i++) {
       const std::string &id = (*deck)[i];
       if (id.empty() || (id == "helm" && cls == BOAT_RAFT)) continue;   // a raft is poled
-      const char* spr = (id == "helm") ? "vp_controls" : part_sprite(id);
+      const char* spr = (id == "helm") ? "sk_deck_helm" : part_sprite(id);
       if (!*spr) continue;
-      std::map<std::string, Tile_ref>::iterator it = TS.ids.find(spr);
-      if (it == TS.ids.end()) continue;
-      int idx = it->second.fg >= 0 ? it->second.fg : it->second.bg;
       Point o = slot_offset(cls, slots[i], hx, hy);
       int x0 = (int)(dcx - T / 2.0f) + o.x * T, y0 = (int)(dcy - T / 2.0f) + o.y * T;
       if (!cv.visible(x0 + T / 2, y0 + T / 2)) continue;
-// Snakeskin: lockers (and every fitting at a diagonal) a size smaller, so the
-// deck shows round them instead of a hull made of boxes
-      int s = (cardinal && id != "locker") ? T : T * 3 / 4;
-      tiles_blit(SHEET_TILES, idx, TS.tw, TS.th, x0 + (T - s) / 2, y0 + (T - s) / 2, s, s, rot);
+// Snakeskin: lockers a size smaller, so the deck shows round them instead of a hull made of boxes
+      int s = (id != "locker") ? T : T * 5 / 6;
+// On the foremost squares they're smaller and further in and aft, inside the curve of the bow
+      float hl = std::sqrt((float)(hx * hx + hy * hy)), ux = hx / hl, uy = hy / hl;
+      float a = (o.x * ux + o.y * uy), b = (-o.x * uy + o.y * ux), amax = -99, bmid = 0;
+      for (int k = 0; k < off.size(); k++) {
+        amax = std::max(amax, off[k].x * ux + off[k].y * uy);
+        bmid += (-off[k].x * uy + off[k].y * ux) / off.size();
+      }
+      if (a > amax - 0.3f) {
+        s = T * 3 / 4;
+        float in = b > bmid + 0.2f ? -0.2f : b < bmid - 0.2f ? 0.2f : 0;
+        x0 += (int)lroundf((-ux * 0.2f - uy * in) * T);
+        y0 += (int)lroundf((-uy * 0.2f + ux * in) * T);
+      }
+      if (cardinal) {
+        tiles_blit(SHEET_TILES, sprite_index(spr), TS.tw, TS.th, x0 + (T - s) / 2, y0 + (T - s) / 2, s, s, rot);
+      } else {
+        blit_turned(cv, spr, x0 + T / 2.0f, y0 + T / 2.0f, hx * 0.7071f, hy * 0.7071f, s, s);
+      }
     }
   }
 }
@@ -2375,7 +1703,7 @@ bool standing_object(const std::string &ter)
 // Does the picture leave part of its square bare?
 bool shows_ground(const std::string &id)
 {
-  if (id.compare(0, 5, "draw_") == 0) return id.compare(0, 11, "draw_floor_") != 0;
+  if (id.compare(0, 5, "draw_") == 0) return true;
   const char* pieces[] = { "", "@center", "@unconnected", "@edge", "@corner", "@end_piece", "@t_connection" };
   for (int i = 0; i < 7; i++) {
     std::map<std::string, Tile_ref>::iterator it = TS.ids.find(id + pieces[i]);
@@ -2830,6 +2158,7 @@ void Game::draw_tiles_view()
             Tile* past = map->get_tile(tx + 2 * dx[d], ty + 2 * dy[d], z);
             if (past && past->terrain && past->terrain->name != ter) mask |= (d == 0 ? 256 : 512);
           }
+          if (nn == ter && group >= 4) mask |= (2048 << d);     // the same ore or roots there
         } else if (ter == "wooden pier" && !n->terrain->has_flag(TF_WATER)) {
           mask |= (16 << d);             // land: no posts there (draw_pier_tile)
 // Snakeskin: a boulder (or rubble...) out in the water stands on that water,
@@ -2842,6 +2171,17 @@ void Game::draw_tiles_view()
       }
 // A tree or bush stands on the ground around it (grass, sand, ash), not on
 // the dirt square its sprite comes with
+      if (ter == "wooden pier") {
+        int run[2] = { 0, 0 };
+        for (int d = 0; d < 4; d++) {
+          for (int k = 1; k <= 5; k++) {
+            Tile* n = map->get_tile(tx + k * dx[d], ty + k * dy[d], z);
+            if (!n || !n->terrain || n->terrain->name != ter) break;
+            run[d % 2]++;
+          }
+        }
+        if (run[1] > run[0]) mask |= 1024;
+      }
       std::string under = stands_on_ground(ter) ? ground_under(map, tx, ty, z) : "";
       if (!under.empty()) {
         draw_thing("terrain", under, t->terrain->sym, px, py, 15);
@@ -3048,23 +2388,15 @@ void Game::draw_tiles_view()
     }
     draw_vessel(cv, cxp, cyp, si.hx, si.hy, si.cls, 0, paint, NULL, 3);
     if (si.cannon && !si.stripped) {           // the gunboat's gun, forward, laid on you
-      float sc = TW_DRAW / 24.0f, gx = cxp + ux * 2 * TW_DRAW, gy = cyp + uy * 2 * TW_DRAW;
+      float sc = TW_DRAW / 24.0f * 1.2f, gx = cxp + ux * 2 * TW_DRAW, gy = cyp + uy * 2 * TW_DRAW;
       float ax = ux, ay = uy;
       if (si.trained && !si.derelict) {
         ax = ox + (player->pos.x - x0 + 0.5f) * TW_DRAW - gx;
         ay = oy + (player->pos.y - y0 + 0.5f) * TH_DRAW - gy;
         normalize(ax, ay);
       }
-      soft_disc(cv, gx, gy, 7.5f * sc, 0x101010, 210);
-      soft_disc(cv, gx, gy, 6.2f * sc, rgb(84, 88, 94), 255);
-      soft_disc(cv, gx, gy, 3.6f * sc, rgb(52, 54, 60), 255);
-      for (float t = 0; t < 17 * sc; t += 0.5f) {
-        float half = (t > 14.5f * sc ? 2.4f : 1.7f) * sc;
-        for (float v = -half; v <= half; v += 0.5f) {
-          cv.blend((int)(gx + ax * t - ay * v), (int)(gy + ay * t + ax * v),
-                   v < -half * 0.3f ? rgb(104, 108, 116) : rgb(38, 40, 46), 255);
-        }
-      }
+      soft_disc(cv, gx + sc, gy + sc, 11 * sc, 0x101010, 150);
+      blit_turned(cv, "sk_deck_cannon", gx, gy, ax, ay, 27 * sc, 27 * sc);
     }
 // Heeled over and going down by the stern: the sea comes back over that side
 // of her, with a line of foam where it laps the deck
@@ -3094,26 +2426,17 @@ void Game::draw_tiles_view()
       Hull_paint fp = paint_for(HULL_PLAYER, 0, paint);
       float back = (BOAT_CLASSES[si.cls].length / 2) * TW_DRAW;
       int fx = (int)(cxp - ux * back), fy = (int)(cyp - uy * back);
-      int s8 = std::max(1, TW_DRAW / 12);
-      for (int k = 0; k < 6 * s8; k++) cv.blend(fx, fy - k, 0x3A2A1A, 255);   // staff
-      for (int yy = 0; yy < 3 * s8; yy++) {
-        for (int xx = 0; xx < 5 * s8; xx++) {
-          cv.blend(fx + 1 + xx, fy - 6 * s8 + yy, rgb(fp.r, fp.g, fp.b),
-                   (xx + yy) % 5 == 0 ? 200 : 255);
-        }
-      }
+      int px = fx - TW_DRAW / 2, py = fy - TH_DRAW * 5 / 8;
+      blit_own("sk_flag_staff", px, py);
+      tiles_style(fp.r * 100 / 200, fp.g * 100 / 200, fp.b * 100 / 200, 0, 0);
+      blit_own("sk_flag_cloth", px, py);
+      tiles_unstyle();
     }
     if (si.kind == SHIP_FISHER && !si.angry && !si.derelict) {
-      float sx = -uy, sy = ux;                         // over the side
-      float out = (boat_beam(si.cls) * 0.5f + 0.9f) * TW_DRAW;
-      for (int k = -6; k <= 6; k++) {
-        float bx = cxp + sx * out + ux * k * TW_DRAW * 0.18f;
-        float by = cyp + sy * out + uy * k * TW_DRAW * 0.18f;
-        for (int j = -2; j <= 2; j++) {
-          cv.blend((int)(bx + sx * j * 2), (int)(by + sy * j * 2), 0xD8D4C4,
-                   (k + j) % 2 ? 90 : 150);
-        }
-        if (k == -6 || k == 6) cv.blend((int)bx, (int)by, 0xE04030, 255);
+      float out = (boat_beam(si.cls) * 0.5f + 0.9f) * TW_DRAW;      // over the side
+      for (int k = -1; k <= 1; k += 2) {
+        blit_turned(cv, "sk_deck_net", cxp - uy * out + ux * k * TW_DRAW * 0.5f, cyp + ux * out + uy * k * TW_DRAW * 0.5f,
+                    ux, uy, TW_DRAW, TW_DRAW * 0.8f, 190);
       }
     }
   }

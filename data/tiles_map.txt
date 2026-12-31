@@ -1,7 +1,7 @@
 # Snakeskin name -> tileset tile id (see tiles.cpp).
 # kind: name = tile_id     kinds: terrain, furniture, monster, field, item, special
 # An id can stack layers with + (drawn left first), boat_raider/boat_patrol are
-# hand-drawn hulls, and "none" draws nothing.
+# hulls (draw_vessel), and "none" draws nothing.
 # Names not listed here try t_<name> / f_<name> / mon_<name> / fd_<name> /
 # <name> automatically; anything without a tile shows its usual letter.
 
@@ -17,17 +17,17 @@ terrain: reef = t_swater_sh+f_rubble_rock
 terrain: fungal undergrowth = t_shrub_fungal
 terrain: rubble = t_dirt+f_rubble
 terrain: boulder = sk_boulder
-terrain: short stone wall = t_dirt+draw_stone_wall_half
-terrain: stone wall = draw_stone_wall
-terrain: mudbrick wall = draw_wall_mudbrick
-terrain: brick wall = draw_wall_brick
-terrain: concrete wall = draw_wall_concrete
-terrain: plaster wall = draw_wall_plaster
-terrain: canvas wall = draw_wall_canvas
-terrain: sheet metal wall = draw_wall_sheet
-terrain: clay floor = draw_floor_clay
-terrain: woven rug = draw_floor_rug
-terrain: tiled floor = draw_floor_tiled
+terrain: short stone wall = t_dirt+sk_wall_low
+terrain: stone wall = sk_wall_stone
+terrain: mudbrick wall = sk_wall_mudbrick
+terrain: brick wall = sk_wall_brick
+terrain: concrete wall = sk_wall_concrete
+terrain: plaster wall = sk_wall_plaster
+terrain: canvas wall = sk_wall_canvas
+terrain: sheet metal wall = sk_wall_sheet
+terrain: clay floor = sk_floor_clay
+terrain: woven rug = sk_floor_rug
+terrain: tiled floor = sk_floor_tiled
 terrain: short wood wall = t_wall_half
 terrain: wood wall = t_wall_log
 terrain: column = t_column
@@ -112,12 +112,12 @@ terrain: fungal tree = t_tree_fungal
 terrain: escalator up = sk_cut_stairs_up
 terrain: escalator down = sk_cut_stairs_down
 terrain: packed earth = draw_earth
-terrain: solid rock = t_rock
+terrain: solid rock = draw_rock
 terrain: earth floor = t_dirtfloor
 terrain: rock floor = t_rock_floor
 terrain: dug steps down = t_dirt+t_slope_down
 terrain: dug steps up = t_dirtfloor+t_slope_up
-terrain: seeping water = t_dirtfloor+t_water_sh
+terrain: seeping water = t_dirtfloor+sk_pool
 terrain: closed hatch = t_dirt+t_manhole_cover
 terrain: barred hatch = t_dirt+t_manhole_cover
 terrain: open hatch = t_dirt+t_manhole
@@ -125,9 +125,9 @@ terrain: cave floor = t_rock_floor
 terrain: cave mouth = t_dirt+t_slope_down
 terrain: rocky slope up = t_rock_floor+t_slope_up
 terrain: rocky slope down = t_rock_floor+t_slope_down
-terrain: iron vein = t_rock_red
-terrain: coal seam = t_rock_blue
-terrain: gem pocket = t_rock_green
+terrain: iron vein = draw_rock+sk_ore_iron
+terrain: coal seam = draw_rock+sk_ore_coal
+terrain: gem pocket = draw_rock+sk_ore_gem
 terrain: air pump = t_gas_pump
 terrain: ticket dispenser = f_vending_c
 terrain: projector = t_console
@@ -434,9 +434,9 @@ item: tin of black paint = tin
 terrain: pine tree = t_tree_pine
 terrain: old oak = t_tree_blackjack
 terrain: dead tree = t_tree_deadpine
-terrain: lightning-struck tree = t_tree_deadpine+draw_mark_struck
-terrain: cross-cut oak = t_tree_blackjack+draw_mark_cross
-terrain: rag-tied pine = t_tree_pine+draw_mark_rag
+terrain: lightning-struck tree = t_tree_deadpine+sk_mark_struck
+terrain: cross-cut oak = t_tree_blackjack+sk_mark_cross
+terrain: rag-tied pine = t_tree_pine+sk_mark_rag
 terrain: stump = t_trunk
 terrain: apple tree = t_tree_apple
 terrain: pear tree = t_tree_pear
@@ -500,11 +500,11 @@ item: hot coffee = coffee
 item: splint = arm_splint
 
 # Snakeskin: underground dressing
-terrain: root-bound earth = draw_roots
-terrain: buried stone = draw_earth+sk_boulder
+terrain: root-bound earth = draw_earth+sk_roots
+terrain: buried stone = draw_earth+sk_buried
 terrain: stalagmite = t_rock_floor+t_little_column
 terrain: rock column = t_rock_floor+t_column
-terrain: cave pool = t_rock_floor+t_water_pool
+terrain: cave pool = t_rock_floor+sk_pool
 terrain: fungus patch = t_rock_floor+f_fungal_clump
 terrain: timber prop = t_rock_floor+t_support_l
 monster: miner = npc_male
@@ -541,28 +541,28 @@ item: cured meat = dry_meat
 item: salt fish = sk_dried_fish
 item: dried fruit = dry_fruit
 
-# Snakeskin: traps (src/traps.cpp); draw_trap_* are hand-drawn in tiles.cpp
+# Snakeskin: traps (src/traps.cpp); sk_trap_* come from tools/add_sprites.py
 terrain: snare = t_grass+tr_light_snare
 terrain: sprung snare = t_grass+tr_snare
 terrain: tripwire = t_grass+tr_tripwire
-terrain: snapped tripwire = t_grass+draw_trap_snapped
+terrain: snapped tripwire = t_grass+sk_trap_snapped
 terrain: stake pit = sk_cut_pit_spiked
 terrain: nail board = t_grass+tr_nailboard
 terrain: broken glass = t_grass+glass_shard
-terrain: deadfall = t_grass+draw_trap_deadfall
-terrain: sprung deadfall = t_grass+draw_trap_fallen
-terrain: net trap = t_grass+draw_trap_net
-terrain: sprung net trap = t_grass+draw_trap_netheap
+terrain: deadfall = t_grass+sk_trap_deadfall
+terrain: sprung deadfall = t_grass+sk_trap_fallen
+terrain: net trap = t_grass+sk_trap_net
+terrain: sprung net trap = t_grass+sk_trap_netheap
 terrain: covered spike pit = sk_cut_pit_spiked_covered
 terrain: spike pit = sk_cut_pit_spiked
-terrain: fire trench = sk_cut_pit+draw_trap_brush
-terrain: burning trench = sk_cut_pit+draw_trap_brush
+terrain: fire trench = sk_cut_pit+sk_trap_brush
+terrain: burning trench = sk_cut_pit+sk_trap_brush
 terrain: spring spear = t_grass+tr_blade
 terrain: sprung spring spear = t_grass+tr_boobytrap
-terrain: swinging log = t_grass+draw_trap_log
-terrain: swung log = t_grass+draw_trap_swung
+terrain: swinging log = t_grass+sk_trap_log
+terrain: swung log = t_grass+sk_trap_swung
 terrain: covered iron spike pit = sk_cut_pit_spiked_covered
-terrain: iron spike pit = sk_cut_pit+draw_trap_iron
+terrain: iron spike pit = sk_cut_pit+sk_trap_iron
 terrain: leg-hold trap = t_grass+tr_beartrap
 terrain: sprung leg-hold trap = t_grass+beartrap
 item: wooden stake = spike

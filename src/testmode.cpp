@@ -1151,6 +1151,54 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
           " water steps from open ocean";
     script_note(ss.str());
   }
+// {dress:class,plating,paint,hx,hy,part,part...}: your boat becomes that one, where she lies
+  if (cmd == "dress" && boat.exists) {
+    std::vector<std::string> a;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    if (a.size() >= 5) {
+      boat.cls = atoi(a[0].c_str());
+      boat.plating = atoi(a[1].c_str());
+      boat.paint = atoi(a[2].c_str());
+      boat.headx = atoi(a[3].c_str());
+      boat.heady = atoi(a[4].c_str());
+      boat.deck.assign(a.begin() + 5, a.end());
+      boat.recompute();
+    }
+  }
+// {sow:kind,days,wet,dx,dy}: a crop that far along; {hang:item,n,done,kind,dx,dy}: a rack with that on it
+  if ((cmd == "sow" || cmd == "hang") && player && map) {
+    std::vector<std::string> a;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    if (a.size() == (cmd == "sow" ? 5 : 6)) {
+      Tripoint p(player->pos.x + atoi(a[a.size() - 2].c_str()), player->pos.y + atoi(a[a.size() - 1].c_str()), player->pos.z);
+      Tile* tl = map->get_tile(p);
+      bool smoke = cmd == "hang" && a[3] == "1";
+      Terrain* tt = TERRAIN.lookup_name(cmd == "sow" ? "planted soil" : smoke ? "smoking rack" : "drying rack");
+      if (tl && tt) {
+        tl->set_terrain(tt);
+        if (cmd == "sow") {
+          Crop c = { atoi(a[0].c_str()), atoi(a[1].c_str()) * 24 * 60, atoi(a[2].c_str()), 0 };
+          crops[to_absolute(p)] = c;
+          farm_tick_now();
+        } else {
+          Rack r;
+          r.kind = smoke;
+          Item_type* it = ITEM_TYPES.lookup_name(a[0]);
+          for (int i = 0; it && i < atoi(a[1].c_str()); i++) {
+            Rack_item ri;
+            ri.it = Item(it);
+            ri.done = i < atoi(a[2].c_str()) ? 1000 : 0;
+            r.items.push_back(ri);
+          }
+          racks[to_absolute(p)] = r;
+        }
+      }
+    }
+  }
 // {furn:name,dx,dy}: put furniture there; {itemsat:dx,dy}: log what lies there
   if (cmd == "furn" && player) {
     std::vector<std::string> a;

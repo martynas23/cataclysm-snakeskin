@@ -74,6 +74,16 @@ float h01(float a, float b, float c)
   return (float)(x - floor(x));
 }
 
+// The same, eased between whole numbers: lumps without corners
+float rough(float x, float y, float c)
+{
+  float x0 = floorf(x), y0 = floorf(y), fx = x - x0, fy = y - y0;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  float a = h01(x0, y0, c), b = h01(x0 + 1, y0, c), d = h01(x0, y0 + 1, c), e = h01(x0 + 1, y0 + 1, c);
+  return a + (b - a) * fx + (d - a) * fy + (a - b - d + e) * fx * fy;
+}
+
 float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 unsigned int nc_rgb(nc_color c)
@@ -1527,7 +1537,7 @@ Tile_look classify(Tile* t)
   else if (!structure && L.indoors) L.tex = 4;
   else if (n == "canvas wall") { L.tex = 1; L.rgb = 0xA08E68; }        // Snakeskin: by who built it
   else if (n == "sheet metal wall") { L.tex = 12; L.rgb = 0x909AA0; }
-  else if (n == "plaster wall") { L.tex = 6; L.rgb = 0xE4E6E0; }
+  else if (n == "plaster wall") { L.tex = 13; L.rgb = 0xE4E6E0; }
   else if (n == "concrete wall") { L.tex = 2; L.rgb = 0x868A88; }
   else if (n == "mudbrick wall") { L.tex = 3; L.rgb = 0xC2966A; }
   else if (n == "brick wall") { L.tex = 3; L.rgb = 0xA04A36; }
@@ -1688,6 +1698,7 @@ Photo Game::render_photo(float yaw, int pitch)
   if (time.get_hour() < 12) dusk *= 0.6f;
   Tile* here = map->get_tile(player->pos);
   bool inside = under_roof(player->pos);
+  std::vector<char> roofs;           // which squares have a roof, worked out as they're looked at
   bool flash = night;
 // Snakeskin: below ground there's no sky, no weather and no daylight - the flash
 // lights what's near and rock or earth hangs overhead
@@ -2204,11 +2215,7 @@ Photo Game::render_photo(float yaw, int pitch)
         int tx = (int)floor(camx + rd * rx), ty = (int)floor(camy + rd * ry);
         Tile* t = map->get_tile(tx, ty, z);
         if (!t || !t->terrain) continue;
-        const std::string &tn = t->terrain->name;
-        bool roofed = under || t->terrain->has_flag(TF_INDOORS) ||
-                      ((has(tn, "wall") || tn == "window" || has(tn, "door")) && !has(tn, "stone wall") &&
-                       !has(tn, "fence") && t->terrain->height >= 100);
-        if (!roofed) continue;
+        if (!under && !under_roof(Tripoint(tx, ty, z), roofs)) continue;
         Cell &k = CELL(r, c);
         if (under) {                                // the earth or rock overhead
           int w = (((int)floor((camx + rd * rx) * 3)) * 7 + (int)floor((camy + rd * ry) * 3)) % 5;
@@ -2320,14 +2327,32 @@ Photo Game::render_photo(float yaw, int pitch)
           ch = edge ? GL_FULL : GL_MED;
           if (!edge) col = mixc(base, BG, 0.3f);
         } else if (s.tl.tex == 6) {                          // dug earth, bare rock: lumps and grit
-          int gx = (int)floor(s.u * 7), gy = (int)floor(hv * 11);
-          float v = h01(gx + s.side * 31, gy, 15), v2 = h01(gx, gy + 17, 16);
-          if (v < 0.14f)      { ch = GL_MED; col = mixc(base, BG, 0.45f); }     // hollows
-          else if (v < 0.24f) { ch = ':'; col = mixc(base, 0xF1EFE8, 0.25f); }  // grit
-          else if (v < 0.28f) { ch = 'o'; col = s.tl.rgb == 0x7A5634 ? 0x9C968C : mixc(base, 0xF1EFE8, 0.35f); }
-          else { ch = GL_FULL; col = mixc(base, v2 < 0.5f ? BG : 0xF1EFE8, v2 < 0.5f ? 0.18f * v2 : 0.08f); }
-          if (s.tl.rgb != 0x7A5634 && s.tl.rgb != 0x8A7A68 && s.tl.rgb != 0x6E6B64 &&
-              h01(gx, gy, 18) < 0.3f) { ch = '*'; col = mixc(s.tl.rgb, 0xF1EFE8, 0.2f); }  // a vein's glint
+          bool ore = s.tl.rgb != 0x7A5634 && s.tl.rgb != 0x8A7A68 && s.tl.rgb != 0x6E6B64;
+          int hi = std::max({ (s.tl.rgb >> 16) & 255, (s.tl.rgb >> 8) & 255, s.tl.rgb & 255 }),
+              lo = std::min({ (s.tl.rgb >> 16) & 255, (s.tl.rgb >> 8) & 255, s.tl.rgb & 255 });
+          unsigned int lode = hi - lo < 24 ? 0x28282E : mixc(s.tl.rgb, 0x6E6B64, 0.25f);    // (coal is black, whatever its glyph)
+          if (ore) base = s.side ? mixc(0x6E6B64, BG, 0.2f) : 0x6E6B64;
+          float al = (s.side == 0 ? camy + s.d * ry : camx + s.d * rx) + s.side * 57;   // runs on from square to square
+          float lump = rough(al * 2.3f, wy * 3.1f, 15) * 0.65f + rough(al * 6.1f, wy * 7.3f, 16) * 0.35f;
+          float seam = rough(al * 1.7f + 9, wy * 4.2f + al * 0.6f, 17);          // cracks wander between the lumps
+          float grit = h01(floor(al * 23), floor(wy * 19), 18);
+          ch = GL_FULL;
+          if (fabs(seam - 0.5f) < 0.028f) { ch = GL_DARK; col = mixc(base, BG, 0.5f); }
+          else if (lump < 0.5f) col = mixc(base, BG, std::min(0.42f, (0.5f - lump) * 1.9f));
+          else col = mixc(base, 0xF1EFE8, std::min(0.22f, (lump - 0.5f) * 0.9f));
+          if (ch == GL_FULL && grit < 0.02f) { ch = ':'; col = mixc(base, 0xF1EFE8, 0.25f); }
+          if (ore) {                                       // a vein: streaks of it, slanting through the rock
+            float vein = rough(al * 2.1f + wy * 1.5f, wy * 6.5f - al * 1.2f, 19);
+            if (vein > 0.55f) {
+              ch = grit < 0.16f ? '*' : GL_FULL;
+              col = grit < 0.16f ? mixc(lode, 0xF1EFE8, 0.35f) : mixc(lode, BG, std::min(0.4f, (0.75f - lump) * 0.8f + 0.05f));
+            }
+          }
+        } else if (s.tl.tex == 13) {                         // plaster: smooth, a little stained, a cracked patch
+          float al = (s.side == 0 ? camy + s.d * ry : camx + s.d * rx) + s.side * 57;
+          float stain = rough(al * 1.3f, wy * 1.8f, 25);
+          col = mixc(base, BG, 0.05f + 0.16f * stain);
+          if (fabs(rough(al * 2.2f, wy * 2.6f, 26) - 0.5f) < 0.012f && stain > 0.55f) col = mixc(base, BG, 0.4f);
         } else if (s.tl.tex == 10) {                         // a door: frame, panels, a knob
           bool fr = s.u < 0.07f || s.u > 0.93f || hv > 0.95f;
           if (s.tl.broken && !fr && h01(floor(s.u * 5), floor(hv * 7), 21) < 0.35f) continue;   // smashed through

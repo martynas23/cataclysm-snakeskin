@@ -980,6 +980,16 @@ float tiles_cover(int which, int index, int tw, int th)
     return n / (float)(tw * th);
 }
 
+// One pixel of a sprite, 0xAARRGGBB
+unsigned int tiles_texel(int which, int index, int tw, int th, int x, int y)
+{
+    if (which < 0 || which >= 4 || index < 0 || sheets[which].w == 0) return 0;
+    if (x < 0 || y < 0 || x >= tw || y >= th) return 0;
+    const Sprite_sheet &sh = sheets[which];
+    int per_row = sh.w / tw, sy = (index / per_row) * th + y;
+    return sy < sh.h ? sh.px[sy * sh.w + (index % per_row) * tw + x] : 0;
+}
+
 unsigned int* tiles_buffer(int &w, int &h)
 {
     w = WindowWidth;

@@ -50,8 +50,8 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
     `prop_box` / `prop_cell`, `look_for` (creatures) and `item_decal` (items on the ground), add
     what's missing, and verify with a scripted `{photo:..}` (and `{aim:0,-12}` for things on the
     ground) before calling the work done. Part of the job, not a follow-up.
-  - Visual fidelity matters: use real tileset sprites where they exist; hand-draw (pixel code) where the
-    tileset lacks a good sprite (pier, stone wall, boats are tileset-based with procedural shaping).
+  - Visual fidelity matters: use real tileset sprites where they exist, else make the picture out of the
+    tileset's own art (tools/add_sprites.py, 6.42). No pictures drawn pixel by pixel in the game's code.
 - Work style the user expects: implement, build, verify in game with screenshots, commit with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. One folder: work and commit in
   `snakeskin\Deadwater`, and push to GitHub (`git push`) only when the user asks. Keep `docs/HANDOFF.md` changelog appended
@@ -312,7 +312,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `worldgen_ui.cpp/.h` | Settings screen, worldgen screen (pixel map + live history), legends browser, political map, rename screen |
 | `navdraw.cpp/.h` | Pixel nav rendering: `world_pixel()`, `Pix` primitives, `draw_chart_pixels()` |
 | `navgame.cpp` | `draw_pixel_minimap()`, `reveal_island()` |
-| `tiles.cpp` | Tileset loading (`tiles.idx`), alias lookup (`data/tiles_map.txt`), multitile joining, tiles view (`draw_tiles_view`), `draw_vessel`, `draw_pier_tile`, `draw_stone_wall_tile`, paper dolls / NPC looks, zoom, boat gallery |
+| `tiles.cpp` | Tileset loading (`tiles.idx`), alias lookup (`data/tiles_map.txt`), multitile joining, tiles view (`draw_tiles_view`), `draw_vessel`, `draw_pier_tile`, `draw_ground_tile`, paper dolls / NPC looks, zoom, boat gallery |
 | `catacurse.cpp/.h` | Windows GDI curses emulation; 32-bit DIB back buffer; `tiles_blit`, `tiles_style` (tint/taper), `tiles_fill`, `tiles_text`, `tiles_sync`, `present_screen` |
 | `savegame.cpp` | Save/load (section 8) |
 | `player.cpp` | Player, inventory UI (`inventory_ui`, full-window rewrite), skills UI |
@@ -522,16 +522,15 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   Friendly islanders in the path step aside. Cursor drawn 2 tiles past the bow (`draw_cursor`, ASCII 'X').
 - Berths: `berth_near` prefers `berth_roomy` (touches boardable land; 3 tiles clear ahead or astern then
   a turn fits).
-- Drawing: `draw_vessel` (tileset vehicle sprites, tint by plating/paint, bow taper at cardinal headings,
-  rails on open edges; at diagonals rails are skipped and corner diamonds fill gaps).
+- Drawing: `draw_vessel`, 6.42.
 - Guns fire from their own deck tiles. Paint 1-7 (items "tin of X paint").
 
 ### 6.7b Rafts and buying a boat (2026-12-14)
 - `BOAT_RAFT` (= 4, appended to `BOAT_CLASSES`; `NUM_BOAT_CLASSES` stays 4 = what yards build):
   hull 25, hold 2, no mounts, length 3 beam 1, move cost 95. Construction `log raft` (harbor:
   6 logs, 4 rope, cutting 1, 180 min, `needs: raft` = a water tile and no boat) ->
-  `Game::launch_raft` (berth within 8 of the spot). Drawn in `draw_vessel` as logs with
-  lashings, no helm sprite. Shipyards won't upgrade a raft (trade it in). Anything that sums
+  `Game::launch_raft` (berth within 8 of the spot). Drawn from
+  `sk_raft_bow/mid/stern`, no helm sprite. Shipyards won't upgrade a raft (trade it in). Anything that sums
   class numbers must use `boat_rank(cls)` (raft = 0): seaworthiness, board range, tribute, yard
   work prices.
 - `buy_boat_menu` (shipyard `y` with no boat): used skiff $350 (`boat_price`), the other
@@ -1210,12 +1209,11 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   or, if you don't see it, "Word goes round <place>: someone has been digging there."; a
   filled-in one is dropped. So a raid starts outside their land. Seed 4 Quarantine: caught
   at once by day and at 2 AM in the harbor (guards are awake). Test `{digmark:dx,dy}`.
-- Hand-drawn ground (tiles.cpp, the tileset has no soil sprite - `packed earth` was `t_rock`
-  and read as stone blocks): `draw_earth` (brown mottle, pebbles and clods from world-position
-  noise via `TILE_AT`, so it runs on across tiles; a dark rim and lighter lip on any face toward
-  something not in `connect_group` 4 = earth/stone/roots, i.e. a dug face), `buried stone` =
-  `draw_earth+sk_boulder`, `draw_roots` (earth with pale strands crossing at offsets set by
-  the tile's row/column, so neighbours join; outlines drawn first, cores over them).
+- Ground (`draw_ground_tile`, sprites in 6.42): `draw_earth` / `draw_rock` pick one of `sk_earth_a..d` /
+  `sk_rock_a..d` by place, with a ragged `_face_a/b` on every side that's been dug away (toward anything not
+  in `connect_group` 4 = earth/stone/roots, 5 = rock/ore). What's in it (`+sk_ore_iron`, `+sk_buried`,
+  `+sk_roots`) is a second layer that joins its own kind only. The user: rock walls must look natural,
+  never laid blocks. `cave pool` / `seeping water` = `sk_pool`.
 - Test commands: `{raidplan:r}` (a stocked crate behind a locked door with dry, plain earth
   2 and 3 squares north of it; stands you 2 north), `{tile:dx,dy,dz}` (terrain there),
   `{build:job name,dx,dy}` starts a construction as the menu does (logs why
@@ -1384,7 +1382,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   `r` reroll, `l` legends, `p` political, `n` rename (world/factions/settlements/islands/people; chronicle
   text is string-replaced), Esc back.
 - Tiles: aliases in `data/tiles_map.txt` (`terrain: name = id[+id...]`, `draw_*` pseudo ids for
-  hand-drawn tiles: `draw_pier`, `draw_stone_wall`, `draw_stone_wall_half`). Windows use
+  what code puts together from sprites: `draw_pier`, `draw_earth`, `draw_rock`, `draw_crop`, `draw_rack`).
+  Windows use
   `t_window_enhanced` (plain `t_window` reads as a door in ChestHole).
 
 ### 6.24 Runs, load screen, fences, emblems (2026-11-30)
@@ -1745,9 +1744,6 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   `e` on your hull from ashore -> `boat_lockers()` (helm.cpp); `d` aboard stows (crates of cargo
   still go to the deck tile). Saved as optional `LOCKERS n` + item save_data blocks before END.
   Stored fleet boats keep lockers in memory only (not saved).
-- Diagonal hulls (`draw_vessel`, `proc`): one planked shape with a pointed bow and gunwale,
-  own shadow, instead of a staircase of deck tiles; lockers always (all fittings at a diagonal)
-  drawn at 3/4 size.
 - Ship decks: standing on a ship's hull with `on_ship` unset (she came up under you) now sets
   it on the next move; `H` there says "She isn't yours to sail."
 - Water: outfitter sells "bottle of water" (prepped into its plastic bottle; was loose `water`,
@@ -1869,9 +1865,9 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   never watered lie dormant. Sown dry ("The ground wants water."). `e` on a growing crop under
   1 day of moisture waters it: 1 drink from your bottles, else from a rain barrel within 4
   tiles; botany practice 1. Saved as `crops2` (x y z kind grown wet dry); `crops` still reads.
-- Tiles: crop terrains are `t_dirtmound+draw_crop` -> `draw_crop_tile` (tiles.cpp, hand-drawn
-  via `crop_look` from farming.cpp, by `TILE_AT`): soil darkened when wet, pale with cracks when
-  dry; per crop and stage - potatoes leafy bushes, flowering, then yellow with a tuber; carrots
+- Tiles: crop terrains are `t_dirtmound+draw_crop` -> `draw_crop_tile` (tiles.cpp, `crop_look` from
+  farming.cpp, by `TILE_AT`): soil dark when wet, pale when dry, under `sk_crop_<name>_1..3`; potatoes leafy
+  bushes, flowering, then yellow with a tuber; carrots
   fronds, orange shoulders ripe; cabbages rosettes to round heads; wheat blades, stalks, gold
   ears; sown = holes along furrows. Tilled soil `t_dirtmound`, barrel `keg` (standing_object).
   `season_ground` keeps farm plots SG_BUILT ("crop" in the name made spring paint them green).
@@ -1938,8 +1934,8 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   Output keeps the piece's age fraction. A rack that's gone (smashed, taken apart) drops what
   hung there on its tile on the next tick. The old quick `smoke meat`/`smoke fish` recipes are
   gone. Racks aren't carried into a new character's game in an old world.
-- Drawing: tiles `t_dirt+draw_rack` (`draw_rack_tile`: posts and rails, sooty for smoking,
-  up to 6 strips - raw red, cured brown, a spoiled one grey-green; `rack_look`), camera
+- Drawing: tiles `t_dirt+draw_rack` (`draw_rack_tile`: `sk_rack` / `sk_smoke_rack`,
+  up to 6 `sk_strip_raw/done/rotten`; `rack_look`), camera
   `PR_RACK` (pname "rack kind pieces cured rotten").
 - Fixed on the way: `Entity::remove_item` took 1 off a stack whatever count was asked (now
   the count; 0 = all); the item screen's drop removed one and dropped the whole stack
@@ -1995,7 +1991,7 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - Tiles: tileset sprites where they exist (`tr_light_snare`, `tr_snare`, `tr_tripwire`,
   `tr_nailboard`, `glass_shard`, `t_pit_spiked(_covered)`, `tr_blade`, `tr_boobytrap`,
   `tr_beartrap`, `beartrap`); `tr_*` keep their picture in `bg`, so `blit_ref` now draws an upper
-  layer's bg when it has no fg. Hand-drawn `draw_trap_<kind>` (tiles.cpp `draw_trap_tile`):
+  layer's bg when it has no fg. Our own `sk_trap_<kind>`:
   snapped tripwire, deadfall set/fallen, net spread/heaped, brushwood in a trench, log slung up /
   swung down, iron spikes.
 - Camera: `PR_TRAP` props named by terrain (`prop_box` / `prop_cell`): peg and noose, stakes and
@@ -2028,8 +2024,6 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   1-2 crates round her, half the time drowned crew. `ship_swamped(si)` = derelict, not yours,
   hull <= 1/4: drawn heeled and half under, can be searched/stripped, can't be claimed; needs
   no save field.
-- `draw_vessel`: every hull but the raft is the same procedural planked shape at all 8 headings
-  (1.27x on diagonals, where her tiles lie further apart). The old deck-tile path is gone.
 - Harbor: Enter or the number on cargo bound for that harbor delivers it.
 - Test commands: `{drift:0-3}` (crate raft bottle wreck), `{head:dx,dy}`, `{wetroof:r}`.
 
@@ -2188,9 +2182,17 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   pictures: `dye`, `turn`, `size`, `keep`, `put`. Only what it has nothing for is drawn, with `paint` (big, lit
   from the upper left, then shrunk). Compare them side by side with their neighbours before calling it done.
 - Boulders (hay heap in grey), graves, the churchyard fence (`sk_picket_h`, turned `t_fence_h`, with its `_v`
-  twin) and the pier (`draw_pier_tile` lays `sk_pier` planks, `_edge`, and `_post_nw/ne/se/sw`: round tops seen from straight above (upright ones looked wrong to the user), paired, water sides only) are tileset art since then too; flags
-  get `cloth` in `draw_banner` (woven, folds, dark rim). Still drawn in code: earth and roots, dry-stone and
-  faction walls and floors, crops, traps, racks, tree marks, boats.
+  twin) and flags (`cloth` in `draw_banner`: woven, folds, dark rim) are tileset art.
+- Since 2026-12-31 so is everything that used to be drawn in code. The pier is the dock's boards, side beam and
+  post heads (`draw_pier_tile`; boards lie across the longer run). What's set in the ground or a deck is seen
+  from straight above (the user turned down upright pier posts). `JOINED` in add_sprites.py: families with all
+  six multitile pieces (`sk_wall_*`, `sk_floor_rug`, `sk_ore_*`, `sk_buried`, `sk_pool`), made with `like(base,
+  f)` from a tileset wall or with `lode(arms, ..)`, an uneven patch that reaches toward its own kind.
+- Boats (`draw_vessel`): the hull is shaped in code at any heading, 1.27x on diagonals, blunter with more beam,
+  and laid with `sk_boat_deck` / `_plate` / `_rail` read a pixel at a time (`tiles_texel`), in 24ths of a tile so
+  her pixels match everyone's when zoomed in. Paint and plating dye them. Parts are `sk_deck_*` (vehicle parts
+  without the red car round them), turned with her by `blit_turned` on a diagonal; those on the foremost squares
+  are smaller and further in. Rafts, the gunboat's gun and nets are sprites laid by `blit_turned` too.
 - `CUTS` in tools/add_sprites.py: stairs, holes, pits and mounds with the floor or earth painted into them
   taken out (`sk_cut_*`). A sprite with a ground baked in goes there.
 - Corpses (`draw_corpse`): the creature's own picture on its side (crabs, rats, rabbits, spiders on their
@@ -2199,7 +2201,12 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - `draw_mark`: the boat gun's aim, dots and a cross-hair.
 - Look at the picture, not only that there is one: a gold ring was a watch, machinery a letter "&".
 - Tests: `{things:terrain|bare|furniture|item|corpse|field,<ground>,<page>}` lays them all out round you,
-  `{body:guard,1,0}`, `{aimgun:1}`.
+  `{body:guard,1,0}`, `{aimgun:1}`, `{dress:class,plating,paint,hx,hy,part,part..}` (your boat becomes that one),
+  `{sow:kind,days,wet,dx,dy}`, `{hang:raw meat,n,done,smoking,dx,dy}`. After `{ter:..}` a shot needs a redraw: put
+  `.` or `{zoom:24}` before `{shot:x}`. `D l` asks for a number and Enter (`Dl6~`).
+- Ceilings in photos come from `under_roof` (what keeps the rain off): counters, stairs and stoves have one too.
+  Earth and rock walls in photos (`tex` 6) are lumps from `rough()`, eased noise that runs on from square to
+  square, with ore in streaks; plaster is `tex` 13.
 
 ## 7. Keybindings (data/keybindings.txt)
 

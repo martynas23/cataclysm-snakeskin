@@ -90,19 +90,28 @@ void fit_screen()
 struct World_view
 {
   int zoom;              // 1 (all of it), 2, 4, 8
-  double cx, cy;         // the tile in the middle
+  mutable double cx, cy; // the tile in the middle
+  mutable int size;      // of the world that was for
   int grab_x, grab_y;    // the mouse has hold of the map here (-1: no)
   World_view() { reset(); }
-  void reset() { zoom = 1; cx = cy = WORLDMAP_SIZE / 2.0; grab_x = grab_y = -1; }
+  void reset() { zoom = 1; size = 0; fit(); grab_x = grab_y = -1; }
+// Another world, another size: back to its middle, or there'd be map past the edges
+  void fit() const
+  {
+    if (size == WORLDMAP_SIZE) return;
+    size = WORLDMAP_SIZE;
+    cx = cy = size / 2.0;
+  }
   double span() const { return WORLDMAP_SIZE / (double)zoom; }     // tiles across
   void clamp()
   {
+    fit();
     double half = span() / 2;
     cx = std::max(half, std::min(WORLDMAP_SIZE - half, cx));
     cy = std::max(half, std::min(WORLDMAP_SIZE - half, cy));
   }
-  double left() const { return cx - span() / 2; }
-  double top() const { return cy - span() / 2; }
+  double left() const { fit(); return cx - span() / 2; }
+  double top() const { fit(); return cy - span() / 2; }
 // The tile under a pixel of the map; the pixel at the middle of a tile
   int tile_x(int px) const { return tile(left() + (px - PIX_OX) * span() / PIX_SIZE); }
   int tile_y(int py) const { return tile(top() + (py - PIX_OY) * span() / PIX_SIZE); }
@@ -1903,6 +1912,7 @@ bool start_picker(Worldmap* world, bool settled)
   while (true) {
     int s = cands[sel].s;
     if (follow) {
+      VIEW.fit();
       VIEW.cx = h.settlements[s].pos.x + 0.5;
       VIEW.cy = h.settlements[s].pos.y + 0.5;
       VIEW.clamp();

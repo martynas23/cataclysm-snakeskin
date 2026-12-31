@@ -738,9 +738,10 @@ int sprite_index(const char* id)
 }
 
 // Snakeskin: a sprite lying at any angle: (cx, cy) its middle, (ux, uy) where its top points,
-// long_ and wide its size in pixels
+// long_ and wide its size in pixels, dye a colour over it in percent (100 100 100 as it is).
+// Kept to the map and to what you can see: anything not on a tile of its own goes through here
 void blit_turned(const Canvas &cv, const char* id, float cx, float cy, float ux, float uy, float long_, float wide,
-                 int alpha = 255)
+                 int alpha = 255, int dye_r = 100, int dye_g = 100, int dye_b = 100)
 {
   int idx = sprite_index(id);
   if (idx < 0) return;
@@ -752,7 +753,9 @@ void blit_turned(const Canvas &cv, const char* id, float cx, float cy, float ux,
       float along = rx * ux + ry * uy, across = ry * ux - rx * uy;
       unsigned int q = tiles_texel(SHEET_TILES, idx, TS.tw, TS.th, (int)floorf(12 + across * 24 / wide),
                                    (int)floorf(12 - along * 24 / long_));
-      if (q >> 24) cv.blend(x, y, q & 0xFFFFFF, (int)(q >> 24) * alpha / 255);
+      if (!(q >> 24)) continue;
+      cv.blend(x, y, rgb((int)((q >> 16) & 255) * dye_r / 100, (int)((q >> 8) & 255) * dye_g / 100,
+                         (int)(q & 255) * dye_b / 100), (int)(q >> 24) * alpha / 255);
     }
   }
 }
@@ -892,7 +895,6 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
 // Fittings on their own tiles
   if (deck && style == 0) {
     std::vector<Point> slots = deck_slots(cls);
-    int rot = (hx > 0) ? 1 : (hx < 0) ? 3 : (hy > 0) ? 2 : 0;
     for (int i = 0; i < deck->size() && i < slots.size(); i++) {
       const std::string &id = (*deck)[i];
       if (id.empty() || (id == "helm" && cls == BOAT_RAFT)) continue;   // a raft is poled
@@ -916,11 +918,7 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
         x0 += (int)lroundf((-ux * 0.2f - uy * in) * T);
         y0 += (int)lroundf((-uy * 0.2f + ux * in) * T);
       }
-      if (cardinal) {
-        tiles_blit(SHEET_TILES, sprite_index(spr), TS.tw, TS.th, x0 + (T - s) / 2, y0 + (T - s) / 2, s, s, rot);
-      } else {
-        blit_turned(cv, spr, x0 + T / 2.0f, y0 + T / 2.0f, hx * 0.7071f, hy * 0.7071f, s, s);
-      }
+      blit_turned(cv, spr, x0 + T / 2.0f, y0 + T / 2.0f, ux, uy, s, s);
     }
   }
 }
@@ -2426,11 +2424,9 @@ void Game::draw_tiles_view()
       Hull_paint fp = paint_for(HULL_PLAYER, 0, paint);
       float back = (BOAT_CLASSES[si.cls].length / 2) * TW_DRAW;
       int fx = (int)(cxp - ux * back), fy = (int)(cyp - uy * back);
-      int px = fx - TW_DRAW / 2, py = fy - TH_DRAW * 5 / 8;
-      blit_own("sk_flag_staff", px, py);
-      tiles_style(fp.r * 100 / 200, fp.g * 100 / 200, fp.b * 100 / 200, 0, 0);
-      blit_own("sk_flag_cloth", px, py);
-      tiles_unstyle();
+      float px = fx, py = fy - TH_DRAW / 8;
+      blit_turned(cv, "sk_flag_staff", px, py, 0, -1, TH_DRAW, TW_DRAW);
+      blit_turned(cv, "sk_flag_cloth", px, py, 0, -1, TH_DRAW, TW_DRAW, 255, fp.r / 2, fp.g / 2, fp.b / 2);
     }
     if (si.kind == SHIP_FISHER && !si.angry && !si.derelict) {
       float out = (boat_beam(si.cls) * 0.5f + 0.9f) * TW_DRAW;      // over the side

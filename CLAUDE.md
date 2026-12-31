@@ -2193,6 +2193,8 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   her pixels match everyone's when zoomed in. Paint and plating dye them. Parts are `sk_deck_*` (vehicle parts
   without the red car round them), turned with her by `blit_turned` on a diagonal; those on the foremost squares
   are smaller and further in. Rafts, the gunboat's gun and nets are sprites laid by `blit_turned` too.
+  Anything on or beside a ship goes through it: it keeps to the map and to what you can see. `tiles_blit` does
+  neither (a ship out of view once flew her flag over the side panel).
 - `CUTS` in tools/add_sprites.py: stairs, holes, pits and mounds with the floor or earth painted into them
   taken out (`sk_cut_*`). A sprite with a ground baked in goes there.
 - Corpses (`draw_corpse`): the creature's own picture on its side (crabs, rats, rabbits, spiders on their

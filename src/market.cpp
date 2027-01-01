@@ -524,6 +524,7 @@ const Ware TOOLS[] = {
   { "Universal Car Repair", 45, (1 << FACTION_MACHINISTS) },
   { "Mechanical Engineering", 90, (1 << FACTION_MACHINISTS) },
   { "Orienteering and You", 60, (1 << FACTION_NOMADS) | (1 << FACTION_TRADERS) },
+  { "weather radio",    150, 0 },
 };
 const int NUM_TOOLS = sizeof(TOOLS) / sizeof(TOOLS[0]);
 

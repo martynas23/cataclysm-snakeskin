@@ -104,7 +104,7 @@ name: items_factory_tools
 done
 
 name: items_hiking_tools
-  items: w:5 rope / w:10 pocket knife / w:10 hunting knife / w:10 hatchet / w:1 large axe / w:1 machete / w:15 rag / w:10 beef jerky / w:2 chocolate bar / w:5 water / w:15 birdseed / w:2 aspirin / w:5 bandages / w:30 flashlight / w:5 Basic First Aid / w:5 Wild Edibles / w:10 23 Camping Tips / w:8 Orienteering and You
+  items: w:5 rope / w:10 pocket knife / w:10 hunting knife / w:10 hatchet / w:1 large axe / w:1 machete / w:15 rag / w:10 beef jerky / w:2 chocolate bar / w:5 water / w:15 birdseed / w:2 aspirin / w:5 bandages / w:30 flashlight / w:5 Basic First Aid / w:5 Wild Edibles / w:10 23 Camping Tips / w:8 Orienteering and You / w:3 weather radio
 done
 
 name: items_hiking_clothes
@@ -316,7 +316,7 @@ name: items_diner_food
 done
 
 name: items_pawn_shop
-  items: w:5 hunting knife / w:3 combat knife / w:1 antique sword / w:7 baseball bat / w:1 large axe / w:1 antique halberd / w:3 diamond / w:3 fedora / w:3 leather jacket / w:3 steel-toed boots / w:1 holster / w:2 purse / w:4 gold ring / w:3 diamond necklace / w:1 USP 9mm / w:1 M1911 / w:1 2-barreled shotgun / w:3 crowbar / w:3 shovel / w:3 lighter / w:3 flashlight / w:2 can 
+  items: w:5 hunting knife / w:3 combat knife / w:1 antique sword / w:7 baseball bat / w:1 large axe / w:1 antique halberd / w:3 diamond / w:3 fedora / w:3 leather jacket / w:3 steel-toed boots / w:1 holster / w:2 purse / w:4 gold ring / w:3 diamond necklace / w:1 USP 9mm / w:1 M1911 / w:1 2-barreled shotgun / w:3 crowbar / w:3 shovel / w:3 lighter / w:3 flashlight / w:2 can / w:2 weather radio
 done
 
 
@@ -462,7 +462,7 @@ name: crate_settlers
 done
 
 name: crate_military
-  items: w:20 MRE (meat) / w:12 bandages / w:10 9mm / w:8 7.62 NATO / w:8 00 shot / w:5 first aid kit / w:4 flashlight / w:4 batteries / w:3 9mm AP / w:2 7.62 NATO AP / w:3 rope / w:2 wrench / w:2 shotgun slug / w:3 diesel can
+  items: w:20 MRE (meat) / w:12 bandages / w:10 9mm / w:8 7.62 NATO / w:8 00 shot / w:5 first aid kit / w:4 flashlight / w:4 batteries / w:3 9mm AP / w:2 7.62 NATO AP / w:3 rope / w:2 wrench / w:2 shotgun slug / w:3 diesel can / w:2 weather radio
 done
 
 name: crate_faith
@@ -470,7 +470,7 @@ name: crate_faith
 done
 
 name: crate_traders
-  items: w:12 batteries / w:10 rope / w:10 tarp / w:10 nails / w:8 scrap metal / w:6 steel bar / w:6 flashlight / w:6 lighter / w:5 MRE (meat) / w:5 tin of red paint / w:4 sewing kit / w:4 5.56 NATO / w:3 hand saw / w:3 whetstone / w:2 permanent marker / w:6 salt / w:5 diesel can
+  items: w:12 batteries / w:10 rope / w:10 tarp / w:10 nails / w:8 scrap metal / w:6 steel bar / w:6 flashlight / w:6 lighter / w:5 MRE (meat) / w:5 tin of red paint / w:4 sewing kit / w:4 5.56 NATO / w:3 hand saw / w:3 whetstone / w:2 permanent marker / w:6 salt / w:5 diesel can / w:3 weather radio
 done
 
 name: crate_bandits
@@ -478,7 +478,7 @@ name: crate_bandits
 done
 
 name: crate_nomads
-  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap / w:5 salt / w:4 lamp oil / w:2 leg-hold trap / w:4 diesel can
+  items: w:15 rope / w:12 tarp / w:10 plastic bottle / w:6 potato / w:4 funnel / w:3 5 L water tank / w:10 beef jerky / w:8 water / w:6 wood plank / w:6 nails / w:5 rag / w:4 wood arrow / w:3 leather scrap / w:5 salt / w:4 lamp oil / w:2 leg-hold trap / w:4 diesel can / w:2 weather radio
 done
 
 name: crate_medics
@@ -486,7 +486,7 @@ name: crate_medics
 done
 
 name: crate_machinists
-  items: w:16 scrap metal / w:10 steel bar / w:10 steel pipe / w:10 nails / w:8 data cable / w:8 diesel can / w:6 wrench / w:6 screwdriver / w:5 hammer / w:4 tongs / w:4 hand saw / w:5 batteries / w:4 MRE (meat) / w:4 rag / w:3 charcoal / w:2 work gloves / w:1 How to Fix Anything
+  items: w:16 scrap metal / w:10 steel bar / w:10 steel pipe / w:10 nails / w:8 data cable / w:8 diesel can / w:6 wrench / w:6 screwdriver / w:5 hammer / w:4 tongs / w:4 hand saw / w:5 batteries / w:4 MRE (meat) / w:4 rag / w:3 charcoal / w:2 work gloves / w:1 How to Fix Anything / w:2 weather radio
 done
 
 # Snakeskin: underground (map.cpp generate_underground, workshop.cpp dig out)
@@ -508,7 +508,7 @@ done
 
 # Snakeskin: a chest somebody buried and wrote about (notes.cpp)
 name: items_sea_chest
-  items: w:6 Glock 19 / w:6 M1911 / w:4 Remington 870 / w:3 Ruger Mini-14 / w:8 9mm / w:6 .45 ACP / w:6 00 shot / w:5 5.56 NATO / w:8 first aid kit / w:6 codeine / w:4 antique sword / w:6 machete / w:4 camera / w:6 oilskin coat / w:5 sea boots / w:4 deck machine gun / w:4 outboard motor / w:5 solar still
+  items: w:6 Glock 19 / w:6 M1911 / w:4 Remington 870 / w:3 Ruger Mini-14 / w:8 9mm / w:6 .45 ACP / w:6 00 shot / w:5 5.56 NATO / w:8 first aid kit / w:6 codeine / w:4 antique sword / w:6 machete / w:4 camera / w:6 oilskin coat / w:5 sea boots / w:4 deck machine gun / w:4 outboard motor / w:5 solar still / w:4 weather radio
 done
 
 name: items_sea_chest_valuables

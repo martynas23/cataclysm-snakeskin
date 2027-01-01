@@ -542,9 +542,9 @@ bool Game::starting_menu()
   i_menu.set_data("text_motd", motd);
 
   static const char* START_ITEMS[] = { "N: New Character", "L: Load Character",
-                                       "W: Manage Worlds", "H: Help / Manual", "Q: Quit",
-                                       "O: Settings" };
-  static const char START_KEYS[] = { 'n', 'l', 'w', 'h', 'q', 'o' };
+                                       "W: Manage Worlds", "H: Help / Manual", "O: Settings",
+                                       "Q: Quit" };
+  static const char START_KEYS[] = { 'n', 'l', 'w', 'h', 'o', 'q' };
   int start_sel = 0;
 
   while (true) {
@@ -557,10 +557,11 @@ bool Game::starting_menu()
     }
     i_menu.draw(&w_menu);
     w_menu.refresh();
-    {                         // Snakeskin: one more than the screen's file has
-      Window more(2, 22, 18, 1);
-      more.putstr_raw(0, 0, c_yellow, c_black, "O");
-      more.putstr_raw(1, 0, c_ltgray, c_black, ": Settings");
+    for (int i = 4; i < 6; i++) {   // Snakeskin: one more than the screen's file has, and Quit last
+      Window more(2, 12 + i * 2, 18, 1);
+      more.clear();
+      more.putstr_raw(0, 0, c_cyan, c_black, std::string(1, START_ITEMS[i][0]));
+      more.putstr_raw(1, 0, c_ltgray, c_black, START_ITEMS[i] + 1);
       more.refresh();
     }
     {                         // Snakeskin: the highlighted choice (up/down, Enter)
@@ -1263,6 +1264,13 @@ there.<c=/>", map->get_name(player->pos).c_str());
       }
       if (it.is_real() && it.get_name() == "camera") {
         use_camera();                        // camera.cpp
+        break;
+      }
+      if (it.is_real() && it.get_type()->name == WEATHER_RADIO) {   // the chart, weather and all
+        prepare_chart();
+        worldmap->chart_radio = worldmap->chart_sky = true;
+        Point at = player_world_tile();
+        worldmap->get_point(at.x, at.y);
         break;
       }
       if (it.is_real() && repair_tool_kind(it) >= 0) {   // screwdriver, whetstone, hammer
@@ -5131,9 +5139,25 @@ Point Game::pick_adjacent(const std::string &what, int kind)
 
 // Snakeskin: set the sea chart's overlays (your boat, fleet, heading, marked
 // harbor, cargo destinations) before opening it
+// With you, or in the lockers of the boat you're on
+bool Game::has_weather_radio()
+{
+  if (player->weapon.is_real() && player->weapon.get_type()->name == WEATHER_RADIO) return true;
+  for (int i = 0; i < player->inventory.size(); i++) {
+    Item &it = player->inventory[i];
+    if (it.is_real() && it.get_type()->name == WEATHER_RADIO) return true;
+  }
+  for (int i = 0; aboard && boat.exists && i < boat.lockers.size(); i++) {
+    Item &it = boat.lockers[i];
+    if (it.is_real() && it.get_type()->name == WEATHER_RADIO) return true;
+  }
+  return false;
+}
+
 void Game::prepare_chart()
 {
   ensure_chart();
+  worldmap->chart_radio = has_weather_radio();
   worldmap->chart_boat = player_world_tile();
   worldmap->chart_fleet.clear();
   for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {

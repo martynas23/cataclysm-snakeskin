@@ -620,6 +620,7 @@ item: tarp poncho = poncho
 item: blanket coat = house_coat
 item: lock pick = picklocks
 item: whetstone = sk_whetstone
+item: weather radio = radio
 item: wool blanket = blanket
 item: pane of glass = glass_sheet
 item: scrap metal = scrap

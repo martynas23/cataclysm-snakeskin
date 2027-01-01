@@ -545,8 +545,7 @@ void Game::port_menu(int s)
       int dist = rl_dist(set.pos, h.settlements[c.to].pos);
       c.deadline = time.get_turn() + dist * TURNS_PER_LEAGUE * 2 + HOURS(1);
       contracts.push_back(c);
-      know_harbor(c.to);               // they tell you where it's going
-      reveal_chart(h.settlements[c.to].pos, 1, true);   // ...and you mark the spot
+      mark_place(c.to);                // they tell you where it's going
       offers.erase(offers.begin() + oi);
       note = "Dockhands load " + crates_of(c.crates, c.cargo) + " into the " +
              boat.name + "'s hold. Get them to " +
@@ -905,7 +904,7 @@ void Game::quest_details(int qi)
         quest_item_count(player, q.target) < q.need) {
       int L = (q.target_place <= -10) ? -10 - q.target_place : -1;
       if (L >= 0 && L < worldmap->landmarks.size()) {
-        reveal_chart(worldmap->landmarks[L].pos, 1, true);
+        mark_spot(worldmap->landmarks[L].pos);
         add_msg("<c=ltblue>The %s is on your chart (M).<c=/>",
                 worldmap->landmark_name(L).c_str());
       }
@@ -1197,6 +1196,22 @@ void Game::reveal_chart(Point c, int r, bool whole_islands)
   for (std::set<int>::iterator it = touched.begin(); it != touched.end(); it++) {
     reveal_island(*it, 2);
   }
+}
+
+// Work marks where you're bound and no more: what the island looks like you
+// see when you get there (the user: no outlines for a delivery)
+void Game::mark_spot(Point p)
+{
+  ensure_chart();
+  reveal_chart(p, 0);
+}
+
+void Game::mark_place(int s)
+{
+  if (!worldmap || s < 0 || s >= worldmap->history.settlements.size()) return;
+  know_harbor(s);                      // a living one shows by itself
+  Hist_settlement &set = worldmap->history.settlements[s];
+  if (set.state != SETTLEMENT_ALIVE) mark_spot(set.pos);
 }
 
 void Game::know_harbor(int s)

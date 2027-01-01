@@ -859,13 +859,8 @@ void Game::offer_quest(int s, Entity* ent)
     } else {
       quest_taken_day[s] = day * 4 + 1;
     }
-    if (q.target_place >= 0) {
-      know_harbor(q.target_place);
-      reveal_chart(h.settlements[q.target_place].pos, 2, true);
-    }
-    if (quest_landmark(q) >= 0) {
-      reveal_chart(worldmap->landmarks[quest_landmark(q)].pos, 1, true);
-    }
+    mark_place(q.target_place);
+    if (quest_landmark(q) >= 0) mark_spot(worldmap->landmarks[quest_landmark(q)].pos);
     add_msg("<c=ltcyan>New quest from %s of %s: %s.<c=/>", q.giver_name.c_str(),
             set.name.c_str(), quest_text(q).c_str());
   } else {

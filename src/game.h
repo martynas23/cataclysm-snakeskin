@@ -341,6 +341,7 @@ enum Weather_kind { WEATHER_CLEAR = 0, WEATHER_CLOUDY, WEATHER_FOG, WEATHER_DRIZ
                     WEATHER_RAIN, WEATHER_THUNDER, WEATHER_SNOW, WEATHER_BLIZZARD,
                     WEATHER_MAX };
 std::string weather_name(int w);
+#define WEATHER_RADIO "weather radio"    // the item that puts the weather on the chart
 
 // What the chart has of a league: nothing, what you were told or bought (water,
 // and land as an outline), or what you've seen
@@ -1006,9 +1007,12 @@ public:
   void enter_waters(Point wt);
   void ensure_chart();
   void prepare_chart();
+  bool has_weather_radio();                // the chart shows the weather only with one
   bool preview_job(int to, const std::string &what);
   void reveal_chart(Point center, int radius, bool whole_islands = false);
   void reveal_island(int id, int margin);   // navgame.cpp
+  void mark_place(int s);      // a job takes you to settlement s: that spot, not its island
+  void mark_spot(Point p);     // one league of the chart, as if seen
   void buy_island_chart(int s, int pct);    // port.cpp
   void clinic(int s);                       // port.cpp: medics heal you
   void know_harbor(int s);

@@ -102,6 +102,7 @@ Worldmap::Worldmap() :
 {
   chart_known = NULL;
   chart_turn = -1;
+  chart_radio = chart_sky = false;
   chart_harbors = NULL;
   chart_factions = NULL;
   chart_accepted = false;
@@ -338,11 +339,10 @@ Point Worldmap::get_point(int posx, int posy)
   bool pix = pixel_screen_ok();
   int ppt = 6;
   if (pix) zoom = 2;
-  static bool show_sky = true;       // w: the weather
   while (!done) {
     int turn = GAME.time.get_turn();
     Sky sky(params, turn);
-    chart_turn = (show_sky && GAME.worldmap == this) ? turn : -1;
+    chart_turn = (chart_radio && chart_sky && GAME.worldmap == this) ? turn : -1;
     std::set<int> cargo;
     for (int i = 0; i < chart_cargo.size(); i++) {
       int s = chart_cargo[i];
@@ -646,7 +646,7 @@ Point Worldmap::get_point(int posx, int posy)
       row += 2;
     }
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
-    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "c: names  w: weather");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, chart_radio ? "c: names  w: weather" : "c: names");
     if (!chart_job.empty()) {
       w_panel.putstr_n(px, row++, c_ltgreen, c_black, pw, "Enter: take the job");
     } else {
@@ -774,7 +774,7 @@ Point Worldmap::get_point(int posx, int posy)
         }
         break;
       case 'c': labels = !labels; break;
-      case 'w': show_sky = !show_sky; break;
+      case 'w': if (chart_radio) chart_sky = !chart_sky; break;
 
       case '0':
         posx = (chart_boat.x >= 0 ? chart_boat.x : origx);

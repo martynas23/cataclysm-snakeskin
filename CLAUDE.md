@@ -478,16 +478,17 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 ### 6.6 Chart, fog, navigation
 - `Game::chart` (a `Chart_mark` per world tile: none, seen, outline), `known_harbors` (set). The user:
   don't show islands you haven't explored. Start: only 2 lg around you, plus your harbor's name.
-  Sailing marks 2 lg (1 ashore) seen. Whatever you're told or buy (harbor arrival 4 lg, purchases, quests,
-  rumours, bottles: `reveal_chart(c, r, true)` -> `reveal_island(id, 2)` for every touched island, never
+  Sailing marks 2 lg (1 ashore) seen. Whatever you're told or buy (harbor arrival 4 lg, purchases,
+  rumours, a castaway's home: `reveal_chart(c, r, true)` -> `reveal_island(id, 2)` for every touched island, never
   mainland) is an outline: water and shoreline (`chart_pixel`, `is_shore`), dark inside; when it's about one
   spot (r <= 3) that tile counts as seen. `charted()` = either; `seen()` guards terrain, ruins, landmarks,
-  the panel and `/` search. Saved as `CHART` runs (either) then `OUTLINE` runs; old saves are all seen. Taking a cargo job reveals 1 lg at the destination + knows it.
+  the panel and `/` search. Saved as `CHART` runs (either) then `OUTLINE` runs; old saves are all seen. Jobs (cargo, quests, story)
+  outline nothing (6.45): `mark_place(s)` knows the harbor, and sees the one tile of a dead one; `mark_spot(p)` sees one tile.
 - Chart shop `n`: 15 lg, 35 lg, faction harbors, all harbors (traders), bandit nests (military/traders),
   `i` single island chart (10-70 lg, price 15 + size/6 + d/2), `r` nomad sea-roads.
 - Nav: `nav_target` (settlement) marked via J/chart Enter/jobs; `nav_heading()` = "Name N lg DIR"
   (straight line). No route computation exists anymore.
-- Weather on the chart (`w`, on by default; `chart_turn`): `Sky::at` over the whole map, the weather under
+- Weather on the chart (`w`, off by default, only with a weather radio: 6.45; `chart_turn`): `Sky::at` over the whole map, the weather under
   the cursor and the drift in the panel; text mode shows rain and worse as CDDA's `8`.
 - Pixel chart (`draw_chart_pixels`): zoom `z` cycles 6/3/12 px per tile; black = uncharted; harbors as
   owner-colour squares, ruins hollow, landmarks diamonds, marked harbor magenta ring, boat arrow.
@@ -2084,7 +2085,7 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   island ("10 paces north of the pine with a red rag, on an islet several leagues west of X"), or a
   cache in a fallen village. The chest is real: `place_cache` runs when the island loads, puts the
   marked tree and the spot down, `dig_for_cache` (e with a shovel) finds it. A note names the
-  reference island, never the exact spot; Enter or a second click opens the chart there.
+  reference island, never the exact spot, and puts nothing on the chart (6.45).
 - Marked trees: `lightning-struck tree`, `cross-cut oak`, `rag-tied pine` (terrain.dat,
   `draw_tree_mark` in tiles.cpp, camera tree styles 4-6). Loot: `items_sea_chest*`.
 - Save tags (optional, in XTRA): `stripped`, `shop`, `met`, `note`.
@@ -2247,6 +2248,19 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   commit that in 629fm-N, or the editor doesn't know them. New code-made pictures go in `tools/tile_editor_drawn.py`.
   Never reuse a key, a motif's number or a hair's index for something else: drawings are kept under it.
 - Check: a `gfx/drawn.tiles` of every original picture must give the same screenshots but for logos.
+
+### 6.45 Less handed to you: weather radio, bottles, jobs (2027-01-01)
+- The user: weather off by default and only with a device; a bottle that shows you the island isn't realistic; no
+  island outlines for a delivery.
+- **Weather radio** (`WEATHER_RADIO`, game.h; item in items.dat, the tileset's `radio`): `has_weather_radio` = in hand, in
+  the pack, or in the lockers of the boat you're aboard. `prepare_chart` sets `Worldmap::chart_radio`; `w` switches
+  `chart_sky` (off in a new or loaded game) and does nothing without one. `a` on it opens the chart with the weather on.
+  $150 on every outfitter's tools page, and in some crates, sea chests, pawn and hiking shops.
+- **Bottles**: no outline, distance or chart link for any note out of the sea; only your own notes (`NOTE_OWN`) open the
+  chart. Ruins notes say "the village", not its name. `note_landmark` and the choice of site prefer a reference
+  island that's on your chart, since the name is all there is to go by. Notes read before this keep their text.
+- **Jobs** mark the harbor or the one spot. Arriving at a harbor still outlines 4 lg (`track_goals`).
+- Title menu: Quit is last, after Settings; rows 5 and 6 are drawn in code over i_starting_menu.cuss.
 
 ## 7. Keybindings (data/keybindings.txt)
 

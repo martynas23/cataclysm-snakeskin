@@ -107,6 +107,7 @@ public:
   bool navigable      (int x, int y);
   int  get_temperature(int x, int y); // mean temperature, degrees C: the same everywhere
   int  chart_turn;                    // the chart shows the weather at this turn (-1: no weather)
+  bool chart_radio, chart_sky;        // you have a weather radio; the weather is switched on (w)
   int  get_rainfall   (int x, int y); // 0 (desert) .. 100 (rainforest)
   int  get_danger     (int x, int y); // 0 (home waters) .. 100 (mainland)
   int  get_island_id  (int x, int y); // -1 for sea

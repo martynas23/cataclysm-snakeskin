@@ -10,10 +10,11 @@
 
 /* Snakeskin: messages in bottles, and what they lead to.
  *
- * A bottle's note is kept (N lists them; Enter or a click opens the chart at
- * the island it speaks of).  Some are only somebody's last words.  The rest tell
- * where something was buried: so many paces from a marked tree, on an island
- * some leagues from one with a name.  The place is real: when the island's map
+ * A bottle's note is kept (N lists them).  Some are only somebody's last words.
+ * The rest tell where something was buried: so many paces from a marked tree, on
+ * an island some leagues from one with a name.  That's all you get: nothing goes
+ * on the chart and no distance is given (the user: a note that shows you the
+ * island isn't realistic).  The place is real: when the island's map
  * is first loaded, one of its trees there is given the mark (or one is grown),
  * and the chest lies where the note says.  Digging there (e, or a pit) turns
  * it up.
@@ -81,7 +82,7 @@ int Game::note_landmark(Point at, int not_this)
         isl.id == worldmap->get_mainland_id()) continue;
     int d = rl_dist(isl.center, at);
     if (d < 3 || d > 16) continue;
-    int v = d + (worldmap->charted(isl.center.x, isl.center.y) ? 0 : 5);
+    int v = d + (worldmap->charted(isl.center.x, isl.center.y) ? 0 : 20);
     if (v < best_v) {
       best_v = v;
       best = i;
@@ -117,8 +118,8 @@ bool Game::make_cache_note(Sea_note &n, bool ruins)
       if (ruins) {
         s.place = isl.last_settlement;
         if (s.place < 0 || h.resettled(s.place)) continue;
+        if (s.ref < 0) continue;
         s.at = h.settlements[s.place].pos;
-        if (s.ref < 0) s.ref = i;
       } else {
         if (s.ref < 0 || isl.last_settlement != -1) continue;
         std::vector<Point> pts = worldmap->get_island_points(isl.id);
@@ -136,6 +137,13 @@ bool Game::make_cache_note(Sea_note &n, bool ruins)
 
   }
   if (sites.empty()) return false;
+// Rather one told from an island you know: nothing else says where to look
+  std::vector<Site> told;
+  for (int i = 0; i < sites.size(); i++) {
+    Point c = h.islands[sites[i].ref].center;
+    if (worldmap->charted(c.x, c.y)) told.push_back(sites[i]);
+  }
+  if (!told.empty()) sites = told;
   Site s = sites[rng(0, sites.size() - 1)];
   Hist_island &isl = h.islands[s.isl], &ref = h.islands[s.ref];
   n.kind = ruins ? NOTE_RUINS : NOTE_CACHE;
@@ -152,19 +160,24 @@ bool Game::make_cache_note(Sea_note &n, bool ruins)
   } else {
     n.dy = a;
   }
-  n.chart = ruins ? s.at : ref.center;
+  n.chart = ref.center;
   std::string text;
+  int d = rl_dist(ref.center, s.at);
+  std::string where = isl.size <= 7 ? "an islet" : isl.size <= 18 ? "a small island" : "an island";
+  where += d <= 4 ? " a few leagues " : d <= 11 ? " several leagues " : " a dozen leagues or more ";
+  where += compass(ref.center, s.at) + " of " + ref.name;
+  if (isl.size > 14 && rl_dist(isl.center, s.at) >= 2) {
+    where += ", on the " + compass(isl.center, s.at) + " side";
+  }
   if (ruins) {
     const char* say[] = {
-      "We held PLACE as long as we could. What was left we put in the ground, PACES of TREE. "
-      "Whoever finds this, take it. We won't be back.",
-      "PLACE is finished. They came over the wall in the night. I buried what I could carry "
-      "PACES of TREE and swam for it.",
+      "We held the village as long as we could. What was left we put in the ground, PACES of TREE. "
+      "It's ISLAND. Whoever finds this, take it. We won't be back.",
+      "They came over the wall in the night and the village is finished. I buried what I could "
+      "carry PACES of TREE and swam for it. If you want it, look for ISLAND.",
     };
     text = say[rng(0, 1)];
-    n.title = "What was left at " + h.settlements[s.place].name;
-    fill_in(text, "PLACE", h.settlements[s.place].name);
-    reveal_chart(s.at, 3, true);
+    n.title = "What was left of the village";
   } else {
     const char* say[] = {
       "PACES of TREE. ISLAND. That's all I'll put on paper.",
@@ -176,17 +189,9 @@ bool Game::make_cache_note(Sea_note &n, bool ruins)
       "PACES of it. Took us under an hour with one spade.",
     };
     text = say[rng(0, 4)];
-    int d = rl_dist(ref.center, s.at);
-    std::string where = isl.size <= 7 ? "an islet" : isl.size <= 18 ? "a small island" : "an island";
-    where += d <= 4 ? " a few leagues " : d <= 11 ? " several leagues " : " a dozen leagues or more ";
-    where += compass(ref.center, s.at) + " of " + ref.name;
-    if (isl.size > 14 && rl_dist(isl.center, s.at) >= 2) {
-      where += ", on the " + compass(isl.center, s.at) + " side";
-    }
-    fill_in(text, "ISLAND", where);
     n.title = MARK_TITLE[n.mark];
-    if (!worldmap->charted(ref.center.x, ref.center.y)) reveal_island(ref.id, 2);
   }
+  fill_in(text, "ISLAND", where);
   fill_in(text, "PACES", paces(n.dx, n.dy));
   fill_in(text, "TREE", MARK_TEXT[n.mark]);
   for (int i = 0; i < text.size(); i++) {               // a sentence starts with a capital
@@ -245,7 +250,6 @@ bool Game::make_words_note(Sea_note &n)
   n.title = "A warning about " + h.islands[i].name;
   n.island = i;
   n.chart = h.islands[i].center;
-  if (!worldmap->charted(n.chart.x, n.chart.y)) reveal_island(h.islands[i].id, 2);
   return true;
 }
 
@@ -553,22 +557,24 @@ void Game::notes_screen()
         w.putstr_raw(TX, y++, c_ltcyan, c_black, "You've found the tree.");
       }
       y++;
-      int isl = worldmap->get_island_id(n.chart.x, n.chart.y);
-      Hist_island* hi = h.get_island(isl);
-      goto_row = y;
-      if (n.kind == NOTE_OWN && rl_dist(player_world_tile(), n.chart) == 0) {
-        w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, where you are", hi ? hi->name.c_str() : "Open sea");
-      } else
-      w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, %d leagues %s", n.kind == NOTE_OWN && !hi ? "Open sea" : hi ? hi->name.c_str() : "The place",
-                 rl_dist(player_world_tile(), n.chart),
-                 direction_to(player_world_tile(), n.chart).c_str());
+      if (n.kind == NOTE_OWN) {                     // where you wrote it; a bottle's you work out
+        Hist_island* hi = h.get_island(worldmap->get_island_id(n.chart.x, n.chart.y));
+        goto_row = y;
+        int away = rl_dist(player_world_tile(), n.chart);
+        if (away == 0) {
+          w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, where you are", hi ? hi->name.c_str() : "Open sea");
+        } else {
+          w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, %d leagues %s", hi ? hi->name.c_str() : "Open sea",
+                     away, direction_to(player_world_tile(), n.chart).c_str());
+        }
+      }
       pick.draw(w);
     }
     bool own = count > 0 && sea_notes[count - 1 - pick.sel].kind == NOTE_OWN;
     w.putstr_raw(1, TERM_ROWS - 1, c_dkgray, c_black, count == 0 ? "w: write a note   Esc: done" :
                  own ? "w: write a note   e: change it   t: retitle   d: throw away   "
                        "Enter or click: show on the chart   Esc: done" :
-                       "w: write a note   d: throw away   Enter or click: show the island on the chart   Esc: done");
+                       "w: write a note   d: throw away   Esc: done");
     w.refresh();
     long ch = input();
     if (ch == KEY_ESC || ch == 'q' || ch == 'Q' || ch == 'N') break;
@@ -627,7 +633,7 @@ void Game::notes_screen()
     } else {
       show = pick.key(ch) >= 1000 && (ch == '\n' || ch == '\r');
     }
-    if (show && count > 0) {
+    if (show && count > 0 && sea_notes[count - 1 - pick.sel].kind == NOTE_OWN) {
       Sea_note &n = sea_notes[count - 1 - pick.sel];
       mouse_events(false);
       prepare_chart();

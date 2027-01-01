@@ -495,21 +495,14 @@ void Game::story_offer(int s)
   }
   quests.push_back(q);
   History &h = worldmap->history;
-  if (q.target_place >= 0 && (q.type == QUEST_COURIER || q.type == QUEST_EXTORT)) {
-    know_harbor(q.target_place);
-    reveal_chart(h.settlements[q.target_place].pos, 2, true);
+  if (q.type == QUEST_COURIER || q.type == QUEST_EXTORT || q.type == QUEST_BOUNTY) {
+    mark_place(q.target_place);
   }
   if (q.type == QUEST_REACH && q.target_place >= 0) {
     Hist_island* isl = h.get_island(q.target_place);
-    if (isl) reveal_chart(isl->center, 2, true);
+    if (isl) mark_spot(isl->center);
   }
-  if (q.type == QUEST_BOUNTY && q.target_place >= 0) {
-    know_harbor(q.target_place);
-    reveal_chart(h.settlements[q.target_place].pos, 2, true);
-  }
-  if (quest_landmark(q) >= 0) {
-    reveal_chart(worldmap->landmarks[quest_landmark(q)].pos, 1, true);
-  }
+  if (quest_landmark(q) >= 0) mark_spot(worldmap->landmarks[quest_landmark(q)].pos);
   add_msg("<c=ltcyan>%s, chapter %d: %s.<c=/>", story_title().c_str(), story_chapter,
           quest_text(q).c_str());
 }

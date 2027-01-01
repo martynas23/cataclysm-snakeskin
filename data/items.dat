@@ -5641,6 +5641,18 @@ tool
   volume: 2
 done
 
+# Snakeskin: with one on you or in the lockers, the chart can show the weather
+tool
+  name: weather radio
+  description:
+    A marine handset with a stubby aerial.  Somewhere out there a few weather
+    stations still read out their reports, league by league.
+  done
+  glyph: ; dkgray black
+  weight: 2
+  volume: 3
+done
+
 tool
   name: lock pick
   description:

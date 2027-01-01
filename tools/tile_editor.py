@@ -351,6 +351,11 @@ one("vp_bed", "bunk (on deck)", "Boats and harbor", "obj", ["boat"])
 one("sk_flag_staff", "flag staff", "Boats and harbor", "auto", ["boat"])
 one("sk_flag_cloth", "flag cloth", "Boats and harbor", "auto", ["boat"])
 one("sk_picket_v", "churchyard fence, up and down", "Buildings", "fence", ["graveyard"])
+for a, b in (("camp", "camp"), ("hamlet", "hamlet"), ("village", "village"), ("town", "town"), ("ruins", "ruins")):
+    one("sk_map_" + a, b + " (on the sea chart)", "Buildings", "obj", ["meadow"])
+for a, b in (("pin", "marked harbor's pin"), ("crate", "cargo"), ("cross", "hostile harbor's cross"), ("place", "deserted place"),
+             ("boat", "a boat of yours"), ("note", "a note"), ("told", "an island you were told of"), ("you", "you, ashore")):
+    one("sk_map_" + a, b + " (on the sea chart)", "Buildings", "obj", ["meadow"])
 one("f_dahlia", "dahlia", "Plants and rocks", "obj", ["meadow"])
 for i, n in (
     ("npc_male", "man"),

@@ -1928,7 +1928,7 @@ void draw_save_chart(Window &w, Save_peek &pk, int px, int py, int pw, int ph)
     get_font_size(fw, fh);
     int ppt = std::max(1, std::min(12, std::min(pw * fw / bw, ph * fh / bh)));
     draw_chart_pixels(pk.wm, px * fw, py * fh, pw * fw, ph * fh, cx, cy, ppt,
-                      ppt >= 3, false);
+                      Chart_look(ppt >= 3));
     return;
   }
 // No pixel buffer: one cell per few leagues

@@ -478,7 +478,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 ### 6.6 Chart, fog, navigation
 - `Game::chart` (a `Chart_mark` per world tile: none, seen, outline), `known_harbors` (set). The user:
   don't show islands you haven't explored. Start: only 2 lg around you, plus your harbor's name.
-  Sailing marks 2 lg (1 ashore) seen. Whatever you're told or buy (harbor arrival 4 lg, purchases,
+  Sailing marks 2 lg (1 ashore) seen. Whatever you're told or buy (purchases,
   rumours, a castaway's home: `reveal_chart(c, r, true)` -> `reveal_island(id, 2)` for every touched island, never
   mainland) is an outline: water and shoreline (`chart_pixel`, `is_shore`), dark inside; when it's about one
   spot (r <= 3) that tile counts as seen. `charted()` = either; `seen()` guards terrain, ruins, landmarks,
@@ -490,8 +490,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   (straight line). No route computation exists anymore.
 - Weather on the chart (`w`, off by default, only with a weather radio: 6.45; `chart_turn`): `Sky::at` over the whole map, the weather under
   the cursor and the drift in the panel; text mode shows rain and worse as CDDA's `8`.
-- Pixel chart (`draw_chart_pixels`): zoom `z` cycles 6/3/12 px per tile; black = uncharted; harbors as
-  owner-colour squares, ruins hollow, landmarks diamonds, marked harbor magenta ring, boat arrow.
+- Pixel chart (`draw_chart_pixels`): zoom 3/6/12/24 px per tile (`CHART_ZOOMS`, `z` or the wheel); black =
+  uncharted. Its look and its marks: 6.46.
   Harbors whose people attack you on sight (`Game::attacks_on_sight`: bandit gangs unless you're a
   bandit on > -20 with them, others at standing <= -40) get a red cross, on the minimap too; the
   cursor panel says "attack you on sight" / "wary of you (n)" / "neutral (n)" / "friendly (n)".
@@ -2259,8 +2259,32 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - **Bottles**: no outline, distance or chart link for any note out of the sea; only your own notes (`NOTE_OWN`) open the
   chart. Ruins notes say "the village", not its name. `note_landmark` and the choice of site prefer a reference
   island that's on your chart, since the name is all there is to go by. Notes read before this keep their text.
-- **Jobs** mark the harbor or the one spot. Arriving at a harbor still outlines 4 lg (`track_goals`).
+- **Jobs** mark the harbor or the one spot. Arriving at a harbor tells you only of that harbor (6.46).
 - Title menu: Quit is last, after Settings; rows 5 and 6 are drawn in code over i_starting_menu.cuss.
+
+### 6.46 The chart in the game's own art, notes on it, more settings (2027-01-02)
+- The user saw a first version and wanted: no coordinates, no compass, no faction logos on the map itself, no
+  snapping, nothing smooth or bright; it should look like the game. Don't bring those back.
+- **The cursor is always the middle of the map** and a key moves it one league at every zoom (it used to move two
+  or four, so many harbors couldn't be pointed at). HJKL jump. A drag moves the chart, the wheel zooms.
+- **Ground** (`draw_chart_ground`, navdraw.cpp; the minimap uses it too): `tile_art(id)` reads a 24x24 tile's pixels
+  (hand-drawn ones included), laid at the game's pixel size and cut to a rounded coast with hard edges.
+  `LAND_LOOKS`: world terrain -> ground, tint, what grows on it. Only charted tiles are ever read. It's laid out in world
+  pixels, so it keeps still under a moving view.
+- **Marks** (`draw_chart_icon`): one set of pixel pictures for the chart, the minimap and the legend; change them there
+  only. All are sprites from tools/add_sprites.py (`sk_map_*`; only your boat's arrow is drawn in code). Settlements:
+  `sk_map_camp|hamlet|village|town|ruins`, under 70, 200, 600 people or more, flying a flag in their owner's colour, half size at 3-4 px a tile, double at 24. The marked harbor has a pin.
+- **Whose waters**: pointing at a people's harbor or waters shows their emblem, name and standing in the panel and a dashed
+  line round their waters (`chart_waters`, filled in while the chart is open). Only peoples you've met.
+- **Notes on the chart**: `m` puts one on the league under the cursor or renames it, `e` writes more, `d` throws it away.
+  They're `NOTE_OWN` notes with `mark` = 1, so they're in `N` too, where `m` takes one off or on the chart.
+- **Settings**: `SETTINGS.load()` ran before `SAVE_DIR` was set and read `/settings.cfg`, so nothing survived a restart.
+  Scripted runs hid it (their own folder); with `--save-dir` they now keep settings there like a real game.
+  `SETTINGS.opt[OPT_*]`, table `OPTIONS` in settings.cpp: a new one needs a row there and an enum entry. Time lapse, shots,
+  asking before going ashore, autosave (`Game::autosave`: at each harbor or every day; off), view size (also
+  remembers `[` `]`), 24 h clock, Fahrenheit (`temperature_text`), rain and snow, lightning flash, the chart's zoom, names, waters.
+- `putstr_raw` prints its text as it is: it used to take a "%" in a note's title for a format.
+- Test commands: `{click:x,y}` then `{drag:x,y}`, `{wheel:up|down}`.
 
 ## 7. Keybindings (data/keybindings.txt)
 

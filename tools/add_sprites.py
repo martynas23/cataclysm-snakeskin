@@ -1173,6 +1173,162 @@ def flag_cloth():                               # pale: her owners' colour goes 
     return rim(im)
 
 
+# ---- Settlements on the sea chart, by size: seen small and from the front, built of the
+# tileset's own canvas, logs and planks.  Each stands in the middle of its square.
+
+def cloth_of(name, c, mix=0.6, light=1.0):
+    return dye(t(name), c, mix, light)
+
+
+def cut_to(tex, w, h, inside, shade):
+    """w x h of a texture where inside(x, y), each pixel's light by shade(x, y)."""
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for x in range(w):
+        for y in range(h):
+            if inside(x, y):
+                q, k = tex.getpixel(((x * 2 + 3) % T, (y * 2 + 3) % T)), shade(x, y)
+                out.putpixel((x, y), tuple(int(max(0, min(255, v * k))) for v in q[:3]) + (255,))
+    return out
+
+
+def tent(w, h, c=0x8E8A6C):
+    m = (w - 1) / 2.0
+    im = cut_to(cloth_of("f_canvas_wall", c), w, h, lambda x, y: abs(x - m) <= (y + 1) * (m + 0.6) / h,
+                lambda x, y: 1.22 if x < m else 0.72)
+    for y in range(h - max(2, h // 2), h):                      # the way in
+        im.putpixel((int(m), y), (22, 18, 14, 255))
+    return im
+
+
+def house(w, wall_h, roof_h, roof=0x6B4A30, wall=0x8A6A44, door=None, light=None):
+    """A gable end: planked roof over a log wall."""
+    h = wall_h + roof_h
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    wl = cut_to(cloth_of("t_wall_log", wall, 0.7), w - 2, wall_h, lambda x, y: True,
+                lambda x, y: (1.15 if x < (w - 2) / 2 else 0.85) * (0.7 if y == 0 else 1))
+    im.paste(wl, (1, roof_h), wl)
+    rf = cut_to(cloth_of("vp_roof_wood", roof, 0.8), w, roof_h, lambda x, y: min(x, w - 1 - x) >= (roof_h - 1 - y) * 0.8,
+                lambda x, y: (1.5 if y == 0 else 1.2 if y % 2 else 0.95) * (1.1 if x < w / 2 else 0.8))
+    im.alpha_composite(rf, (0, 0))
+    if door is not None:
+        for y in range(h - min(3, wall_h), h):
+            im.putpixel((door, y), (26, 19, 13, 255))
+            im.putpixel((door + 1, y), (26, 19, 13, 255))
+    if light is not None:
+        im.putpixel((light, h - wall_h + 1), (226, 182, 92, 255))
+    return im
+
+
+def dark_rim(im, light=1.42):
+    """One dark pixel round it, as the tileset rims its things; lightened, to stand out on an island."""
+    im = each(im, lambda x, y, q: tuple(v * light + 6 for v in q[:3]) + (q[3],) if lum(q) > 34 else q)
+    a, out = im.getchannel("A").load(), im.copy()
+    for x in range(T):
+        for y in range(T):
+            if a[x, y] < 128 and any(0 <= u < T and 0 <= v < T and a[u, v] >= 128
+                                     for u, v in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))):
+                out.putpixel((x, y), (18, 17, 12, 255))
+    return out
+
+
+def map_camp():
+    return dark_rim(put((tent(7, 6, 0x7C7A62), 11, 7), (tent(9, 7), 5, 9)))
+
+
+def map_hamlet():
+    return dark_rim(put((house(6, 3, 4, 0x5E4630), 12, 7), (house(9, 4, 5, 0x7A5234, door=5, light=2), 5, 8)))
+
+
+def map_village():
+    return dark_rim(put((house(7, 3, 4, 0x5E4630), 3, 6), (house(7, 3, 4, 0x6A3E30, light=4), 14, 6),
+                        (house(9, 4, 5, 0x7A5234, door=5, light=2), 7, 9)))
+
+
+def map_town():
+    tower = house(6, 8, 5, 0x66382E, 0x86847A, light=2)
+    stakes = dye(t("t_wall_log"), 0x7A5C3C, 0.7)
+    wall = Image.new("RGBA", (22, 4), (0, 0, 0, 0))
+    for x in range(22):
+        for y in range(x % 2, 4):
+            if 9 < x < 13 and y > 0:
+                wall.putpixel((x, y), (26, 19, 13, 255))
+                continue
+            q, k = stakes.getpixel((x * 2 % T, y * 3 + 4)), 1.2 if x % 2 == 0 else 0.8
+            wall.putpixel((x, y), tuple(int(min(255, v * k)) for v in q[:3]) + (255,))
+    return dark_rim(put((tower, 9, 4), (house(7, 3, 4, 0x5E4630), 2, 7), (house(7, 3, 4, 0x6A3E30, light=4), 15, 7),
+                        (house(8, 3, 4, 0x7A5234, light=2), 3, 10), (house(8, 3, 4, 0x664A32, light=5), 13, 10),
+                        (wall, 1, 15)))
+
+
+# The chart's other marks: a pin, a crate, a cross and so on, small and out of the same art
+def hard(im):
+    return each(im, lambda x, y, q: q[:3] + (255 if q[3] > 110 else 0,))
+
+
+def map_pin():
+    """The marked harbor; its point is the lowest pixel."""
+    steel = cut_to(cloth_of("t_wall_log", 0xA0A09A, 1), 1, 6, lambda x, y: True, lambda x, y: 1.3 - y * 0.08)
+    ball = cut_to(cloth_of("f_canvas_wall", 0xA83428, 1), 7, 7, lambda x, y: (x - 3) ** 2 + (y - 3) ** 2 < 11.5,
+                  lambda x, y: 1.5 if (x, y) in ((1, 2), (2, 1), (2, 2)) else 1.12 - (x + y - 5) * 0.08)
+    return dark_rim(put((steel, 12, 12), (ball, 9, 5)), 1.1)
+
+
+def map_crate():
+    """Planks in a lighter frame."""
+    def light(x, y):
+        return 1.3 if x in (0, 9) or y in (0, 8) else 0.5 if y in (3, 6) else 0.85
+    return dark_rim(put((cut_to(cloth_of("t_wall_wood", 0xA07C50, 0.8), 10, 9, lambda x, y: True, light), 7, 7)), 1.1)
+
+
+def map_cross():
+    """People who attack on sight."""
+    return dark_rim(put((hard(size(tight(dye(mark_cross(), 0xC23A2E)), 8, 8)), 8, 8)), 1.15)
+
+
+def map_place():
+    """A deserted place; the game tints it by danger."""
+    return dark_rim(put((cut_to(cloth_of("t_rock_floor", 0xC8C8C8, 1), 9, 9, lambda x, y: abs(x - 4) + abs(y - 4) <= 4,
+                                lambda x, y: 1.15 if y < 4 and x < 4 else 0.7 if y > 5 else 0.95), 7, 7)), 1.0)
+
+
+def map_boat():
+    """A boat of yours from the side, her sail up."""
+    hull = cut_to(cloth_of("t_wall_log", 0x94693F, 0.8), 13, 4, lambda x, y: y <= x <= 12 - y,
+                  lambda x, y: 1.3 if y == 0 else 0.85)
+    mast = cut_to(cloth_of("t_wall_log", 0x6A4A2C, 0.8), 1, 9, lambda x, y: True, lambda x, y: 0.9)
+    sail = cut_to(cloth_of("f_canvas_wall", 0xC8BC98, 0.9), 5, 7, lambda x, y: x <= y * 0.75, lambda x, y: 1.12 - x * 0.07)
+    return dark_rim(put((mast, 10, 4), (sail, 11, 5), (hull, 5, 13)), 1.1)
+
+
+def map_note():
+    page = cut_to(cloth_of("f_canvas_wall", 0xD8C694, 1), 9, 11, lambda x, y: x - y < 7,
+                  lambda x, y: 0.72 if x - y >= 5 and y < 3 else 0.45 if y in (4, 6, 8) and 1 < x < (7 if y != 6 else 6) else 1.05)
+    return dark_rim(put((page, 7, 6)), 1.05)
+
+
+def map_told():
+    """An island you were only told of: a shore round the dark."""
+    rows = ("...ttttt.....", "..ttdddttt...", ".ttddddddttt.", "ttdddddddddtt", "tdddddddddddt",
+            "ttdddddddddtt", ".tttddddddtt.", "...ttdddtt...", "....ttttt....")
+    return put((cut_to(cloth_of("t_sand", 0x94805A, 0.6), 13, 9, lambda x, y: rows[y][x] != ".",
+                       lambda x, y: 0.16 if rows[y][x] == "d" else 1), 5, 7))
+
+
+def map_you():
+    """You, ashore."""
+    return dark_rim(put((cut_to(cloth_of("f_canvas_wall", 0xE0E0D8, 1), 5, 5, lambda x, y: abs(x - 2) + abs(y - 2) < 4,
+                                lambda x, y: 1.1 if x + y < 5 else 0.8), 9, 9)), 1.05)
+
+
+def map_ruins():
+    grey = house(9, 4, 5, 0x55504A, 0x6E6A62, door=5)
+    gone = each(grey, lambda x, y, q: q[:3] + (0 if y < 5 and (x > 3 or y < 2) or y < 7 and x > 6 or (x, y) == (2, 2) else 255,))
+    stub = house(6, 4, 3, 0x55504A, 0x625E58)
+    stub = each(stub, lambda x, y, q: q[:3] + (0 if y < 4 + x % 3 else 255,))
+    rubble = size(tight(t("f_rubble_rock")), 7, 4)
+    return dark_rim(put((stub, 13, 8), (gone, 5, 8), (rubble, 12, 13)))
+
+
 SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly_pear, whetstone,
            iron_ore, fire_drill, poultice, souwester, foot_wraps, rag_hood, soup, drawings,
            machinery, deck_cannon, fruit_pie, straw_hat, castaway,
@@ -1188,7 +1344,8 @@ SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly
            rack, smoke_rack, strip_raw, strip_done, strip_rotten, trap_snapped, trap_deadfall, trap_fallen, trap_net,
            trap_netheap, trap_brush, trap_log, trap_swung, trap_iron, mark_struck, mark_cross, mark_rag,
            boat_deck, boat_plate, boat_rail, raft_bow, raft_mid, raft_stern, deck_helm, deck_mg, deck_lamp, deck_still,
-           deck_plate, deck_canopy, deck_locker, deck_net, flag_staff, flag_cloth, field_h, field_v] + halves()
+           deck_plate, deck_canopy, deck_locker, deck_net, flag_staff, flag_cloth, field_h, field_v, map_camp, map_hamlet, map_village, map_town, map_ruins,
+           map_pin, map_crate, map_cross, map_place, map_boat, map_note, map_told, map_you] + halves()
 JOINED = [wall_stone, wall_brick, wall_mudbrick, wall_concrete, wall_plaster, wall_sheet, wall_canvas, wall_low, floor_rug,
           ore_iron, ore_coal, ore_gem, buried, pool, water_shallow, water_deep]
 # The tileset's own pictures with the floor or earth painted into them taken out, so

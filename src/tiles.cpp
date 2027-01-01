@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "game.h"
 #include "monster.h"
 #include "files.h"
@@ -1726,6 +1727,38 @@ int tile_cell(const std::string &key)
   return behind || it->second.fg < 0 ? it->second.bg : it->second.fg;
 }
 
+// Drawn in the corner of the screen, read off, and the corner put back
+bool tile_art(const std::string &id, std::vector<unsigned int> &out)
+{
+  int w = 0, h = 0;
+  tiles_sync();
+  unsigned int* buf = TS.loaded ? tiles_buffer(w, h) : NULL;
+  if (!buf || w < TILE_ART || h < TILE_ART) return false;
+  std::vector<unsigned int> was(TILE_ART * TILE_ART);
+  out.assign(TILE_ART * TILE_ART, 0);
+  for (int y = 0; y < TILE_ART; y++) {
+    for (int x = 0; x < TILE_ART; x++) {
+      was[y * TILE_ART + x] = buf[y * w + x];
+      buf[y * w + x] = 0;
+    }
+  }
+  int tw = TW_DRAW, th = TH_DRAW;
+  TW_DRAW = TH_DRAW = TILE_ART;
+  draw_id(id, 0, 0, 15);
+  TW_DRAW = tw;
+  TH_DRAW = th;
+  tiles_sync();
+  bool any = false;
+  for (int y = 0; y < TILE_ART; y++) {
+    for (int x = 0; x < TILE_ART; x++) {
+      out[y * TILE_ART + x] = buf[y * w + x] & 0xFFFFFF;
+      any = any || out[y * TILE_ART + x];
+      buf[y * w + x] = was[y * TILE_ART + x];
+    }
+  }
+  return any;
+}
+
 void Game::record_overlay(Tripoint local, glyph g)
 {
   tile_overlays[local.x * 100000 + local.y] = g;
@@ -1751,8 +1784,8 @@ Tripoint SCRIPT_VIEW(-1, -1, -1);    // absolute view centre, or x < 0
 
 void Game::change_zoom(int dir)
 {
-  const int levels[] = { 12, 16, 24, 32, 48 };
-  const int n = 5;
+  const int* levels = VIEW_SIZES;
+  const int n = VIEW_SIZE_N;
   if (!TILES_MODE || !TS.loaded) {
     return;                             // tiles only; no message (UI, not game)
   }
@@ -1768,6 +1801,8 @@ void Game::change_zoom(int dir)
     if (cur >= n) cur = n - 1;
   }
   TILE_ZOOM = levels[cur];
+  SETTINGS.opt[OPT_VIEW] = cur;         // the same next time
+  SETTINGS.save();
 }
 
 
@@ -2784,7 +2819,7 @@ void Game::draw_tiles_view()
       case WEATHER_SNOW:     dim = 232; break;
       case WEATHER_BLIZZARD: dim = 220; break;
     }
-    bool flash = (wn == WEATHER_THUNDER && hash3(turn, 3, 11) % 37 == 0);
+    bool flash = (wn == WEATHER_THUNDER && SETTINGS.opt[OPT_FLASH] && hash3(turn, 3, 11) % 37 == 0);
     std::vector<char> dry(cols * rows, 0);         // squares the weather can't reach
     for (int cx = 0; cx < cols; cx++) {
       for (int cy = 0; cy < rows; cy++) {
@@ -2835,6 +2870,7 @@ void Game::draw_tiles_view()
     if (wn == WEATHER_THUNDER) drops = pw * ph / 260;
     if (wn == WEATHER_SNOW)    drops = pw * ph / 700;
     if (wn == WEATHER_BLIZZARD) drops = pw * ph / 200;
+    if (SETTINGS.opt[OPT_FALL] != FALL_FULL) drops = SETTINGS.opt[OPT_FALL] == FALL_LIGHT ? drops / 4 : 0;
     for (int i = 0; i < drops; i++) {
       unsigned int h = hash3(i, turn, 7);
       int x = h % pw, y = (h >> 11) % ph;

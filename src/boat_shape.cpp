@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "game.h"
 #include "rng.h"
 #include <algorithm>
@@ -318,7 +319,7 @@ bool Game::sail_step(int dx, int dy)
     if (boat_occupies(p)) continue;
     if (!map->has_flag(TF_WATER, p) && player->can_move_to(map, p.x, p.y) &&
         !entities.entity_at(p)) {
-      if (msg_query_yn("Go ashore?")) {
+      if (!SETTINGS.opt[OPT_ASHORE] || msg_query_yn("Go ashore?")) {
         aboard = false;
         player->pos = p;
         player->use_ap(100);

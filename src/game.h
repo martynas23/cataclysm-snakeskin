@@ -127,7 +127,7 @@ struct Sea_note                  // a message out of a bottle (notes.cpp); saved
 {
   int turn, kind, island;        // when; 0 words, 1 a buried chest, 2 at a ruin; history island
   Point tile, chart;             // world tile it's buried in; where the chart opens
-  int dx, dy, mark;              // the chest from the tree; which marked tree
+  int dx, dy, mark;              // the chest from the tree; which marked tree (your own: 1 if it's on the chart)
   bool placed, spotted, found;
   Tripoint tree, cache;          // absolute, once placed
   Point tried;                   // where you were when it last failed to place (not saved)
@@ -135,6 +135,7 @@ struct Sea_note                  // a message out of a bottle (notes.cpp); saved
   Sea_note() : turn(0), kind(0), island(-1), dx(0), dy(0), mark(0), placed(false), spotted(false),
                found(false), tried(-1, -1) { }
 };
+void write_note(Sea_note &n);      // a page to write on (notes.cpp)
 struct Shop_state
 {
   int period;
@@ -1033,6 +1034,8 @@ public:
   Point last_goal_tile;
   void track_goals();
   int last_port;                     // for "you come alongside" messages
+  void autosave();
+  int autosave_day, autosave_port;   // when and where it last was (-1: just begun)
   int nav_target;                    // settlement marked on the chart, or -1
   struct Drifter { Tripoint pos; int kind, ship; };   // abs tile, Drift_kind, ship id
   std::vector<Drifter> drifters;     // floating things you haven't seen yet (not saved)

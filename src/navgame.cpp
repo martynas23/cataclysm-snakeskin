@@ -11,7 +11,7 @@
  * The HUD minimap: about 40 x 36 world tiles round you at 4 pixels a tile,
  * drawn from your chart (uncharted water black), scrolling smoothly as you
  * sail rather than jumping a league at a time.  Your boat is an arrow the way
- * she's heading, the marked harbor a magenta ring.  No routes and no arrows
+ * she's heading, the marked harbor has a pin in it.  No routes and no arrows
  * pointing the way (the user's call): the chart shows where, you find how.
  */
 
@@ -64,34 +64,14 @@ void Game::draw_pixel_minimap()
   float mx = X0 + W / 2.0f, my = Y0 + H / 2.0f;
 #define MX(t) (mx + ((t) - wx) * ppt)
 #define MY(t) (my + ((t) - wy) * ppt)
-  int hx = W / (2 * ppt) + 2, hy = H / (2 * ppt) + 2;
-  int cx = (int)floor(wx), cy = (int)floor(wy);
-  for (int tx = cx - hx; tx <= cx + hx; tx++) {
-    for (int ty = cy - hy; ty <= cy + hy; ty++) {
-      int sx = (int)floor(MX(tx)), sy = (int)floor(MY(ty));
-      bool inb = tx >= 0 && ty >= 0 && tx < WORLDMAP_SIZE && ty < WORLDMAP_SIZE;
-      if (inb && worldmap->charted(tx, ty)) {
-        P.rect(sx, sy, ppt, ppt, chart_pixel(worldmap, tx, ty));
-      } else {
-        for (int yy = sy; yy < sy + ppt; yy++) {
-          for (int xx = sx; xx < sx + ppt; xx++) {
-            P.put(xx, yy, 0x000000);
-          }
-        }
-      }
-    }
-  }
+  draw_chart_ground(P, worldmap, X0, Y0, W, H, wx - 0.5f, wy - 0.5f, ppt);
 // Harbors you know
   for (int s = 0; s < h.settlements.size(); s++) {
     Hist_settlement &st = h.settlements[s];
     if (st.state != SETTLEMENT_ALIVE || !known_harbors.count(s)) continue;
-    P.square(MX(st.pos.x + 0.5f), MY(st.pos.y + 0.5f), 4,
-             h.factions[st.faction].rgb, false);
-    if (attacks_on_sight(st.faction)) {             // they'll attack you on sight
-      float x = MX(st.pos.x + 0.5f), y = MY(st.pos.y + 0.5f);
-      P.line(x - 4, y - 4, x + 4, y + 4, 1.6f, 0xFF3030);
-      P.line(x - 4, y + 4, x + 4, y - 4, 1.6f, 0xFF3030);
-    }
+    float x = MX(st.pos.x + 0.5f), y = MY(st.pos.y + 0.5f);
+    draw_settlement(P, settlement_icon(st), x, y, h.factions[st.faction].rgb, true);
+    if (attacks_on_sight(st.faction)) draw_chart_icon(P, ICON_HOSTILE, x - 4, y + 3);
   }
   Point target(-9, -9);
   if (nav_target >= 0 && nav_target < h.settlements.size()) {
@@ -101,28 +81,30 @@ void Game::draw_pixel_minimap()
   for (int i = 0; i < worldmap->landmarks.size(); i++) {
     Worldmap::Landmark &L = worldmap->landmarks[i];
     if (!worldmap->seen(L.pos.x, L.pos.y)) continue;
-    P.diamond(MX(L.pos.x + 0.5f), MY(L.pos.y + 0.5f), 3.0f,
-              L.difficulty == 1 ? 0x9BE07A : L.difficulty == 2 ? 0xF0C040 : 0xFF5A4A);
+    draw_chart_icon(P, ICON_PLACE, MX(L.pos.x + 0.5f), MY(L.pos.y + 0.5f), landmark_colour(L.difficulty));
+  }
+// Notes you put on the chart
+  for (int i = 0; i < sea_notes.size(); i++) {
+    if (sea_notes[i].kind != 3 || sea_notes[i].mark != 1) continue;
+    float x = MX(sea_notes[i].chart.x + 0.5f), y = MY(sea_notes[i].chart.y + 0.5f);
+    draw_chart_icon(P, ICON_NOTE, x, y);
   }
 // Cargo destinations
   for (int i = 0; i < contracts.size(); i++) {
     int s = contracts[i].to;
     if (s < 0 || contracts[i].crates <= 0 || s >= h.settlements.size()) continue;
     Point p = h.settlements[s].pos;
-    P.diamond(MX(p.x + 0.5f), MY(p.y + 0.5f) - 5, 3.5f, 0xFFE040);
+    draw_chart_icon(P, ICON_CARGO, MX(p.x + 0.5f) + 5, MY(p.y + 0.5f) + 4);
   }
-// The marked harbor: a ring, when it's in view
+// The marked harbor: a pin, when it's in view
   if (target.x != -9) {
-    float tx = MX(target.x + 0.5f), ty = MY(target.y + 0.5f);
-    P.ring(tx, ty, 6.0f, 4.0f, 0x000000);     // clipped away when off the edge
-    P.ring(tx, ty, 6.0f, 2.0f, 0xFF4FD8);
+    draw_chart_icon(P, ICON_TARGET, MX(target.x + 0.5f) - 2, MY(target.y + 0.5f) - 2);
   }
 // You
   if (aboard && boat.exists) {
-    P.arrow(mx, my, boat.headx, boat.heady, 6.5f, 0xFFFFFF);
+    P.arrow(mx, my, boat.headx, boat.heady, 6.5f, 0xE8E8E0);
   } else {
-    P.disc(mx, my, 4.5f, 0x000000);
-    P.disc(mx, my, 3.0f, 0xFFFFFF);
+    draw_chart_icon(P, ICON_YOU, mx, my);
   }
 // North, top left, so the minimap is never read upside down
   P.text(X0 + 3, Y0 + 2, "N", 0xC8D2E0);

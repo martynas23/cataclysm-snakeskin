@@ -490,6 +490,11 @@ static void write_page(const std::string &title, std::string &text)
   }
 }
 
+void write_note(Sea_note &n)
+{
+  write_page(plain(n.title), n.text);
+}
+
 // N: the notes you've kept
 void Game::notes_screen()
 {
@@ -561,19 +566,20 @@ void Game::notes_screen()
         Hist_island* hi = h.get_island(worldmap->get_island_id(n.chart.x, n.chart.y));
         goto_row = y;
         int away = rl_dist(player_world_tile(), n.chart);
-        if (away == 0) {
-          w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, where you are", hi ? hi->name.c_str() : "Open sea");
-        } else {
-          w.putstr_n(TX, y, c_yellow, c_black, TW, "%s, %d leagues %s", hi ? hi->name.c_str() : "Open sea",
-                     away, direction_to(player_world_tile(), n.chart).c_str());
-        }
+        std::string where = !worldmap->charted(n.chart.x, n.chart.y) ? "Uncharted" :
+                            hi ? hi->name : "Open sea";
+        where += ", ";
+        where += away == 0 ? "where you are" : num(away) + " leagues " +
+                 direction_to(player_world_tile(), n.chart);
+        w.putstr_n(TX, y, c_yellow, c_black, TW, "%s", where.c_str());
+        w.putstr_n(TX, y + 1, c_dkgray, c_black, TW, "%s", n.mark == 1 ? "On the chart" : "Not on the chart");
       }
       pick.draw(w);
     }
     bool own = count > 0 && sea_notes[count - 1 - pick.sel].kind == NOTE_OWN;
     w.putstr_raw(1, TERM_ROWS - 1, c_dkgray, c_black, count == 0 ? "w: write a note   Esc: done" :
-                 own ? "w: write a note   e: change it   t: retitle   d: throw away   "
-                       "Enter or click: show on the chart   Esc: done" :
+                 own ? "w: write a note   e: change it   t: retitle   m: on or off the chart   "
+                       "d: throw away   Enter: show there   Esc: done" :
                        "w: write a note   d: throw away   Esc: done");
     w.refresh();
     long ch = input();
@@ -598,6 +604,11 @@ void Game::notes_screen()
         pick.sel = 0;
       }
       mouse_events(true);
+      continue;
+    }
+    if (own && ch == 'm') {
+      Sea_note &n = sea_notes[count - 1 - pick.sel];
+      n.mark = n.mark == 1 ? 0 : 1;
       continue;
     }
     if (own && (ch == 'e' || ch == 't')) {

@@ -42,7 +42,6 @@ int main(int argc, char* argv[])
   }
 
   crashlog_start(VERSION, SCRIPT_MODE ? SCRIPT_OUT : "crashlogs");
-  SETTINGS.load();
   srand(FIXED_SEED >= 0 ? FIXED_SEED : time(NULL));
   if (SCRIPT_MODE) {
     SCRIPT_END_HOOK = game_script_report;
@@ -54,6 +53,7 @@ int main(int argc, char* argv[])
                //" \n", true);
 
   set_default_dirs(); // See files.cpp
+  SETTINGS.load();    // after the line above: they're in SAVE_DIR
 
   if (!prep_directories()) { // See globals.cpp - creates save dir & subdirs
     printf("Errors creating save directory structure.");

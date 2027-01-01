@@ -1109,8 +1109,7 @@ void Game::track_goals()
   else if (sight < 20) see--;
   reveal_chart(wt, see);
   if (p != -1 && !known_harbors.count(p)) {
-    know_harbor(p);
-    reveal_chart(wt, 4, true);          // the harbor folk tell you the area
+    know_harbor(p);                     // only the harbor: no islands drawn for you
   }
   if (p != -1) {
     quest_event(QUEST_COURIER, "", p);    // a letter for this harbor?

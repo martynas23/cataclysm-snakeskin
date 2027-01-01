@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "world_params.h"
 #include "rng.h"
 #include "history.h"
@@ -270,7 +271,7 @@ std::string World_params::text(int which) const
   int lo, hi;
   switch (which) {
     case WP_SIZE:     ss << v[which] << " x " << v[which]; break;
-    case WP_HEAT:     ss << "about " << mean_temperature() << " C"; break;
+    case WP_HEAT:     ss << "about " << temperature_text(mean_temperature()); break;
     case WP_RAIN:     ss << RAIN_WORDS[(v[which] + 30) / 10]; break;
     case WP_YEARS:    years(lo, hi); ss << range(lo, hi); break;
     case WP_FACTIONS: flotillas(lo, hi); ss << range(lo, hi); break;

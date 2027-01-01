@@ -94,7 +94,7 @@ class Window
 // Putstr places a string (unless we're designated as tiles-only)
   void putstr(int x, int y, nc_color fg, nc_color bg, std::string str, ...);
 // Putstr_raw ignores color tags
-  void putstr_raw(int x, int y, nc_color fg, nc_color bg, std::string str, ...);
+  void putstr_raw(int x, int y, nc_color fg, nc_color bg, std::string str);
 // Putstr_n limits the length to maxlength
   void putstr_n(int x, int y, nc_color fg, nc_color bg, int maxlength,
                 std::string str, ...);

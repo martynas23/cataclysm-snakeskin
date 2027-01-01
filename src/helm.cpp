@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "game.h"
 #include "rng.h"
 #include "monster.h"
@@ -218,7 +219,7 @@ void Game::walk_deck(int dx, int dy)
       add_msg("She's still under way - stop her first.");
       return;
     }
-    if (msg_query_yn("Go ashore?")) {
+    if (!SETTINGS.opt[OPT_ASHORE] || msg_query_yn("Go ashore?")) {
       aboard = false;
       at_helm = false;
       player->pos = target;

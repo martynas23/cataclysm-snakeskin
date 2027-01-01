@@ -1187,6 +1187,16 @@ static int script_getch()
             mouse_y = comma == std::string::npos ? 0 : atoi(arg.c_str() + comma + 1);
             return KEY_MOUSE_CLICK;
         }
+        if (cmd == "drag") {                 // {drag:x,y}: on to there, the button held since {click}
+            size_t comma = arg.find(',');
+            mouse_x = atoi(arg.c_str());
+            mouse_y = comma == std::string::npos ? 0 : atoi(arg.c_str() + comma + 1);
+            mouse_held = true;
+            return KEY_MOUSE_MOVE;
+        }
+        if (cmd == "wheel") {                // {wheel:up} {wheel:down}
+            return arg == "up" ? KEY_MOUSE_WHEEL_UP : KEY_MOUSE_WHEEL_DOWN;
+        }
         if (cmd == "shot") script_shot(arg);
         else if (cmd == "text") script_text(arg);
         else if (cmd == "note") script_note(arg);

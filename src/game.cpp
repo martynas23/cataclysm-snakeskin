@@ -91,6 +91,7 @@ Game::Game()
   tile_cursor_on = false;
   cash      = 0;
   last_port = -1;
+  autosave_day = autosave_port = -1;
   nav_target = -1;
   mm_on = false;
   mm_x = mm_y = mm_w = mm_h = 0;
@@ -616,6 +617,36 @@ bool Game::starting_menu()
 // shots holds the game up no longer than this (milliseconds)
 const double SHOT_MS_A_TURN = 450;
 
+// Snakeskin: the game saves itself when the player asked it to (settings): on
+// putting in at another harbor, or once a day.  Not in the middle of a funeral:
+// a save sets the body down.
+void Game::autosave()
+{
+  int mode = SETTINGS.opt[OPT_AUTOSAVE];
+  int day = time.get_turn() / DAYS(1), port = port_here();
+  if (autosave_day < 0) {                // just begun or loaded
+    autosave_day = day;
+    autosave_port = port;
+  }
+  bool due = mode == AUTOSAVE_HARBOR ? port != -1 && port != autosave_port :
+             mode == AUTOSAVE_DAY && day != autosave_day;
+  if (!due) {
+    if (mode != AUTOSAVE_DAY) autosave_day = day;
+    if (mode != AUTOSAVE_HARBOR && port != -1) autosave_port = port;
+    return;
+  }
+  if (!burials.empty()) return;
+  autosave_day = day;
+  if (port != -1) autosave_port = port;
+  Window bar(std::max(0, (w_map->sizex() - 11) / 2), w_map->sizey() - 1, 11, 1);
+  bar.putstr_n(0, 0, c_yellow, c_black, 11, " Saving... ");
+  bar.refresh();
+  present_screen();
+  bool ok = save_game();
+  script_note(std::string("autosave ") + (ok ? "done" : "failed"));
+  draw_all();
+}
+
 bool Game::main_loop()
 {
 // Sanity check
@@ -667,6 +698,7 @@ bool Game::main_loop()
 
 // The player doesn't get to give input if they have an active activity.
     if (!player->activity.is_active()) {
+      autosave();
       long ch = input();
       shot_ms = SHOT_MS_A_TURN;
 // Fetch the action bound to whatever key we pressed...
@@ -812,10 +844,12 @@ void Game::time_lapse()
   if (!lapse.on) {
     if (left < MINUTES(1)) return;
     lapse.on = true;
-    lapse.skip = false;
+    lapse.skip = SETTINGS.opt[OPT_LAPSE] == LAPSE_OFF;
     lapse.done = 0;
     lapse.total = left;
     lapse.show_ms = std::min(6000.0, 500 + 1500 * std::log10(left / 10.0));
+    if (SETTINGS.opt[OPT_LAPSE] == LAPSE_SLOW) lapse.show_ms *= 2;
+    if (SETTINGS.opt[OPT_LAPSE] == LAPSE_QUICK) lapse.show_ms *= 0.35;
     lapse.start = now;
     lapse.drawn = now - std::chrono::seconds(1);
     if (!SCRIPT_MODE) unhold_keys("");     // the key that began it isn't a skip
@@ -2445,7 +2479,7 @@ void Game::player_move(int xdif, int ydif)
       check_flotsam(target);
       sea_tick();   // Snakeskin: storms, the drowned, raiders...
     } else if (player->can_move_to(map, newx, newy)) {
-      if (msg_query_yn("Go ashore?")) {
+      if (!SETTINGS.opt[OPT_ASHORE] || msg_query_yn("Go ashore?")) {
         aboard = false;
         player->move_to(map, newx, newy);
         add_msg("You step ashore.  The %s bobs at anchor behind you.",
@@ -4365,10 +4399,12 @@ void Game::put_map_glyph(Tripoint local, glyph g)
 void Game::animate_projectile(const std::vector<Tripoint> &path, int end,
                               Tripoint origin, bool big)
 {
-  if (path.empty() || end < 0 || !player || !map || !w_map) {
+  if (path.empty() || end < 0 || !player || !map || !w_map ||
+      SETTINGS.opt[OPT_SHOTS] == SHOTS_OFF) {
     return;
   }
   double show = std::min(big ? 260.0 : 60.0 + 4.0 * end, shot_ms / (big ? 1 : 2));
+  if (SETTINGS.opt[OPT_SHOTS] == SHOTS_QUICK) show /= 2;
   if (show < 25 && !SCRIPT_MODE) {
     return;
   }

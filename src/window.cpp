@@ -151,22 +151,13 @@ void Window::putstr(int x, int y, nc_color fg, nc_color bg, std::string str,
 
 }
 
-void Window::putstr_raw(int x, int y, nc_color fg, nc_color bg, std::string str,
-                        ...)
+void Window::putstr_raw(int x, int y, nc_color fg, nc_color bg, std::string str)
 {
  if (type == WINDOW_TYPE_GLYPHS)
   return;
- va_list ap;
- va_start(ap, str);
- char buff[8192];
- vsprintf(buff, str.c_str(), ap);
- va_end(ap);
-
- std::string prepped = buff;
  long col = get_color_pair(fg, bg);
-
  wattron(w, col);
- mvwprintw(w, y, x, "%s", buff);
+ mvwprintw(w, y, x, "%s", str.c_str());       // as it is, a "%" and all
  wattroff(w, col);
 }
  
@@ -498,7 +489,7 @@ std::string string_edit_popup(std::string orig, const char *mes, ...)
  Window w(0, 11, 80, 3);
  w.outline();
  w.putstr(1, 1, c_ltred, c_black, buff);
- w.putstr(startx, 1, c_magenta, c_black, ret);
+ w.putstr_raw(startx, 1, c_magenta, c_black, ret);
  for (int i = startx + ret.length() + 1; i < 79; i++)
   w.putch(i, 1, c_ltgray, c_black, '_');
  int posx = startx + ret.length();
@@ -599,7 +590,7 @@ int int_input_popup(const char *mes, ...)
  Window w(0, 11, 80, 3);
  w.outline();
  w.putstr(1, 1, c_ltred, c_black, buff);
- w.putstr(startx, 1, c_magenta, c_black, ret);
+ w.putstr_raw(startx, 1, c_magenta, c_black, ret);
  for (int i = startx + ret.length() + 1; i < 79; i++)
   w.putch(i, 1, c_ltgray, c_black, '_');
  int posx = startx + ret.length();

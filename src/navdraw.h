@@ -2,6 +2,7 @@
 #define _NAVDRAW_H_
 
 #include <string>
+#include "geometry.h"
 
 /* Snakeskin: navigation drawn in pixels - the sea chart (M) and the HUD
  * minimap use these.  See navdraw.cpp.
@@ -48,10 +49,31 @@ struct Pix
 unsigned int chart_pixel(Worldmap* world, int x, int y);
 
 // The sea chart's map area, drawn from the chart_* overlays on `wm`.
-// (cx, cy): the world tile under the cursor, drawn at the area's centre.
-// ppt: pixels per world tile.
+// (cx, cy): the world tile at the area's centre.  ppt: pixels per world tile.
+struct Chart_look
+{
+  bool labels;
+  Point cursor;                 // the tile the brackets go round (x < 0: none)
+  int people;                   // whose waters are marked out (-1: nobody's)
+  Chart_look(bool names = true) : labels(names), cursor(-1, -1), people(-1) { }
+};
 void draw_chart_pixels(Worldmap* wm, int px, int py, int pw, int ph,
-                       int cx, int cy, int ppt, bool labels,
-                       bool cursor = true);
+                       int cx, int cy, int ppt, const Chart_look &look);
+
+// Its ground alone.  (cx, cy) to a fraction of a tile, whole numbers being tile centres; people:
+// whose waters to mark out (chart_waters filled in), or -1
+void draw_chart_ground(const Pix &P, Worldmap* wm, int px, int py, int pw, int ph,
+                       float cx, float cy, int ppt, int people = -1);
+
+// The marks on the chart, the minimap and in the legend: the same pictures everywhere.
+// rgb: a settlement's flag, a place's danger (landmark_colour), you aboard (not 0) or ashore
+enum Chart_icon { ICON_YOU, ICON_TARGET, ICON_CAMP, ICON_HAMLET, ICON_VILLAGE, ICON_TOWN, ICON_RUINS,
+                  ICON_HOSTILE, ICON_CARGO, ICON_PLACE, ICON_BOAT, ICON_NOTE, ICON_TOLD };
+void draw_chart_icon(const Pix &P, int icon, float x, float y, unsigned int rgb = 0);
+struct Hist_settlement;
+int settlement_icon(Hist_settlement &s);         // by its size, or ruins
+void draw_settlement(const Pix &P, int icon, float x, float y, unsigned int flag, bool small,
+                     int big = 1);
+unsigned int landmark_colour(int difficulty);
 
 #endif

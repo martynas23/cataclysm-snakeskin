@@ -120,6 +120,7 @@ public:
 // Snakeskin: sea chart overlays, set by the game before get_point()
   Point chart_boat;               // world tile of the player's boat
   std::vector<Point> chart_fleet; // Snakeskin: boats of yours left moored somewhere
+  std::vector<short> chart_waters; // whose waters each tile is, while the chart's open
   Point chart_heading;            // her heading (0,0 ashore)
   int chart_target;               // settlement marked as the destination
   std::vector<int> chart_cargo;   // settlements cargo is bound for

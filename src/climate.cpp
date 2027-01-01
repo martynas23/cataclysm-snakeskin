@@ -11,6 +11,7 @@
 // drifts toward what's felt; well out of comfort it hurts the part: frostbite
 // on the limbs in the cold, heatstroke (head and torso) in the heat.
 
+#include "settings.h"
 #include "game.h"
 #include "globals.h"
 #include "rng.h"
@@ -521,8 +522,7 @@ std::string Game::climate_hud()
 {
   std::stringstream ss;
   int w = weather_now();
-  ss << "<c=ltgray>" << weather_name(w) << ", " << (int)floorf(air_temperature() + 0.5f) <<
-        " C<c=/>";
+  ss << "<c=ltgray>" << weather_name(w) << ", " << temperature_text(air_temperature()) << "<c=/>";
   int wet = 0;
   for (int p = HP_PART_HEAD; p < HP_PART_MAX; p++) wet += body_wet[p];
   wet /= (HP_PART_MAX - 1);

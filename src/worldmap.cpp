@@ -1,5 +1,8 @@
+#include "settings.h"
+#include <cmath>
 #include "worldmap.h"
 #include "navdraw.h"
+#include "emblem.h"
 #include "catacurse.h"
 #include "rng.h"
 #include "map.h"
@@ -311,6 +314,19 @@ World_terrain* Worldmap::random_shop()
   return shops.back();
 }
 
+// A note of yours on the chart at p, -1 for none
+static int chart_note(Point p)
+{
+  int best = -1, bd = 1;
+  for (int i = 0; i < GAME.sea_notes.size(); i++) {
+    Sea_note &n = GAME.sea_notes[i];
+    if (n.kind != 3 || n.mark != 1 || rl_dist(n.chart, p) >= bd) continue;
+    bd = rl_dist(n.chart, p);
+    best = i;
+  }
+  return best;
+}
+
 Point Worldmap::get_point(int posx, int posy)
 {
 /* Snakeskin: the sea chart.  The left side is the world map around the
@@ -337,9 +353,27 @@ Point Worldmap::get_point(int posx, int posy)
 // Snakeskin: drawn in pixels when we can (navdraw.cpp); ppt is pixels per
 // world tile (z cycles 6, 3, 12), and `zoom` is then how far a key moves
   bool pix = pixel_screen_ok();
-  int ppt = 6;
-  if (pix) zoom = 2;
+  int level = SETTINGS.opt[OPT_CHART_ZOOM], ppt = CHART_ZOOMS[level];
+  labels = SETTINGS.opt[OPT_CHART_NAMES] != 0;
+// The cursor keeps to the middle and the chart moves under it, a league a key
+// at every size, so it can be put right on a harbor
+  int fw = 8, fh = 16;
+  get_font_size(fw, fh);
+  const int map_w = winx * fw, map_h = winy * fh;
+  int grab_x = -1, grab_y = -1;
+  if (pix) {
+    mouse_events(true);
+    chart_waters.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, -1);
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        if (charted(x, y)) chart_waters[x * WORLDMAP_SIZE + y] = history.waters_of(Point(x, y));
+      }
+    }
+  }
   while (!done) {
+    posx = std::max(0, std::min(WORLDMAP_SIZE - 1, posx));
+    posy = std::max(0, std::min(WORLDMAP_SIZE - 1, posy));
+    if (pix) zoom = 1;
     int turn = GAME.time.get_turn();
     Sky sky(params, turn);
     chart_turn = (chart_radio && chart_sky && GAME.worldmap == this) ? turn : -1;
@@ -475,30 +509,38 @@ Point Worldmap::get_point(int posx, int posy)
     w_worldmap.refresh();
     }
 
-// The panel
+// The panel: what's under the cursor, whose waters they are, where you're
+// bound, the legend and the keys, each in its own place
     w_panel.clear();
     for (int y = 0; y < ydim; y++) {
       w_panel.putch(0, y, c_dkgray, c_black, LINE_XOXO);
     }
+    const bool tall = pix && ydim >= 38;
     int px = 2, pw = PANEL - 3, row = 0;
-    w_panel.putstr_n(px, row++, c_ltblue, c_black, pw, "%s", pix ?
-                     (ppt >= 12 ? "SEA CHART  (close)" : ppt >= 6 ?
-                      "SEA CHART" : "SEA CHART  (wide)") :
-                     zoom > 1 ? "SEA CHART  (x4)" : "SEA CHART");
+    const char* SIZES[CHART_ZOOM_N] = { "  (wide)", "", "  (close)", "  (closest)" };
+    w_panel.putstr_n(px, row++, c_ltblue, c_black, pw, "SEA CHART%s", pix ? SIZES[level] :
+                     zoom > 1 ? "  (x4)" : "");
     row++;
+    const bool is_charted = charted(posx, posy);
     w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Under the cursor");
+    if (chart_boat.x >= 0) {
+      if (rl_dist(chart_boat, Point(posx, posy)) == 0) {
+        w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "where you are");
+      } else {
+        w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%d lg %s of you",
+                         rl_dist(chart_boat, Point(posx, posy)),
+                         GAME.direction_to(chart_boat, Point(posx, posy)).c_str());
+      }
+    }
     std::string place = "open sea", status = "";
     nc_color status_col = c_ltgray;
     int status_rgb = -1;           // a harbor: its faction's map colour
-    int id = get_island_id(posx, posy);
-    Hist_island* isl = history.get_island(id);
-    if (!charted(posx, posy)) {       // Snakeskin: chart fog
-      id = -2;
-      isl = NULL;
-      place = "uncharted";
-    }
+    int id = is_charted ? get_island_id(posx, posy) : -2;
+    Hist_island* isl = is_charted ? history.get_island(id) : NULL;
     int here_settlement = -1;
-    if (id >= 0 && id == mainland_id) {
+    if (!is_charted) {             // Snakeskin: chart fog
+      place = "uncharted";
+    } else if (id >= 0 && id == mainland_id) {
       place = "the mainland";
       status = "the dead";
       status_col = c_red;
@@ -526,38 +568,29 @@ Point Worldmap::get_point(int posx, int posy)
         status = "wild";
       }
     }
-    if (charted(posx, posy)) {
+// A known harbor in uncharted water still shows on the chart
+    if (here_settlement == -1 && !is_charted && chart_harbors) {
+      for (std::set<int>::iterator it = chart_harbors->begin(); it != chart_harbors->end(); it++) {
+        Hist_settlement &s = history.settlements[*it];
+        if (s.state != SETTLEMENT_ALIVE || rl_dist(s.pos, Point(posx, posy)) > 1) continue;
+        here_settlement = *it;
+        status = s.name + " harbor";
+        status_col = history.factions[s.faction].color;
+        status_rgb = history.factions[s.faction].rgb;
+        break;
+      }
+    }
+    if (is_charted) {
+      int ro = roughness(posx, posy);
+      bool land = get_altitude(posx, posy) > 0;
       w_panel.putstr_n(px, row++, c_white, c_black, pw, "%s",
-                       seen(posx, posy) || get_altitude(posx, posy) <= 0 ?
-                       get_name(posx, posy).c_str() : "land");
+                       land ? (seen(posx, posy) ? get_name(posx, posy).c_str() : "land") :
+                       ro >= 2 ? "storm belt" : ro == 1 ? "heavy seas" : "calm water");
     }
     w_panel.putstr_n(px, row++, place == "uncharted" ? c_dkgray : c_white,
                      c_black, pw, "%s", place.c_str());
     int status_row = row;
-    w_panel.putstr_n(px, row++, status_col, c_black, pw, "%s", status.c_str());
-// Snakeskin: how its people take to you
-    if (here_settlement >= 0) {
-      int hf = history.settlements[here_settlement].faction;
-      int st = GAME.get_standing(hf);
-      if (GAME.worldmap && GAME.attacks_on_sight(hf)) {
-        w_panel.putstr_n(px, row++, c_ltred, c_black, pw, "attack you on sight");
-      } else if (st < 0) {
-        w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "wary of you (%d)", st);
-      } else if (st >= 25) {
-        w_panel.putstr_n(px, row++, c_ltgreen, c_black, pw, "friendly (%d)", st);
-      } else {
-        w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "neutral (%d)", st);
-      }
-    }
-// Snakeskin: whose waters these are, once you've met them
-    if (id != -2 && get_altitude(posx, posy) <= 0) {
-      int wf = history.waters_of(Point(posx, posy));
-      if (wf >= 0 && faction_known(wf)) {
-        w_panel.putstr_n(px, row++, history.factions[wf].color, c_black, pw, "waters of");
-        w_panel.putstr_n(px, row++, history.factions[wf].color, c_black, pw, "%s",
-                         history.factions[wf].name.c_str());
-      }
-    }
+    if (!status.empty()) w_panel.putstr_n(px, row++, status_col, c_black, pw, "%s", status.c_str());
     int lm = seen(posx, posy) ? landmark_at(posx, posy) : -1;
     if (lm >= 0) {
       int df = landmarks[lm].difficulty;
@@ -566,27 +599,54 @@ Point Worldmap::get_point(int posx, int posy)
       w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "(%s)",
                        landmark_danger_word(df).c_str());
     }
-    if (chart_boat.x >= 0 && rl_dist(chart_boat, Point(posx, posy)) == 0) {
-      w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "where you are");
-    } else if (chart_boat.x >= 0) {
-      w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%d lg %s of you",
-                       rl_dist(chart_boat, Point(posx, posy)),
-                       GAME.direction_to(chart_boat, Point(posx, posy)).c_str());
-    }
     if (chart_turn >= 0) {
       Point drift((int)(sky.wind_x * 100), (int)(sky.wind_y * 100));
       w_panel.putstr_n(px, row++, c_ltcyan, c_black, pw, "%s", weather_name(sky.at(posx, posy)).c_str());
       w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "drifting %s",
                        GAME.direction_to(Point(0, 0), drift).c_str());
     }
-    row++;
+    int note = GAME.worldmap == this ? chart_note(Point(posx, posy)) : -1;
+    if (note >= 0) {               // what you wrote here
+      Sea_note &n = GAME.sea_notes[note];
+      w_panel.putstr_raw(px, row++, c_yellow, c_black, n.title.substr(0, pw));
+      std::string text = n.text;
+      for (int i = 0; i < text.size(); i++) if (text[i] == '\n') text[i] = ' ';
+      int room = std::max(0, (tall ? 13 : row + 2) - row);
+      for (int i = 0; i < room && i * pw < text.size(); i++) {
+        w_panel.putstr_raw(px, row++, c_ltgray, c_black, text.substr(i * pw, pw));
+      }
+    }
+// Whose harbor it is, or whose waters, once you've met them
+    int people = -1;
+    if (here_settlement >= 0) people = history.settlements[here_settlement].faction;
+    else if (is_charted && id != mainland_id) {
+      int wf = history.waters_of(Point(posx, posy));
+      if (wf >= 0 && faction_known(wf)) people = wf;
+    }
+    if (tall) row = std::max(row + 1, 14);
+    int emblem_row = row;
+    if (people >= 0) {
+      Hist_faction &f = history.factions[people];
+      if (tall) row += 4;
+      std::vector<std::string> name = break_into_lines(f.name, pw);
+      for (int i = 0; i < name.size() && i < 2; i++) {
+        w_panel.putstr_n(px, row++, f.color, c_black, pw, "%s", name[i].c_str());
+      }
+      int st = GAME.get_standing(people);
+      bool hostile = GAME.worldmap && GAME.attacks_on_sight(people);
+      w_panel.putstr_n(px, row++, hostile ? c_ltred : st < 0 ? c_yellow : st >= 25 ? c_ltgreen : c_ltgray,
+                       c_black, pw, "%s", hostile ? "attack you on sight" :
+                       ((st < 0 ? "wary of you (" : st >= 25 ? "friendly (" : "neutral (") +
+                        std::to_string(st) + ")").c_str());
+    }
+    row = tall ? std::max(row + 1, 22) : row + 1;
     w_panel.putstr_n(px, row++, c_yellow, c_black, pw,
                      chart_job.empty() ? "Bound for" : "The job");
     if (!chart_job.empty()) {
       w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%s", chart_job.c_str());
     }
     if (target.x != -9) {
-      w_panel.putstr_n(px, row++, c_pink, c_black, pw, "%s",
+      w_panel.putstr_n(px, row++, c_ltred, c_black, pw, "%s",
                        history.settlements[chart_target].name.c_str());
       if (chart_boat.x >= 0) {
         w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%d lg %s",
@@ -596,80 +656,139 @@ Point Worldmap::get_point(int posx, int posy)
     } else {
       w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "nowhere marked");
     }
-    row++;
-    w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Legend");
-    if (pix) {
-      w_panel.putch(px, row, c_white, c_black, '^');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "you + heading");
-      w_panel.putch(px, row, c_pink, c_black, 'O');
+    const int KEYS = 7;
+    struct Mark { int icon; const char* text; };
+    const Mark MARKS[] = { { ICON_YOU, "you" }, { ICON_TARGET, "marked" },
+                           { ICON_CAMP, "camp" }, { ICON_HAMLET, "hamlet" },
+                           { ICON_VILLAGE, "village" }, { ICON_TOWN, "town" },
+                           { ICON_RUINS, "ruins" }, { ICON_HOSTILE, "hostile" },
+                           { ICON_PLACE, "deserted" }, { ICON_CARGO, "cargo" },
+                           { ICON_BOAT, "a boat" }, { ICON_NOTE, "a note" },
+                           { ICON_TOLD, "told of" } };
+    const int MARK_N = sizeof(MARKS) / sizeof(MARKS[0]);
+    int legend_row = ydim - KEYS - (MARK_N + 1) / 2;
+    if (tall) {
+      for (int i = 0; i < MARK_N; i++) {
+        w_panel.putstr_raw(px + 3 + (i % 2) * 11, legend_row + i / 2, c_ltgray, c_black, MARKS[i].text);
+      }
+    } else if (!pix) {
+      row++;
+      w_panel.putch(px, row, c_white, c_blue, '@');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "you");
+      w_panel.putch(px, row, c_pink, c_black, 'X');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "marked harbor");
       w_panel.putch(px, row, c_yellow, c_black, '!');
       w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "cargo bound here");
-      w_panel.putch(px, row, c_ltcyan, c_black, '#');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "harbor (owner)");
-      w_panel.putch(px, row, c_ltred, c_black, 'x');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "hostile to you");
-      w_panel.putch(px, row, c_dkgray, c_black, '#');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins (hollow)");
-      w_panel.putch(px, row, c_yellow, c_black, '*');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "abandoned place");
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "black: uncharted");
-      w_panel.putch(px, row, c_brown, c_black, 'o');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "outline: by report");
-      w_panel.putch(px, row, c_blue, c_black, '#');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
-      w_panel.putch(px, row, c_ltgray, c_black, ':');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "storm belt");
-    } else {
-    w_panel.putch(px, row, c_white, c_blue, '@');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "you");
-    w_panel.putch(px, row, c_pink, c_black, 'X');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "marked harbor");
-    w_panel.putch(px, row, c_yellow, c_black, '!');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "cargo bound here");
-    w_panel.putch(px, row, c_ltcyan, c_black, '*');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2,
-                     "harbor (by owner)");
-    w_panel.putch(px, row, c_dkgray, c_black, '*');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins");
-    w_panel.putch(px, row, c_blue, c_black, '~');
-    w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "open sea");
+      w_panel.putch(px, row, c_ltcyan, c_black, '*');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "harbor (by owner)");
+      w_panel.putch(px, row, c_dkgray, c_black, '*');
+      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "ruins");
     }
-    row = ydim - 5;
-    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "arrows, HJKL: move");
-    if (!pix) {
-      w_panel.putch(px, row, c_cyan, c_black, '~');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "heavy seas");
-      w_panel.putch(px, row, c_white, c_black, '~');
-      w_panel.putstr_n(px + 2, row++, c_ltgray, c_black, pw - 2, "storm belt");
-    } else {
-      row += 2;
-    }
-    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
-    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, chart_radio ? "c: names  w: weather" : "c: names");
+    row = ydim - KEYS;
     if (!chart_job.empty()) {
       w_panel.putstr_n(px, row++, c_ltgreen, c_black, pw, "Enter: take the job");
     } else {
       w_panel.putstr_n(px, row++, here_settlement != -1 ? c_yellow : c_dkgray,
-                       c_black, pw, here_settlement != -1 ?
-                       "Enter: mark harbor" : "(cursor on a harbor)");
+                       c_black, pw, "Enter: mark harbor");
     }
-    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "/: find  < >: next");
-    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "Esc: close");
+    w_panel.putstr_n(px, row++, note >= 0 ? c_yellow : c_dkgray, c_black, pw, "%s",
+                     note >= 0 ? "m: name  e: write" : "m: put a note here");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "%s",
+                     note >= 0 ? "d: take the note off" : pix ? "arrows, drag: move" : "arrows: move");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "%s", pix ? "wheel, z: zoom" : "z: zoom");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "0: you  t: goal");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, chart_radio ? "c: names w: weather" : "c: names");
+    w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "/ < >: find Esc:close");
     w_panel.refresh();
     if (pix) {
-      int fw, fh;
-      get_font_size(fw, fh);
-      draw_chart_pixels(this, 0, 0, winx * fw, winy * fh, posx, posy, ppt,
-                        labels);
+      Chart_look look(labels);
+      look.cursor = Point(posx, posy);
+      look.people = SETTINGS.opt[OPT_CHART_WATERS] ? people : -1;
+      draw_chart_pixels(this, 0, 0, map_w, map_h, posx, posy, ppt, look);
+      const int left = (xdim - PANEL + px) * fw;
       if (status_rgb != -1) {
         tiles_text_cells(xdim - PANEL + px, status_row,
                          status.substr(0, pw).c_str(), status_rgb);
       }
+      if (tall) {
+        Pix P((xdim - PANEL) * fw + 2, 0, xdim * fw, ydim * fh);
+        for (int i = 0; i < MARK_N; i++) {
+          int icon = MARKS[i].icon, x = left + (i % 2) * 11 * fw + 11, y = (legend_row + i / 2) * fh + fh / 2;
+          unsigned int rgb = icon >= ICON_CAMP && icon <= ICON_TOWN ? 0x7E9CA8 :
+                             icon == ICON_PLACE ? landmark_colour(2) :
+                             icon == ICON_YOU && (chart_heading.x || chart_heading.y) ? 1 : 0;
+          draw_chart_icon(P, icon, x, icon == ICON_TARGET ? y + 6 : y, rgb);
+        }
+        if (people >= 0) {
+          draw_faction_emblem(history, people, left + (pw * fw - 62) / 2, emblem_row * fh, 62);
+        }
+        tiles_sync();
+      }
     }
 
-    long ch = input();
+// The mouse: a drag moves the chart, the wheel zooms.  Nothing is drawn again
+// until something's changed.
+    long ch;
+    while (true) {
+      ch = input();
+      int mx = -1, my = -1;
+      bool on = mouse_pixel(mx, my) && mx < map_w && my < map_h;
+      if (ch == KEY_MOUSE_CLICK) {
+        grab_x = on ? mx : -1;
+        grab_y = my;
+      } else if (ch == KEY_MOUSE_WHEEL_UP || ch == KEY_MOUSE_WHEEL_DOWN) {
+        int to = level + (ch == KEY_MOUSE_WHEEL_UP ? 1 : -1);
+        if (to < 0 || to >= CHART_ZOOM_N) continue;
+        level = to;
+        ppt = CHART_ZOOMS[level];
+        ch = 0;
+        break;
+      } else if (ch == KEY_MOUSE_MOVE) {
+        if (!mouse_down()) grab_x = -1;
+        if (grab_x < 0 || mx < 0) continue;
+        int dx = (grab_x - mx) / ppt, dy = (grab_y - my) / ppt;
+        if (dx == 0 && dy == 0) continue;
+        posx += dx;
+        posy += dy;
+        grab_x -= dx * ppt;
+        grab_y -= dy * ppt;
+        ch = 0;
+        break;
+      } else {
+        grab_x = -1;
+        break;
+      }
+    }
+    const int jump = pix ? (ppt <= 3 ? 30 : ppt <= 6 ? 15 : ppt <= 12 ? 8 : 4) : 10 * zoom;
+    if (pix) mouse_events(false);           // not while you're typing
     switch (ch) {
+// Notes of your own
+      case 'm':
+        if (GAME.worldmap != this) break;
+        if (note >= 0) {
+          std::string title = string_edit_popup(GAME.sea_notes[note].title, "Note:");
+          if (!title.empty()) GAME.sea_notes[note].title = title;
+        } else {
+          std::string title = string_input_popup("Note:");
+          if (title.empty()) break;
+          Sea_note n;
+          n.kind = 3;
+          n.mark = 1;                       // on the chart
+          n.turn = turn;
+          n.chart = n.tile = Point(posx, posy);
+          n.title = title;
+          GAME.sea_notes.push_back(n);
+        }
+        break;
+      case 'e':
+        if (note >= 0) write_note(GAME.sea_notes[note]);
+        break;
+      case 'd':
+        if (note >= 0 && query_yn("Take this note off the chart and throw it away?")) {
+          GAME.sea_notes.erase(GAME.sea_notes.begin() + note);
+        }
+        break;
+
       case '/': {
         search_term = string_input_popup("Find a harbor, island or terrain:");
         results.clear();
@@ -761,14 +880,14 @@ Point Worldmap::get_point(int posx, int posy)
       case '1': posx -= zoom; posy += zoom; break;
       case 'n':
       case '3': posx += zoom; posy += zoom; break;
-      case 'J': posy += 10 * zoom; break;
-      case 'K': posy -= 10 * zoom; break;
-      case 'H': posx -= 10 * zoom; break;
-      case 'L': posx += 10 * zoom; break;
+      case 'J': posy += jump; break;
+      case 'K': posy -= jump; break;
+      case 'H': posx -= jump; break;
+      case 'L': posx += jump; break;
       case 'z':
         if (pix) {
-          ppt = (ppt == 6 ? 3 : ppt == 3 ? 12 : 6);
-          zoom = (ppt == 12 ? 1 : ppt == 6 ? 2 : 4);
+          level = (level + 1) % CHART_ZOOM_N;
+          ppt = CHART_ZOOMS[level];
         } else {
           zoom = (zoom == 1 ? 4 : 1);
         }
@@ -789,7 +908,10 @@ Point Worldmap::get_point(int posx, int posy)
         posy = origy;
         break;
     }
+    if (pix) mouse_events(true);
   }
+  if (pix) mouse_events(false);
+  chart_waters.clear();
   chart_turn = -1;
   return Point(posx, posy);
 }

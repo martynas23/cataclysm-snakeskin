@@ -1,4 +1,5 @@
 #include <sstream>
+#include "settings.h"
 #include "time.h"
 #include <cmath>
 #include "stringfunc.h"
@@ -285,6 +286,7 @@ bool Time::people_asleep() const
 
 std::string Time::get_text(bool twentyfour)
 {
+  if (SETTINGS.opt[OPT_CLOCK] == 1) twentyfour = true;
   std::stringstream ret;
   int hour_output = hour;
   std::string period;

@@ -442,11 +442,15 @@ def flat(rows):
 
 
 def field_h():                                  # posts and three rails
-    return dye(t("t_fence_wire"), 0x7A5C3A, 1.0, 1.05)
+    return dye(t("t_fence_wire"), 0x9A7448, 1.0, 1.15)
 
 
-def field_v():                                  # the same from its end: the rails one line, a post at each end
-    return keep(dye(t("t_fence_v"), 0x7A5C3A, 1.0, 1.05), lambda x, y, q: abs(x - 11.5) < 2 or y < 4 or y > T - 5)
+def field_v():                                  # the same seen along it: the top rail, a post at each end
+    board = tight(t("t_fence_post"))
+    rail = size(board.crop((0, 6, board.width, board.height - 2)), 3, T)
+    post = size(tight(field_h()).crop((0, 0, 3, 8)), 5, 5)
+    rail = dye(rail, 0x9A7448, 1.0, 1.0)
+    return rim(put((rail, 10, 0), (post, 9, 0), (post, 9, T - 5)))
 
 
 # --- big trees, two squares high: crowns of the tileset's trees heaped on a longer trunk

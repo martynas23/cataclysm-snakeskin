@@ -441,6 +441,91 @@ def flat(rows):
     return im
 
 
+def field_h():                                  # posts and three rails
+    return dye(t("t_fence_wire"), 0x7A5C3A, 1.0, 1.05)
+
+
+def field_v():                                  # the same from its end: the rails one line, a post at each end
+    return keep(dye(t("t_fence_v"), 0x7A5C3A, 1.0, 1.05), lambda x, y, q: abs(x - 11.5) < 2 or y < 4 or y > T - 5)
+
+
+# --- big trees, two squares high: crowns of the tileset's trees heaped on a longer trunk
+def water_shape(im, a, deep):
+    """Water with its bank left out, so whatever ground it's really in shows there."""
+    wet = lambda x, y: 0 <= x < T and 0 <= y < T and im.getpixel((x, y))[2] > im.getpixel((x, y))[0]
+    sea = t("t_water_dp@center" if deep else "t_water_sh@center")
+
+    def f(x, y, q):
+        if wet(x, y):
+            return sea.getpixel((x, y)) if deep else q
+        near = any(wet(x + u, y + v) for u, v in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        return (38, 29, 18, 150) if near and not deep else (0, 0, 0, 0)
+    return each(im, f)
+
+
+def water_shallow():
+    return like("t_water_sh", lambda im, a: water_shape(im, a, False))
+
+
+def water_deep():
+    return like("t_water_sh", lambda im, a: water_shape(im, a, True))
+
+
+def heap(parts):
+    out = Image.new("RGBA", (T, 2 * T), (0, 0, 0, 0))
+    for im, x, y in parts:
+        lay = Image.new("RGBA", (T, 2 * T), (0, 0, 0, 0))
+        lay.paste(im, (x, y))
+        out = Image.alpha_composite(out, lay)
+    return out
+
+
+def tall(kind, season):
+    """One big tree, 24 x 48."""
+    im = t("t_tree" + kind + season)
+    crown = lambda a, b: tight(im.crop((0, a, T, b)))
+    flip = ImageOps.mirror
+    dark = lambda i, k: each(i, lambda x, y, q: tuple(int(v * k) for v in q[:3]) + (q[3],))
+    if kind == "_pine":                         # tiers, each wider than the one above
+        tier = crown(0, 20)
+        foot = im.crop((0, 17, T, 24))
+        w = tier.width
+        return heap([(foot, 0, 41)] + [(dark(size(flip(tier) if n % 2 else tier, int(w * k), int(tier.height * h)), d),
+                                        (T - int(w * k)) // 2, y)
+                                       for n, (k, h, y, d) in enumerate(((1.0, 1.0, 24, 0.82), (0.95, 1.0, 15, 0.9), (0.78, 0.95, 7, 0.97), (0.55, 0.8, 1, 1.05)))])
+    if kind == "_deadpine":                     # bare: the same snag twice, the upper one thinner
+        top, low = tight(im), tight(im.crop((0, 8, T, 24)))
+        return heap([(size(low, low.width, 24), (T - low.width) // 2, 23), (size(flip(top), top.width, 26), (T - top.width) // 2, 1)])
+    cut = {"": 17, "_blackjack": 17, "_fungal": 17}[kind]
+    leaf = im if kind == "_fungal" else keep(im, lambda x, y, q: not (q[0] > q[1] + 6 and q[0] > q[2] + 12))    # its halo of earth
+    top, foot = tight(leaf.crop((0, 0, T, cut))), im.crop((4, cut + 2, T - 4, T))
+    trunk = im.crop((8, cut + 1, 16, cut + 4))
+    puff = lambda w, h, k, turned=False: dark(size(flip(top) if turned else top, w, h), k)
+    out = heap([(foot, 4, 2 * T - foot.height)] + [(trunk, 8, y) for y in (40, 38, 35, 32, 29)] +
+               [(puff(15, 12, 0.62), 1, 21), (puff(15, 12, 0.66, True), 8, 22), (puff(23, 17, 0.8, True), 0, 12),
+                (puff(15, 13, 0.92), 0, 8), (puff(15, 13, 0.9, True), 9, 7), (puff(18, 15, 1.04, True), 3, 1)])
+    edge = out.copy()                           # one soft dark edge round the whole crown
+    for x in range(T):
+        for y in range(36):
+            n = [out.getpixel((u, v))[3] for u, v in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)) if 0 <= u < T and 0 <= v < 2 * T]
+            if out.getpixel((x, y))[3] < 60 and max(n) > 150:
+                edge.putpixel((x, y), (18, 20, 12, 170))
+    return edge
+
+
+def halves():
+    """sk_tall_<tree> is its lower square, sk_tall_<tree>_top the one above."""
+    out = []
+    for name, kind, seasons in (("tree", "", 1), ("pine", "_pine", 1), ("oak", "_blackjack", 1), ("dead", "_deadpine", 1), ("fungal", "_fungal", 0)):
+        for season in ("", "_season_winter")[:1 + seasons]:
+            for part, y in (("", T), ("_top", 0)):
+                def f(kind=kind, season=season, y=y):
+                    return tall(kind, season).crop((0, y, T, y + T))
+                f.__name__ = "tall_" + name + part + season
+                out.append(f)
+    return out
+
+
 def pier():                                     # the dock's own boards, laid the width of the square
     a, b = t("t_dock@end_piece"), t("t_dock@edge")
     rows = [(a, y) for y in range(8, 23)] + [(b, y) for y in range(15, 24)]
@@ -1099,9 +1184,9 @@ SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly
            rack, smoke_rack, strip_raw, strip_done, strip_rotten, trap_snapped, trap_deadfall, trap_fallen, trap_net,
            trap_netheap, trap_brush, trap_log, trap_swung, trap_iron, mark_struck, mark_cross, mark_rag,
            boat_deck, boat_plate, boat_rail, raft_bow, raft_mid, raft_stern, deck_helm, deck_mg, deck_lamp, deck_still,
-           deck_plate, deck_canopy, deck_locker, deck_net, flag_staff, flag_cloth]
+           deck_plate, deck_canopy, deck_locker, deck_net, flag_staff, flag_cloth, field_h, field_v] + halves()
 JOINED = [wall_stone, wall_brick, wall_mudbrick, wall_concrete, wall_plaster, wall_sheet, wall_canvas, wall_low, floor_rug,
-          ore_iron, ore_coal, ore_gem, buried, pool]
+          ore_iron, ore_coal, ore_gem, buried, pool, water_shallow, water_deep]
 # The tileset's own pictures with the floor or earth painted into them taken out, so
 # they stand on whatever they're really on: name -> the ground in it
 CUTS = {"t_stairs_up": "t_floor", "t_stairs_down": "t_floor", "t_hole": "t_dirt", "t_pit": "t_dirt",
@@ -1120,6 +1205,12 @@ def main():
     new.paste(old.crop((0, 0, old.width, BASE_ROWS * T)), (0, 0))
     lines = [l for l in open(idx, encoding="utf-8").read().split("\n")
              if l and not l.startswith("sk_") and l.split()[0] not in ["overlay_worn_" + w for w in WORN] + ["overlay_wielded_" + w for w in HELD]]
+# The tileset lists its glass wall's corner and T-piece the wrong way round
+    for w in ("t_wall_glass_h", "t_wall_glass_v", "t_wall_glass_h_alarm", "t_wall_glass_v_alarm"):
+        for i, l in enumerate(lines):
+            f = l.split()
+            if f[0] == w + "@corner" and f[1] == "2130" or f[0] == w + "@t_connection" and f[1] == "2133":
+                lines[i] = " ".join([f[0], "2133" if f[1] == "2130" else "2130"] + f[2:])
     at = {l.split()[0]: l.split()[1] for l in lines if len(l.split()) > 1}
     for l in lines:
         f = l.split()

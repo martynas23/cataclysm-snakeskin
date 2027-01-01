@@ -188,6 +188,26 @@ void blit_ref(const Tile_ref &r, int px, int py, int rot)
                             TW_DRAW, TH_DRAW, rot);
 }
 
+// Snakeskin: only some quarters of a tile: its north, east, south and west half, as asked
+void blit_part(const Tile_ref &r, int px, int py, int rot, bool n, bool e, bool so, bool w)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  std::vector<unsigned int> was(TW_DRAW * TH_DRAW, 0);
+  for (int pass = 0; pass < 2; pass++) {
+    for (int y = 0; y < TH_DRAW; y++) {
+      for (int x = 0; x < TW_DRAW; x++) {
+        int bx = px + x, by = py + y;
+        if (bx < 0 || by < 0 || bx >= bw || by >= bh) continue;
+        bool keep = (2 * y < TH_DRAW ? n : so) && (2 * x < TW_DRAW ? w : e);
+        if (pass == 0) was[y * TW_DRAW + x] = buf[by * bw + bx];
+        else if (!keep) buf[by * bw + bx] = was[y * TW_DRAW + x];
+      }
+    }
+    if (pass == 0) blit_ref(r, px, py, rot);
+  }
+}
+
 // Neighbour bits: 1 north, 2 east, 4 south, 8 west.
 // Pick the multitile piece and its quarter turns (clockwise).  The pieces are
 // drawn as: end_piece joining south, edge running north-south, corner joining
@@ -299,6 +319,25 @@ void draw_ground_tile(const std::string &kind, int px, int py, int mask)
   }
 }
 
+// Snakeskin: a joining thing without this piece (the pool table has no straight one or single), put
+// together quarter by quarter from its corner and its straight or end piece
+bool blit_pieced(const std::string &id, int px, int py, int mask)
+{
+  std::map<std::string, Tile_ref>::iterator corner = TS.ids.find(id + "@corner"),
+    edge = TS.ids.find(id + "@edge"), end = TS.ids.find(id + "@end_piece");
+  if (corner == TS.ids.end() || (edge == TS.ids.end() && end == TS.ids.end())) return false;
+  for (int q = 0; q < 4; q++) {                     // north-west, north-east, south-east, south-west
+    bool south = q >= 2, east = (q == 1 || q == 2);
+    bool v = mask & (south ? 4 : 1), h = mask & (east ? 2 : 8);
+// The corner joins south and east, and a quarter turn clockwise moves every quarter on by one
+    if (v && h) blit_part(corner->second, px, py, (q + 2) % 4, !south, east, south, !east);
+    else if (!v && !h) blit_part(corner->second, px, py, q, !south, east, south, !east);
+    else if (edge != TS.ids.end()) blit_part(edge->second, px, py, v ? 0 : 1, !south, east, south, !east);
+    else blit_part(end->second, px, py, v ? (south ? 0 : 2) : (east ? 3 : 1), !south, east, south, !east);
+  }
+  return true;
+}
+
 void draw_id(const std::string &id_in, int px, int py, int mask)
 {
   if (id_in.empty()) {
@@ -328,14 +367,20 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   if (!TILE_SEASON.empty() && TS.ids.count(id + TILE_SEASON)) {
     id += TILE_SEASON;
   }
-  bool ns_run = (mask & 5) && !(mask & 10);
-  bool swapped = false;
-// "_h" ids have a "_v" twin for north-south runs
-  if (ns_run && id.size() > 2 && id.compare(id.size() - 2, 2, "_h") == 0) {
-    std::string v = id.substr(0, id.size() - 2) + "_v";
-    if (TS.ids.count(v)) {
-      id = v;
-      swapped = true;
+// Snakeskin: fences with a picture for each way they run ("_h" and its "_v" twin): at a corner or a
+// junction, the half of each that goes to a neighbour
+  if (id.size() > 2 && id.compare(id.size() - 2, 2, "_h") == 0 && TS.ids.count(id) && !TS.ids.count(id + "@center")) {
+    std::map<std::string, Tile_ref>::iterator v = TS.ids.find(id.substr(0, id.size() - 2) + "_v");
+    if (v != TS.ids.end()) {
+      const Tile_ref &h = TS.ids[id];
+      int hrot = h.rotates ? 1 : 0;               // drawn for a north-south run, as the tileset does
+      if (!(mask & 5)) blit_ref(h, px, py, hrot);
+      else if (!(mask & 10)) blit_ref(v->second, px, py, 0);
+      else {
+        blit_part(v->second, px, py, 0, mask & 1, true, mask & 4, true);
+        blit_part(h, px, py, hrot, true, mask & 2, true, mask & 8);
+      }
+      return;
     }
   }
   std::map<std::string, Tile_ref>::iterator it =
@@ -348,6 +393,7 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
     int rot;
     piece_for(mask, piece, rot);
     it = TS.ids.find(id + "@" + piece);
+    if (it == TS.ids.end() && blit_pieced(id, px, py, mask)) return;
     if (it == TS.ids.end()) {
       it = TS.ids.find(id);
       rot = 0;
@@ -361,15 +407,13 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   if (it == TS.ids.end()) {
     return;
   }
-// Doors and windows are drawn sitting in an east-west wall; turn them for a
-// north-south one.
-  int rot = (it->second.rotates && ns_run && !swapped) ? 1 : 0;
-// Snakeskin: this tileset's window art is drawn for a north-south wall (its
-// mullions upright): it turns for the east-west runs instead
-  if (it->second.rotates && !swapped && id.compare(0, 8, "t_window") == 0) {
-    bool ew_run = (mask & 10) != 0;
-    rot = ew_run ? 1 : 0;
-  }
+// Snakeskin: the tileset draws everything that turns (doors, windows, benches) in a north-south
+// run, like its walls; it turns for an east-west one.  With a wall on a third side, the two opposite
+// ones say which way it runs
+  int ns = ((mask & 1) ? 1 : 0) + ((mask & 4) ? 1 : 0), ew = ((mask & 2) ? 1 : 0) + ((mask & 8) ? 1 : 0);
+  bool lies = ew > 0 && ew >= ns;
+  if (id.compare(0, 12, "t_door_glass") == 0) lies = ns > ew;     // but glass doors, which slide apart along the wall
+  int rot = (it->second.rotates && lies) ? 1 : 0;
   blit_ref(it->second, px, py, rot);
 }
 
@@ -1853,7 +1897,7 @@ Season_ground season_ground(Terrain* t)
   const char* plants[] = { "grass", "tree", "forest", "shrub", "brush", "bush",
                            "flower", "field", "farm", "moss", "marsh", "swamp",
                            "mangrove", "crop", "weed", "oak", "bluebell", "heather",
-                           "stump" };
+                           "stump", "hedge" };
   for (int i = 0; i < sizeof(plants) / sizeof(plants[0]); i++) {
     if (n.find(plants[i]) != std::string::npos) return SG_PLANTS;
   }
@@ -1882,6 +1926,67 @@ unsigned int tile_hash(int x, int y)
   return h;
 }
 
+// One pixel in the season's colours.  turn: autumn, how far this tile has turned
+unsigned int season_pixel(unsigned int c, Season season, Season_ground ground, int turn)
+{
+  int r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255;
+  int lum = (r * 3 + gg * 6 + b) / 10;
+  Season_ground gs = ground;
+  if (ground == SG_HEATHER) {                      // greens to purple-brown
+    if (season != SEASON_WINTER && gg > r && gg > b) {
+      c = mix_rgb(c, 112 + lum / 5, 66 + lum / 8, 100 + lum / 5, 180);
+      r = (c >> 16) & 255; gg = (c >> 8) & 255; b = c & 255;
+    }
+    gs = SG_PLANTS;
+  } else if (ground == SG_ASH) {                   // burnt ground: grey
+    if (season != SEASON_WINTER) {
+      c = mix_rgb(c, lum * 9 / 10, lum * 9 / 10, lum, 150);
+      r = (c >> 16) & 255; gg = (c >> 8) & 255; b = c & 255;
+    }
+    gs = SG_BUILT;
+  }
+  Season_ground g = gs;
+  switch (season) {
+    case SEASON_WINTER:
+// The tileset's winter sprites carry the snow; this only cools and dusts
+// them so tiles without a winter sprite still match
+      if (g == SG_PLANTS || g == SG_EVERGREEN) {
+        c = mix_rgb(c, 232, 238, 246, 40 + lum * 60 / 255);
+      } else if (g == SG_SAND) {
+        c = mix_rgb(c, 226, 232, 240, 60);
+      } else if (g == SG_WATER) {
+        c = mix_rgb(c, lum, lum + 6, lum + 14, 90);           // grey winter sea
+      } else {
+        c = mix_rgb(c, 225, 230, 238, 40);
+      }
+      break;
+    case SEASON_AUTUMN:                         // evergreens keep their green
+      if (g == SG_PLANTS && gg > r && gg > b) {
+        int green = gg - (r > b ? r : b);
+        int nr = r + green * 9 / 10 + 20, ng = gg - green * 2 / 5, nb = b * 3 / 4;
+        c = mix_rgb(c, clamp255(nr), clamp255(ng), clamp255(nb), turn);
+      } else if (g == SG_WATER) {
+        c = mix_rgb(c, lum, lum, lum + 8, 30);
+      }
+      break;
+    case SEASON_SUMMER:                         // deep, saturated greens
+      if (g == SG_PLANTS || g == SG_EVERGREEN) {
+        c = (clamp255(r * 76 / 100) << 16) | (clamp255(gg * 110 / 100 + 4) << 8) |
+            clamp255(b * 66 / 100);
+      } else if (g == SG_WATER || g == SG_SAND) {
+        c = mix_rgb(c, clamp255(r + 12), clamp255(gg + 12), clamp255(b + 10), 128);
+      }
+      break;
+    default:                                    // spring: fresh, light green
+      if (g == SG_PLANTS || g == SG_EVERGREEN) {
+        c = (clamp255(r * 96 / 100 + 14) << 16) | (clamp255(gg * 112 / 100 + 22) << 8) |
+            clamp255(b * 90 / 100 + 2);
+      }
+      break;
+  }
+  return c;
+}
+
 void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
                  int clip_w, int clip_h, Season season, Season_ground g,
                  int ax, int ay)
@@ -1894,62 +1999,7 @@ void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
     for (int x = x0; x < x0 + w && x < clip_w; x++) {
       if (x < 0) continue;
       unsigned int c = row[x];
-      int r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255;
-      int lum = (r * 3 + gg * 6 + b) / 10;
-      Season_ground gs = g;
-      if (g == SG_HEATHER) {                      // greens to purple-brown
-        if (season != SEASON_WINTER && gg > r && gg > b) {
-          c = mix_rgb(c, 112 + lum / 5, 66 + lum / 8, 100 + lum / 5, 180);
-          r = (c >> 16) & 255; gg = (c >> 8) & 255; b = c & 255;
-        }
-        gs = SG_PLANTS;
-      } else if (g == SG_ASH) {                   // burnt ground: grey
-        if (season != SEASON_WINTER) {
-          c = mix_rgb(c, lum * 9 / 10, lum * 9 / 10, lum, 150);
-          r = (c >> 16) & 255; gg = (c >> 8) & 255; b = c & 255;
-        }
-        gs = SG_BUILT;
-      }
-      Season_ground g = gs;
-      switch (season) {
-        case SEASON_WINTER:
-// The tileset's winter sprites carry the snow; this only cools and dusts
-// them so tiles without a winter sprite still match
-          if (g == SG_PLANTS || g == SG_EVERGREEN) {
-            c = mix_rgb(c, 232, 238, 246, 40 + lum * 60 / 255);
-          } else if (g == SG_SAND) {
-            c = mix_rgb(c, 226, 232, 240, 60);
-          } else if (g == SG_WATER) {
-            c = mix_rgb(c, lum, lum + 6, lum + 14, 90);           // grey winter sea
-          } else {
-            c = mix_rgb(c, 225, 230, 238, 40);
-          }
-          break;
-        case SEASON_AUTUMN:                         // evergreens keep their green
-          if (g == SG_PLANTS && gg > r && gg > b) {
-            int green = gg - (r > b ? r : b);
-            int nr = r + green * 9 / 10 + 20, ng = gg - green * 2 / 5, nb = b * 3 / 4;
-            c = mix_rgb(c, clamp255(nr), clamp255(ng), clamp255(nb), turn);
-          } else if (g == SG_WATER) {
-            c = mix_rgb(c, lum, lum, lum + 8, 30);
-          }
-          break;
-        case SEASON_SUMMER:                         // deep, saturated greens
-          if (g == SG_PLANTS || g == SG_EVERGREEN) {
-            c = (clamp255(r * 76 / 100) << 16) | (clamp255(gg * 110 / 100 + 4) << 8) |
-                clamp255(b * 66 / 100);
-          } else if (g == SG_WATER || g == SG_SAND) {
-            c = mix_rgb(c, clamp255(r + 12), clamp255(gg + 12), clamp255(b + 10), 128);
-          }
-          break;
-        default:                                    // spring: fresh, light green
-          if (g == SG_PLANTS || g == SG_EVERGREEN) {
-            c = (clamp255(r * 96 / 100 + 14) << 16) | (clamp255(gg * 112 / 100 + 22) << 8) |
-                clamp255(b * 90 / 100 + 2);
-          }
-          break;
-      }
-      row[x] = c;
+      row[x] = season_pixel(c, season, g, turn);
     }
   }
 // Spring flowers on some grassy tiles
@@ -1968,6 +2018,85 @@ void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
       }
     }
   }
+}
+
+// Snakeskin: a big tree, two squares high ("tall:" in tiles_map.txt): its own square and, like a flag on
+// its pole, the one north of it.  Drawn after everyone, so it hides what's behind it - but you can
+// see through it where somebody stands
+struct Tall_spot
+{
+  int px, py;
+  std::string name;
+  Season_ground ground;
+  int ax, ay;
+  bool seen, ghost;
+};
+
+void draw_tall(const Canvas &cv, const Tall_spot &at, Season season, const std::string &suffix)
+{
+  const std::vector<std::string> &ids = resolve("tall", at.name);
+  int turn = 128 + (int)(tile_hash(at.ax, at.ay) % 128);
+  for (int part = 0; part <= (int)ids.size(); part++) {          // the top, then the square itself and any mark on it
+    std::string id = part == 0 ? ids[0] + "_top" : ids[part - 1];
+    if (TS.ids.count(id + suffix)) id += suffix;
+    int idx = sprite_index(id.c_str());
+    if (idx < 0) continue;
+    int y0 = part == 0 ? at.py - TH_DRAW : at.py;
+    for (int y = std::max(y0, cv.oy); y < y0 + TH_DRAW && y < cv.clip_h; y++) {
+      int ky = (y - cv.oy) / TH_DRAW;
+      if (ky >= cv.rows) break;
+      for (int x = std::max(at.px, cv.ox); x < at.px + TW_DRAW && x < cv.clip_w; x++) {
+        int kx = (x - cv.ox) / TW_DRAW;
+        if (kx >= cv.cols || !(*cv.known)[kx * cv.rows + ky]) continue;     // not over the unknown
+        unsigned int q = tiles_texel(SHEET_TILES, idx, TS.tw, TS.th, (x - at.px) * 24 / TW_DRAW, (y - y0) * 24 / TH_DRAW);
+        int al = q >> 24;
+        if (!al) continue;
+        if (part == 0 && at.ghost) al = al * 2 / 5;
+        unsigned int c = part < 2 ? season_pixel(q & 0xFFFFFF, season, at.ground, turn) : q & 0xFFFFFF;
+        if (!at.seen || !(*cv.seen)[kx * cv.rows + ky]) {          // remembered, not in sight: grey
+          int l = (((c >> 16) & 255) * 30 + ((c >> 8) & 255) * 59 + (c & 255) * 11) / 100 * 45 / 100;
+          c = (l << 16) | (l << 8) | std::min(255, l + 6);
+        }
+        unsigned int &d = cv.px[y * cv.w + x];
+        d = mix_rgb(d, (c >> 16) & 255, (c >> 8) & 255, c & 255, al * 256 / 255);
+      }
+    }
+  }
+}
+
+bool sea_tile(const std::string &ter)
+{
+  return ter == "shallow water" || ter == "deep water" || ter == "shallow salt water" || ter == "deep salt water";
+}
+
+// The ground a piece of water is lying in: the commonest beside it
+std::string shore_ground(Map* map, int x, int y, int z)
+{
+  for (int r = 1; r <= 2; r++) {
+    std::map<std::string, int> beside;
+    for (int dx = -r; dx <= r; dx++) {
+      for (int dy = -r; dy <= r; dy++) {
+        Tile* n = map->get_tile(x + dx, y + dy, z);
+        std::string as;
+        if (!n || !n->terrain || n->terrain->name == "wooden pier") continue;
+        Under_kind k = under_kind(n->terrain, as);
+        if (k == UNDER_SOIL || k == UNDER_BUILT) beside[as] += (dx == 0 || dy == 0) ? 2 : 1;
+      }
+    }
+    std::string best;
+    int most = 0;
+    for (std::map<std::string, int>::iterator it = beside.begin(); it != beside.end(); it++) {
+      if (it->second > most) { most = it->second; best = it->first; }
+    }
+    if (most > 0) return best;
+  }
+  return "dirt";
+}
+
+Season_ground ground_kind(const std::string &under)
+{
+  return (under == "sand") ? SG_SAND : (under == "ash") ? SG_ASH :
+         (under.find("water") != std::string::npos) ? SG_WATER : built_ground(under) ? SG_BUILT : SG_PLANTS;
 }
 
 // The light: day 0..1 (Time::daylight); warm while the sun is low
@@ -2081,6 +2210,42 @@ void Game::draw_tiles_view()
     case SEASON_WINTER: TILE_SEASON = "_season_winter"; break;
     default:            TILE_SEASON.clear();            break;
   }
+// Snakeskin: water over the ground it lies in, and deep water over shallow, so neither has square corners
+  auto draw_sea = [&](const std::string &ter, glyph sym, int tx, int ty, int tz, int px, int py, int mask,
+                      const Tripoint &abs_pos, bool visible) {
+    mask &= 15;
+    if (mask != 15) {
+      std::string land = shore_ground(map, tx, ty, tz);
+      draw_thing("terrain", land, sym, px, py, 15);
+      if (visible) {
+        season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ground_kind(land),
+                    abs_pos.x, abs_pos.y);
+      }
+    }
+    if (ter.compare(0, 4, "deep") == 0) {
+      const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+      int deep = mask;
+      for (int d = 0; d < 4; d++) {
+        Tile* n = map->get_tile(tx + dx[d], ty + dy[d], tz);
+        if (n && n->terrain && n->terrain->name.compare(0, 7, "shallow") == 0) deep &= ~(1 << d);
+      }
+      if (deep != 15) draw_thing("terrain", "shallow" + ter.substr(4), sym, px, py, mask);
+      mask = deep;
+    }
+    draw_thing("terrain", ter, sym, px, py, mask);
+  };
+  std::vector<Tall_spot> talls;
+  auto add_tall = [&](const std::string &ter, int tx, int ty, int px, int py, const Tripoint &abs_pos, bool visible) {
+    Tall_spot t;
+    t.px = px; t.py = py;
+    t.name = ter;
+    t.ax = abs_pos.x; t.ay = abs_pos.y;
+    std::string under = ground_under(map, tx, ty, z);
+    t.ground = under == "sand" ? SG_SAND : under == "ash" ? SG_ASH : season_ground(map->get_tile(tx, ty, z)->terrain);
+    t.seen = visible;
+    t.ghost = false;
+    talls.push_back(t);
+  };
   for (int cx = 0; cx < cols; cx++) {
     for (int cy = 0; cy < rows; cy++) {
       int tx = x0 + cx, ty = y0 + cy;
@@ -2132,7 +2297,9 @@ void Game::draw_tiles_view()
           draw_thing("terrain", bunder, b->terrain->sym, px, py, 15);
           TILE_ON_GROUND = true;
         }
-        draw_thing("terrain", bn, b->terrain->sym, px, py, bmask);
+        if (sea_tile(bn)) draw_sea(bn, b->terrain->sym, tx, ty, bz, px, py, bmask, abs_pos, false);
+        else if (!resolve("tall", bn).empty()) draw_id(resolve("tall", bn)[0] + "_top", px, py, 0);   // its crown
+        else draw_thing("terrain", bn, b->terrain->sym, px, py, bmask);
         TILE_ON_GROUND = false;
         if (b->furniture.is_real()) {
           draw_thing("furniture", b->furniture.get_name(), b->furniture.get_glyph(), px, py);
@@ -2157,13 +2324,16 @@ void Game::draw_tiles_view()
             if (past && past->terrain && past->terrain->name != ter) mask |= (d == 0 ? 256 : 512);
           }
           if (nn == ter && group >= 4) mask |= (2048 << d);     // the same ore or roots there
+        } else if (nn == "wooden pier" && sea_tile(ter)) {
+          mask |= (1 << d);              // the sea runs on under it
         } else if (ter == "wooden pier" && !n->terrain->has_flag(TF_WATER)) {
           mask |= (16 << d);             // land: no posts there (draw_pier_tile)
 // Snakeskin: a boulder (or rubble...) out in the water stands on that water,
 // so the water round it runs on under it with no shore edge
         } else if (n->terrain->has_flag(TF_WATER) != t->terrain->has_flag(TF_WATER) &&
                    stands_on_ground(nn) &&
-                   ground_under(map, tx + dx[d], ty + dy[d], z) == ter) {
+                   (ground_under(map, tx + dx[d], ty + dy[d], z) == ter ||
+                    (sea_tile(ter) && sea_tile(ground_under(map, tx + dx[d], ty + dy[d], z))))) {
           mask |= (1 << d);
         }
       }
@@ -2187,10 +2357,7 @@ void Game::draw_tiles_view()
 // Not a plant: its ground takes the season now, before it's drawn on top
 // (pass 2b leaves the thing itself alone)
         if (visible && !standing_plant(ter)) {
-          Season_ground ug = (under == "sand") ? SG_SAND : (under == "ash") ? SG_ASH :
-                             (under.find("water") != std::string::npos) ? SG_WATER :
-                             built_ground(under) ? SG_BUILT : SG_PLANTS;
-          season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ug,
+          season_cell(cv.px, cv.w, px, py, TW_DRAW, TH_DRAW, pw, ph, time.get_season(), ground_kind(under),
                       abs_pos.x, abs_pos.y);
         }
       }
@@ -2201,7 +2368,9 @@ void Game::draw_tiles_view()
                                       ter == "faction standard" ? 3 : 1));
       }                                  // drawn tall, after the season (below)
       TILE_PICKED = fruit_season(ter) >= 0 && plant_picked(abs_pos);
-      draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
+      if (sea_tile(ter)) draw_sea(ter, t->terrain->sym, tx, ty, z, px, py, mask, abs_pos, visible);
+      else if (!resolve("tall", ter).empty()) add_tall(ter, tx, ty, px, py, abs_pos, visible);   // drawn after everyone
+      else draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
       TILE_PICKED = false;
       TILE_ON_GROUND = false;
       if (!visible) {
@@ -2216,6 +2385,16 @@ void Game::draw_tiles_view()
       }
     }
   }
+// The tops of the trees just past the foot of the view
+  for (int cx = 0; cx < cols; cx++) {
+    int tx = x0 + cx, ty = y0 + rows;
+    Tile* t = map->get_tile(tx, ty, z);
+    if (!t || !t->terrain || resolve("tall", t->terrain->name).empty()) continue;
+    Tripoint abs_pos = to_absolute(Tripoint(tx, ty, z));
+    bool visible = SCRIPT_SEE_ALL || map->senses(player->pos.x, player->pos.y, z, tx, ty, z, range, SENSE_SIGHT);
+    if (visible || memory_at(abs_pos)) add_tall(t->terrain->name, tx, ty, ox + cx * TW_DRAW, oy + rows * TH_DRAW, abs_pos, visible);
+  }
+  std::string tall_season = TILE_SEASON;
   TILE_SEASON.clear();
 
 // Pass 2a: heavy seas and the storm belt read darker before you sail into
@@ -2261,7 +2440,12 @@ void Game::draw_tiles_view()
       bool deep = (ter == "deep salt water" || ter == "deep water");
       if (deep || ter == "shallow salt water" || ter == "shallow water") {
         Tripoint a = to_absolute(Tripoint(tx, ty, z));
-        draw_ripple(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, a.x, a.y, turn,
+        bool open = true;                  // not where a bank shows
+        for (int d = 0; d < 4; d++) {
+          Tile* n = map->get_tile(tx + (d == 1) - (d == 3), ty + (d == 2) - (d == 0), z);
+          open = open && (!n || !n->terrain || sea_tile(n->terrain->name));
+        }
+        if (open) draw_ripple(cv, ox + cx * TW_DRAW, oy + cy * TH_DRAW, a.x, a.y, turn,
                     deep);
       }
     }
@@ -2492,6 +2676,14 @@ void Game::draw_tiles_view()
         draw_glyph(ent->get_glyph(), px, py);
       }
     }
+  }
+
+// Big trees, the far ones first
+  std::stable_sort(talls.begin(), talls.end(), [](const Tall_spot &a, const Tall_spot &b) { return a.py < b.py; });
+  for (int i = 0; i < (int)talls.size(); i++) {
+    int cx = (talls[i].px - ox) / TW_DRAW, cy = (talls[i].py - oy) / TH_DRAW - 1;
+    talls[i].ghost = cy >= 0 && seen[cx * rows + cy] && entities.entity_at(x0 + cx, y0 + cy, z);
+    draw_tall(cv, talls[i], season, tall_season);
   }
 
 // Pass 4a: faction banners - after the people and boats, so the cloth hides

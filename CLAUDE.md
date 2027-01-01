@@ -1774,7 +1774,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Look (`describe_tile`) has a second line: movement cost % and the footing penalty.
 - Smashing a crate: 25% of each thing inside is lost with it; an unstocked crate holds
   1-2 things from `items_ruins_crate` 40% of the time.
-- Window sprites (`t_window*`, rotates) turn for east-west runs (the art is upright).
+- Window sprites turn for east-west runs, like everything else that turns (6.43).
 - Landing parties (`land_crew`): from 24 tiles (was 10); they land on dry ground or wade in
   from shallows within 2 of the hull.
 - Start picker wraps the settlement/faction lines instead of cutting them at the emblem.
@@ -2209,6 +2209,26 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
 - Ceilings in photos come from `under_roof` (what keeps the rain off): counters, stairs and stoves have one too.
   Earth and rock walls in photos (`tex` 6) are lumps from `rough()`, eased noise that runs on from square to
   square, with ore in streaks; plaster is `tex` 13.
+
+### 6.43 What joins up, shores, tall trees (2027-01-01)
+- The tileset draws everything that turns (doors, windows, benches, `@edge` walls, `t_fence_h`) for a
+  north-south run. `draw_id` turns it a quarter for an east-west one (`lies`: neighbours both sides beat one
+  across). Glass doors are the exception: drawn for an east-west wall.
+- Fences with `_h` + `_v` twins: each way its own picture, and at a corner the half of each that goes to a
+  neighbour (`blit_part`). `field fence` = `sk_field_h/_v`.
+- A multitile short of pieces (pool table, sofa) is put together in quarters from its corner and its edge or end
+  (`blit_pieced`). The tileset's glass wall had corner and T swapped; add_sprites.py puts them right, so run
+  it after convert_tileset.py.
+- Water (`draw_sea`): `sk_water_shallow` / `_deep` have no bank of their own. Under them goes the commonest
+  land beside them (`shore_ground`), and shallows under deep water. Ripples only on open water.
+- Big trees are two squares high, like the flags: `tall: <terrain> = sk_tall_x[+mark]` in tiles_map.txt, `sk_tall_x`
+  the square itself, `sk_tall_x_top` the one north of it (and `_season_winter` of both), made by `tall()` in
+  add_sprites.py. `draw_tall` paints them after the creatures, far ones first, the season a pixel at a time
+  (`season_pixel`), top see-through where somebody stands behind it. Small and fruit trees stay one square.
+- After touching any of this, lay out rooms, corners, T and crosses with `{ter:..}` / `{furn:..}` and look.
+- The user means to redraw every picture by hand, no AI art and no one else's. The browser editor for it is a
+  mockup so far (`Desktop\Deadwater\tile_editor_mockup.html`): its scenes copy the joining rules above. Sizes
+  there: trees 24x48, logos 17x17, hulls a whole boat from above, the rest 24x24.
 
 ## 7. Keybindings (data/keybindings.txt)
 

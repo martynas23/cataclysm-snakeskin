@@ -1,7 +1,9 @@
 #include "looks.h"
+#include "drawn.h"
 #include "catacurse.h"
 #include "rng.h"
 #include <algorithm>
+#include <cstdlib>
 
 /* Snakeskin: how you look - hair, its colour, beard, eyes, skin - picked on the
  * role screen (worldgen_ui.cpp).  The figure is drawn here on the tileset's own
@@ -167,6 +169,62 @@ unsigned int hair_shade(const Looks &l, char c)
   return c == 'O' ? LINE : c == 'D' ? r[0] : c == 'S' ? r[1] : c == 'H' ? r[2] : r[3];
 }
 
+const Look_ramp &FAIR = SKIN[1], &BROWN = HAIR_COLOR[2];     // what the hand-drawn ones are drawn in
+
+int light_of(unsigned int c)
+{
+  return (((c >> 16) & 255) * 30 + ((c >> 8) & 255) * 59 + (c & 255) * 11) / 100;
+}
+
+// Where a hand-drawn colour lies between the n shades it's made for, in hundredths of a step; -1: it's
+// something else (an outline, a ribbon) and stays as it is
+int ramp_place(unsigned int c, const unsigned int* ramp, int n)
+{
+  int l = light_of(c), k = 0;
+  if (l < light_of(ramp[0]) - 10) return -1;
+  while (k < n - 2 && l > light_of(ramp[k + 1])) k++;
+  int lo = light_of(ramp[k]), hi = light_of(ramp[k + 1]);
+  int pct = std::max(0, std::min(100, (l - lo) * 100 / std::max(1, hi - lo)));
+  unsigned int near_it = blend(ramp[k], ramp[k + 1], pct);
+  for (int s = 0; s <= 16; s += 8) {
+    if (abs((int)((c >> s) & 255) - (int)((near_it >> s) & 255)) > 45) return -1;
+  }
+  return k * 100 + pct;
+}
+
+// From the shades it was drawn in to the ones picked
+unsigned int dye(unsigned int c, const unsigned int* from, const unsigned int* to, int n)
+{
+  int at = ramp_place(c, from, n);
+  if (at < 0) return c;
+  int k = std::min(n - 2, at / 100);
+  unsigned int a = blend(from[k], from[k + 1], at - k * 100), b = blend(to[k], to[k + 1], at - k * 100), out = 0;
+  for (int s = 0; s <= 16; s += 8) {
+    int v = (int)((b >> s) & 255) + (int)((c >> s) & 255) - (int)((a >> s) & 255);
+    out |= (unsigned int)std::max(0, std::min(255, v)) << s;
+  }
+  return out;
+}
+
+// Hair or a beard drawn by hand, if there is one
+bool draw_own_art(const Looks &l, const std::string &key, int from, int px, int py, int tw, int th)
+{
+  const Drawn_picture* own = drawn_picture(key);
+  if (!own) return false;
+  const unsigned int* skin = SKIN[clampi(l.skin, COUNT(SKIN))].c;
+  const unsigned int* hair = HAIR_COLOR[clampi(l.hair_color, COUNT(HAIR_COLOR))].c;
+  for (int y = from; y < 24; y++) {
+    for (int x = 0; x < 24; x++) {
+      unsigned int c = own->at(x, y);
+      if ((c >> 24) < 128) continue;
+      c &= 0xFFFFFF;
+      bool stubble = c == blend(FAIR.c[2], BROWN.c[0], 45);
+      dot(px, py, tw, th, x, y, stubble ? blend(skin[2], hair[0], 45) : dye(c, BROWN.c, hair, 4));
+    }
+  }
+  return true;
+}
+
 void draw_art(const Looks &l, const Look_art &a, int from, int px, int py, int tw, int th)
 {
   for (int r = 0; r < 17 && a.rows[r]; r++) {
@@ -230,6 +288,27 @@ void draw_look_body(const Looks &l, bool male, int px, int py, int tw, int th, b
 {
   const unsigned int* s = SKIN[clampi(l.skin, COUNT(SKIN))].c;
   unsigned int eye = EYES[clampi(l.eyes, COUNT(EYES))].c[0];
+  auto cloth = [](int y, int light) {                        // the start screen's figure: plain working clothes
+    return blend(y < 19 ? (y % 2 ? 0x465A40 : 0x5A6E50) : 0x3E4658, 0xFFFFFF, light);
+  };
+  auto covered = [&](int x, int y) { return clothed && y >= 14 && !(y == 17 && (x < 6 || x > 16)); };
+  if (const Drawn_picture* own = drawn_picture(male ? "x_body_m" : "x_body_f")) {
+    unsigned int brow = blend(FAIR.c[1], BROWN.c[0], 65);
+    for (int y = 0; y < 24; y++) {
+      for (int x = 0; x < 24; x++) {
+        unsigned int c = own->at(x, y);
+        if ((c >> 24) < 128) continue;
+        c &= 0xFFFFFF;
+        int at = ramp_place(c, FAIR.c, 5);
+        if (c == EYES[0].c[0]) c = eye;
+        else if (c == brow) c = blend(s[1], hair_shade(l, 'D'), 65);
+        else if (covered(x, y) && light_of(c) > 45) c = cloth(y, at < 0 ? 0 : (at + 150) / 100 * 4);
+        else c = dye(c, FAIR.c, s, 5);
+        dot(px, py, tw, th, x, y, c);
+      }
+    }
+    return;
+  }
   for (int y = 0; y < 24; y++) {
     for (int x = 0; x < 24; x++) {
       char c = BODY[y][x];
@@ -242,11 +321,7 @@ void draw_look_body(const Looks &l, bool male, int px, int py, int tw, int th, b
       else if (c == 'b') v = male ? blend(s[1], hair_shade(l, 'D'), 65) : 0x1E1410;
       else if (c == 'L') v = blend(s[2], 0xC8402C, male ? 25 : 80);
       else if (c == 'g') v = 0x4A4A44;
-// The start screen's figure: plain working clothes
-      if (clothed && y >= 14 && c != 'O' && !(y == 17 && (x < 6 || x > 16))) {
-        int light = c >= '1' && c <= '5' ? (c - '0') * 4 : 0;
-        v = blend(y < 19 ? (y % 2 ? 0x465A40 : 0x5A6E50) : 0x3E4658, 0xFFFFFF, light);
-      }
+      if (c != 'O' && covered(x, y)) v = cloth(y, c >= '1' && c <= '5' ? (c - '0') * 4 : 0);
       dot(px, py, tw, th, x, y, v);
     }
   }
@@ -255,6 +330,11 @@ void draw_look_body(const Looks &l, bool male, int px, int py, int tw, int th, b
 // Under a hat only what hangs below the brim shows
 void draw_look_hair(const Looks &l, bool male, int px, int py, int tw, int th, bool hat)
 {
-  if (male) draw_art(l, BEARD[clampi(l.beard, COUNT(BEARD))], 0, px, py, tw, th);
-  draw_art(l, HAIR[clampi(l.hair, COUNT(HAIR))], hat ? 6 : 0, px, py, tw, th);
+  int beard = clampi(l.beard, COUNT(BEARD)), hair = clampi(l.hair, COUNT(HAIR)), from = hat ? 6 : 0;
+  if (male && !draw_own_art(l, "x_beard_" + std::to_string(beard), 0, px, py, tw, th)) {
+    draw_art(l, BEARD[beard], 0, px, py, tw, th);
+  }
+  if (!draw_own_art(l, "x_hair_" + std::to_string(hair), from, px, py, tw, th)) {
+    draw_art(l, HAIR[hair], from, px, py, tw, th);
+  }
 }

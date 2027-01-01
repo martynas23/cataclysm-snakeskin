@@ -19,8 +19,8 @@ SDL_LIBS := $(shell pkg-config --libs sdl2 SDL2_image)
 
 WARNINGS = -Wno-write-strings -Wno-unused-result
 # -fsigned-char: box-drawing characters are stored as negative chars
-CFLAGS = -std=gnu++17 $(OTHERS) $(WARNINGS) -fsigned-char -DSNAKESKIN_SDL $(SDL_CFLAGS) -MMD -MP
-LDFLAGS = $(SDL_LIBS)
+CFLAGS = -std=gnu++17 $(OTHERS) $(WARNINGS) -fsigned-char -DSNAKESKIN_SDL $(SDL_CFLAGS) -pthread -MMD -MP
+LDFLAGS = $(SDL_LIBS) -pthread
 
 # catacurse.cpp is the Windows backend; cuss_editor/cusstest are side tools
 SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp catacurse.cpp, $(notdir $(wildcard src/*.cpp)))

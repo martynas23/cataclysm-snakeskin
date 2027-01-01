@@ -83,42 +83,44 @@ for kind, fn in (("terrain", "terrain.dat"), ("furniture", "furniture.dat"),
     for n in names(fn):
         things.append((kind, n))
 
-sheet = Image.open(os.path.join(GFX, "tiles.png")).convert("RGBA")
-TW = 24
-per_row = sheet.size[0] // TW
+def contact_sheet(out):
+    sheet = Image.open(os.path.join(GFX, "tiles.png")).convert("RGBA")
+    TW = 24
+    per_row = sheet.size[0] // TW
+
+    def sprite(i):
+        return sheet.crop(((i % per_row) * TW, (i // per_row) * TW,
+                           (i % per_row) * TW + TW, (i // per_row) * TW + TW))
+
+    S = 48
+    cols = 3
+    rows = (len(things) + cols - 1) // cols
+    cw = 330
+    img = Image.new("RGB", (cols * cw, rows * (S + 4) + 4), (20, 20, 20))
+    d = ImageDraw.Draw(img)
+    missing = []
+    for k, (kind, n) in enumerate(things):
+        x = (k // rows) * cw + 4
+        y = (k % rows) * (S + 4) + 4
+        tid, (fg, bg) = resolve(kind, n)
+        cell = Image.new("RGBA", (TW, TW), (0, 0, 0, 255))
+        if bg >= 0:
+            cell.alpha_composite(sprite(bg))
+        if fg >= 0:
+            cell.alpha_composite(sprite(fg))
+        if tid:
+            img.paste(cell.resize((S, S), Image.NEAREST).convert("RGB"), (x, y))
+        else:
+            d.text((x + 14, y + 18), "--", fill=(255, 80, 80))
+            missing.append(kind + ": " + n)
+        d.text((x + S + 6, y + 8), "%s: %s" % (kind[0], n), fill=(230, 230, 230))
+        d.text((x + S + 6, y + 26), tid or "(letter)", fill=(140, 180, 255))
+
+    img.save(out)
+    print("wrote", out, "-", len(things), "things,", len(missing), "without tiles")
+    for m in missing:
+        print("  ", m)
 
 
-def sprite(i):
-    return sheet.crop(((i % per_row) * TW, (i // per_row) * TW,
-                       (i % per_row) * TW + TW, (i // per_row) * TW + TW))
-
-
-S = 48
-cols = 3
-rows = (len(things) + cols - 1) // cols
-cw = 330
-img = Image.new("RGB", (cols * cw, rows * (S + 4) + 4), (20, 20, 20))
-d = ImageDraw.Draw(img)
-missing = []
-for k, (kind, n) in enumerate(things):
-    x = (k // rows) * cw + 4
-    y = (k % rows) * (S + 4) + 4
-    tid, (fg, bg) = resolve(kind, n)
-    cell = Image.new("RGBA", (TW, TW), (0, 0, 0, 255))
-    if bg >= 0:
-        cell.alpha_composite(sprite(bg))
-    if fg >= 0:
-        cell.alpha_composite(sprite(fg))
-    if tid:
-        img.paste(cell.resize((S, S), Image.NEAREST).convert("RGB"), (x, y))
-    else:
-        d.text((x + 14, y + 18), "--", fill=(255, 80, 80))
-        missing.append(kind + ": " + n)
-    d.text((x + S + 6, y + 8), "%s: %s" % (kind[0], n), fill=(230, 230, 230))
-    d.text((x + S + 6, y + 26), tid or "(letter)", fill=(140, 180, 255))
-
-out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "tile_audit.png")
-img.save(out)
-print("wrote", out, "-", len(things), "things,", len(missing), "without tiles")
-for m in missing:
-    print("  ", m)
+if __name__ == "__main__":
+    contact_sheet(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "tile_audit.png"))

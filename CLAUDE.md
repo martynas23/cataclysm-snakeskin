@@ -295,6 +295,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `crashlog.cpp` | Crash and freeze logs (`crashlogs/`), section 6.37 |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
+| `drawn.cpp`, `drawn_net.cpp` | The hand-drawn tiles pushed from 629fm.com (6.44) |
 | `looks.cpp`, `settings.cpp` | The player's looks (tables, drawing); the settings screen and `settings.cfg` |
 | `climate.cpp` | Weather fronts (`Sky`, `weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
 | `fuel.cpp` | Diesel: tanks, burn, cans, the harbor's fuel dock, siphoning (6.40) |
@@ -2226,9 +2227,24 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   add_sprites.py. `draw_tall` paints them after the creatures, far ones first, the season a pixel at a time
   (`season_pixel`), top see-through where somebody stands behind it. Small and fruit trees stay one square.
 - After touching any of this, lay out rooms, corners, T and crosses with `{ter:..}` / `{furn:..}` and look.
-- The user means to redraw every picture by hand, no AI art and no one else's. The browser editor for it is a
-  mockup so far (`Desktop\Deadwater\tile_editor_mockup.html`): its scenes copy the joining rules above. Sizes
-  there: trees 24x48, logos 17x17, hulls a whole boat from above, the rest 24x24.
+
+### 6.44 Hand-drawn tiles (drawn.cpp, 2027-01-01)
+- The user is redrawing every picture by hand: no AI art, no one else's. The editor is 629fm.com/admin/tiles (repo
+  `Desktop\629fm-N`, `docs/snakeskin-tiles.md` there: storage, history, file format). A pushed tile replaces ours
+  in every copy of the game, the others stay.
+- `drawn.cpp`: a thread asks for the pack at start and every 60 s (`drawn_net.cpp`: WinINet; elsewhere the `curl`
+  program; not in the browser build), checks it and keeps it in `tiles.cache` for offline. `drawn_update()` puts
+  it in between frames: a key that's an id of `tiles.idx` goes over that cell (`tiles_patch`, the original is
+  kept), `id.bg` over the picture behind it, 24x48 over the two cells of a tall tree.
+- `x_...` keys are pictures the code makes, read with `drawn_picture`: `x_logo_<motif>` (17x17, own colours,
+  never mirrored; `nearest_scheme` avoids fields it would be lost on), `x_badge`, `x_flag_0..3` (blue cloth takes the
+  faction's colour), `x_hull_<class>` (bow up, dyed), `x_body_m/f`, `x_hair_n`, `x_beard_n` (drawn in fair skin and
+  brown hair, dyed along `SKIN` / `HAIR_COLOR`). A new or changed one needs its branch here.
+- **After adding or renaming pictures** run `python tools/tile_editor.py <629fm-N>/629fm/apps/web/src/data/tiles` and
+  commit that in 629fm-N, or the editor doesn't know them. New code-made pictures go in `tools/tile_editor_drawn.py`.
+  Never reuse a key, a motif's number or a hair's index for something else: drawings are kept under it.
+- Scripted runs don't ask the web unless `SNAKESKIN_TILES_URL` is set (then once, at the start).
+  Check: push every original picture to a local API; the screenshots must come out the same but for logos.
 
 ## 7. Keybindings (data/keybindings.txt)
 

@@ -730,8 +730,7 @@ void prop_box(int id, const std::string &n, float &hw, float &h)
 // A faction's colours, for the cloth of its banners
 struct Cloth {
   bool have;
-  unsigned int field, ink, accent;
-  unsigned char mask[17][17];
+  unsigned int field, motif[17][17];
 };
 
 // What one cell of a prop shows: x across from its middle, y up from the ground,
@@ -768,8 +767,8 @@ bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y
     } else {
       float m = 0.1f;                                          // a margin round the motif
       int mi = (int)floor((u - m) / (1 - 2 * m) * 17), mj = (int)floor((v - m) / (1 - 2 * m) * 17);
-      int k = (mi >= 0 && mj >= 0 && mi < 17 && mj < 17) ? cl.mask[mj][mi] : 0;
-      c = k == 2 ? cl.accent : k == 1 ? cl.ink : cl.field;
+      unsigned int k = (mi >= 0 && mj >= 0 && mi < 17 && mj < 17) ? cl.motif[mj][mi] : 0;
+      c = k ? k & 0xFFFFFF : cl.field;
     }
     return solid(mixc(c, BG, dark_by / 100.0f));
   };
@@ -2014,7 +2013,7 @@ Photo Game::render_photo(float yaw, int pitch)
   if (worldmap) {
     int fac = faction_at(player->pos);
     if (fac >= 0 && fac < (int)worldmap->history.factions.size()) {
-      faction_banner_design(worldmap->history, fac, cloth.field, cloth.ink, cloth.accent, cloth.mask);
+      faction_banner_design(worldmap->history, fac, cloth.field, cloth.motif);
       cloth.have = true;
     }
   }

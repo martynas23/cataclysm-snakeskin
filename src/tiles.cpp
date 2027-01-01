@@ -2,6 +2,7 @@
 #include "monster.h"
 #include "files.h"
 #include "catacurse.h"
+#include "drawn.h"
 #include "emblem.h"
 #include "history.h"
 #include <algorithm>
@@ -522,22 +523,21 @@ unsigned int shade_rgb(unsigned int c, int pct)
 }
 
 // The motif on an M x M patch: shrunk by keeping any ink in each block (thin
-// lines survive), enlarged by whole pixels and centred.  0 / 1 ink / 2 accent
-int banner_motif(const unsigned char mask[17][17], int M, int i, int j)
+// lines survive, an accent over the rest), enlarged by whole pixels and centred.  0: nothing
+unsigned int banner_motif(const unsigned int motif[17][17], int M, int i, int j)
 {
   if (M >= 17) {
     int k = M / 17, off = (M - 17 * k) / 2;
     int sx = (i - off) / k, sy = (j - off) / k;
     if (i < off || j < off || sx >= 17 || sy >= 17) return 0;
-    return mask[sy][sx];
+    return motif[sy][sx];
   }
   int sx0 = i * 17 / M, sx1 = std::max(sx0 + 1, (i + 1) * 17 / M);
   int sy0 = j * 17 / M, sy1 = std::max(sy0 + 1, (j + 1) * 17 / M);
-  int v = 0;
+  unsigned int v = 0;
   for (int sy = sy0; sy < sy1 && sy < 17; sy++) {
     for (int sx = sx0; sx < sx1 && sx < 17; sx++) {
-      if (mask[sy][sx] == 2) v = 2;
-      else if (mask[sy][sx] == 1 && v == 0) v = 1;
+      if ((motif[sy][sx] >> 24) > (v >> 24)) v = motif[sy][sx];
     }
   }
   return v;
@@ -561,10 +561,9 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
     }
     cv.px[y * cv.w + x] = c;
   };
-  unsigned int field = 0x8A8478, ink = 0xE8E4D8, accent = ink;
-  unsigned char mask[17][17];
+  unsigned int field = 0x8A8478, motif[17][17];
   bool have = (fac >= 0 && hist && fac < hist->factions.size());
-  if (have) faction_banner_design(*hist, fac, field, ink, accent, mask);
+  if (have) faction_banner_design(*hist, fac, field, motif);
   auto rag = [&](int x, int y, int H) -> int {       // -1 a hole, else a shade
     unsigned int hsh = (unsigned int)((x * 7 + y * 13 + px * 3 + py) * 2654435761u) >> 24;
     if (y > H / 2 && hsh % 5 == 0) return -1;
@@ -586,6 +585,7 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
   const unsigned int GOLD = 0xC49A3C;
 // Steel for a standard and the great flag, wood for the rest
   bool metal = (kind >= 2);
+  const int picture = kind;
   if (kind == 3) kind = 1;                          // otherwise it's a banner
   const unsigned int WOOD = metal ? 0x6E747C : 0x5A3E26, WOOD_LIT = metal ? 0xC4CAD2 : 0x8A6440;
   const unsigned int WOOD_MID = metal ? 0x969CA4 : 0x5A3E26;
@@ -593,9 +593,39 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
   int pcx = px + T / 2 - pw / 2;
   int base = py + T - std::max(1, T / 8);
   int top = kind == 0 ? py + T / 8 : kind == 1 ? py - T / 2 : py - 2 * T - T / 4;
-// The pole, its shadow down and to the right, the knob
+// The pole's shadow, down and to the right; then the pole and its knob
   int shadow = (base - top) / 3;
   for (int k = 0; k < shadow; k++) cv.blend(pcx + pw + k / 2, base - k / 3, 0x101810, 90);
+  if (const Drawn_picture* own = drawn_picture("x_flag_" + std::to_string(picture))) {
+// Drawn by hand: its blue cloth takes the faction's colour and carries the motif (how big, and where)
+    const int SPOT[4][3] = { { 10, 14, 6 }, { 16, 4, 8 }, { 31, 24, 8 }, { 16, 4, 8 } };
+    const int POLE = 14;                             // the great flag waves from here on
+    int W = own->w * T / 24, H = own->h * T / 24, head = py + T - H;
+    auto wave = [&](int x) {
+      float t = picture == 2 ? std::max(0.0f, (x * 24.0f / T - POLE) / (own->w - POLE)) : 0;
+      return (int)lroundf(sinf(t * 6.2832f * 1.3f + turn * 0.9f) * std::max(1, T / 14) * t);
+    };
+    for (int y = 0; y < H; y++) {
+      for (int x = 0; x < W; x++) {
+        unsigned int c = own->at(x * 24 / T, y * 24 / T);
+        if ((c >> 24) < 128) continue;
+        int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, torn = 100;
+        if (b > r + 14 && b > g + 8) {
+          if (!have && (torn = rag(x, y, H)) < 0) continue;
+          c = shade_rgb(field, (r * 3 + g * 6 + b) * torn / 690);
+        }
+        put(px + x, head + y + wave(x), c & 0xFFFFFF);
+      }
+    }
+    int M = SPOT[picture][0] * T / 24, mx = SPOT[picture][1] * T / 24, my = SPOT[picture][2] * T / 24;
+    for (int j = 0; have && j < M; j++) {
+      for (int i = 0; i < M; i++) {
+        unsigned int v = banner_motif(motif, M, i, j);
+        if (v) put(px + mx + i, head + my + j + wave(mx + i), v & 0xFFFFFF);
+      }
+    }
+    return;
+  }
   for (int y = top; y <= base; y++) {
     for (int k = 1; k <= rim; k++) { put(pcx - k, y, RIM); put(pcx + pw - 1 + k, y, RIM); }
     for (int k = 0; k < pw; k++) {
@@ -644,9 +674,9 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
       int wob = (int)lroundf(sinf(a) * amp * x / FW);
       int light = 100 + (int)(cosf(a) * 14);
       for (int j = 0; j < M; j++) {
-        int v = banner_motif(mask, M, i, j);
+        unsigned int v = banner_motif(motif, M, i, j);
         if (!v) continue;
-        put(fx0 + x, fy0 + margin + j + wob, cloth(v == 2 ? accent : ink, x, margin + j, FW, light));
+        put(fx0 + x, fy0 + margin + j + wob, cloth(v & 0xFFFFFF, x, margin + j, FW, light));
       }
     }
     return;
@@ -681,9 +711,9 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
   if (M < 3) return;
   for (int j = 0; j < M; j++) {
     for (int i = 0; i < M; i++) {
-      int v = banner_motif(mask, M, i, j);
+      unsigned int v = banner_motif(motif, M, i, j);
       if (!v) continue;
-      put(cx0 + margin + i, ct + margin + j, cloth(v == 2 ? accent : ink, margin + i, margin + j, W, 102 - 14 * j / M));
+      put(cx0 + margin + i, ct + margin + j, cloth(v & 0xFFFFFF, margin + i, margin + j, W, 102 - 14 * j / M));
     }
   }
 }
@@ -887,6 +917,10 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
     bool timber = deck_tex == sprite_index("sk_boat_deck");
     int br = std::min(255, 130 * tr / 100), bg = std::min(255, 130 * tg / 100), bb = std::min(255, 130 * tb / 100);
     int rad = (int)(std::max(fabsf(stern), fabsf(tip)) + hw) + 6;
+// Drawn by hand, bow up, in bare timber: turned and dyed the same way
+    const char* HULLS[] = { "x_hull_skiff", "x_hull_cutter", "x_hull_trawler", "x_hull_coaster" };
+    const Drawn_picture* own = (style == 0 || ambient) && cls >= 0 && cls < 4 ? drawn_picture(HULLS[cls]) : NULL;
+    bool painted = paint > 0 || plating > 0 || style != 0;
     for (int pass = 0; pass < 2; pass++) {            // 0 shadow, 1 hull
       for (int y = (int)dcy - rad; y <= (int)dcy + rad; y++) {
         for (int x = (int)dcx - rad; x <= (int)dcx + rad; x++) {
@@ -903,18 +937,30 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
             float f = (a - bowbase) / (tip - bowbase);
             half = hw * (1 - powf(f, beam + 1));     // (a broad one is blunter)
           }
-          if (fabsf(b) > half) continue;
+          unsigned int drawn = 0;
+          if (own) {
+            drawn = own->at((int)floorf(own->w / 2.0f + b / big * 24 / T),
+                            (int)floorf(own->h / 2.0f - (a - (stern + tip) / 2) / big * 24 / T));
+            if ((drawn >> 24) < 128) continue;
+          } else if (fabsf(b) > half) {
+            continue;
+          }
           if (pass == 0) { cv.darken(x, y, 70); continue; }
           float e = std::min(half - fabsf(b), a - stern);
           if (a > bowbase) e *= 0.8f;
           e /= cell;
           unsigned int col;
           int lit = b * (vx * -0.5f + vy * -0.8f) > 0 ? 112 : 84;      // the rail towards the sun
-          if (e < 1.0f) {
+          if (own) {
+            int l = (int)(((drawn >> 16) & 255) * 30 + ((drawn >> 8) & 255) * 59 + (drawn & 255) * 11) / 100;
+            if (l < 30) col = drawn & 0xFFFFFF;                          // its outline
+            else if (painted && e < 3.4f) col = dyed(drawn, hp.rr, hp.rg, hp.rb, 118, 100);
+            else if (!wood) col = dyed(drawn, br, bg, bb, 87, 100);
+            else col = tint(drawn, tr, tg, tb, 100);
+          } else if (e < 1.0f) {
             col = rgb(hp.er / 2, hp.eg / 2, hp.eb / 2);               // the dark edge everything has
           } else if (e < 3.4f) {                                        // gunwale
             unsigned int q = texel(rail_tex, a, b);
-            bool painted = paint > 0 || plating > 0 || style != 0;
             col = painted ? dyed(q, hp.rr, hp.rg, hp.rb, 118, lit) : tint(q, 100, 100, 100, lit);
             if (e >= 2.6f) col = shade_rgb(col, 72);
           } else {
@@ -1667,7 +1713,17 @@ bool tiles_init()
     TS.alias[kind + ":" + name] = id;
   }
   TS.loaded = true;
+  drawn_start();
   return true;
+}
+
+// drawn.cpp: which cell a hand-drawn tile goes over
+int tile_cell(const std::string &key)
+{
+  bool behind = key.size() > 3 && key.compare(key.size() - 3, 3, ".bg") == 0;
+  std::map<std::string, Tile_ref>::iterator it = TS.ids.find(behind ? key.substr(0, key.size() - 3) : key);
+  if (it == TS.ids.end()) return -1;
+  return behind || it->second.fg < 0 ? it->second.bg : it->second.fg;
 }
 
 void Game::record_overlay(Tripoint local, glyph g)
@@ -1781,11 +1837,12 @@ bool find_stands(const std::string &ter)
   return own_ground(ids[0]);
 }
 
+std::map<std::string, bool> STANDS;
+
 bool stands_on_ground(const std::string &ter)
 {
-  static std::map<std::string, bool> known;
-  std::map<std::string, bool>::iterator it = known.find(ter);
-  if (it == known.end()) it = known.insert(std::make_pair(ter, find_stands(ter))).first;
+  std::map<std::string, bool>::iterator it = STANDS.find(ter);
+  if (it == STANDS.end()) it = STANDS.insert(std::make_pair(ter, find_stands(ter))).first;
   return it->second;
 }
 
@@ -2159,8 +2216,15 @@ void sleep_mark(unsigned int* px, int stride, int x0, int y0, int clip_w, int cl
 extern bool SCRIPT_SEE_ALL;
 extern Tripoint SCRIPT_VIEW;
 
+// drawn.cpp: other pictures in the cells, which may fill their squares or not
+void tiles_changed()
+{
+  STANDS.clear();
+}
+
 void Game::draw_tiles_view()
 {
+  drawn_update();
   if (!TS.loaded || !w_map || !player || !map) {
     return;
   }

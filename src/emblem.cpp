@@ -1,4 +1,5 @@
 #include "emblem.h"
+#include "drawn.h"
 #include "history.h"
 #include "navdraw.h"
 #include "catacurse.h"
@@ -853,15 +854,36 @@ Rgb map_colour(nc_color c)
   }
 }
 
-// The motif's scheme whose field is nearest the faction's colour
+const Drawn_picture* own_logo(int motif)
+{
+  return drawn_picture("x_logo_" + std::to_string(motif));
+}
+
+// What a hand-drawn logo is like all in all
+Rgb mean_colour(const Drawn_picture &p)
+{
+  int r = 0, g = 0, b = 0, n = 0;
+  for (size_t i = 0; i < p.px.size(); i++) {
+    unsigned int c = p.px[i];
+    if ((c >> 24) < 128) continue;
+    r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; n++;
+  }
+  return n ? rgb(r / n, g / n, b / n) : rgb(128, 128, 128);
+}
+
+// The motif's scheme whose field is nearest the faction's colour.  A hand-drawn logo
+// keeps its own colours, so a field it would be lost on comes last
 int nearest_scheme(int m, nc_color colour)
 {
   Rgb want = map_colour(colour);
+  const Drawn_picture* own = own_logo(m);
+  Rgb ink = own ? mean_colour(*own) : want;
   int best = 0, best_d = 1 << 30;
   for (int s = 0; s < MOTIFS[m].nschemes; s++) {
     Rgb f = pal(MOTIFS[m].schemes[s][0]);
     int dr = f.r - want.r, dg = f.g - want.g, db = f.b - want.b;
     int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+    if (own && abs(f.r - ink.r) + abs(f.g - ink.g) + abs(f.b - ink.b) < 110) d += 1 << 24;
     if (d < best_d) {
       best_d = d;
       best = s;
@@ -934,20 +956,43 @@ void motif_mask(int m, bool mirror, unsigned char mask[MS][MS])
   }
 }
 
+// The same in colours: the one drawn by hand as it is, else the built-in one in its scheme
+void motif_colours(const Design &d, unsigned int motif[MS][MS])
+{
+  const Drawn_picture* own = own_logo(d.motif);
+  const unsigned char* sc = MOTIFS[d.motif].schemes[d.scheme];
+  unsigned char mask[MS][MS];
+  motif_mask(d.motif, d.mirror, mask);
+  for (int y = 0; y < MS; y++) {
+    for (int x = 0; x < MS; x++) {
+      if (own) motif[y][x] = (own->at(x, y) >> 24) < 128 ? 0 : MOTIF_INK | (own->at(x, y) & 0xFFFFFF);
+      else if (!mask[y][x]) motif[y][x] = 0;
+      else motif[y][x] = mask[y][x] == 2 ? MOTIF_ACCENT | pack(pal(sc[2])) : MOTIF_INK | pack(pal(sc[1]));
+    }
+  }
+}
+
 void draw_design(const Design &d, int px, int py, int k)
 {
   const unsigned char* sc = MOTIFS[d.motif].schemes[d.scheme];
-  Rgb base = pal(sc[0]), ink = pal(sc[1]), accent = pal(sc[2]);
-  bool dark_ink = lum(ink) < lum(base);
-  unsigned char mask[MS][MS];
-  motif_mask(d.motif, d.mirror, mask);
+  Rgb base = pal(sc[0]), ink = pal(sc[1]);
+  const Drawn_picture* own_motif = own_logo(d.motif);
+  bool dark_ink = lum(own_motif ? mean_colour(*own_motif) : ink) < lum(base);
+  const Drawn_picture* own_rim = drawn_picture("x_badge");
+  unsigned int motif[MS][MS];
+  motif_colours(d, motif);
   unsigned int px_out[G][G];
   bool solid[G][G];
   for (int y = 0; y < G; y++) {
     for (int x = 0; x < G; x++) {
       float dx = x - C, dy = y - C, r = sqrtf(dx * dx + dy * dy);
-      solid[y][x] = (r <= 15.4f);
+      unsigned int rim = own_rim ? own_rim->at(x, y) : 0;
+      solid[y][x] = own_rim ? r <= 12.6f || (rim >> 24) > 127 : r <= 15.4f;
       if (!solid[y][x]) continue;
+      if ((rim >> 24) > 127) {
+        px_out[y][x] = rim & 0xFFFFFF;
+        continue;
+      }
       Rgb c;
       if (r > 14.6f) {
         c = rgb(40, 40, 46);                         // the outer edge
@@ -981,9 +1026,9 @@ void draw_design(const Design &d, int px, int py, int k)
 // The motif and its shadow, down and to the right
   for (int y = 0; y < MS; y++) {
     for (int x = 0; x < MS; x++) {
-      if (!mask[y][x]) continue;
+      if (!motif[y][x]) continue;
       int sx = MO + x + 1, sy = MO + y + 1;
-      bool covered = (x + 1 < MS && y + 1 < MS && mask[y + 1][x + 1]);
+      bool covered = (x + 1 < MS && y + 1 < MS && motif[y + 1][x + 1]);
       if (!covered && sx < G && sy < G && solid[sy][sx]) {
         px_out[sy][sx] = pack(scale(base, dark_ink ? 1.3f : 0.45f));
       }
@@ -991,10 +1036,11 @@ void draw_design(const Design &d, int px, int py, int k)
   }
   for (int y = 0; y < MS; y++) {
     for (int x = 0; x < MS; x++) {
-      if (!mask[y][x]) continue;
+      if (!motif[y][x]) continue;
 // A touch of shading on the ink itself: lighter at the top
-      Rgb c = (mask[y][x] == 2) ? accent : ink;
-      px_out[MO + y][MO + x] = pack(scale(c, y < 6 ? 1.0f : y < 12 ? 0.94f : 0.88f));
+      unsigned int c = motif[y][x] & 0xFFFFFF;
+      float light = own_motif || y < 6 ? 1.0f : y < 12 ? 0.94f : 0.88f;
+      px_out[MO + y][MO + x] = pack(scale(rgb((c >> 16) & 255, (c >> 8) & 255, c & 255), light));
     }
   }
   tiles_sync();
@@ -1010,19 +1056,16 @@ void draw_design(const Design &d, int px, int py, int k)
 
 void draw_faction_emblem(History &h, int id, int px, int py, int size)
 {
+  drawn_update();
   if (id < 0 || id >= h.factions.size() || !pixel_screen_ok()) return;
   draw_design(design_for(h, id), px, py, std::max(1, size / G));
 }
 
-void faction_banner_design(History &h, int id, unsigned int &field, unsigned int &ink,
-                           unsigned int &accent, unsigned char mask[17][17])
+void faction_banner_design(History &h, int id, unsigned int &field, unsigned int motif[17][17])
 {
   Design d = design_for(h, id);
-  const unsigned char* sc = MOTIFS[d.motif].schemes[d.scheme];
-  field = pack(pal(sc[0]));
-  ink = pack(pal(sc[1]));
-  accent = pack(pal(sc[2]));
-  motif_mask(d.motif, d.mirror, mask);
+  field = pack(pal(MOTIFS[d.motif].schemes[d.scheme][0]));
+  motif_colours(d, motif);
 }
 
 // Test runs only ({emblems:k,copies}): every motif in each of its schemes;

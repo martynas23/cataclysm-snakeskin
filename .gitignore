@@ -10,7 +10,6 @@ worldhistory.txt
 worlddump_political.txt
 testout/
 window.cfg
-tiles.cache
 *.dll
 objsdl/
 /snakeskin

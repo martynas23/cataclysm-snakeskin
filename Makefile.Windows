@@ -21,7 +21,7 @@ LINKERFLAGS = -Wl,-stack,12000000,-subsystem,windows
 
 CFLAGS = -std=gnu++17 $(WARNINGS) $(DEBUG) $(PROFILE) $(OTHERS) -MMD -MP
 
-LDFLAGS = -static -lgdiplus -lgdi32 -lole32 -lwininet -mwindows
+LDFLAGS = -static -lgdiplus -lgdi32 -lole32 -mwindows
 
 # Sources live in src/
 SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp, $(notdir $(wildcard src/*.cpp)))

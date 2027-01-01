@@ -855,23 +855,12 @@ Sprite_sheet* scaled_sheet(int which, int tile_w, int tile_h, int dw, int dh)
 // Snakeskin: a hand-drawn picture over a cell of the tileset (drawn.cpp)
 void tiles_patch(int index, const unsigned int* px)
 {
-    static std::map<int, std::vector<unsigned int> > own;   // what the cells looked like
     const int N = 24;
     Sprite_sheet &sh = sheets[0];
     int per_row = sh.w / N;
     if (index < 0 || per_row == 0 || (index / per_row + 1) * N > sh.h) return;
     unsigned int *cell = &sh.px[(index / per_row) * N * sh.w + (index % per_row) * N];
-    std::vector<unsigned int> &was = own[index];
-    bool first = was.empty();
-    if (first) was.resize(N * N);
-    for (int y = 0; y < N; y++) {
-        for (int x = 0; x < N; x++) {
-            unsigned int &p = cell[y * sh.w + x];
-            if (first) was[y * N + x] = p;
-            p = px ? px[y * N + x] : was[y * N + x];
-        }
-    }
-    scaled_sheets.clear();
+    for (int y = 0; y < N; y++) std::copy(px + y * N, px + (y + 1) * N, cell + y * sh.w);
 }
 
 // Draw tile `index` (tile_w x tile_h cells in the sheet) from sheet `which`

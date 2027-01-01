@@ -1056,7 +1056,6 @@ void draw_design(const Design &d, int px, int py, int k)
 
 void draw_faction_emblem(History &h, int id, int px, int py, int size)
 {
-  drawn_update();
   if (id < 0 || id >= h.factions.size() || !pixel_screen_ok()) return;
   draw_design(design_for(h, id), px, py, std::max(1, size / G));
 }

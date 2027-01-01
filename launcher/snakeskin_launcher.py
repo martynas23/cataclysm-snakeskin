@@ -35,7 +35,7 @@ PLATFORM = "windows" if WINDOWS else "linux"
 EXE = "snakeskin.exe" if WINDOWS else "snakeskin"
 ASSET = "snakeskin-%s.zip" % PLATFORM
 STATE = ".launcher"                       # in the game's folder: downloads, the version before
-YOURS = {"save", "backups", "crashlogs", "window.cfg", "tiles.cache", STATE}    # no build may touch these
+YOURS = {"save", "backups", "crashlogs", "window.cfg", STATE}    # no build may touch these
 KEYS = "data/keybindings.txt"
 
 

@@ -1713,7 +1713,7 @@ bool tiles_init()
     TS.alias[kind + ":" + name] = id;
   }
   TS.loaded = true;
-  drawn_start();
+  drawn_load();
   return true;
 }
 
@@ -1837,12 +1837,11 @@ bool find_stands(const std::string &ter)
   return own_ground(ids[0]);
 }
 
-std::map<std::string, bool> STANDS;
-
 bool stands_on_ground(const std::string &ter)
 {
-  std::map<std::string, bool>::iterator it = STANDS.find(ter);
-  if (it == STANDS.end()) it = STANDS.insert(std::make_pair(ter, find_stands(ter))).first;
+  static std::map<std::string, bool> known;
+  std::map<std::string, bool>::iterator it = known.find(ter);
+  if (it == known.end()) it = known.insert(std::make_pair(ter, find_stands(ter))).first;
   return it->second;
 }
 
@@ -2216,15 +2215,8 @@ void sleep_mark(unsigned int* px, int stride, int x0, int y0, int clip_w, int cl
 extern bool SCRIPT_SEE_ALL;
 extern Tripoint SCRIPT_VIEW;
 
-// drawn.cpp: other pictures in the cells, which may fill their squares or not
-void tiles_changed()
-{
-  STANDS.clear();
-}
-
 void Game::draw_tiles_view()
 {
-  drawn_update();
   if (!TS.loaded || !w_map || !player || !map) {
     return;
   }

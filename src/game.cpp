@@ -250,6 +250,8 @@ bool Game::setup_new_game(const std::string &world)
   waters_told = -1;
   waters_told_turn = 0;
   tile_memory.clear();
+  survey.clear();
+  survey_at = Point(-1, -1);
   people_known.clear();
   quests.clear();
   quest_taken_day.clear();
@@ -4525,6 +4527,16 @@ int Game::memory_at(Tripoint a)
     return false;
   }
   return it->second[(a.x % SUBMAP_SIZE) * SUBMAP_SIZE + a.y % SUBMAP_SIZE];
+}
+
+int Game::known_below(Tripoint p)
+{
+  for (int z = p.z - 1; z >= 0; z--) {
+    Tile* t = map->get_tile(p.x, p.y, z);
+    if (t && t->terrain && !t->terrain->has_flag(TF_OPEN_SPACE) &&
+        memory_at(to_absolute(Tripoint(p.x, p.y, z)))) return z;
+  }
+  return p.z;
 }
 
 void Game::remember(Tripoint a, bool furniture)

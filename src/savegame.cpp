@@ -792,6 +792,13 @@ bool Game::save_game()
   for (int i = 0; i < contracts.size(); i++) out << " " << contracts[i].serial;
   out << " " << next_cargo_serial << "\n";
   out << "ap " << player->action_points << "\n";
+  if (!survey.empty()) {
+    out << "survey " << survey.size();
+    for (std::map<int, std::string>::iterator it = survey.begin(); it != survey.end(); it++) {
+      out << " " << it->first << " " << it->second;
+    }
+    out << "\n";
+  }
   out << "breath " << swim_breath << "\n";
   {
     std::vector<Monster*> mons;               // the same ones, in the same order, as above
@@ -1198,6 +1205,8 @@ bool Game::load_game(std::string world_name)
     chart.clear();
     known_harbors.clear();
     tile_memory.clear();
+    survey.clear();
+    survey_at = Point(-1, -1);
     bool had_chart = false;
     if (t == "CHART") {
       read_chart_runs(in, chart, false);
@@ -1556,6 +1565,15 @@ bool Game::load_game(std::string world_name)
           if (i < contracts.size()) contracts[i].serial = s;
         }
         in >> next_cargo_serial;
+      } else if (tag == "survey") {
+        int ns = 0;
+        in >> ns;
+        for (int i = 0; i < ns; i++) {
+          int key = 0;
+          std::string cells;
+          in >> key >> cells;
+          survey[key] = cells;
+        }
       } else if (tag == "ap") {
         in >> saved_ap;
         have_ap = true;

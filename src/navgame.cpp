@@ -1,5 +1,6 @@
 #include "game.h"
 #include "navdraw.h"
+#include "settings.h"
 #include "catacurse.h"
 #include "window.h"
 #include <cmath>
@@ -42,6 +43,7 @@ unsigned int ncol(int c)
 
 void Game::draw_pixel_minimap()
 {
+  survey_ground();
   if (!mm_on || !worldmap || !player || !pixel_screen_ok()) return;
   ensure_chart();
   History &h = worldmap->history;
@@ -58,7 +60,7 @@ void Game::draw_pixel_minimap()
     tiles_sync();
     return;
   }
-  const int ppt = 4;
+  const int ppt = aboard || SETTINGS.opt[OPT_MINIMAP] == 1 ? 4 : SURVEY_SIDE;      // ashore you see the houses
   float wx, wy;
   world_pos(*this, wx, wy);
   float mx = X0 + W / 2.0f, my = Y0 + H / 2.0f;
@@ -70,7 +72,8 @@ void Game::draw_pixel_minimap()
     Hist_settlement &st = h.settlements[s];
     if (st.state != SETTLEMENT_ALIVE || !known_harbors.count(s)) continue;
     float x = MX(st.pos.x + 0.5f), y = MY(st.pos.y + 0.5f);
-    draw_settlement(P, settlement_icon(st), x, y, h.factions[st.faction].rgb, true);
+    if (ppt >= SURVEY_SIDE && worldmap->well_surveyed(st.pos.x, st.pos.y)) draw_town_flag(P, x, y, h.factions[st.faction].rgb);
+    else draw_settlement(P, settlement_icon(st), x, y, h.factions[st.faction].rgb, ppt < SURVEY_SIDE);
     if (attacks_on_sight(st.faction)) draw_chart_icon(P, ICON_HOSTILE, x - 4, y + 3);
   }
   Point target(-9, -9);
@@ -81,7 +84,8 @@ void Game::draw_pixel_minimap()
   for (int i = 0; i < worldmap->landmarks.size(); i++) {
     Worldmap::Landmark &L = worldmap->landmarks[i];
     if (!worldmap->seen(L.pos.x, L.pos.y)) continue;
-    draw_chart_icon(P, ICON_PLACE, MX(L.pos.x + 0.5f), MY(L.pos.y + 0.5f), landmark_colour(L.difficulty));
+    bool above = ppt >= SURVEY_SIDE && worldmap->well_surveyed(L.pos.x, L.pos.y);
+    draw_chart_icon(P, ICON_PLACE, MX(L.pos.x + 0.5f), MY(L.pos.y + (above ? 0 : 0.5f)), landmark_colour(L.difficulty));
   }
 // Notes you put on the chart
   for (int i = 0; i < sea_notes.size(); i++) {
@@ -125,6 +129,12 @@ static unsigned int level_pixel(Tile* t)
   if (t->terrain->has_flag(TF_STAIRS_DOWN)) return 0xC88A2E;
   if (t->terrain->has_flag(TF_WATER))       return 0x2E62A8;
   if (t->terrain->has_flag(TF_OPEN_SPACE))  return 0x0C121C;
+  if (n == "grass" || n == "tall grass" || n == "dry grass" || n == "wildflowers" || n == "bluebells" ||
+      n == "heather" || n == "underbrush") return 0x4E5C2A;
+  if (n.find("tree") != std::string::npos || n.find(" oak") != std::string::npos) return 0x2C4620;
+  if (n.find("sand") != std::string::npos) return 0x8A7448;
+  if (n.find("dirt") != std::string::npos || n == "mud") return 0x5E4630;
+  if (n.find("pavement") != std::string::npos) return 0x46464A;
   if (n == "packed earth") return 0x3C2B1E;
   if (n == "solid rock")   return 0x3A3B42;
   if (t->move_cost() == 0) {
@@ -146,9 +156,13 @@ void Game::draw_level_minimap(Pix &P, int X0, int Y0, int W, int H)
   for (int dx = -hx; dx <= hx; dx++) {
     for (int dy = -hy; dy <= hy; dy++) {
       Tripoint loc(player->pos.x + dx, player->pos.y + dy, z);
-      if (memory_at(to_absolute(loc)) == 0) continue;
+      Tile* t = memory_at(to_absolute(loc)) ? map->get_tile(loc) : NULL;
+      int lower = z > 0 && (!t || !t->terrain || t->terrain->has_flag(TF_OPEN_SPACE)) ? known_below(loc) : z;
+      if (!t && lower == z) continue;
       int sx = (int)floor(mx + (dx - 0.5f) * ppt), sy = (int)floor(my + (dy - 0.5f) * ppt);
-      P.rect(sx, sy, ppt, ppt, level_pixel(map->get_tile(loc)));
+      unsigned int c = level_pixel(lower == z ? t : map->get_tile(loc.x, loc.y, lower));
+      if (lower != z) c = (c >> 1) & 0x7F7F7F;                  // a floor further down
+      P.rect(sx, sy, ppt, ppt, c);
     }
   }
   P.disc(mx, my, 3.5f, 0x000000);

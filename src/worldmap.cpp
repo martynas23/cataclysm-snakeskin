@@ -104,6 +104,7 @@ Worldmap::Worldmap() :
   chart_target (-1)
 {
   chart_known = NULL;
+  chart_survey = NULL;
   chart_turn = -1;
   chart_radio = chart_sky = false;
   chart_harbors = NULL;
@@ -1605,6 +1606,19 @@ bool Worldmap::seen(int x, int y)
 {
   return charted(x, y) &&
          (!chart_known || (*chart_known)[x * WORLDMAP_SIZE + y] == CHART_SEEN);
+}
+
+const std::string* Worldmap::surveyed(int x, int y)
+{
+  if (!chart_survey) return NULL;
+  std::map<int, std::string>::iterator it = chart_survey->find(x * WORLDMAP_SIZE + y);
+  return it == chart_survey->end() || it->second.size() != SURVEY_SIDE * SURVEY_SIDE ? NULL : &it->second;
+}
+
+bool Worldmap::well_surveyed(int x, int y)
+{
+  const std::string* s = surveyed(x, y);
+  return s && std::count(s->begin(), s->end(), '.') < SURVEY_SIDE * SURVEY_SIDE * 6 / 10;
 }
 
 glyph Worldmap::chart_glyph(int x, int y)

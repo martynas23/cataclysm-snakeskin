@@ -349,7 +349,7 @@ const Land_look LAND_LOOKS[] = {
   { "river",           GR_SHALLOW, 100, 100, 100, GROW_NONE, 0 },
   { "fresh water",     GR_SHALLOW, 100, 100, 100, GROW_NONE, 0 },
   { "pond",            GR_SHALLOW, 100, 100, 100, GROW_NONE, 0 },
-  { "",                GR_DIRT,  104, 104, 104, GROW_NONE,  0 },     // streets and yards
+  { "",                GR_GRASS,  92,  92,  90, GROW_NONE,  0 },     // villages, streets and yards
 };
 const Land_look &land_look(World_terrain* t)
 {
@@ -387,6 +387,100 @@ void draw_growth(const Pix &P, int kind, int x, int y, unsigned int h)
       P.put(x - s.w / 2 + i, y - s.h + 1 + j, COL[kind][c == 'o' ? 0 : c == 'a' ? 1 : c == 'l' ? 2 : 3]);
     }
   }
+}
+
+} // namespace
+
+namespace {
+
+// What a square of the survey is drawn with: a colour, or a ground (0) in Ground's terms
+struct Survey_look { char kind; unsigned int rgb; int ground; };
+const Survey_look SURVEY_LOOKS[] = {
+  { 'D', 0xB48A54, 0 }, { 'W', 0x94918C, 0 }, { 'w', 0x86603A, 0 }, { 'x', 0x5A462A, 0 }, { 'f', 0x35261F, 0 },
+  { 'b', 0x6A4A2E, 0 }, { 'r', 0x2C2C30, 0 }, { 'p', 0x9A978F, 0 }, { 't', 0x24401C, 0 },
+  { 'q', 0, GR_SHALLOW }, { 'e', 0, GR_DIRT }, { 's', 0, GR_SAND }, { 'g', 0, GR_GRASS },
+};
+
+const Survey_look* survey_look(char kind)
+{
+  for (int i = 0; i < sizeof(SURVEY_LOOKS) / sizeof(SURVEY_LOOKS[0]); i++) {
+    if (SURVEY_LOOKS[i].kind == kind) return &SURVEY_LOOKS[i];
+  }
+  return NULL;
+}
+
+// A league as you've seen it.  (sx, sy) its corner on the screen, (wx, wy) in the world's pixels.  From 12 pixels a
+// league every square is drawn; smaller, a pixel is a house, a road or a pier if there's enough of one in it
+void draw_survey(const Pix &P, const std::string &s, int sx, int sy, int wx, int wy, int ppt, const Land_look &land)
+{
+  const int N = SURVEY_SIDE;
+  for (int i = 0; i < ppt; i++) {
+    for (int j = 0; j < ppt; j++) {
+      char c;
+      if (ppt >= N) {
+        c = s[i * N / ppt * N + j * N / ppt];
+      } else {
+        const int k = N / ppt;
+        int house = 0, stone = 0, road = 0, path = 0, pier = 0;
+        for (int a = 0; a < k * k; a++) {
+          char q = s[(i * k + a / k) * N + j * k + a % k];
+          if (q == 'W' || q == 'w' || q == 'f' || q == 'D') house++;
+          if (q == 'W') stone++;
+          if (q == 'r') road++;
+          if (q == 'p') path++;
+          if (q == 'b') pier++;
+        }
+        if (house * 3 >= k * k) c = stone * 4 >= house ? 'W' : 'w';
+        else if (road >= k) c = 'r';
+        else if (pier >= k) c = 'b';
+        else if (path >= k) c = 'p';
+        else continue;
+      }
+      const Survey_look* l = survey_look(c);
+      if (!l) continue;
+      if (l->rgb) {
+        P.put(sx + i, sy + j, l->rgb);
+        continue;
+      }
+      int at = (((wy + j) % TILE_ART + TILE_ART) % TILE_ART) * TILE_ART + ((wx + i) % TILE_ART + TILE_ART) % TILE_ART;
+      unsigned int g = ground_art(l->ground)[at];
+      bool own = l->ground == GR_GRASS && land.ground == GR_GRASS;       // the shade of the land round it
+      int r = own ? land.r : 92, gr = own ? land.g : 92, b = own ? land.b : 92;
+      P.put(sx + i, sy + j, mk((int)((g >> 16) & 255) * r / 100, (int)((g >> 8) & 255) * gr / 100, (int)(g & 255) * b / 100));
+    }
+  }
+}
+
+bool is_way(World_terrain* t) { return t && (t->name == "road" || t->name == "bridge" || t->name == "town square"); }
+
+// A road or a building you've only seen from afar: where it is, not how it looks
+void draw_far_built(const Pix &P, Worldmap* wm, int x, int y, int sx, int sy, int ppt)
+{
+  World_terrain* t = wm->get_tile(x, y)->terrain;
+  const unsigned int ROAD = survey_look('r')->rgb;
+  if (is_way(t)) {
+    if (t->name == "town square") { P.rect(sx, sy, ppt, ppt, ROAD); return; }
+    int w = std::max(1, ppt / 3), a = (ppt - w) / 2;
+    P.rect(sx + a, sy + a, w, w, ROAD);
+    const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+    for (int d = 0; d < 4; d++) {
+      int nx = x + dx[d], ny = y + dy[d];
+      if (nx < 0 || ny < 0 || nx >= WORLDMAP_SIZE || ny >= WORLDMAP_SIZE || !wm->seen(nx, ny) ||
+          !is_way(wm->get_tile(nx, ny)->terrain)) continue;
+      if (d == 0) P.rect(sx + a, sy, w, a, ROAD);
+      if (d == 1) P.rect(sx + a + w, sy + a, ppt - a - w, w, ROAD);
+      if (d == 2) P.rect(sx + a, sy + a + w, w, ppt - a - w, ROAD);
+      if (d == 3) P.rect(sx, sy + a, a, w, ROAD);
+    }
+    return;
+  }
+  static const char* const OPEN[] = { "port", "village", "bandit camp", "ruins", "park", "farm plot", "graveyard",
+                                      "campsite", "sunken cabin" };
+  for (int i = 0; i < sizeof(OPEN) / sizeof(OPEN[0]); i++) if (t->name == OPEN[i]) return;
+  bool wood = t->name == "cabin" || t->name == "barn" || t->name.find("ranger") != std::string::npos;
+  int w = std::max(2, ppt / 2), a = (ppt - w) / 2;
+  P.rect(sx + a, sy + a, w, w, survey_look(wood ? 'w' : 'W')->rgb);
+  if (w >= 5) P.rect(sx + a + 1, sy + a + 1, w - 2, w - 2, survey_look('f')->rgb);
 }
 
 } // namespace
@@ -520,7 +614,7 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
         for (int k = 0; k < 5; k++) P.blend(px - 2 + k, py + UP[k], 0x9CB4C4, ro >= 2 ? 190 : 130);
         continue;
       }
-      if (!c.look || c.look->grow == GROW_NONE) continue;
+      if (!c.look || c.look->grow == GROW_NONE || wm->well_surveyed(x, y)) continue;
 // Each takes some 30 pixels of ground, so many to a league by the scale
       int room = ppt * ppt * c.look->thick, n = room / 130 + ((int)(h % 130) < room % 130 ? 1 : 0);
       for (int k = 0; k < n; k++) {
@@ -534,6 +628,18 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
         }
         draw_growth(P, c.look->grow, px, py, hk);
       }
+    }
+  }
+// What's built there, as far as you've seen it
+  for (int i = 0; i < nx; i++) {
+    for (int j = 0; j < ny; j++) {
+      const Cell &c = cells[i * ny + j];
+      int x = x0 + i, y = y0 + j;
+      if (!c.known) continue;
+      int sx = ax + x * ppt - left, sy = ay + y * ppt - top;
+      const std::string* s = wm->surveyed(x, y);
+      if (s) draw_survey(P, *s, sx, sy, x * ppt, y * ppt, ppt, c.look ? *c.look : LAND_LOOKS[0]);
+      else if (c.look == &LAND_LOOKS[sizeof(LAND_LOOKS) / sizeof(LAND_LOOKS[0]) - 1]) draw_far_built(P, wm, x, y, sx, sy, ppt);
     }
   }
 }
@@ -650,6 +756,17 @@ void draw_settlement(const Pix &P, int icon, float x, float y, unsigned int flag
   P.rect(fx + 1 + fw / 2, fy, 1, fh, dim);          // a fold in it
 }
 
+// Over a town that's drawn as it is, the flag alone says whose it is
+void draw_town_flag(const Pix &P, float x, float y, unsigned int rgb)
+{
+  int X = (int)floor(x), Y = (int)floor(y);
+  P.rect(X - 1, Y - 11, 9, 7, 0x12110C);
+  P.rect(X - 1, Y - 5, 3, 6, 0x12110C);
+  P.rect(X, Y - 10, 1, 10, 0x8A7250);
+  P.rect(X + 1, Y - 10, 6, 5, rgb);
+  P.rect(X + 1, Y - 6, 6, 1, mk(((rgb >> 16) & 255) * 2 / 3, ((rgb >> 8) & 255) * 2 / 3, (rgb & 255) * 2 / 3));
+}
+
 void draw_chart_icon(const Pix &P, int icon, float x, float y, unsigned int rgb)
 {
   if (icon >= ICON_CAMP && icon <= ICON_RUINS) {
@@ -730,6 +847,10 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
 // Harbors you know (squares in the owner's colour), ruins you've charted
   const bool small = ppt <= 4;
   const int big = ppt >= 24 ? 2 : 1;
+// A town you've walked through is drawn as it is
+  auto as_it_is = [&](Hist_settlement &st) {
+    return ppt >= SURVEY_SIDE && st.state == SETTLEMENT_ALIVE && wm->well_surveyed(st.pos.x, st.pos.y);
+  };
 // How far each settlement's picture reaches from its middle
   std::vector<int> reach_x(h.settlements.size()), reach_y(h.settlements.size());
   for (int s = 0; s < h.settlements.size(); s++) {
@@ -737,6 +858,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
     town_size(settlement_icon(h.settlements[s]), small, w, tall);
     reach_x[s] = w * big / 2;
     reach_y[s] = tall * big / 2;
+    if (as_it_is(h.settlements[s])) reach_x[s] = reach_y[s] = ppt / 2;
   }
   for (int pass = 0; pass < 2; pass++) {
     for (int s = 0; s < h.settlements.size(); s++) {
@@ -746,7 +868,8 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       if (alive && wm->chart_harbors && !wm->chart_harbors->count(s)) continue;
       if (!alive && !wm->seen(st.pos.x, st.pos.y)) continue;
       float x = SX(st.pos.x) + ppt / 2.0f, y = SY(st.pos.y) + ppt / 2.0f;
-      draw_settlement(P, settlement_icon(st), x, y, alive ? h.factions[st.faction].rgb : 0, small, big);
+      if (as_it_is(st)) draw_town_flag(P, x, y, h.factions[st.faction].rgb);
+      else draw_settlement(P, settlement_icon(st), x, y, alive ? h.factions[st.faction].rgb : 0, small, big);
 // Snakeskin: people who'll attack you on sight - a red cross at its foot
       if (alive && GAME.worldmap && GAME.attacks_on_sight(st.faction)) {
         draw_chart_icon(P, ICON_HOSTILE, x - reach_x[s] + 1, y + reach_y[s] - 1);
@@ -757,7 +880,8 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
   for (int i = 0; i < wm->landmarks.size(); i++) {
     Worldmap::Landmark &L = wm->landmarks[i];
     if (!wm->seen(L.pos.x, L.pos.y)) continue;
-    draw_chart_icon(P, ICON_PLACE, SX(L.pos.x) + ppt / 2.0f, SY(L.pos.y) + ppt / 2.0f,
+    bool above = ppt >= SURVEY_SIDE && wm->well_surveyed(L.pos.x, L.pos.y);       // not over the building
+    draw_chart_icon(P, ICON_PLACE, SX(L.pos.x) + ppt / 2.0f, SY(L.pos.y) + (above ? 0 : ppt / 2.0f),
                     landmark_colour(L.difficulty));
   }
 // The marked harbor

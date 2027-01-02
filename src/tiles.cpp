@@ -1083,7 +1083,7 @@ void grey_cell(const Canvas &cv, int px, int py)
 
 // Snakeskin: the level below seen through open air from upstairs - faded
 // most of the way to grey and dimmed, as in CDDA
-void below_cell(const Canvas &cv, int px, int py, bool seen)
+void below_cell(const Canvas &cv, int px, int py, int k)      // k: brightness left, percent
 {
   for (int y = py; y < py + TH_DRAW && y < cv.clip_h; y++) {
     if (y < 0) continue;
@@ -1092,7 +1092,6 @@ void below_cell(const Canvas &cv, int px, int py, bool seen)
       unsigned int &d = cv.px[y * cv.w + x];
       int r = (d >> 16) & 255, g = (d >> 8) & 255, b = d & 255;
       int l = (r * 30 + g * 59 + b * 11) / 100;
-      int k = seen ? 62 : 40;                  // brightness left, percent
       r = (l * 3 + r) / 4 * k / 100;
       g = (l * 3 + g) / 4 * k / 100;
       b = (l * 3 + b) / 4 * k / 100 + 8;
@@ -2393,19 +2392,21 @@ void Game::draw_tiles_view()
       int mem = 0;
       if (visible) {
         remember(abs_pos, t && t->furniture.is_real());
-      } else if ((mem = memory_at(abs_pos)) == 0) {
+      } else if ((mem = memory_at(abs_pos)) == 0 && z <= 0) {
         continue;    // never seen: dark
       }
       if (!t || !t->terrain) {
         continue;
       }
-      known[cx * rows + cy] = 1;
+      bool unknown = !visible && mem == 0;     // upstairs: what you remember of the floors below it
+      if (unknown && known_below(Tripoint(tx, ty, z)) == z) continue;
+      if (!unknown) known[cx * rows + cy] = 1;
       if (visible) {
         seen[cx * rows + cy] = 1;
       }
 // Snakeskin: open air upstairs shows what's below it, faded
-      if (z > 0 && t->terrain->has_flag(TF_OPEN_SPACE)) {
-        int bz = z - 1;
+      if (unknown || (z > 0 && t->terrain->has_flag(TF_OPEN_SPACE))) {
+        int bz = unknown ? known_below(Tripoint(tx, ty, z)) : z - 1;
         Tile* b = map->get_tile(tx, ty, bz);
         while (bz > 0 && b && b->terrain && b->terrain->has_flag(TF_OPEN_SPACE)) {
           b = map->get_tile(tx, ty, --bz);
@@ -2430,12 +2431,13 @@ void Game::draw_tiles_view()
         else if (!resolve("tall", bn).empty()) draw_id(resolve("tall", bn)[0] + "_top", px, py, 0);   // its crown
         else draw_thing("terrain", bn, b->terrain->sym, px, py, bmask);
         TILE_ON_GROUND = false;
-        if (b->furniture.is_real()) {
+        bool things = !unknown || memory_at(to_absolute(Tripoint(tx, ty, bz))) == 2;
+        if (b->furniture.is_real() && things) {
           draw_thing("furniture", b->furniture.get_name(), b->furniture.get_glyph(), px, py);
-        } else if (!b->items.empty()) {
+        } else if (!b->items.empty() && !unknown) {
           draw_pile(b->items, px, py);
         }
-        below_cell(cv, px, py, visible);
+        below_cell(cv, px, py, visible ? 62 : 52);
         continue;
       }
       std::string ter = t->terrain->name;

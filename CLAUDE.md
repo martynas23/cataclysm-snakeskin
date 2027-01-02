@@ -314,6 +314,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `worldgen_ui.cpp/.h` | Settings screen, worldgen screen (pixel map + live history), legends browser, political map, rename screen |
 | `navdraw.cpp/.h` | Pixel nav rendering: `world_pixel()`, `Pix` primitives, `draw_chart_pixels()` |
 | `navgame.cpp` | `draw_pixel_minimap()`, `reveal_island()` |
+| `survey.cpp` | What you've seen built, league by league, for the chart and minimap (6.46) |
 | `tiles.cpp` | Tileset loading (`tiles.idx`), alias lookup (`data/tiles_map.txt`), multitile joining, tiles view (`draw_tiles_view`), `draw_vessel`, `draw_pier_tile`, `draw_ground_tile`, paper dolls / NPC looks, zoom, boat gallery |
 | `catacurse.cpp/.h` | Windows GDI curses emulation; 32-bit DIB back buffer; `tiles_blit`, `tiles_style` (tint/taper), `tiles_fill`, `tiles_text`, `tiles_sync`, `present_screen` |
 | `savegame.cpp` | Save/load (section 8) |
@@ -1072,7 +1073,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Z-levels (as of 2026-11-29): Cataclysm II's upper floors work - houses, bars, banks, factories,
   library (mainland and landmark buildings; harbors and our villages have none) have stairs; the
   floor above is `Submap::generate_above` (a spec of the same `subname`, `floor: n`). Verified by
-  script: up, walk, down, save/load upstairs. Open air upstairs is drawn black (no view down).
+  script: up, walk, down, save/load upstairs. Open air upstairs shows the floors below.
   Test: `{goto:stairs}` puts you on the nearest stairs up.
 - Underground, phase 1 (2026-12-15): the world goes down to `UNDERGROUND_MIN` (-2); the pool
   saves levels -2..`SUBMAP_Z_TOP` (8). `Submap_pool::generate_submap` makes z < 0 with
@@ -1135,6 +1136,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   close map of your level at 4 px a tile, remembered tiles only (`level_pixel`: earth/rock dark,
   floors light, water blue, stairs yellow/amber, veins red/black/cyan, walls grey/brown, open
   air dark), you as a white dot, labelled "Below ground n" / "Floor n".
+- Floors below (2027-01-02): upstairs, a square you haven't seen on your level shows the nearest level under it that you
+  remember (`Game::known_below`, down to the ground), faded in the tiles view and at half brightness on the level minimap.
 - Test commands: `{census:1}` counts terrains on your level of the loaded map; `{cave:1}` puts
   you on the nearest cave mouth on the map, `{cave:far}` first goes to the nearest world tile
   with one. Removed pathfind.cpp's "A*'d over Z-level" debugmsg (fired whenever a path went
@@ -2285,7 +2288,14 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   asking before going ashore, autosave (`Game::autosave`: at each harbor or every day; off), view size (also
   remembers `[` `]`), 24 h clock, Fahrenheit (`temperature_text`), rain and snow, lightning flash, the chart's zoom, names, waters.
 - `putstr_raw` prints its text as it is: it used to take a "%" in a note's title for a format.
-- Test commands: `{click:x,y}` then `{drag:x,y}`, `{wheel:up|down}`.
+- Test commands: `{click:x,y}` then `{drag:x,y}`, `{wheel:up|down}`. The chart opens with `:`.
+- **What's built** (survey.cpp): `Game::survey`, league -> 12 x 12 letters (wall, floor, road, pier, tree...) made from the
+  tiles you remember on z 0, only for leagues with something built. The 3 x 3 round you every turn, the whole loaded map when
+  it moves. Saved as XTRA `survey`; an older save fills in as you go. `draw_survey` paints it: every square from 12 px a
+  league, smaller only houses, roads and piers. Seen but not walked: `draw_far_built` (roads joined up, a square for a house).
+- **Towns as they are**: from 12 px a league a living settlement whose own league is `well_surveyed` (40% of it seen) is its
+  layout with a flag over it; otherwise, and at the far zooms, the picture by size.
+- **Minimap**: ashore 12 px a league (`OPT_MINIMAP`, close or wide), at sea 4.
 
 ### 6.47 The world editor: mobs, buildings and places (custom.cpp, 2027-01-02)
 - 629fm.com/admin/world (repo `Desktop\629fm-N`, `docs/snakeskin-world.md` there) changes every mob, building, biome,

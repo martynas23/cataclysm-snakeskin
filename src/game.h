@@ -1021,8 +1021,13 @@ public:
 // What you've seen of the local map: per submap, a flag per tile (1 seen,
 // 2 seen with furniture on it - what turns up later stays unknown till seen)
   std::map<long long, std::vector<char> > tile_memory;
+  std::map<int, std::string> survey;       // Snakeskin: what's built where, for the maps (survey.cpp; saved)
+  Point survey_at;                         // the map's corner when all of it was last looked over
+  void survey_league(int wx, int wy);
+  void survey_ground();
   bool remembers(Tripoint abs);
   int  memory_at(Tripoint abs);              // 0, 1, 2 (any level)
+  int  known_below(Tripoint local);          // the nearest level under it you remember something solid on, or its own
   int  ambient_light();     // daylight, 1 underground
   bool dig_floods(Tripoint local);   // workshop.cpp: water would seep in
   void remember(Tripoint abs, bool furniture);

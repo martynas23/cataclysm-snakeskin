@@ -252,6 +252,7 @@ bool Game::setup_new_game(const std::string &world)
   tile_memory.clear();
   survey.clear();
   survey_hash.clear();
+  survey_again.clear();
   sighted.clear();
   sighted_range = -1;
   town_ready.clear();

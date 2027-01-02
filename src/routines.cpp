@@ -222,6 +222,97 @@ void Game::pick_routine(Monster* m, Routine &r)
   }
 }
 
+// Where they'll sleep: a bed nobody has, else a bit of floor in one of the houses, near by and not too crowded
+bool Game::find_bed(Monster* m, Routine &r)
+{
+  r.has_bed = false;
+  Town_places &t = town_places(r.town);
+  std::set<Tripoint, Tripointcomp> taken;
+  for (std::map<int, Routine>::iterator it = routines.begin(); it != routines.end(); it++) {
+    if (it->first != m->uid && it->second.has_bed) taken.insert(it->second.bed);
+  }
+  int best = 99999;
+  for (int i = 0; i < t.rooms.size(); i++) {
+    const std::vector<Tripoint> &tiles = t.rooms[i].tiles;
+    if (tiles.empty() || rl_dist(to_local(tiles[0]), m->pos) > 90) continue;
+    int sleepers = 0;
+    for (int k = 0; k < tiles.size(); k++) sleepers += taken.count(tiles[k]);
+    if (sleepers > tiles.size() / 4) continue;
+    for (int k = 0; k < tiles.size(); k++) {
+      if (taken.count(tiles[k]) || r.no_bed.count(tiles[k])) continue;
+      Tripoint p = to_local(tiles[k]);
+      Tile* tile = map->get_tile(p);
+      if (!tile || !tile->terrain || map->move_cost(p) <= 0 || (tile->field.is_valid() && tile->field.type)) continue;
+      bool bed = tile->terrain->name == "bed";
+      if (!bed && (tile->furniture.is_real() || !tile->items.empty() || !dry_floor(map, p) || tile->terrain->name.find("stairs") != std::string::npos)) continue;
+      Entity* e = entities.entity_at(p);
+      if (e && e != m) continue;
+      int score = rl_dist(p, m->pos) + sleepers * 5 - (bed ? 60 : 0);
+      if (score >= best) continue;
+      bool door = false;
+      for (int d = 0; d < 9 && !door && !bed; d++) {
+        Tile* q = map->get_tile(p.x + d / 3 - 1, p.y + d % 3 - 1, p.z);
+        door = q && q->terrain && q->terrain->name.find("door") != std::string::npos;
+      }
+      if (door) continue;
+      best = score;
+      r.bed = tiles[k];
+      r.has_bed = true;
+    }
+  }
+  r.to_bed = Walk();
+  return r.has_bed;
+}
+
+bool Game::bed_down(Monster* m)
+{
+  if (!worldmap || m->pos.z != 0 || crew_ship.count(m->uid)) return false;
+  Routine &r = routines[m->uid];
+  r.where = to_absolute(m->pos);
+  int s = settlement_at(m->pos);
+  if (s >= 0) r.town = s;
+  if (r.town < 0 || r.beds_tried >= 4 || worldmap->history.settlements[r.town].state != SETTLEMENT_ALIVE) return false;
+  if (r.has_bed) {
+    Entity* e = entities.entity_at(to_local(r.bed));
+    if (e && e != m) r.has_bed = false;
+  }
+  if (!r.has_bed && !find_bed(m, r)) { r.beds_tried = 99; return false; }
+  Tripoint to = to_local(r.bed);
+  if (m->pos == to) {
+    m->asleep = true;
+    m->pause();
+    return true;
+  }
+  if (rl_dist(m->pos, player->pos) > FAR_OFF) {          // where you can't see them they get there in their own time
+    if (++r.away >= rl_dist(m->pos, to) * 3 / 2 && rl_dist(to, player->pos) > WALK_MAX) {
+      Tripoint from = m->pos;
+      r.away = 0;
+      m->pos = to;
+      entities.index_moved(m, from);
+    }
+    if (rl_dist(to, player->pos) > WALK_MAX) { m->pause(); return true; }
+  }
+  Walk &w = r.to_bed;
+  int now = time.get_turn();
+  bool route = w.path.empty() || w.path_x != map->posx || w.path_y != map->posy;
+  if (routine_route != now) {
+    routine_route = now;
+    routine_routes = 0;
+  }
+  if (route && ((now + m->uid) % 3 || routine_routes >= 4)) { m->pause(); return true; }
+  if (route) routine_routes++;
+  Tripoint from = m->pos;
+  bool way = burial_step(m, w, to, true);
+  if (m->pos != from) w.stuck = 0;
+  if (!way) {
+    r.no_bed.insert(r.bed);
+    r.has_bed = false;
+    r.beds_tried++;
+    m->pause();
+  }
+  return true;
+}
+
 // A townsperson's turn with nothing to fight or flee.  False: they've nothing to do
 bool Game::routine_turn(Monster* m)
 {
@@ -232,8 +323,11 @@ bool Game::routine_turn(Monster* m)
   int now = time.get_turn();
   Routine &r = routines[m->uid];
   r.where = to_absolute(m->pos);
+  r.beds_tried = 0;
+  r.no_bed.clear();
   if (r.job.empty() && (now >= r.until || now < r.last)) {
     int s = settlement_at(m->pos);
+    if (s >= 0) r.town = s;
     bool works = s >= 0 && worldmap->history.settlements[s].state == SETTLEMENT_ALIVE && (m->type->name == "settler" || m->type->name == "bandit");
     if (works && (!r.load.empty() || !one_in(5)) && find_job(m, r, s, trade_of(m))) r.kind = ROUTINE_NONE;
     else if (!far_off) pick_routine(m, r);

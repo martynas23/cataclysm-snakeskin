@@ -718,7 +718,7 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       ss << " " << (*it)->pos.x << "," << (*it)->pos.y << "," << (*it)->pos.z << "(" <<
             (t && t->terrain ? t->terrain->name : "unloaded") << ")";
       if ((*it)->is_monster()) {
-        ss << " hp " << static_cast<Monster*>(*it)->current_hp;
+        ss << " hp " << static_cast<Monster*>(*it)->current_hp << (static_cast<Monster*>(*it)->asleep ? " asleep" : "");
       }
     }
     script_note(ss.str());

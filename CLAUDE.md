@@ -2442,6 +2442,11 @@ The user's auto-memory (outside the repo) records: Snakeskin vision + milestones
 - Doors: townspeople have keys (`walk_route(.., keys)`); `doors_left` shuts and relocks behind them. `town_put_down` before a save
   puts loads in the stores and shuts the doors. Jobs aren't saved; `townready`, `townbuilt`, `saplings`, `townsites` are.
 - `settle_town`: once per settlement, when it's first loaded whole: growing gardens, some wood, `wood stove`s in homes, lamps if pop >= `LAMP_TOWN`.
+- **Bed** (`Game::bed_down`, `find_bed`, routines.cpp; from `Monster::night_turn`): each has a place of their own (`Routine::bed`): a free
+  `bed`, else floor in a room with a window (a quarter of it at most), walked to by the doors (`burial_step`, keys). No way in four
+  tries, or no settlement: the old "nearest roof, else where you stand". `{who:name}` says who's asleep.
+- **Building pace**: two builders at most on a site, 2-3 hours a piece: a shed ~2-3 days, a cottage ~5. Mending is quick.
+- **Chart and change**: a league already surveyed is redrawn only once a changed square is in sight (`survey_league`, `survey_again`).
 - **Light** (townlight.cpp): `town_light` (0..255 a tile, every 10 turns at night) from `lamp post`s, hearths and the `oil lamp`s
   (furniture) in rooms (`find_rooms`), which go out one by one. `hang_lamps` gives every room with a window one to three, once per
   settlement (`townlit`); no lamp, no light. `lamps_on` = the burning ones: lit pictures, `lamp_glow` round them (tiles.cpp), photos. A lit tile shows from `lit_range()` at night (tiles pass 1, `sight_to`, camera), and witnesses

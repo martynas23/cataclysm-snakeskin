@@ -189,8 +189,11 @@ void Game::survey_league(int wx, int wy)
   int key = wx * WORLDMAP_SIZE + wy;
   std::map<int, unsigned int>::iterator was = survey_hash.find(key);
   if (was != survey_hash.end() && was->second == sum) return;
-  survey_hash[key] = sum;
+  int now = time.get_turn();
+  std::map<int, int>::iterator again = survey_again.find(key);      // changed, out of sight: see again in a minute
+  if (again != survey_again.end() && now < again->second && now >= again->second - 10) return;
   if (!any) {                                    // open sea
+    survey_hash[key] = sum;
     survey.erase(key);
     return;
   }
@@ -228,6 +231,27 @@ void Game::survey_league(int wx, int wy)
     char &c = cells[i / S * SURVEY_SIDE / S * SURVEY_SIDE + i % S * SURVEY_SIDE / S];
     if (rank_of(k) > rank_of(c)) c = k;
   }
+// What's changed since you were last there shows once it's been in your sight
+  std::map<int, std::string>::iterator old = survey.find(key);
+  if (old != survey.end() && old->second.size() == cells.size() && old->second != cells) {
+    Tripoint me = player->pos;
+    int range = std::min(DAY_LIGHT, player->sight_range(get_light_level()));
+    bool noticed = false;
+    for (int x = 0; x < S && !noticed; x++) {
+      for (int y = 0; y < S && !noticed; y++) {
+        int i = x * N / S * N + y * N / S;
+        if (old->second[i] == cells[i] && old->second[N * N + i] == cells[N * N + i]) continue;
+        Tripoint q(corner.x + x, corner.y + y, 0);
+        noticed = rl_dist(me.x, me.y, q.x, q.y) <= range && map->in_sight(me.x, me.y, 0, q.x, q.y, 0);
+      }
+    }
+    if (!noticed) {
+      survey_again[key] = now + 10;
+      return;
+    }
+  }
+  survey_again.erase(key);
+  survey_hash[key] = sum;
   survey[key] = cells;
 }
 

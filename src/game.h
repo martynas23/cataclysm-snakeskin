@@ -220,6 +220,12 @@ struct Routine : Walk
   int worked = 0, ate = -1;      // turns at this step; the last meal they had
   int away = 0;                  // turns on the way there, out of your sight
   Tripoint where;                // absolute: where they are
+  int town = -1;                 // the settlement they were last in
+  bool has_bed = false;
+  Tripoint bed;                  // absolute: where they sleep
+  Walk to_bed;
+  int beds_tried = 0;            // tonight, with no way there
+  std::set<Tripoint, Tripointcomp> no_bed;
 };
 struct Town_places
 {
@@ -1049,6 +1055,8 @@ public:
   Town_places &town_places(int s);
   bool find_routine(Monster* m, Routine &r, int s, int kind, int reach);
   void pick_routine(Monster* m, Routine &r);
+  bool bed_down(Monster* m);                       // one turn of going to bed.  False: nowhere to go
+  bool find_bed(Monster* m, Routine &r);
   bool routine_turn(Monster* m);
   void ask_about_work(Entity* ent);
   std::string routine_text(Entity* e);
@@ -1123,6 +1131,7 @@ public:
   int sighted_range = -1, sighted_turn = 0;
   void look_round();
   std::map<int, unsigned int> survey_hash; // what each league was made from, to leave alone what hasn't changed
+  std::map<int, int> survey_again;                     // leagues that changed out of sight: when to look at them next
   std::map<int, int> town_deaths;          // settlement -> its people killed this season (saved)
   std::map<int, std::pair<int, int> > fished;   // league -> a day, and the fish you took there that day (saved)
   bool has_rod();                          // fishing.cpp

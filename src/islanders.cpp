@@ -456,7 +456,8 @@ bool Monster::night_turn()
     pause();
     return true;
   }
-// Looking for a bed: anywhere under a roof will do
+  if (GAME.bed_down(this)) return true;
+// No bed of their own to go to: anywhere under a roof will do
   Tile* here = GAME.map->get_tile(pos);
   bool indoors = here && here->terrain && (here->terrain->has_flag(TF_INDOORS) ||
                  here->terrain->name.find("floor") != std::string::npos);

@@ -335,7 +335,12 @@ bool Game::find_job(Monster* m, Routine &r, int s, int trade)
       }
       bool mend = !todo.empty();
       if (planks < 1 || !town_find(s, "wood plank", from)) return false;
-      if (!mend && !wet && planks >= 6) {
+      int crew = 0;                                                  // a few on one house, and it takes them days
+      for (std::map<int, Routine>::iterator it = routines.begin(); it != routines.end(); it++) {
+        if (it->first == m->uid || it->second.job.empty() || it->second.job.back().kind != STEP_BUILD) continue;
+        crew += it->second.town == s;
+      }
+      if (!mend && !wet && planks >= 6 && crew < 2) {
         std::map<int, std::vector<Site_tile> >::iterator site = town_sites.find(s);
         if (site == town_sites.end() && planks >= 8 && plan_house(s)) site = town_sites.find(s);
         for (int i = 0; site != town_sites.end() && i < site->second.size() && todo.size() < LOADS; i++) {
@@ -345,7 +350,7 @@ bool Game::find_job(Monster* m, Routine &r, int s, int trade)
       if (todo.empty() || !add_step(m, r, STEP_TAKE, from, 5, "wood plank", std::min((int)todo.size(), LOADS))) break;
       for (int i = 0; i < todo.size() && i < LOADS; i++) {
         if (i > 0 && rl_dist(todo[i].at, todo[0].at) > 12) continue;
-        add_step(m, r, mend ? STEP_MEND : STEP_BUILD, todo[i].at, rng(90, 150), todo[i].what, 0);
+        add_step(m, r, mend ? STEP_MEND : STEP_BUILD, todo[i].at, mend ? rng(90, 150) : rng(1200, 1800), todo[i].what, 0);
       }
       if (r.job.size() > 1) return true;
     } break;

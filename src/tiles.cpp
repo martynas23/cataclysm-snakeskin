@@ -1874,7 +1874,7 @@ bool standing_object(const std::string &ter)
   return ter == "boulder" || ter == "forge" || ter == "anvil" || ter == "stone anvil" ||
          ter == "workbench" || ter == "faction banner" || ter == "faction pennant" ||
          ter == "faction standard" || ter == "great flag" || ter == "rain barrel" ||
-         ter == "drying rack" || ter == "smoking rack";
+         ter == "drying rack" || ter == "smoking rack" || ter == "lamp post";
 }
 
 // Does the picture leave part of its square bare?
@@ -2236,7 +2236,7 @@ Season_ground ground_kind(const std::string &under)
 
 // The light: day 0..1 (Time::daylight); warm while the sun is low
 void daylight_tint(unsigned int* px, int stride, int w, int h, float day, bool evening,
-                   bool under = false)
+                   bool under = false, const unsigned char* lamps = NULL, int lamp_rows = 0, int ox = 0, int oy = 0)
 {
   if (under) {
 // Snakeskin: below ground there's no sky - lamplight, dim and a little warm,
@@ -2262,6 +2262,26 @@ void daylight_tint(unsigned int* px, int stride, int w, int h, float day, bool e
   int kr = (int)(256 * k * (1.0f + warm) * (1.0f - 0.30f * night));
   int kg = (int)(256 * k * (1.0f + warm * 0.25f) * (1.0f - 0.14f * night));
   int kb = (int)(256 * k * (1.0f - warm * 0.8f) * (1.0f + 0.22f * night));
+// Lamplight: eased from the middle of one square to the next
+  if (lamps) {
+    int lw = (w - 2 * ox) / TW_DRAW * TW_DRAW, lh = (h - 2 * oy) / TH_DRAW * TH_DRAW;
+    for (int y = 0; y < lh; y++) {
+      unsigned int* row = px + (oy + y) * stride + ox;
+      int v = y * 64 / TH_DRAW + 32, cy = v >> 6, fy = v & 63;
+      for (int x = 0; x < lw; x++) {
+        int u = x * 64 / TW_DRAW + 32, cx = u >> 6, fx = u & 63;
+        const unsigned char* a = lamps + cx * lamp_rows + cy;
+        const unsigned char* b = a + lamp_rows;
+        int l = ((a[0] * (64 - fy) + a[1] * fy) * (64 - fx) + (b[0] * (64 - fy) + b[1] * fy) * fx) >> 12;
+        unsigned int c = row[x];
+        if (!c) continue;
+        int r = (c >> 16) & 255, g = (c >> 8) & 255, bl = c & 255;
+        int mr = kr + (std::max(kr, 262) - kr) * l / 255, mg = kg + (std::max(kg, 206) - kg) * l / 255, mb = kb + (std::max(kb, 138) - kb) * l / 255;
+        row[x] = (clamp255(r * mr >> 8) << 16) | (clamp255(g * mg >> 8) << 8) | clamp255(bl * mb >> 8);
+      }
+    }
+    return;
+  }
   for (int y = 0; y < h; y++) {
     unsigned int* row = px + y * stride;
     for (int x = 0; x < w; x++) {
@@ -2309,7 +2329,8 @@ void Game::draw_tiles_view()
   int ox = (pw - cols * TW_DRAW) / 2, oy = (ph - rows * TH_DRAW) / 2;
   tiles_fill(0, 0, pw, ph, 0);
 
-  int range = player->sight_range(get_light_level());
+  light_towns();
+  int range = player->sight_range(get_light_level()), lamp_range = lit_range();
   int z = player->pos.z;
 // Snakeskin: weather stays out of doors - which squares have a roof over them,
 // worked out as they're asked for
@@ -2388,6 +2409,8 @@ void Game::draw_tiles_view()
       bool visible = SCRIPT_SEE_ALL ||
                      map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
                                  range, SENSE_SIGHT) ||
+                     (lamp_range > range && z == 0 && light_at(Tripoint(tx, ty, 0)) >= 40 &&
+                      map->senses(player->pos.x, player->pos.y, z, tx, ty, z, lamp_range, SENSE_SIGHT)) ||
                      (room_range > range &&
                       rl_dist(player->pos, Tripoint(tx, ty, z)) <= room_range &&
                       under_roof(Tripoint(tx, ty, z), roofs) &&
@@ -2508,6 +2531,7 @@ void Game::draw_tiles_view()
       TILE_PICKED = fruit_season(ter) >= 0 && plant_picked(abs_pos);
       if (sea_tile(ter)) draw_sea(ter, t->terrain->sym, tx, ty, z, px, py, mask, abs_pos, visible);
       else if (!resolve("tall", ter).empty()) add_tall(ter, tx, ty, px, py, abs_pos, visible);   // drawn after everyone
+      else if (ter == "lamp post" && visible && lamps_on.count(abs_pos)) draw_id("sk_lamp_post_lit", px, py, 0);
       else draw_thing("terrain", ter, t->terrain->sym, px, py, mask);
       TILE_PICKED = false;
       TILE_ON_GROUND = false;
@@ -2775,6 +2799,13 @@ void Game::draw_tiles_view()
         std::string role = mob_role(name);
         if (!role.empty()) {
           draw_islander(role, mon->uid, faction_of(mon), px, py);
+          std::map<int, Routine>::iterator job = routines.find(mon->uid);
+          if (job != routines.end() && !job->second.load.empty() && !mon->asleep && job->second.kind == ROUTINE_NONE) {
+            int full = TW_DRAW;                            // what's in their arms
+            TW_DRAW = TH_DRAW = full * 2 / 3;
+            draw_item(job->second.load[0], px + full / 6, py + full * 2 / 5);
+            TW_DRAW = TH_DRAW = full;
+          }
           if (mon->asleep) sleep_mark(cv.px, cv.w, px + TW_DRAW - 9, py + 1, pw, ph);
           continue;
         }
@@ -2831,7 +2862,7 @@ void Game::draw_tiles_view()
   if (player->activity.type == PLAYER_ACTIVITY_WORK && work.kind == WORK_FISH && z == player->pos.z) draw_line(player->pos, work.target);
   for (std::map<int, Routine>::iterator it = routines.begin(); it != routines.end() && z == 0; it++) {
     Routine &r = it->second;
-    if (r.kind != ROUTINE_FISH || !r.there || time.get_turn() - r.last > 1) continue;
+    if (r.kind != ROUTINE_FISH || !r.job.empty() || !r.there || time.get_turn() - r.last > 1) continue;
     Tripoint at = to_local(r.at);
     int cx = at.x - x0, cy = at.y - y0;
     Entity* e = cx >= 0 && cy >= 0 && cx < cols && cy < rows && seen[cx * rows + cy] ? entities.entity_at(at) : NULL;
@@ -2872,8 +2903,16 @@ void Game::draw_tiles_view()
   }
 
 // Pass 4b: the light of the hour over everything in the view
+  std::vector<unsigned char> lamps;
+  if (!town_light.empty() && z == 0) {                 // the light in each square of the view, and one past its edges
+    lamps.assign((cols + 2) * (rows + 2), 0);
+    for (int cx = -1; cx <= cols; cx++) {
+      for (int cy = -1; cy <= rows; cy++) lamps[(cx + 1) * (rows + 2) + cy + 1] = light_at(Tripoint(x0 + cx, y0 + cy, 0));
+    }
+  }
   daylight_tint(cv.px, cv.w, pw, ph, player->pos.z < 0 ? 0.f : time.daylight(),
-                time.get_hour() >= 12, player->pos.z < 0);   // Snakeskin: lamplit underground
+                time.get_hour() >= 12, player->pos.z < 0,   // Snakeskin: lamplit underground
+                lamps.empty() ? NULL : &lamps[0], rows + 2, ox, oy);
 
 // Pass 4c: the weather - grey skies, fog thickening with distance, rain and
 // snow falling (not indoors), lightning

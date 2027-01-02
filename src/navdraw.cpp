@@ -545,7 +545,7 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
       c.plan = NULL;
       c.art = NULL;
       c.r = c.g = c.b = 100;
-      if (x < 0 || y < 0 || x >= W || y >= W || !wm->charted(x, y)) continue;
+      if (x < 0 || y < 0 || x >= W || y >= W || (!wm->charted(x, y) && !wm->sighted(x, y))) continue;
       c.known = 1;
       c.land = wm->get_altitude(x, y) > 0;
       c.mine = mark && wm->chart_waters[x * W + y] == people;
@@ -553,7 +553,7 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
         int ro = wm->roughness(x, y);
         c.art = ground_art(GR_DEEP);
         c.r = c.g = c.b = ro >= 2 ? 44 : ro == 1 ? 62 : 82;
-      } else if (!wm->seen(x, y)) {              // only told of: a shore round the dark
+      } else if (!wm->seen(x, y) && !wm->sighted(x, y)) {   // only told of: a shore round the dark
         bool shore = wm->is_shore(x, y);
         c.art = ground_art(shore ? GR_SAND : GR_DIRT);
         c.r = c.g = c.b = shore ? 62 : 36;
@@ -574,7 +574,7 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
   for (int i = 0; i < nx && ppt >= TOWN_SCALE; i++) {       // close up, the ground as it lies
     for (int j = 0; j < ny; j++) {
       Cell &c = cells[i * ny + j];
-      if (c.known && wm->seen(x0 + i, y0 + j)) c.plan = wm->surveyed(x0 + i, y0 + j);
+      if (c.known && (wm->seen(x0 + i, y0 + j) || wm->sighted(x0 + i, y0 + j))) c.plan = wm->surveyed(x0 + i, y0 + j);
       c.calm = c.plan != NULL;                 // so that what's there stands out
     }
   }
@@ -721,6 +721,30 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
       for (int i = 0; i < nx; i++) {
         const Cell &c = cells[i * ny + j];
         if (c.plan) draw_survey_growth(P, *c.plan, row, ax + (x0 + i) * ppt - left, ay + (y0 + j) * ppt - top, x0 + i, y0 + j, ppt);
+      }
+    }
+  }
+// Of a league you've only seen part of, that part
+  for (int i = 0; i < nx; i++) {
+    for (int j = 0; j < ny; j++) {
+      const std::string* s = cells[i * ny + j].known ? wm->sighted(x0 + i, y0 + j) : NULL;
+      if (!s) continue;
+      int sx = ax + (x0 + i) * ppt - left, sy = ay + (y0 + j) * ppt - top, x = x0 + i, y = y0 + j;
+      bool told = false;                       // the rest of an island you've been told of
+      for (int k = 0; k < 9 && !told; k++) told = wm->charted(x + k / 3 - 1, y + k % 3 - 1) && !wm->seen(x + k / 3 - 1, y + k % 3 - 1);
+      bool land = wm->get_altitude(x, y) > 0, shore = land && wm->is_shore(x, y);
+      const unsigned int* art = ground_art(!land ? GR_DEEP : shore ? GR_SAND : GR_DIRT);
+      int dim = !land ? 82 : shore ? 62 : 36;
+      for (int a = 0; a < ppt; a++) {
+        for (int b = 0; b < ppt; b++) {
+          if ((*s)[(a * N + N / 2) / ppt * N + (b * N + N / 2) / ppt] == '1') continue;
+          unsigned int c = 0;
+          if (told) {
+            c = art[((y * ppt + b) % TILE_ART) * TILE_ART + (x * ppt + a) % TILE_ART];
+            c = mk(((c >> 16) & 255) * dim / 100, ((c >> 8) & 255) * dim / 100, (c & 255) * dim / 100);
+          }
+          P.put(sx + a, sy + b, c);
+        }
       }
     }
   }

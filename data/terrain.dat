@@ -540,6 +540,22 @@ name: faction banner
   debris: 1-2 log / 1-2 rag
 done
 
+name: lamp post
+  glyph: ! yellow black
+  movecost: 0
+  height: 80
+  hp: 30
+  destroy: dirt
+  smash:
+    failure_sound: "Thud!"
+    success_sound: "Crack!"
+    armor: bash 6
+    armor: cut 3
+  done
+  flags: flammable
+  debris: 1 log / 0-1 scrap metal
+done
+
 name: faction pennant
   glyph: ! red black
   movecost: 0

@@ -12,6 +12,9 @@
 #include "rng.h"
 
 bool farm_terrain(const std::string &ter);   // farming.cpp
+bool is_tree_name(const std::string &ter);   // plants.cpp
+int fruit_season(const std::string &ter);
+int marked_tree(const std::string &ter);
 
 namespace {
 
@@ -39,10 +42,12 @@ int trade_of(Monster* m)
 {
   const std::string &n = m->type->name;
   unsigned int t = trade_number(m);
-  if (n == "bandit") return t % 3 == 0 ? ROUTINE_FISH : t % 3 == 1 ? ROUTINE_STORES : ROUTINE_PATROL;
+  static const int GANG[] = { ROUTINE_FISH, ROUTINE_STORES, ROUTINE_WOOD, ROUTINE_PATROL, ROUTINE_COOK, ROUTINE_CRAFT, ROUTINE_BUILD };
+  if (n == "bandit") return GANG[t % 7];
   if (n != "settler") return ROUTINE_PATROL;
-  static const int TRADES[] = { ROUTINE_FISH, ROUTINE_GARDEN, ROUTINE_CRAFT, ROUTINE_FISH, ROUTINE_GARDEN, ROUTINE_CRAFT, ROUTINE_STORES };
-  return TRADES[t % 7];
+  static const int TRADES[] = { ROUTINE_FISH, ROUTINE_GARDEN, ROUTINE_WOOD, ROUTINE_COOK, ROUTINE_BUILD, ROUTINE_CRAFT,
+                                ROUTINE_FISH, ROUTINE_GARDEN, ROUTINE_WOOD, ROUTINE_STORES, ROUTINE_BUILD };
+  return TRADES[t % 11];
 }
 
 bool dry_floor(Map* map, Tripoint p)
@@ -63,6 +68,16 @@ Town_places &Game::town_places(int s)
   t.posy = map->posy;
   t.made = now;
   for (int k = 0; k < ROUTINE_MAX; k++) t.of[k].clear();
+  t.trees.clear();
+  t.stumps.clear();
+  t.windows.clear();
+  t.lamps.clear();
+  t.broken.clear();
+  if (now > t.no_way_since + 3000 || now < t.no_way_since) {
+    t.no_way.clear();
+    t.no_way_tries.clear();
+    t.no_way_since = now;
+  }
   std::map<Terrain*, int> kinds;
   std::vector<Point> tiles = worldmap->settlement_tiles(s);
   for (int i = 0; i < tiles.size(); i++) {
@@ -81,6 +96,10 @@ Town_places &Game::town_places(int s)
           k = f->second;
         }
         Tripoint p(x, y, 0);
+        const std::string &tn = tile->terrain->name;
+        if (tn == "lamp post") t.lamps.push_back(to_absolute(p));
+        else if (tn == "window") t.windows.push_back(to_absolute(p));
+        if (x > 1 && y > 1 && x < MAP_SIZE * SUBMAP_SIZE - 2 && y < MAP_SIZE * SUBMAP_SIZE - 2) find_broken(s, t, p);
         if (k != ROUTINE_NONE && (k != ROUTINE_PATROL || (x * 7 + y * 13) % 11 == 0)) t.of[k].push_back(to_absolute(p));
         if ((x + y) % 3 || !dry_floor(map, p) || map->has_flag(TF_INDOORS, p)) continue;
         for (int d = 0; d < 4; d++) {                       // the water's edge
@@ -92,6 +111,29 @@ Town_places &Game::town_places(int s)
       }
     }
   }
+// Trees in the country round it, rather than the ones in the lanes
+  std::set<Point, Pointcomp> round;
+  for (int i = 0; i < tiles.size(); i++) {
+    for (int k = 0; k < 9; k++) round.insert(Point(tiles[i].x + k / 3 - 1, tiles[i].y + k % 3 - 1));
+  }
+  for (std::set<Point, Pointcomp>::iterator it = round.begin(); it != round.end(); it++) {
+    if (std::find(tiles.begin(), tiles.end(), *it) != tiles.end()) continue;
+    Tripoint corner = to_local(Tripoint(it->x * SUBMAP_SIZE, it->y * SUBMAP_SIZE, 0));
+    if (corner.x < 0 || corner.y < 0 || corner.x >= MAP_SIZE * SUBMAP_SIZE || corner.y >= MAP_SIZE * SUBMAP_SIZE) continue;
+    for (int k = 0; k < SUBMAP_SIZE * SUBMAP_SIZE; k++) {
+      Tripoint p(corner.x + k / SUBMAP_SIZE, corner.y + k % SUBMAP_SIZE, 0);
+      Tile* tile = map->get_tile(p);
+      if (!tile || !tile->terrain) continue;
+      const std::string &n = tile->terrain->name;
+      bool tree = is_tree_name(n) && n != "small tree" && fruit_season(n) < 0 && marked_tree(n) < 0;
+      if (tree) t.trees.push_back(to_absolute(p));
+      else if (n == "stump") t.stumps.push_back(to_absolute(p));
+    }
+  }
+  pick_piles(s, t);
+  find_rooms(s, t);
+  Point harbor(worldmap->history.settlements[s].pos.x - map->posx, worldmap->history.settlements[s].pos.y - map->posy);
+  if (harbor.x > 2 && harbor.y > 2 && harbor.x < MAP_SIZE - 3 && harbor.y < MAP_SIZE - 3) settle_town(s, t);      // all of it's here
   return t;
 }
 
@@ -181,12 +223,36 @@ void Game::pick_routine(Monster* m, Routine &r)
 bool Game::routine_turn(Monster* m)
 {
   if (!worldmap || m->has_post || m->angry || m->pos.z != 0 || !m->type || !m->type->genus || m->type->name == "miner" ||
-      (m->type->genus->name != "people" && m->type->genus->name != "bandits") || crew_ship.count(m->uid) ||
-      rl_dist(m->pos, player->pos) > FAR_OFF) return false;
+      (m->type->genus->name != "people" && m->type->genus->name != "bandits") || crew_ship.count(m->uid)) return false;
+  bool far_off = rl_dist(m->pos, player->pos) > FAR_OFF;
+  if (far_off && m->type->name != "settler" && m->type->name != "bandit") return false;
   int now = time.get_turn();
   Routine &r = routines[m->uid];
-  if (now >= r.until || now < r.last) pick_routine(m, r);
+  r.where = to_absolute(m->pos);
+  if (r.job.empty() && (now >= r.until || now < r.last)) {
+    int s = settlement_at(m->pos);
+    bool works = s >= 0 && worldmap->history.settlements[s].state == SETTLEMENT_ALIVE && (m->type->name == "settler" || m->type->name == "bandit");
+    if (works && (!r.load.empty() || !one_in(5)) && find_job(m, r, s, trade_of(m))) r.kind = ROUTINE_NONE;
+    else if (!far_off) pick_routine(m, r);
+    else r.until = now + rng(30, 60);
+  }
   r.last = now;
+  if (!r.job.empty()) {
+    Tripoint to = to_local(r.job[0].at);
+    if (far_off && m->pos != to) {                 // where you can't see them they get there in their own time
+      if (++r.away < rl_dist(m->pos, to) * 3 / 2) { m->pause(); return true; }
+      r.away = 0;
+      if (entities.entity_at(to) && !stand_beside(m, to_local(r.job[0].thing), to, false)) { drop_job(m, r, false); m->pause(); return true; }
+      if (rl_dist(to, player->pos) > WALK_MAX) {
+        Tripoint from = m->pos;
+        r.job[0].at = to_absolute(to);
+        m->pos = to;
+        entities.index_moved(m, from);
+      }
+    }
+    return job_turn(m, r);
+  }
+  if (far_off) return false;
   if (r.kind == ROUTINE_NONE) return false;
   Tripoint at = to_local(r.at);
   if (m->pos != at) {
@@ -208,7 +274,7 @@ bool Game::routine_turn(Monster* m)
     }
     if (route) routine_routes++;
     Tripoint from = m->pos;
-    bool way = burial_step(m, r, at);
+    bool way = burial_step(m, r, at, true);
     if (m->pos != from) r.stuck = 0;
     if (!way) {
       r.kind = ROUTINE_NONE;
@@ -220,8 +286,15 @@ bool Game::routine_turn(Monster* m)
   r.there = true;
   m->pause();
   if (r.kind == ROUTINE_FISH) {
-    if (one_in(300) && rl_dist(m->pos, player->pos) <= 15 && player->can_see(map, m->pos)) {
-      add_msg("%s lands a fish.", capitalize(m->get_name_to_player()).c_str());
+    Item_type* fish = one_in(300) && town_stock(settlement_at(m->pos), "raw") < 30 ? ITEM_TYPES.lookup_name("raw fish") : NULL;
+    if (fish) {
+      Item item(fish);
+      item.prep_for_generation();
+      r.load.push_back(item);
+      if (r.load.size() >= 3) r.until = now;                         // enough to carry home
+      if (rl_dist(m->pos, player->pos) <= 15 && player->can_see(map, m->pos)) {
+        add_msg("%s lands a fish.", capitalize(m->get_name_to_player()).c_str());
+      }
     }
   } else if (now >= r.rest && (r.kind == ROUTINE_GARDEN || r.kind == ROUTINE_STORES || r.kind == ROUTINE_PATROL)) {
     int s = settlement_at(m->pos), kind = r.kind;                    // along the row, to the next stack, on with the round
@@ -237,6 +310,7 @@ std::string Game::routine_text(Entity* e)
   std::map<int, Routine>::iterator it = routines.find(e->uid);
   if (it == routines.end() || time.get_turn() - it->second.last > 1) return "";
   Routine &r = it->second;
+  if (!r.job.empty()) return job_text(r);
   if (r.kind == ROUTINE_PATROL) {
     std::string n = e->is_monster() && static_cast<Monster*>(e)->type ? static_cast<Monster*>(e)->type->name : "";
     return n == "settler" || n == "bandit" ? "" : "on patrol";
@@ -264,6 +338,7 @@ std::string Game::routine_tool(int uid)
   std::map<int, Routine>::iterator it = routines.find(uid);
   if (it == routines.end() || !it->second.there || time.get_turn() - it->second.last > 1) return "";
   Routine &r = it->second;
+  if (!r.job.empty()) return job_tool(r);
   if (r.kind == ROUTINE_FISH) return "fishing_rod_basic";
   if (r.kind == ROUTINE_GARDEN) return "hoe";
   if (r.kind != ROUTINE_CRAFT) return "";
@@ -315,6 +390,18 @@ void Game::ask_about_work(Entity* ent)
                pick({ "I mend things. Nets, hinges, boots. Nobody's making new ones.", "I cook, mostly, and fix what breaks. Something always breaks.",
                       "I work with my hands. Give me a bench and a dry roof and I'm happy." });
         break;
+      case ROUTINE_WOOD:
+        said = pick({ "I cut wood. We burn it, we build with it, we never have enough of it.", "I'm out past the last houses with an axe, mostly. I listen more than I chop.",
+                      "Trees. I take one down, I put one in. My father never bothered with the second part." });
+        break;
+      case ROUTINE_COOK:
+        said = pick({ "I cook what comes in before it turns. Fish, mostly. Ask me about fish.", "I keep the stove going. If it's gone soft, it goes in the pot.",
+                      "I feed them. They complain, and then they come back with the same bowl." });
+        break;
+      case ROUTINE_BUILD:
+        said = pick({ "I build. Walls, roofs, doors. Something knocks them down and I build them again.", "I mend houses. Give me planks and dry weather and I'll put you up a new one.",
+                      "Carpentry. Measure twice, because there's no more wood till somebody cuts it." });
+        break;
       case ROUTINE_STORES:
         said = kind == FACTION_BANDITS ? pick({ "I count what we take. Then I count it again, because of who I live with.", "I mind the loot. Keep your hands where I can see them." }) :
                pick({ "I mind the stores. I know how many days of food we've got. I don't tell people.", "I count crates. If one goes missing, I hear about it." });
@@ -328,3 +415,5 @@ void Game::ask_about_work(Entity* ent)
   if (!m->has_post && routine_text(m) == "resting" && h % 2) said += " Not just now, though. Just now I'm sitting.";
   add_msg("%s: \"%s\"", who.c_str(), said.c_str());
 }
+
+int town_trade(Monster* m) { return trade_of(m); }

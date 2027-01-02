@@ -41,7 +41,7 @@ unsigned int ncol(int c)
 
 } // namespace
 
-static const int MINIMAP_ZOOMS[3] = { 24, 12, 4 };        // close, middling, wide
+static const int MINIMAP_ZOOMS[3] = { 24, 12, 4 }, MINIMAP_SEA[3] = { 12, 8, 4 };        // close, middling, wide; and aboard
 
 void Game::draw_pixel_minimap()
 {
@@ -63,7 +63,7 @@ void Game::draw_pixel_minimap()
     tiles_sync();
     return;
   }
-  const int ppt = aboard ? 4 : MINIMAP_ZOOMS[SETTINGS.opt[OPT_MINIMAP]];      // ashore you see the houses
+  const int ppt = (aboard ? MINIMAP_SEA : MINIMAP_ZOOMS)[SETTINGS.opt[OPT_MINIMAP]];      // ashore you see the houses
   float wx, wy;
   world_pos(*this, wx, wy);
   float mx = X0 + W / 2.0f, my = Y0 + H / 2.0f;

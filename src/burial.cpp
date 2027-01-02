@@ -199,9 +199,9 @@ void Game::burials_tick()
 
 // The way a townsperson walks there: by the doors, never through a window or a locked door as a fighter's path
 // would go.  Round anyone standing close by (they may not move), rather dry than wet.
-bool Game::walk_route(Tripoint from, Tripoint to, Path &path)
+bool Game::walk_route(Tripoint from, Tripoint to, Path &path, bool keys)
 {
-  const int MARGIN = 15;
+  const int MARGIN = keys ? 30 : 15;
   int x0 = std::min(from.x, to.x) - MARGIN, y0 = std::min(from.y, to.y) - MARGIN;
   int w = std::max(from.x, to.x) + MARGIN + 1 - x0, h = std::max(from.y, to.y) + MARGIN + 1 - y0;
   path.clear();
@@ -227,7 +227,7 @@ bool Game::walk_route(Tripoint from, Tripoint to, Path &path)
       if (!t || !t->terrain) continue;
       int cost = map->move_cost(p), next = nx * h + ny;
       if (cost <= 0) {
-        if (t->terrain->name == "locked door" || !t->signal_applies("open")) continue;
+        if (t->terrain->name == "locked door" ? !keys || settlement_at(p) < 0 : !t->signal_applies("open")) continue;
         cost = 200;
       }
       cost = std::max(100, cost) + (k % 2 ? 0 : 5) + (map->has_flag(TF_WATER, p) ? 400 : 0);
@@ -250,10 +250,10 @@ bool Game::walk_route(Tripoint from, Tripoint to, Path &path)
 }
 
 // One step along the way to `target` (local).  False if there's no way.
-bool Game::burial_step(Monster* m, Walk &b, Tripoint target)
+bool Game::burial_step(Monster* m, Walk &b, Tripoint target, bool keys)
 {
   if (b.path.empty() || b.path_x != map->posx || b.path_y != map->posy) {
-    if (!walk_route(m->pos, target, b.path)) return false;
+    if (!walk_route(m->pos, target, b.path, keys)) return false;
     b.path_x = map->posx;
     b.path_y = map->posy;
     while (!b.path.empty() && b.path[0] == m->pos) b.path.erase_step(0);
@@ -269,6 +269,19 @@ bool Game::burial_step(Monster* m, Walk &b, Tripoint target)
     b.path.clear();
     m->pause();
     return ++b.stuck < 60;
+  }
+  Tile* door = keys ? map->get_tile(next) : NULL;
+  if (door && door->terrain && door->terrain->name.find("door") != std::string::npos && map->move_cost(next) <= 0) {
+    Left_door left;                        // they shut it again behind them (town_tick)
+    left.was = door->terrain->name;
+    left.turn = time.get_turn();
+    Terrain* open = TERRAIN.lookup_name("open door");
+    if (left.was == "locked door" && open) door->set_terrain(open);
+    else if (!map->apply_signal("open", next, m)) { b.path.clear(); m->pause(); return ++b.stuck < 40; }
+    left.open = door->terrain->name;
+    doors_left[to_absolute(next)] = left;
+    m->pause();
+    return true;
   }
   if (m->can_move_to(map, next.x, next.y, next.z)) {
     m->move_to(map, next);

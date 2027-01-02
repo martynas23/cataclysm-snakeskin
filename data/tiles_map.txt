@@ -38,6 +38,7 @@ terrain: stockade fence = t_palisade
 terrain: log palisade = t_palisade
 terrain: faction banner = draw_flagpost
 terrain: faction pennant = draw_flagpost
+terrain: lamp post = sk_lamp_post
 terrain: great flag = draw_flagpost
 terrain: faction standard = draw_flagpost
 terrain: chain-link fence = t_chainfence_h

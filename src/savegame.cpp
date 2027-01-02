@@ -436,6 +436,7 @@ bool Game::save_game()
     return false;
   }
   drop_burial_bodies();      // bodies being carried to the churchyard
+  town_put_down();           // and the wood and the fish
   SUBMAP_POOL.save_all();    // the local map, as it is now
   if (!mirror_sectors(sector_dir(worldmap->get_name()),
                       snapshot_dir(worldmap->get_name()))) {
@@ -807,6 +808,17 @@ bool Game::save_game()
     }
     out << "\n";
   }
+  town_save(out);
+  out << "sighted " << sighted.size();
+  for (std::map<int, std::string>::iterator it = sighted.begin(); it != sighted.end(); it++) {
+    out << " " << it->first << " ";
+    for (int i = 0; i < (int)it->second.size(); i += 4) {
+      int v = 0;
+      for (int k = 0; k < 4; k++) v = v * 2 + (it->second[i + k] == '1');
+      out << "0123456789abcdef"[v];
+    }
+  }
+  out << "\n";
   out << "questtaken " << quests.size();
   for (int i = 0; i < quests.size(); i++) out << " " << quests[i].taken;
   int today = time.get_turn() / DAYS(1), nf = 0;
@@ -1608,6 +1620,20 @@ bool Game::load_game(std::string world_name)
             run = 0;
           }
           survey[key] = cells;
+        }
+      } else if (town_load(in, tag)) {
+      } else if (tag == "sighted") {
+        int ns = 0;
+        in >> ns;
+        for (int i = 0; i < ns; i++) {
+          int key = 0;
+          std::string hex, all;
+          in >> key >> hex;
+          for (int k = 0; k < (int)hex.size(); k++) {
+            int v = hex[k] <= '9' ? hex[k] - '0' : hex[k] - 'a' + 10;
+            for (int b = 3; b >= 0; b--) all += v >> b & 1 ? '1' : '0';
+          }
+          if (all.size() == SURVEY_SIDE * SURVEY_SIDE) sighted[key] = all;
         }
       } else if (tag == "questtaken") {
         int nq = 0;

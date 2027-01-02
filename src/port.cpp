@@ -1102,12 +1102,7 @@ void Game::track_goals()
   int p = port_here();
 // The chart fills in as you sail
   ensure_chart();
-// ...as far as you can see: fog, a storm or the dark close it in
-  int sight = player->sight_range(get_light_level());
-  int see = aboard ? 2 : 1;
-  if (sight < 10) see = 0;
-  else if (sight < 20) see--;
-  reveal_chart(wt, see);
+  look_round();                         // ...with what's been in sight, and no more (survey.cpp)
   if (p != -1 && !known_harbors.count(p)) {
     know_harbor(p);                     // only the harbor: no islands drawn for you
   }
@@ -1154,7 +1149,8 @@ void Game::ensure_chart()
   }
   if (chart.empty()) {
     chart.assign(WORLDMAP_SIZE * WORLDMAP_SIZE, 0);
-    reveal_chart(player_world_tile(), 2);
+    sighted_range = -1;
+    look_round();
     know_harbor(port_here());
     int home = worldmap->start_settlement;
     if (home >= 0 && home < worldmap->history.settlements.size() &&

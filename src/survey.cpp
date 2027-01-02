@@ -165,7 +165,8 @@ int rank_of(char c)
 
 void Game::survey_league(int wx, int wy)
 {
-  if (wx < 0 || wy < 0 || wx >= WORLDMAP_SIZE || wy >= WORLDMAP_SIZE || !worldmap->seen(wx, wy)) return;
+  if (wx < 0 || wy < 0 || wx >= WORLDMAP_SIZE || wy >= WORLDMAP_SIZE ||
+      (!worldmap->seen(wx, wy) && !sighted.count(wx * WORLDMAP_SIZE + wy))) return;
   static std::map<Terrain*, std::pair<char, char> > kinds;
   Tripoint corner = to_local(Tripoint(wx * S, wy * S, 0));
   Plan p(S * S, '.'), ground(S * S, 0);
@@ -230,11 +231,74 @@ void Game::survey_league(int wx, int wy)
   survey[key] = cells;
 }
 
+// The chart fills in with what's been in your sight: fog, the dark, a wood or a hill of houses hide what's behind them
+void Game::look_round()
+{
+  if (!map || !player || !worldmap || player->pos.z != 0 || chart.empty()) return;
+  worldmap->chart_sighted = &sighted;
+  Tripoint me = player->pos, a = to_absolute(me);
+  int range = std::min(DAY_LIGHT, player->sight_range(get_light_level())), now = time.get_turn();
+  if (a == sighted_from && range == sighted_range && now < sighted_turn + 10 && now >= sighted_turn) return;
+  sighted_from = a;
+  sighted_range = range;
+  sighted_turn = now;
+  const int N = SURVEY_SIDE;
+  Sight_scope scope(map, 0);
+  for (int wx = (a.x - range) / S; wx <= (a.x + range) / S; wx++) {
+    for (int wy = (a.y - range) / S; wy <= (a.y + range) / S; wy++) {
+      if (wx < 0 || wy < 0 || wx >= WORLDMAP_SIZE || wy >= WORLDMAP_SIZE) continue;
+      int key = wx * WORLDMAP_SIZE + wy;
+      std::map<int, std::string>::iterator it = sighted.find(key);
+      if (it == sighted.end() && chart[key] == CHART_SEEN) continue;      // all of it, already
+      std::string was = it == sighted.end() ? std::string(N * N, '0') : it->second, now_seen = was;
+      for (int x = std::max(wx * S, a.x - range); x < std::min(wx * S + S, a.x + range + 1); x++) {
+        for (int y = std::max(wy * S, a.y - range); y < std::min(wy * S + S, a.y + range + 1); y++) {
+          char &c = now_seen[(x - wx * S) * N / S * N + (y - wy * S) * N / S];
+          if (c == '1' || rl_dist(a.x, a.y, x, y) > range) continue;
+          Tripoint p = to_local(Tripoint(x, y, 0));
+          if (map->get_tile(p) && map->in_sight(me.x, me.y, 0, p.x, p.y, 0)) c = '1';
+        }
+      }
+      if (now_seen == was) continue;
+      survey_league(wx, wy);
+      std::map<int, std::string>::iterator plan = survey.find(key);
+      std::vector<int> todo;
+      for (int i = 0; plan != survey.end() && i < N * N; i++) if (now_seen[i] == '1' && roofed(plan->second[i])) todo.push_back(i);
+      while (!todo.empty()) {                                             // a house is a whole house
+        int i = todo.back();
+        todo.pop_back();
+        const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+        for (int d = 0; d < 4; d++) {
+          int x = i / N + dx[d], y = i % N + dy[d];
+          if (x < 0 || y < 0 || x >= N || y >= N || now_seen[x * N + y] == '1' || !roofed(plan->second[x * N + y])) continue;
+          now_seen[x * N + y] = '1';
+          todo.push_back(x * N + y);
+        }
+      }
+      std::string full = now_seen;
+      int n = 0;
+      for (int i = 0; i < N * N; i++) {                                   // the odd square behind a trunk
+        int round = 0;
+        for (int k = 0; k < 9 && now_seen[i] != '1'; k++) {
+          int x = i / N + k / 3 - 1, y = i % N + k % 3 - 1;
+          round += x >= 0 && y >= 0 && x < N && y < N && now_seen[x * N + y] == '1';
+        }
+        if (round >= 6) full[i] = '1';
+        n += full[i] == '1';
+      }
+      if (n >= N * N / 4) chart[key] = CHART_SEEN;
+      if (n >= N * N * 97 / 100) sighted.erase(key);
+      else sighted[key] = full;
+    }
+  }
+}
+
 // What's round you every turn; all of the loaded map when it moves
 void Game::survey_ground()
 {
   if (!map || !player || !worldmap || player->pos.z != 0) return;
   worldmap->chart_survey = &survey;
+  worldmap->chart_sighted = &sighted;
   Point corner(map->posx, map->posy);
   bool moved = corner.x != survey_at.x || corner.y != survey_at.y;
   survey_at = corner;

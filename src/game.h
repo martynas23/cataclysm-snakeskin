@@ -201,18 +201,36 @@ struct Walk
 
 // What a townsperson's doing (routines.cpp)
 enum Routine_kind { ROUTINE_NONE = 0, ROUTINE_FISH, ROUTINE_GARDEN, ROUTINE_CRAFT, ROUTINE_STORES, ROUTINE_GRAVE,
-                    ROUTINE_COMPANY, ROUTINE_PATROL, ROUTINE_MAX };
+                    ROUTINE_COMPANY, ROUTINE_PATROL, ROUTINE_WOOD, ROUTINE_COOK, ROUTINE_BUILD, ROUTINE_MAX };
+// A step of a job (townwork.cpp): stand at `at`, work `turns` on `thing`, and it's done
+enum Step_kind { STEP_FELL, STEP_PLANT, STEP_TAKE, STEP_PUT, STEP_TEND, STEP_SAW, STEP_COOK, STEP_EAT, STEP_FIRE, STEP_MEND, STEP_BUILD };
+struct Job_step { int kind; Tripoint at, thing; int turns; std::string what; int n; };
+struct Site_tile { Tripoint at; std::string what; };    // absolute; a terrain, or "+" and a piece of furniture
+struct Left_door { std::string was, open; int turn; };
+struct Town_room { std::vector<Tripoint> tiles, windows; };
+const int LAMP_TOWN = 150;         // people enough for lamps in the lanes and a light in every window
 struct Routine : Walk
 {
   int kind = ROUTINE_NONE;
   Tripoint at, thing;            // absolute: where they stand for it, what's there (a fisher: where the line went in)
   int until = 0, rest = 0, last = 0;
   bool there = false;
+  std::vector<Job_step> job;     // what's left of it, the one in hand first
+  std::vector<Item> load;        // in their arms
+  int worked = 0, ate = -1;      // turns at this step; the last meal they had
+  int away = 0;                  // turns on the way there, out of your sight
+  Tripoint where;                // absolute: where they are
 };
 struct Town_places
 {
   int posx = -99999, posy = -99999, made = 0;
   std::vector<Tripoint> of[ROUTINE_MAX];
+  std::vector<Tripoint> piles, trees, stumps, windows, lamps;      // where the wood's kept; trees in reach
+  std::vector<Site_tile> broken;                                   // and what it was
+  std::vector<Town_room> rooms;
+  std::set<Tripoint, Tripointcomp> no_way;                         // tried twice, and there's no getting to it
+  std::map<Tripoint, int, Tripointcomp> no_way_tries;
+  int no_way_since = 0;
 };
 
 struct Burial : Walk
@@ -982,8 +1000,47 @@ public:
   std::map<int, int> burial_retry;  // body uid -> turn to try again (no way there)
   void burials_tick();
   bool burial_turn(Monster* m);
-  bool burial_step(Monster* m, Walk &b, Tripoint target);
-  bool walk_route(Tripoint from, Tripoint to, Path &path);
+  bool burial_step(Monster* m, Walk &b, Tripoint target, bool keys = false);     // keys: to the locked doors in town
+  bool walk_route(Tripoint from, Tripoint to, Path &path, bool keys = false);
+// The town's work (townwork.cpp)
+  std::set<int> town_ready;                                        // places you've been to, as they were set up then
+  std::map<int, std::pair<int, int> > town_felled, town_built;     // day and trees; houses, and the turn they may start another
+  std::map<int, std::vector<Site_tile> > town_sites;               // what's still to do on the house going up
+  std::map<Tripoint, int, Tripointcomp> saplings;                  // turn planted
+  std::map<Tripoint, Left_door, Tripointcomp> doors_left;
+  bool stand_beside(Monster* m, Tripoint thing, Tripoint &at, bool on_it);
+  int  town_stock(int s, const std::string &what);
+  bool town_find(int s, const std::string &what, Tripoint &where);
+  bool town_store(int s, const std::string &what, Tripoint from, Tripoint &where);
+  void pick_piles(int s, Town_places &t);
+  bool job_taken(Monster* m, Tripoint thing);
+  bool add_step(Monster* m, Routine &r, int kind, Tripoint thing, int turns, const std::string &what, int n);
+  bool find_job(Monster* m, Routine &r, int s, int trade);
+  bool plan_house(int s);
+  void drop_job(Monster* m, Routine &r, bool no_way);
+  bool job_turn(Monster* m, Routine &r);
+  void find_broken(int s, Town_places &t, Tripoint p);
+  void settle_town(int s, Town_places &t);
+  void town_tick();
+  void town_put_down();
+  std::string job_text(Routine &r);
+  std::string job_tool(Routine &r);
+  std::string town_report();
+  void town_save(std::ostream &out);
+  bool town_load(std::istream &in, const std::string &tag);
+  void town_sow(Tripoint abs, int percent);                        // farming.cpp
+  void town_tend(Tripoint abs, std::vector<Item> &load);
+// The town's lights (townlight.cpp)
+  struct Light_reach { int radius = 0, made = 0; std::vector<std::pair<Point, int> > lit; };
+  std::map<Tripoint, Light_reach, Tripointcomp> lights_known;
+  std::vector<unsigned char> town_light;                           // the loaded map, 0..255; empty by day
+  std::set<Tripoint, Tripointcomp> lamps_on;
+  int light_x = -99999, light_y = -99999, light_made = -99999;
+  void find_rooms(int s, Town_places &t);
+  const Light_reach &light_reach(Tripoint abs, int radius);
+  void light_towns();
+  int  light_at(Tripoint local);
+  int  lit_range();
   std::map<int, Routine> routines;         // uid -> (not saved)
   std::map<int, Town_places> places_in_town;
   int routine_routes = 0, routine_route = -1;   // routes worked out this turn, and which turn
@@ -1059,6 +1116,10 @@ public:
   Point survey_at;                         // the map's corner when all of it was last looked over
   void survey_league(int wx, int wy);
   void survey_ground();
+  std::map<int, std::string> sighted;      // leagues you've seen part of: '1' for each square that's been in sight (saved)
+  Tripoint sighted_from;                   // where you last looked from, how far, and when
+  int sighted_range = -1, sighted_turn = 0;
+  void look_round();
   std::map<int, unsigned int> survey_hash; // what each league was made from, to leave alone what hasn't changed
   std::map<int, int> town_deaths;          // settlement -> its people killed this season (saved)
   std::map<int, std::pair<int, int> > fished;   // league -> a day, and the fish you took there that day (saved)

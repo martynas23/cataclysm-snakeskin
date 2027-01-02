@@ -140,6 +140,8 @@ public:
   bool seen(int x, int y);             // seen with your own eyes (CHART_SEEN)
   std::map<int, std::string>* chart_survey;      // what's built there (survey.cpp), or NULL
   const std::string* surveyed(int x, int y);     // that league's, or NULL
+  std::map<int, std::string>* chart_sighted;     // leagues seen only in part (Game::sighted), or NULL
+  const std::string* sighted(int x, int y);      // that league's squares, or NULL: all of it, or none
   int footprint_settlement(int x, int y);  // settlement whose village it is, or -1
 // Snakeskin: how many islanders a living settlement shows - about one for
 // every 18 of its people (a lair: 15), 4 at least, 60 (30) at most - and

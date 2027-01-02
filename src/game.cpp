@@ -252,6 +252,18 @@ bool Game::setup_new_game(const std::string &world)
   tile_memory.clear();
   survey.clear();
   survey_hash.clear();
+  sighted.clear();
+  sighted_range = -1;
+  town_ready.clear();
+  town_felled.clear();
+  town_built.clear();
+  town_sites.clear();
+  saplings.clear();
+  doors_left.clear();
+  lights_known.clear();
+  town_light.clear();
+  lamps_on.clear();
+  light_x = light_made = -99999;
   fished.clear();
   routines.clear();
   places_in_town.clear();
@@ -747,7 +759,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); check_dead_towns(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); trap_tick(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); check_dead_towns(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); trap_tick(); town_tick(); light_towns(); }
   int serial = msg_serial;
   { Perf_timer pt(PERF_SEA); sea_update(); }
   release_held_keys(serial, ALERT_SEA);
@@ -4214,6 +4226,7 @@ int Game::sight_to(Tripoint target)
 {
   int near_ = player->sight_range(get_light_level());
   if (rl_dist(player->pos, target) <= near_) return near_;
+  if (light_at(target) >= 40) return std::max(near_, lit_range());      // a lamp, a lit window
   int clear_ = player->sight_range(light_no_weather());
   if (clear_ <= near_ || rl_dist(player->pos, target) > clear_ ||
       !under_roof(player->pos) || !under_roof(target)) return near_;
@@ -4896,7 +4909,7 @@ Entity* Game::property_crime(Tripoint where, int kind)
   for (std::list<Entity*>::iterator it = entities.instances.begin();
        it != entities.instances.end() && !witness; it++) {
     Entity* e = *it;
-    int see = (time.daylight() < 0.3f) ? 6 : 15;   // at night: a lantern's reach
+    int see = (time.daylight() < 0.3f && light_at(player->pos) < 60) ? 6 : 15;   // at night: a lantern's reach
     if (!is_islander(e) || !e->is_monster() || static_cast<Monster*>(e)->angry ||
         static_cast<Monster*>(e)->asleep ||
         e->pos.z != player->pos.z || rl_dist(e->pos, player->pos) > see ||

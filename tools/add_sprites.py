@@ -388,6 +388,19 @@ def fishing_net():
     return put((s, 0, 0), (cork, 4, 1), (cork, 14, 2))
 
 
+def lamp_on_post(lamp):                         # a ship's lantern on a post
+    post = bit("t_fence_post", 5, 12, 0x6A4A2C, 0.9)
+    return rim(put((post, 10, 12), (bit(lamp, 9, 14), 8, 0)))
+
+
+def lamp_post():
+    return lamp_on_post("oil_lamp")
+
+
+def lamp_post_lit():
+    return lamp_on_post("oil_lamp_on")
+
+
 def fishing_rod():                              # a long shaft, its line wound at the grip and hanging from the tip
     s = dye(t("q_staff"), 0x8A5C30, 0.8)
     line = dye(t("string_36"), 0xC8C4B0, 0.6)
@@ -1354,7 +1367,7 @@ SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly
            trap_netheap, trap_brush, trap_log, trap_swung, trap_iron, mark_struck, mark_cross, mark_rag,
            boat_deck, boat_plate, boat_rail, raft_bow, raft_mid, raft_stern, deck_helm, deck_mg, deck_lamp, deck_still,
            deck_plate, deck_canopy, deck_locker, deck_net, flag_staff, flag_cloth, field_h, field_v, map_camp, map_hamlet, map_village, map_town, map_ruins,
-           map_pin, map_crate, map_cross, map_place, map_boat, map_note, map_told, map_you, fishing_rod] + halves()
+           map_pin, map_crate, map_cross, map_place, map_boat, map_note, map_told, map_you, fishing_rod, lamp_post, lamp_post_lit] + halves()
 JOINED = [wall_stone, wall_brick, wall_mudbrick, wall_concrete, wall_plaster, wall_sheet, wall_canvas, wall_low, floor_rug,
           ore_iron, ore_coal, ore_gem, buried, pool, water_shallow, water_deep]
 # The tileset's own pictures with the floor or earth painted into them taken out, so

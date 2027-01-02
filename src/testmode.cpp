@@ -1,5 +1,6 @@
 #include "game.h"
 #include "crashlog.h"
+#include "crashlog.h"
 #include "emblem.h"
 #include "globals.h"
 #include "worldmap.h"
@@ -135,16 +136,12 @@ void Game::script_report()
       if (!routines.count((*it)->uid)) continue;
       std::string what = routine_text(*it);
       doing[static_cast<Monster*>(*it)->asleep ? "asleep" : what.empty() ? "on the way" : what]++;
-      Routine &r = routines[(*it)->uid];
-      script_note("routine: " + (*it)->get_name() + " kind " + std::to_string(r.kind) + (r.there ? " there" : "") + " left " +
-                  std::to_string(r.until - time.get_turn()) + " stuck " + std::to_string(r.stuck) + " path " +
-                  std::to_string(r.path.size()) + " off " + std::to_string(rl_dist((*it)->pos, to_local(r.at))) + " last " +
-                  std::to_string(time.get_turn() - r.last));
     }
     out << "routines:";
     for (std::map<std::string, int>::iterator it = doing.begin(); it != doing.end(); it++) out << " " << it->first << " " << it->second << ",";
     out << "\n";
   }
+  out << town_report();
   out << "burials: " << burials.size();
   for (std::map<int, Burial>::iterator it = burials.begin(); it != burials.end(); it++) {
     Tripoint l = to_local(it->second.plot);
@@ -622,6 +619,19 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   }
 // {quickwork:1}: timed work finishes on the next turn (so a raid or the cold
 // can't break off a long job under test); {quickwork:0} back to normal
+// {live:hours}: the town, the weather and the clock go on without you, undrawn
+  if (cmd == "live") {
+    player_acting = false;
+    for (int i = atof(arg.c_str()) * HOURS(1); i > 0 && !game_over; i--) {
+      { Perf_timer pt(PERF_FIELDS); map->process_fields(); }
+      { Perf_timer pt(PERF_MONSTERS); move_entities(); }
+      { Perf_timer pt(PERF_CONTRACTS); burials_tick(); farm_tick(); food_tick(); town_tick(); }
+      { Perf_timer pt(PERF_CLIMATE); light_towns(); weather_tick(); }
+      time.increment();
+      if (i % 200 == 0) crashlog_beat();
+    }
+    script_note("live: " + time.get_text() + "\n" + town_report());
+  }
   if (cmd == "quickwork") {
     SCRIPT_QUICK_WORK = atoi(arg.c_str()) != 0;
   }
@@ -1810,7 +1820,10 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     ss << arg << ": charted " << n << " outlined " << told << " sight " <<
           player->sight_range(get_light_level()) << " hull " << boat.hull <<
           " throttle " << throttle << " cash " << cash << " fuel " << boat.fuel <<
-          " at " << boat.pos.x << "," << boat.pos.y;
+          " at " << boat.pos.x << "," << boat.pos.y << " in part " << sighted.size();
+    for (std::map<int, std::string>::iterator it = sighted.begin(); it != sighted.end(); it++) {
+      ss << " (" << it->first / WORLDMAP_SIZE << "," << it->first % WORLDMAP_SIZE << " " << std::count(it->second.begin(), it->second.end(), '1') << ")";
+    }
     script_note(ss.str());
   }
 // {sinkship:x}: the farthest ship (x = near: the nearest) goes down, by you

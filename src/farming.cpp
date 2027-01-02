@@ -131,6 +131,55 @@ std::string Game::crop_name(Tripoint abs)
   return CROPS[it->second.kind].name;
 }
 
+// What a townsperson would do with that plot: 1 water it, 2 harvest it, 3 sow it, 0 leave it be
+int crop_wants(Tripoint abs)
+{
+  Tile* t = GAME.map->get_tile(GAME.to_local(abs));
+  if (!t || !t->terrain || t->furniture.is_real()) return 0;
+  std::map<Tripoint, Game::Crop, Tripointcomp>::iterator it = GAME.crops.find(abs);
+  bool winter = GAME.time.get_season() == SEASON_WINTER;
+  if (it == GAME.crops.end()) {
+    const std::string &n = t->terrain->name;
+    return !winter && (n == "dirt mound" || n == "tilled soil" || crop_terrain(n)) ? 3 : 0;
+  }
+  if (it->second.grown >= need_minutes(it->second.kind)) return 2;
+  return !winter && it->second.wet < WET_MAX / 2 ? 1 : 0;
+}
+
+// A bed of one thing, so far along
+void Game::town_sow(Tripoint abs, int percent)
+{
+  Tile* t = map->get_tile(to_local(abs));
+  if (!t) return;
+  Crop c;
+  c.kind = ((abs.x / 5) * 7 + (abs.y / 5) * 3) % NUM_CROPS;
+  c.grown = need_minutes(c.kind) / 100 * percent;
+  c.wet = WET_MAX;
+  c.dry = 0;
+  crops[abs] = c;
+  Terrain* ter = TERRAIN.lookup_name(stage_terrain(c));
+  if (ter) t->set_terrain(ter);
+}
+
+void Game::town_tend(Tripoint abs, std::vector<Item> &load)
+{
+  int want = crop_wants(abs);
+  if (want == 3) town_sow(abs, 0);
+  else if (want == 1) { crops[abs].wet = WET_MAX; crops[abs].dry = 0; }
+  if (want != 2) return;
+  const Crop_kind &ck = CROPS[crops[abs].kind];
+  Item_type* type = ITEM_TYPES.lookup_name(ck.yield);
+  for (int i = rng(ck.lo, ck.hi); type && i > 0; i--) {
+    Item item(type);
+    item.prep_for_generation();
+    load.push_back(item);
+  }
+  crops.erase(abs);
+  Tile* t = map->get_tile(to_local(abs));
+  Terrain* soil = TERRAIN.lookup_name("tilled soil");
+  if (t && soil) t->set_terrain(soil);
+}
+
 void Game::rain_barrel_built(Tripoint local)
 {
   rain_water[to_absolute(local)] = 0;
@@ -168,6 +217,15 @@ void Game::farm_tick_now()
     }
     bool withered = !ripe && c.grown > 0 && c.dry >= WITHER;
     Tile* t = map->get_tile(to_local(it->first));
+    if ((!t || !t->terrain) && worldmap && !built_by_you.count(Point(it->first.x, it->first.y))) {     // a town looks after its own
+      int s = worldmap->footprint_settlement(it->first.x / SUBMAP_SIZE, it->first.y / SUBMAP_SIZE);
+      if (s >= 0 && worldmap->history.settlements[s].state == SETTLEMENT_ALIVE) {
+        c.wet = WET_MAX;
+        c.dry = 0;
+        if (c.grown >= need_minutes(c.kind) * 5 / 4) c.grown = 0;
+        withered = false;
+      }
+    }
     if (t && t->terrain) {
       if (!crop_terrain(t->terrain->name)) {        // dug, built over, trampled flat
         crops.erase(it++);

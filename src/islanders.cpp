@@ -445,6 +445,8 @@ bool Monster::sleeper()
 bool Monster::night_turn()
 {
   bool night = GAME.time.people_asleep() && GAME.time.get_turn() >= awake_until;
+  int now = GAME.time.get_hour() * 60 + GAME.time.get_minute();      // they don't all turn in at once
+  if (now > 12 * 60 && now < GAME.time.sunset_minute() + 60 + uid * 37 % 150) night = false;
   if (!night || !sleeper()) {
     if (asleep) asleep = false;
     bed_tries = 0;

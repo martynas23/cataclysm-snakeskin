@@ -482,7 +482,7 @@ void Game::faction_start()
     int hb = castaway_harbor();
     if (hb >= 0) {
       know_harbor(hb);
-      reveal_chart(h.settlements[hb].pos, 1, false);
+      reveal_chart(h.settlements[hb].pos, 0, false);
     }
   }
 // (other harbors you find for yourself: sailing, charts, talk)

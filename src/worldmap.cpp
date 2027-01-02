@@ -105,6 +105,7 @@ Worldmap::Worldmap() :
 {
   chart_known = NULL;
   chart_survey = NULL;
+  chart_sighted = NULL;
   chart_turn = -1;
   chart_radio = chart_sky = false;
   chart_harbors = NULL;
@@ -1606,6 +1607,13 @@ bool Worldmap::seen(int x, int y)
 {
   return charted(x, y) &&
          (!chart_known || (*chart_known)[x * WORLDMAP_SIZE + y] == CHART_SEEN);
+}
+
+const std::string* Worldmap::sighted(int x, int y)
+{
+  if (!chart_sighted) return NULL;
+  std::map<int, std::string>::iterator it = chart_sighted->find(x * WORLDMAP_SIZE + y);
+  return it == chart_sighted->end() ? NULL : &it->second;
 }
 
 const std::string* Worldmap::surveyed(int x, int y)

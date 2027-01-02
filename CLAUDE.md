@@ -315,6 +315,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `navdraw.cpp/.h` | Pixel nav rendering: `world_pixel()`, `Pix` primitives, `draw_chart_pixels()` |
 | `navgame.cpp` | `draw_pixel_minimap()`, `reveal_island()` |
 | `fishing.cpp`, `routines.cpp` | Fishing with a rod; what townspeople do all day (6.48) |
+| `townwork.cpp`, `townlight.cpp` | The work they really do, stores, building; lamps and lit windows (6.49) |
 | `survey.cpp` | What you've seen built, league by league, for the chart and minimap (6.46) |
 | `tiles.cpp` | Tileset loading (`tiles.idx`), alias lookup (`data/tiles_map.txt`), multitile joining, tiles view (`draw_tiles_view`), `draw_vessel`, `draw_pier_tile`, `draw_ground_tile`, paper dolls / NPC looks, zoom, boat gallery |
 | `catacurse.cpp/.h` | Windows GDI curses emulation; 32-bit DIB back buffer; `tiles_blit`, `tiles_style` (tint/taper), `tiles_fill`, `tiles_text`, `tiles_sync`, `present_screen` |
@@ -480,8 +481,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 
 ### 6.6 Chart, fog, navigation
 - `Game::chart` (a `Chart_mark` per world tile: none, seen, outline), `known_harbors` (set). The user:
-  don't show islands you haven't explored. Start: only 2 lg around you, plus your harbor's name.
-  Sailing marks 2 lg (1 ashore) seen. Whatever you're told or buy (purchases,
+  don't show islands you haven't explored. Start: what's in sight, plus your harbor's name. The chart fills only with what has
+  been in your line of sight (`look_round`, 6.49). Whatever you're told or buy (purchases,
   rumours, a castaway's home: `reveal_chart(c, r, true)` -> `reveal_island(id, 2)` for every touched island, never
   mainland) is an outline: water and shoreline (`chart_pixel`, `is_shore`), dark inside; when it's about one
   spot (r <= 3) that tile counts as seen. `charted()` = either; `seen()` guards terrain, ruins, landmarks,
@@ -2425,4 +2426,25 @@ The user's auto-memory (outside the repo) records: Snakeskin vision + milestones
 - **Walking**: `Game::walk_route` (burial.cpp) for anyone not fighting: through doors only. The fighters' A*
   (`get_movement_map`) goes through windows and locked doors, meaning to smash them; never use it for townspeople.
 - **Burials** also in bandit camps (bandits and people). No graves about: clear open ground away from walls, the next ones beside it.
-- Tests: `{job:n|target}`, `{cleardead:1}`, `{belong:name=standing}`; log.txt `routines:` line and a `routine:` note each.
+- Tests: `{job:n|target}`, `{cleardead:1}`, `{belong:name=standing}`; log.txt `routines:` line.
+
+### 6.49 Towns at work, lamps, a chart of what you've seen (2027-01-02)
+- **Jobs** (townwork.cpp): `find_job` gives a person a queue of `Job_step`s (stand at `at`, work `turns` on `thing`), `job_turn`
+  does them; `Routine::load` is what they carry. No job: the old routines (6.48). Everything is real items on real tiles, so it can be stolen.
+  Woodcutters fell trees outside the streets and replant stumps (`saplings`, 20 days), crafters saw a log into 6 planks, gardeners
+  work `crops`, fishers' catch and harvests go in the crates, cooks cook (raw perishables first), everyone takes two meals a day,
+  someone lights the hearths at dusk, builders mend (`find_broken`: what stood there is read from its neighbours) and put up
+  sheds and cottages plank by plank (`plan_house` -> `town_sites`, at most pop/120 + 1, two days apart). Never on `built_by_you`.
+- Stores: food in crates, wood on `Town_places::piles` (clear floor by the crates). `town_find` / `town_stock` take a name or "meal", "raw", "rotten".
+- Past 70 tiles from you they get to the next step in the time the walk takes, without walking it.
+- Doors: townspeople have keys (`walk_route(.., keys)`); `doors_left` shuts and relocks behind them. `town_put_down` before a save
+  puts loads in the stores and shuts the doors. Jobs aren't saved; `townready`, `townbuilt`, `saplings`, `townsites` are.
+- `settle_town`: once per settlement, when it's first loaded whole: growing gardens, some wood, `wood stove`s in homes, lamps if pop >= `LAMP_TOWN`.
+- **Light** (townlight.cpp): `town_light` (0..255 a tile, every 10 turns at night) from `lamp post`s, lit rooms (`find_rooms`, going
+  out one by one) and hearths. A lit tile shows from `lit_range()` at night (tiles pass 1, `sight_to`, camera), and witnesses
+  see you as by day. Drawn warm in `daylight_tint`. People turn in over two and a half hours, not all at once.
+- **Sight on the chart** (`look_round`, survey.cpp): `sighted[league]` = which of its 24x24 squares have been in line of sight;
+  the entry goes when it's (nearly) all seen. CHART_SEEN from a quarter of it on. `draw_chart_ground` blacks out the rest,
+  or draws it as told of. Leagues seen in older saves stay whole. Minimap scale aboard: `MINIMAP_SEA`.
+- Tests: `{live:hours}` runs the town without you, undrawn (you can't die in it: take bandits' side first); log.txt `town` lines
+  (stores, trees, site, jobs as trade letter + step).

@@ -599,12 +599,12 @@ enum { PR_NONE = -1, PR_BANNER, PR_STANDARD, PR_PENNANT, PR_GREATFLAG, PR_HEADST
        PR_MALLMAP, PR_PROJECTOR, PR_FOUNTAIN, PR_MACHINE, PR_DRESSER, PR_CANNON, PR_SCULPTURE,
        PR_SKELETON, PR_TRASH, PR_LOG, PR_TENT, PR_BOTTLE, PR_RAFT, PR_JOBBOARD, PR_FIREPIT,
        PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_DECKGUN, PR_STAIRSUP, PR_COUNTER,
-       PR_CRATE, PR_CROP, PR_BARREL, PR_RACK, PR_TRAP };
+       PR_CRATE, PR_CROP, PR_BARREL, PR_RACK, PR_TRAP, PR_LAMP };
 
 struct Prop_name { const char* n; int id; };
 const Prop_name PROP_NAMES[] = {
   { "faction banner", PR_BANNER }, { "faction standard", PR_STANDARD },
-  { "faction pennant", PR_PENNANT }, { "great flag", PR_GREATFLAG }, { "grave", PR_HEADSTONE },
+  { "lamp post", PR_LAMP }, { "faction pennant", PR_PENNANT }, { "great flag", PR_GREATFLAG }, { "grave", PR_HEADSTONE },
   { "fresh grave", PR_FRESHGRAVE }, { "stump", PR_STUMP }, { "boulder", PR_BOULDER },
   { "stalagmite", PR_STALAGMITE }, { "timber prop", PR_TIMBER }, { "wood chair", PR_CHAIR },
   { "plastic chair", PR_PCHAIR }, { "stool", PR_STOOL }, { "table", PR_TABLE },
@@ -649,6 +649,7 @@ void prop_box(int id, const std::string &n, float &hw, float &h)
   switch (id) {
     case PR_BANNER: case PR_STANDARD: hw = 0.35f; h = 2.0f; break;
     case PR_PENNANT:    hw = 0.5f;  h = 1.8f;  break;
+    case PR_LAMP:       hw = 0.25f; h = 2.0f;  break;
     case PR_GREATFLAG:  hw = 1.35f; h = 2.7f; break;
     case PR_HEADSTONE:  hw = 0.25f; h = 0.6f;  break;
     case PR_FRESHGRAVE: hw = 0.45f; h = 0.75f; break;
@@ -985,6 +986,13 @@ bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y
                                    (unsigned int)(rv * 12));
       }
       if (vl(0, 0.03f, 0, 1.95f)) return solid(steel ? STEEL : WOOD);
+      return false;
+    }
+    case PR_LAMP: {                                    // a lantern on a post
+      bool on = GAME.time.daylight() < 0.35f;
+      if (hl(1.92f, 0.03f, -0.12f, 0.12f) || hl(1.5f, 0.03f, -0.14f, 0.14f)) return solid(STEEL);
+      if (ax < 0.11f && y > 1.5f && y < 1.92f) return put(on ? GL_FULL : '#', on ? 0xFFD880 : 0x8E9A98);
+      if (vl(0, 0.05f, 0, 1.5f)) return solid(WOOD);
       return false;
     }
     case PR_PENNANT: {
@@ -1731,7 +1739,7 @@ Photo Game::render_photo(float yaw, int pitch)
     float sx = e->pos.x + 0.5f - camx, sy = e->pos.y + 0.5f - camy;
     if (fabs(sx) > 24 || fabs(sy) > 24) continue;
     float dist = sqrt(sx * sx + sy * sy);
-    if (dist > (flash ? std::max(V, FLASH_REACH) : V) + 0.5f) continue;
+    if (dist > (flash ? std::max(V, FLASH_REACH) : V) + 0.5f && (dist > lit_range() || light_at(e->pos) < 40)) continue;
     Sprite s;
     s.x = e->pos.x + 0.5f; s.y = e->pos.y + 0.5f; s.kind = 0;
     s.look = look_for(*this, e);
@@ -2646,6 +2654,18 @@ Photo Game::render_photo(float yaw, int pitch)
 
 // Haze, dark and flash
   unsigned int fogt = night ? BG : haze;
+// Lamplight in the town: what it falls on shows at night, flash or no flash
+  std::vector<int> lamp(PH * PW, 0);
+  for (int i = 0; i < PH * PW && night && !town_light.empty(); i++) {
+    Cell &k = CELL(i / PW, i % PW);
+    if (k.d >= INF || k.d > lit_range()) continue;
+    float cx = 2.0f * (i % PW) / PW - 1, rx = fx + plx * cx, ry = fy + ply * cx;
+    for (int s = -1; s <= 1; s++) {
+      float d = k.d + s * 0.15f;
+      lamp[i] = std::max(lamp[i], light_at(Tripoint((int)floor(camx + rx * d), (int)floor(camy + ry * d), z)));
+    }
+    if (lamp[i] < 40) lamp[i] = 0;
+  }
   for (int r = 0; r < PH; r++) {
     for (int c = 0; c < PW; c++) {
       Cell &k = CELL(r, c);
@@ -2655,6 +2675,10 @@ Photo Game::render_photo(float yaw, int pitch)
       }
       if (k.d >= INF) continue;
       if (flash && k.d < (w_fog ? 2.6f : FLASH_REACH)) continue;
+      if (lamp[r * PW + c]) {
+        k.fg = mixc(mixc(BG, k.fg, 0.45f + lamp[r * PW + c] / 480.0f), 0xF0A850, 0.18f);
+        continue;
+      }
       if (k.d > V) {
         float v = h01(r, c, 3);
         if (!night && !flash) k.bg = mixc(BG, haze, w_fog ? 0.42f : 0.22f);
@@ -2676,6 +2700,7 @@ Photo Game::render_photo(float yaw, int pitch)
     for (int c = 0; c < PW; c++) {
       Cell &k = CELL(r, c);
       float v = h01(r, c, 7), pd = 0.35f + h01(r, c, 11) * 11;
+      if (lamp[r * PW + c] && k.d > FLASH_REACH) continue;
       if (flash) {
         k.bg = mixc(k.bg, BG, 0.6f);
         float ex = (c - PW / 2.0f) / (PW / 2.0f), ey = (r - PH / 2.0f) / (PH / 2.0f);

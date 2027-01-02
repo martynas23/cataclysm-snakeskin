@@ -5,6 +5,7 @@
 #include "catacurse.h"
 #include "geometry.h"
 #include "drawn.h"
+#include <list>
 #include <map>
 #include <cmath>
 #include <algorithm>
@@ -571,15 +572,23 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
       }
     }
   }
+  std::list<std::string> halves;
   for (int i = 0; i < nx && ppt >= TOWN_SCALE; i++) {       // close up, the ground as it lies
     for (int j = 0; j < ny; j++) {
       Cell &c = cells[i * ny + j];
       if (c.known && (wm->seen(x0 + i, y0 + j) || wm->sighted(x0 + i, y0 + j))) c.plan = wm->surveyed(x0 + i, y0 + j);
       c.calm = c.plan != NULL;                 // so that what's there stands out
+      const std::string* part = c.plan ? wm->sighted(x0 + i, y0 + j) : NULL;
+      if (!part) continue;
+      halves.push_back(*c.plan);               // nothing stands where you haven't looked
+      for (int k = 0; k < N * N; k++) if ((*part)[k] != '1') halves.back()[k] = '.';
+      c.plan = &halves.back();
     }
   }
   unsigned int theirs = mark ? wm->history.factions[people].rgb : 0;
   const unsigned int* shallow = ground_art(GR_SHALLOW);
+  std::vector<unsigned int> told(aw * ah, 0);              // the same view with nothing but what you've been told
+  std::vector<int> lean(aw * ah, -1);                      // where land runs out into a league of sea: the league it's from
   for (int j = 0; j < ah; j++) {
     if (ay + j < P.y0 || ay + j >= P.y1) continue;
     int wy = top + j;
@@ -614,12 +623,20 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
         float jig = ((int)(tile_hash(wx / 2, wy / 2) % 100) - 50) / 100.0f * (ppt >= 6 ? 0.5f : 0.3f);
         float best = -1;
         for (int k = 0; k < 4; k++) {
-          if (!q[k]->known || q[k]->land != (is_land ? 1 : 0)) continue;
+          if (!q[k]->known || q[k]->land != (is_land ? 1 : 0) || (here.look && q[k]->land && !q[k]->look)) continue;
           float s = w[k] + (k == 0 || k == 3 ? jig : -jig) * 0.5f + 1;
           if (s > best) { best = s; from = q[k]; }
         }
       }
       unsigned int c = is_land || L < 0.04f ? from->art[at] : shallow[at];
+      if (is_land && !here.land) lean[j * aw + i] = (int)(from - &cells[0]);
+      if (is_land) {                                       // plain dark, a thin line for its shore
+        told[j * aw + i] = L < 1 && (L - 0.5f) * ppt < 1.0f ? 0x7A6848 : 0x1C1A17;
+      } else {
+        const unsigned int sea = L < 0.04f ? ground_art(GR_DEEP)[at] : shallow[at];
+        const int dim = here.land ? 82 : here.r;
+        told[j * aw + i] = mk(((sea >> 16) & 255) * dim / 100, ((sea >> 8) & 255) * dim / 100, (sea & 255) * dim / 100);
+      }
       int tr100 = from->r, tg100 = from->g, tb100 = from->b;
       int ground = from->look ? from->look->ground : GR_GRASS;
       bool bank = ppt >= 3 && land > 0 && is_land && (L - 0.5f) * ppt < 1.0f && L < 1;
@@ -711,7 +728,7 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
       int x = x0 + i, y = y0 + j;
       if (!c.known) continue;
       int sx = ax + x * ppt - left, sy = ay + y * ppt - top;
-      const std::string* s = wm->surveyed(x, y);
+      const std::string* s = c.plan ? c.plan : wm->surveyed(x, y);
       if (s) draw_survey(P, *s, sx, sy, ppt);
       else if (c.look == &LAND_LOOKS[sizeof(LAND_LOOKS) / sizeof(LAND_LOOKS[0]) - 1]) draw_far_built(P, wm, x, y, sx, sy, ppt);
     }
@@ -724,28 +741,76 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int ax, int ay, int aw, int a
       }
     }
   }
-// Of a league you've only seen part of, that part
+// What you haven't seen goes back to what you've been told: over the lot, so nothing hangs out of a league
+// half seen.  The edge of what you've seen is rounded off, and the odd sliver between two trunks left out.
+  const int R = ppt / 12, pad = 2 * R, mw = aw + 2 * pad, mh = ah + 2 * pad;
+  std::vector<int> lit(mw * mh, 0), sum(mw * mh);
+  std::vector<char> house(mw * mh, 0), tell(nx * ny, 0);
+  bool all = true;
   for (int i = 0; i < nx; i++) {
     for (int j = 0; j < ny; j++) {
-      const std::string* s = cells[i * ny + j].known ? wm->sighted(x0 + i, y0 + j) : NULL;
-      if (!s) continue;
-      int sx = ax + (x0 + i) * ppt - left, sy = ay + (y0 + j) * ppt - top, x = x0 + i, y = y0 + j;
-      bool told = false;                       // the rest of an island you've been told of
-      for (int k = 0; k < 9 && !told; k++) told = wm->charted(x + k / 3 - 1, y + k % 3 - 1) && !wm->seen(x + k / 3 - 1, y + k % 3 - 1);
-      bool land = wm->get_altitude(x, y) > 0, shore = land && wm->is_shore(x, y);
-      const unsigned int* art = ground_art(!land ? GR_DEEP : shore ? GR_SAND : GR_DIRT);
-      int dim = !land ? 82 : shore ? 62 : 36;
-      for (int a = 0; a < ppt; a++) {
-        for (int b = 0; b < ppt; b++) {
-          if ((*s)[(a * N + N / 2) / ppt * N + (b * N + N / 2) / ppt] == '1') continue;
-          unsigned int c = 0;
-          if (told) {
-            c = art[((y * ppt + b) % TILE_ART) * TILE_ART + (x * ppt + a) % TILE_ART];
-            c = mk(((c >> 16) & 255) * dim / 100, ((c >> 8) & 255) * dim / 100, (c & 255) * dim / 100);
-          }
-          P.put(sx + a, sy + b, c);
+      const Cell &c = cells[i * ny + j];
+      int x = x0 + i, y = y0 + j;
+      if (!c.known) { all = false; continue; }
+      const std::string* part = wm->sighted(x, y);
+      bool full = !part && (!c.land || wm->seen(x, y));
+      if (!full) all = false;
+      tell[i * ny + j] = full || !part;
+      int round = 0;
+      for (int k = 0; k < 9 && !tell[i * ny + j]; k++) {              // the rest of an island you've been told of
+        bool charted = wm->charted(x + k / 3 - 1, y + k % 3 - 1);
+        round += charted;
+        tell[i * ny + j] = charted && !wm->seen(x + k / 3 - 1, y + k % 3 - 1);
+      }
+      if (round >= 8) tell[i * ny + j] = 1;                          // or a gap in the middle of what you know
+      if (!full && !part) continue;
+      const std::string* plan = wm->surveyed(x, y);
+      int sx = x * ppt - left + pad, sy = y * ppt - top + pad;
+      for (int b = std::max(0, -sy); b < std::min(ppt, mh - sy); b++) {
+        for (int a = std::max(0, -sx); a < std::min(ppt, mw - sx); a++) {
+          int k = (a * N + N / 2) / ppt * N + (b * N + N / 2) / ppt;
+          if (part && (*part)[k] != '1') continue;
+          lit[(sy + b) * mw + sx + a] = 256;
+          if (plan && (*plan)[k] >= 'A' && (*plan)[k] <= 'H') house[(sy + b) * mw + sx + a] = 1;
         }
       }
+    }
+  }
+  if (all) return;
+  for (int pass = 0; pass < 4 && R > 0; pass++) {
+    const int along = pass % 2 ? mw : 1, n = pass % 2 ? mh : mw, lines = pass % 2 ? mw : mh, step = pass % 2 ? 1 : mw;
+    for (int l = 0; l < lines; l++) {
+      int* in = &lit[l * step];
+      int* to = &sum[l * step];
+      int got = 0;
+      for (int k = -R; k < n; k++) {
+        if (k + R < n) got += in[(k + R) * along];
+        if (k - R - 1 >= 0) got -= in[(k - R - 1) * along];
+        if (k >= 0) to[k * along] = got / (2 * R + 1);
+      }
+    }
+    lit.swap(sum);
+  }
+  for (int j = 0; j < ah; j++) {
+    if (ay + j < P.y0 || ay + j >= P.y1) continue;
+    unsigned int* out = P.px + (ay + j) * P.w + ax;
+    for (int i = std::max(0, P.x0 - ax); i < std::min(aw, P.x1 - ax); i++) {
+      int m = (j + pad) * mw + i + pad, light = house[m] ? 256 : lit[m];
+      int wx = left + i, wy = top + j, l = lean[j * aw + i];
+      if (l >= 0) {                                                  // as much seen as the shore it belongs to
+        int lx = x0 + l / ny, ly = y0 + l % ny;
+        const std::string* part = wm->sighted(lx, ly);
+        int a = std::max(0, std::min(ppt - 1, wx - lx * ppt)), b = std::max(0, std::min(ppt - 1, wy - ly * ppt));
+        bool seen = part ? (*part)[(a * N + N / 2) / ppt * N + (b * N + N / 2) / ppt] == '1' : wm->seen(lx, ly);
+        light = seen ? 256 : 0;
+      }
+      if (light >= 112) continue;
+      int ix = (int)floor((float)wx / ppt) - x0, iy = (int)floor((float)wy / ppt) - y0;
+      unsigned int dark = tell[ix * ny + iy] ? told[j * aw + i] : 0, c = out[i];
+      const Cell &here = cells[ix * ny + iy];
+      bool edge = light >= 92 && here.known && (!here.land || here.look);
+      out[i] = !edge ? dark : mk((((c >> 16) & 255) + ((dark >> 16) & 255)) / 2, (((c >> 8) & 255) + ((dark >> 8) & 255)) / 2,
+                                 ((c & 255) + (dark & 255)) / 2);
     }
   }
 }

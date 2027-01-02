@@ -2523,7 +2523,7 @@ food
   glyph: $ red black
   weight: 15
   volume: 15
-  food: 60
+  food: 120
   water: 5
 done
 
@@ -2537,7 +2537,7 @@ food
   glyph: $ green black
   weight: 15
   volume: 15
-  food: 60
+  food: 120
   water: 5
 done
 
@@ -2549,7 +2549,7 @@ food
   glyph: $ brown black
   weight:  8
   volume: 20
-  food:   30
+  food:   60
   water:   5
   container: can
   flags: plural
@@ -2563,7 +2563,7 @@ food
   glyph: $ brown black
   weight:  8
   volume: 20
-  food:   34
+  food:   68
   water:   -2
   container: can
   flags: plural
@@ -2579,7 +2579,7 @@ food
   weight:  4
   volume: 20
   mission_xp: 5
-  food:   15
+  food:   30
   water:   8
   container: can
   flags: plural
@@ -2595,7 +2595,7 @@ food
   weight:  5
   volume: 10
   mission_xp: 8
-  food:   25
+  food:   50
   water:  15
   charges: 2
   container: can
@@ -2611,7 +2611,7 @@ food
   weight:  1
   volume: 10
   mission_xp: 10
-  food:    8
+  food:    16
   charges: 3
   container: plastic bag
   flags: plural
@@ -2627,7 +2627,7 @@ food
   weight: 2
   volume: 10
   mission_xp: 10
-  food: 10
+  food: 20
   water: -2
   charges: 3
   container: plastic bag
@@ -2643,7 +2643,7 @@ food
   weight: 1
   volume: 4
   mission_xp: 10
-  food: 10
+  food: 20
   water: -1
   charges: 6
   container: plastic bag
@@ -2659,7 +2659,7 @@ food
   weight: 1
   volume: 3
   mission_xp: 12
-  food: 8
+  food: 16
   charges: 1
 done
 
@@ -2673,7 +2673,7 @@ food
   glyph: $ brown black
   weight: 1
   volume: 3
-  food: 20
+  food: 40
   charges: 1
 done
 
@@ -2686,7 +2686,7 @@ food
   glyph: $ yellow black
   weight:  1
   volume:  5
-  food:    5
+  food:    10
   charges: 4
   flags: plural
 done
@@ -2702,7 +2702,7 @@ food
   volume: 10
   mission_xp: 12
   water:  10
-  food:    8
+  food:    16
   charges: 2
   verb: drink
   container: plastic bottle
@@ -2907,7 +2907,7 @@ food
   weight:  4
   volume: 10
   mission_xp: 5
-  food:    6
+  food:    12
   water:   5
   charges: 2
   verb: drink
@@ -2926,7 +2926,7 @@ food
   glyph: $ yellow black
   weight: 2
   volume: 5
-  food:   5
+  food:   10
   charges: 4
   verb: choke down
   container: paper box
@@ -2942,7 +2942,7 @@ food
   glyph: $ white black
   weight: 4
   volume: 3
-  food:   3
+  food:   6
   charges: 8
   verb: choke down
   container: plastic bag
@@ -2958,7 +2958,7 @@ food
   glyph: $ white black
   weight:  5
   volume:  3
-  food:    2
+  food:    4
   charges: 8
   verb: choke down
   container: plastic bag
@@ -3017,7 +3017,7 @@ food
   glyph: $ ltgray black
   weight: 1
   volume: 3
-  food:   5
+  food:   10
   water:  0
   charges: 10
   container: plastic bag
@@ -5021,7 +5021,7 @@ food
   glyph: % ltcyan black
   weight: 3
   volume: 6
-  food: 12
+  food: 24
   water: 2
   charges: 1
   spoils: 24
@@ -5040,7 +5040,7 @@ food
   glyph: % brown black
   weight: 3
   volume: 6
-  food: 30
+  food: 60
   water: 1
   charges: 1
   spoils: 48
@@ -5258,7 +5258,7 @@ food
   glyph: % red black
   weight:  1
   volume:  2
-  food:   10
+  food:   20
   water:   6
   spoils: 720
 done
@@ -5272,7 +5272,7 @@ food
   glyph: % yellow black
   weight:  1
   volume:  2
-  food:   10
+  food:   20
   water:   7
   spoils: 600
 done
@@ -5285,7 +5285,7 @@ food
   glyph: % red black
   weight:  1
   volume:  2
-  food:   6
+  food:   12
   water:   4
   flags: plural
   spoils: 168
@@ -5299,7 +5299,7 @@ food
   glyph: % magenta black
   weight:  1
   volume:  2
-  food:   8
+  food:   16
   water:   5
   flags: plural
   spoils: 240
@@ -5314,7 +5314,7 @@ food
   glyph: % ltgreen black
   weight:  1
   volume:  2
-  food:   1
+  food:   2
   water:   1
   flags: plural
   spoils: 168
@@ -5346,7 +5346,7 @@ food
   glyph: % blue black
   weight:  1
   volume:  2
-  food:   6
+  food:   12
   water:   3
   flags: plural
   spoils: 120
@@ -5361,7 +5361,7 @@ food
   glyph: % ltred black
   weight:  1
   volume:  2
-  food:   8
+  food:   16
   water:   8
   spoils: 360
 done
@@ -6267,7 +6267,7 @@ food
   glyph: % red black
   weight: 3
   volume: 5
-  food: 8
+  food: 16
   water: 1
   charges: 1
   verb: choke down
@@ -6289,7 +6289,7 @@ food
   glyph: % brown black
   weight: 3
   volume: 5
-  food: 35
+  food: 70
   charges: 1
   flags: plural
   spoils: 72
@@ -6305,7 +6305,7 @@ food
   glyph: % brown black
   weight: 2
   volume: 3
-  food: 30
+  food: 60
   water: -2
   charges: 1
   flags: plural
@@ -6321,7 +6321,7 @@ food
   glyph: % ltred black
   weight: 2
   volume: 4
-  food: 6
+  food: 12
   water: 1
   charges: 1
   verb: choke down
@@ -6343,7 +6343,7 @@ food
   glyph: % ltred black
   weight: 2
   volume: 4
-  food: 28
+  food: 56
   charges: 1
   flags: plural
   spoils: 48
@@ -6358,7 +6358,7 @@ food
   glyph: % brown black
   weight: 2
   volume: 4
-  food: 28
+  food: 56
   water: -2
   charges: 1
   flags: plural
@@ -6374,7 +6374,7 @@ food
   glyph: % yellow black
   weight: 3
   volume: 6
-  food: 40
+  food: 80
   charges: 1
   flags: plural
   spoils: 48
@@ -6390,7 +6390,7 @@ food
   glyph: ~ ltcyan black
   weight: 6
   volume: 10
-  food: 30
+  food: 60
   water: 15
   charges: 2
   spoils: 48
@@ -6405,7 +6405,7 @@ food
   glyph: ~ brown black
   weight: 6
   volume: 10
-  food: 45
+  food: 90
   water: 12
   charges: 2
   spoils: 72
@@ -6420,7 +6420,7 @@ food
   glyph: ~ white black
   weight: 4
   volume: 6
-  food: 25
+  food: 50
   water: 2
   charges: 2
   flags: plural
@@ -6436,7 +6436,7 @@ food
   glyph: ~ yellow black
   weight: 4
   volume: 6
-  food: 25
+  food: 50
   water: 2
   charges: 2
   flags: plural
@@ -6451,7 +6451,7 @@ food
   glyph: % yellow black
   weight: 2
   volume: 3
-  food: 18
+  food: 36
   water: -1
   charges: 2
   spoils: 168
@@ -6467,7 +6467,7 @@ food
   glyph: % ltgray black
   weight: 1
   volume: 2
-  food: 15
+  food: 30
   water: -2
   charges: 6
   flags: plural
@@ -6481,7 +6481,7 @@ food
   glyph: % ltred black
   weight: 4
   volume: 6
-  food: 35
+  food: 70
   water: 2
   charges: 2
   spoils: 96
@@ -6566,7 +6566,7 @@ food
   glyph: % brown black
   weight: 2
   volume: 2
-  food: 10
+  food: 20
   water: 2
   spoils: 1440
 done
@@ -6580,7 +6580,7 @@ food
   glyph: % yellow black
   weight: 2
   volume: 2
-  food: 28
+  food: 56
   spoils: 72
 done
 
@@ -6593,7 +6593,7 @@ food
   glyph: % ltred black
   weight: 1
   volume: 1
-  food: 8
+  food: 16
   water: 4
   spoils: 720
 done
@@ -6607,7 +6607,7 @@ food
   glyph: % ltgreen black
   weight: 4
   volume: 6
-  food: 22
+  food: 44
   water: 10
   spoils: 600
 done
@@ -6621,7 +6621,7 @@ food
   glyph: % yellow black
   weight: 2
   volume: 4
-  food: 2
+  food: 4
 done
 
 food
@@ -6659,7 +6659,7 @@ food
   glyph: % brown black
   weight: 3
   volume: 3
-  food: 30
+  food: 60
   water: 18
   charges: 2
   spoils: 72
@@ -6798,7 +6798,7 @@ food
   glyph: % ltred black
   weight: 3
   volume: 4
-  food: 12
+  food: 24
   water: -4
   charges: 1
   spoils: 1080
@@ -6815,7 +6815,7 @@ food
   glyph: % ltgray black
   weight: 3
   volume: 4
-  food: 10
+  food: 20
   water: -4
   charges: 1
   spoils: 960
@@ -6832,7 +6832,7 @@ food
   glyph: % brown black
   weight: 1
   volume: 2
-  food: 22
+  food: 44
   water: -2
   charges: 1
   spoils: 1440
@@ -6848,7 +6848,7 @@ food
   glyph: % yellow black
   weight: 1
   volume: 3
-  food: 20
+  food: 40
   water: -2
   charges: 1
   spoils: 1440
@@ -6864,7 +6864,7 @@ food
   glyph: % brown black
   weight: 1
   volume: 2
-  food: 24
+  food: 48
   water: -3
   charges: 1
   spoils: 2400
@@ -6881,7 +6881,7 @@ food
   glyph: % ltgray black
   weight: 1
   volume: 3
-  food: 22
+  food: 44
   water: -3
   charges: 1
   spoils: 2400
@@ -6897,7 +6897,7 @@ food
   glyph: % magenta black
   weight: 1
   volume: 1
-  food: 14
+  food: 28
   water: 0
   charges: 1
   spoils: 1920

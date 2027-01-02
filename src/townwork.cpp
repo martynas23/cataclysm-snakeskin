@@ -52,7 +52,7 @@ int wanted(Item &it, const std::string &what)
     if (what == "rotten") return it.is_rotten();
     if (it.is_rotten()) return 0;
     if (what == "raw") return !cooked_from(n) ? 0 : n == "potato" ? 1 : 3;
-    if (n == "raw fish" || n == "raw meat" || static_cast<Item_type_food*>(it.get_type())->food < 8) return 0;
+    if (n == "raw fish" || n == "raw meat" || static_cast<Item_type_food*>(it.get_type())->food < 16) return 0;
     return it.perishable() ? 2 + (int)(it.rot_fraction() * 8) : 1;
   }
   return n == what;

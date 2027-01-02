@@ -280,7 +280,7 @@ void Entity::start_turn()
 // Move food/water from stomach to body
   if (GAME.minute_timer(1)) {
     if (stomach_food > 0) {
-      int move = (stomach_food + 1) / 2;
+      int move = std::min((stomach_food + 1) / 2, std::max(1, hunger - get_hunger_minimum()));      // what you can't use sits there
       hunger -= move;
       stomach_food -= move;
       int min = get_hunger_minimum();
@@ -289,7 +289,7 @@ void Entity::start_turn()
       }
     }
     if (stomach_water > 0) {
-      int move = (stomach_water + 1) / 2;
+      int move = std::min((stomach_water + 1) / 2, std::max(1, thirst - get_thirst_minimum()));
       thirst -= move;
       stomach_water -= move;
       int min = get_thirst_minimum();
@@ -1010,7 +1010,41 @@ int Entity::get_thirst_minimum()
 
 int Entity::get_stomach_maximum()
 {
-  return 60;
+  return 120;
+}
+
+int Entity::get_water_maximum()
+{
+  return 100;
+}
+
+int Entity::food_surplus()
+{
+  return std::max(0, stomach_food - std::max(0, hunger - get_hunger_minimum()));
+}
+
+int Entity::water_surplus()
+{
+  return std::max(0, stomach_water - std::max(0, thirst - get_thirst_minimum()));
+}
+
+// Snakeskin: past half a stomach more than you can use, every bite may bring it all up
+void Entity::overfed()
+{
+  int over = std::max(food_surplus() * 100 / get_stomach_maximum(), water_surplus() * 100 / get_water_maximum());
+  if (over < 25) return;
+  if (over <= 50 || rng(1, 100) > (over - 50) * 3 / 2) {
+    if (is_you()) GAME.add_msg(over <= 50 ? "You're stuffed." : "<c=yellow>Your stomach churns.<c=/>");
+    return;
+  }
+  stomach_food = 0;
+  stomach_water = 0;
+  hunger += 40;
+  thirst += 25;
+  if (is_you()) {
+    GAME.add_msg("<c=ltred>It's too much. You throw up.<c=/>");
+    GAME.food_poison_heave();
+  }
 }
 
 int Entity::sight_range(int light_level)
@@ -1904,12 +1938,14 @@ bool Entity::eat_item_uid(int uid)
   }
 
   stomach_water += food->water;
-  if (stomach_water > get_stomach_maximum()) {
-    stomach_water = get_stomach_maximum();
+  if (stomach_water > get_water_maximum()) {
+    stomach_water = get_water_maximum();
     if (can_add_message) {
       GAME.add_msg("You can't finish it all!");
     }
   }
+
+  overfed();
 
   if (food->effect.type != STATUS_NULL &&
       (food->effect_chance >= 100 || rng(1, 100) <= food->effect_chance)) {
@@ -2360,7 +2396,7 @@ std::string Entity::get_hunger_text()
 {
 // If hunger isn't high enough to be hungry, base it on stomach contents
   if (hunger < 60) {
-    if (stomach_food >= get_stomach_maximum() / 2) {
+    if (food_surplus() >= get_stomach_maximum() / 4) {
       return "<c=green>Overfull<c=/>";
     } else if (hunger < 0) {
       return "<c=ltgreen>Full<c=/>";

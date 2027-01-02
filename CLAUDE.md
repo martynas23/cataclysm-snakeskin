@@ -888,6 +888,9 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   costs 1 torso HP / 30 min, hunger >= 960 (4 days) 1 / hour; torso 0 = "killed by thirst" /
   "starvation" (~3.5 / ~8 days in all). Healing stops at thirst 240 / hunger 480. Verified by
   script with `{thirst:n}` / `{hunger:n}` + the wait menu (`|c` = 3 hours).
+- Food (2027-01-02): hunger and thirst rise 10 an hour; a day is ~240 food (two MREs). The stomach holds 120 food, 100 water; what the
+  body has no room for (`food_surplus`, `water_surplus`) stays there. `Entity::overfed`, at each bite: from a quarter of a stomach too much
+  "stuffed", past half a growing chance (to 75%) of throwing up (+40 hunger, +25 thirst). Tests: `{eat:item=n}`, `{fed:x}`.
 - Broken limbs (0 HP) no longer regrow on their own timer: `Player::mend_limbs` adds a
   minute of `mend[part]` (2 asleep) while fed and watered; at `mend_needed` (2880 - 240 x
   first aid, x5 without a splint: ~2 days / ~10 days) the limb comes back at 25 HP. `a` on a
@@ -2446,6 +2449,8 @@ The user's auto-memory (outside the repo) records: Snakeskin vision + milestones
   `bed`, else floor in a room with a window (a quarter of it at most), walked to by the doors (`burial_step`, keys). No way in four
   tries, or no settlement: the old "nearest roof, else where you stand". `{who:name}` says who's asleep.
 - **Building pace**: two builders at most on a site, 2-3 hours a piece: a shed ~2-3 days, a cottage ~5. Mending is quick.
+- **What you haven't seen** (end of `draw_chart_ground`): laid over everything else, so no tree or roof hangs out of a half-seen league. Land
+  only told of is plain dark with a thin shoreline. What's seen is blurred a little and cut at a level: round edges, no slivers.
 - **Chart and change**: a league already surveyed is redrawn only once a changed square is in sight (`survey_league`, `survey_again`).
 - **Light** (townlight.cpp): `town_light` (0..255 a tile, every 10 turns at night) from `lamp post`s, hearths and the `oil lamp`s
   (furniture) in rooms (`find_rooms`), which go out one by one. `hang_lamps` gives every room with a window one to three, once per

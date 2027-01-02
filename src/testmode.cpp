@@ -924,6 +924,24 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     add_msg("%s", ss.str().c_str());
   }
 // {hunger:n} / {thirst:n}: set them (60 hungry ... 960 starving; thirst 360 dehydrated)
+  if (cmd == "eat" && player) {            // {eat:item=n}: out of thin air, n in a row
+    size_t eq = arg.find('=');
+    std::string what = arg.substr(0, eq);
+    Item_type* t = ITEM_TYPES.lookup_name(what);
+    for (int i = eq == std::string::npos ? 1 : atoi(arg.c_str() + eq + 1); t && i > 0; i--) {
+      Item it(t);
+      it.charges = 1;
+      int uid = it.get_uid();
+      player->inventory.push_back(it);
+      player->eat_item_uid(uid);
+      script_note("ate " + what + ": hunger " + std::to_string(player->hunger) + " stomach " + std::to_string(player->stomach_food) +
+                  " thirst " + std::to_string(player->thirst) + " water " + std::to_string(player->stomach_water));
+    }
+  }
+  if (cmd == "fed" && player) {
+    script_note("fed: hunger " + std::to_string(player->hunger) + " stomach " + std::to_string(player->stomach_food) +
+                " thirst " + std::to_string(player->thirst) + " water " + std::to_string(player->stomach_water) + " " + player->get_hunger_text());
+  }
   if ((cmd == "hunger" || cmd == "thirst") && player) {
     (cmd == "hunger" ? player->hunger : player->thirst) = atoi(arg.c_str());
   }

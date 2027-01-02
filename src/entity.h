@@ -178,6 +178,10 @@ public:
   virtual int  get_hunger_minimum();
   virtual int  get_thirst_minimum();
   virtual int  get_stomach_maximum();
+  virtual int  get_water_maximum();
+  int  food_surplus();                 // Snakeskin: in your stomach with nowhere to go
+  int  water_surplus();
+  void overfed();
 
 // World interaction
   int sight_range(int light_level = 50);

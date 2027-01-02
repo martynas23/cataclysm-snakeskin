@@ -544,7 +544,7 @@ void Monster::take_turn()
   }
   
   if (!plan.is_active()) {
-    wander();
+    if (!GAME.routine_turn(this)) wander();
     return;
   }
   plan.update();

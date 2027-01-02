@@ -8,9 +8,12 @@
 #include "window.h"
 int quest_item_count(Player* p, const std::string &name);   // quests.cpp
 #include <algorithm>
+#include <functional>
+#include <queue>
 #include <sstream>
 
-/* Snakeskin: islanders bury their dead.  Every harbor but a bandit lair has a
+/* Snakeskin: islanders bury their dead.  Where there are no graves (a bandit camp), on open ground out of the
+ * way, and the next ones beside it.  Every harbor but a bandit lair has a
  * fenced churchyard (port_gen.cpp, randomize_port) with rows of grave plots,
  * some already filled.  When one of the people (a settler, a guard) lies dead
  * in a living settlement, by day a free islander nearby walks to the body,
@@ -22,10 +25,17 @@ int quest_item_count(Player* p, const std::string &name);   // quests.cpp
 
 namespace {
 
-bool is_body(Item &it)
+// A body they'd see to: their own people's; in a camp, anyone's
+bool is_body(Item &it, bool camp)
 {
-  return it.get_item_class() == ITEM_CLASS_CORPSE && it.get_corpse() && it.get_corpse()->genus &&
-         it.get_corpse()->genus->name == "people";
+  if (it.get_item_class() != ITEM_CLASS_CORPSE || !it.get_corpse() || !it.get_corpse()->genus) return false;
+  const std::string &g = it.get_corpse()->genus->name;
+  return g == "people" || (camp && g == "bandits");
+}
+
+bool open_ground(const std::string &n)
+{
+  return n == "grass" || n == "dirt" || n == "dry grass" || n == "sand" || n == "beach sand";
 }
 
 bool is_grave(Tile* t)
@@ -67,7 +77,7 @@ Tripoint Game::burial_plot(Tripoint spot)
                       is_grave(map->get_tile(Tripoint(p.x + 1, p.y, p.z)));
         int score = d + (beside ? 0 : 200);
         if (score < best_score) { best_score = score; best = p; }
-      } else if (best.x < 0 && (n == "grass" || n == "dirt") && d < spare_d &&
+      } else if (best.x < 0 && open_ground(n) && d < spare_d &&
                  !t->furniture.is_real() && t->items.empty() &&
                  !entities.entity_at(p)) {
 // The churchyard is full: open ground right beside a grave, outdoors
@@ -81,7 +91,29 @@ Tripoint Game::burial_plot(Tripoint spot)
       }
     }
   }
-  return best.x >= 0 ? best : spare;
+  if (best.x >= 0) return best;
+  if (spare.x >= 0) return spare;
+// No graves here at all: the nearest clear ground away from walls, paths and water
+  for (int dx = -30; dx <= 30; dx++) {
+    for (int dy = -30; dy <= 30; dy++) {
+      Tripoint p(spot.x + dx, spot.y + dy, spot.z);
+      int d = rl_dist(p, spot);
+      if (d < 4 || d >= spare_d || entities.entity_at(p)) continue;
+      bool clear = true;
+      for (int ox = -2; ox <= 2 && clear; ox++) {
+        for (int oy = -2; oy <= 2 && clear; oy++) {
+          Tile* t = map->get_tile(Tripoint(p.x + ox, p.y + oy, p.z));
+          clear = t && t->terrain && !t->terrain->has_flag(TF_INDOORS) && !t->furniture.is_real() &&
+                  (abs(ox) + abs(oy) > 1 ? t->terrain->movecost > 0 && !t->terrain->has_flag(TF_WATER) &&
+                                           t->terrain->name.find("floor") == std::string::npos &&
+                                           t->terrain->name.find("path") == std::string::npos
+                                         : open_ground(t->terrain->name) && t->items.empty());
+        }
+      }
+      if (clear) { spare_d = d; spare = p; }
+    }
+  }
+  return spare;
 }
 
 // Every 20 turns by day: a body in a settlement and a free islander near it
@@ -120,11 +152,12 @@ void Game::burials_tick()
       if (!t || t->items.empty()) continue;
       for (int i = 0; i < t->items.size(); i++) {
         Item &body = t->items[i];
-        if (!is_body(body) || claimed.count(body.get_uid())) continue;
-// In a living settlement (not a lair): its village or by its harbor
+        if (!is_body(body, true) || claimed.count(body.get_uid())) continue;
+// In a living settlement: its village or by its harbor
         int s = settlement_at(p);
-        if (s < 0 || h.settlements[s].state != SETTLEMENT_ALIVE ||
-            h.factions[h.settlements[s].faction].type == FACTION_BANDITS) continue;
+        if (s < 0 || h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+        bool camp = h.factions[h.settlements[s].faction].type == FACTION_BANDITS;
+        if (!is_body(body, camp)) continue;
         Tripoint a = to_absolute(p);
         Point wt(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
         if (worldmap->footprint_settlement(wt.x, wt.y) != s &&
@@ -137,7 +170,7 @@ void Game::burials_tick()
           Entity* e = *it;
           if (!e->is_monster() || e->dead || e->pos.z != p.z) continue;
           Monster* m = static_cast<Monster*>(e);
-          if (!m->type || !m->type->genus || m->type->genus->name != "people") continue;
+          if (!m->type || !m->type->genus || m->type->genus->name != (camp ? "bandits" : "people")) continue;
           if (m->angry || m->asleep || m->has_post || crew_ship.count(m->uid) ||
               burials.count(m->uid)) continue;
           int d = rl_dist(m->pos, p);
@@ -145,6 +178,8 @@ void Game::burials_tick()
         }
         if (!bearer) continue;
         Tripoint plot = burial_plot(p);
+        if (SCRIPT_MODE) script_note("burial: body at " + std::to_string(p.x) + "," + std::to_string(p.y) + ", plot " +
+                                     std::to_string(plot.x) + "," + std::to_string(plot.y) + ", by " + bearer->get_name());
         if (plot.x < 0) continue;
         Burial b;
         b.stage = 0;
@@ -162,23 +197,63 @@ void Game::burials_tick()
   }
 }
 
+// The way a townsperson walks there: by the doors, never through a window or a locked door as a fighter's path
+// would go.  Round anyone standing close by (they may not move), rather dry than wet.
+bool Game::walk_route(Tripoint from, Tripoint to, Path &path)
+{
+  const int MARGIN = 15;
+  int x0 = std::min(from.x, to.x) - MARGIN, y0 = std::min(from.y, to.y) - MARGIN;
+  int w = std::max(from.x, to.x) + MARGIN + 1 - x0, h = std::max(from.y, to.y) + MARGIN + 1 - y0;
+  path.clear();
+  if (from.z != to.z || w > 200 || h > 200) return false;
+  static std::vector<int> best, came;
+  best.assign(w * h, 1 << 30);
+  came.assign(w * h, -1);
+  std::priority_queue<std::pair<int, int>, std::vector<std::pair<int, int> >, std::greater<std::pair<int, int> > > open;
+  int start = (from.x - x0) * h + from.y - y0, goal = (to.x - x0) * h + to.y - y0;
+  best[start] = 0;
+  open.push(std::make_pair(0, start));
+  while (!open.empty() && came[goal] < 0) {
+    int at = open.top().second, ax = at / h, ay = at % h;
+    int far_to = std::max(abs(ax - (to.x - x0)), abs(ay - (to.y - y0))) * 100;
+    bool old = open.top().first > best[at] + far_to;
+    open.pop();
+    if (old) continue;
+    for (int k = 0; k < 9; k++) {
+      int nx = ax + k / 3 - 1, ny = ay + k % 3 - 1;
+      if (k == 4 || nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      Tripoint p(x0 + nx, y0 + ny, from.z);
+      Tile* t = map->get_tile(p);
+      if (!t || !t->terrain) continue;
+      int cost = map->move_cost(p), next = nx * h + ny;
+      if (cost <= 0) {
+        if (t->terrain->name == "locked door" || !t->signal_applies("open")) continue;
+        cost = 200;
+      }
+      cost = std::max(100, cost) + (k % 2 ? 0 : 5) + (map->has_flag(TF_WATER, p) ? 400 : 0);
+      if (best[at] + cost >= best[next]) continue;
+      if (next != goal && rl_dist(p, from) <= 3 && entities.entity_at(p)) continue;
+      best[next] = best[at] + cost;
+      came[next] = at;
+      int left = std::max(abs(nx - (to.x - x0)), abs(ny - (to.y - y0))) * 100;
+      open.push(std::make_pair(best[next] + left, next));
+    }
+  }
+  if (came[goal] < 0) return false;
+  std::vector<int> back;
+  for (int at = goal; at != start; at = came[at]) back.push_back(at);
+  for (int i = (int)back.size() - 1; i >= 0; i--) {
+    Tripoint p(x0 + back[i] / h, y0 + back[i] % h, from.z);
+    path.add_step(p, std::max(1, map->move_cost(p)));
+  }
+  return true;
+}
+
 // One step along the way to `target` (local).  False if there's no way.
-bool Game::burial_step(Monster* m, Burial &b, Tripoint target)
+bool Game::burial_step(Monster* m, Walk &b, Tripoint target)
 {
   if (b.path.empty() || b.path_x != map->posx || b.path_y != map->posy) {
-    Generic_map gm = map->get_movement_map(m->get_AI(), m->pos, target);
-// Go round anyone standing close by (they may not move)
-    for (int dx = -3; dx <= 3; dx++) {
-      for (int dy = -3; dy <= 3; dy++) {
-        Tripoint q(m->pos.x + dx, m->pos.y + dy, m->pos.z);
-        if ((dx || dy) && q != target && entities.entity_at(q)) {
-          int gx = q.x - gm.x_offset, gy = q.y - gm.y_offset, gz = q.z - gm.z_offset;
-          if (gx >= 0 && gy >= 0 && gz >= 0) gm.set_cost(gx, gy, gz, 0);
-        }
-      }
-    }
-    Pathfinder pf(gm);
-    b.path = pf.get_path(PATH_A_STAR, m->pos, target);
+    if (!walk_route(m->pos, target, b.path)) return false;
     b.path_x = map->posx;
     b.path_y = map->posy;
     while (!b.path.empty() && b.path[0] == m->pos) b.path.erase_step(0);
@@ -221,6 +296,7 @@ bool Game::burial_turn(Monster* m)
        !danger && e != entities.instances.end(); e++) {
     if (*e != m && !(*e)->dead && rl_dist((*e)->pos, m->pos) <= 7 && m->is_enemy(*e)) {
       danger = true;
+      if (SCRIPT_MODE) script_note("burial: put off, " + (*e)->get_name() + " near");
     }
   }
   bool seen = player->can_see(map, m->pos);

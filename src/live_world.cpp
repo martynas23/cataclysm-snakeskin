@@ -79,6 +79,7 @@ void Game::world_turn(int year)
   std::vector<int> before_total(h.settlements.size());
   for (int s = 0; s < h.settlements.size(); s++) before_total[s] = worldmap->people_total(s);
   h.live_season(year, home_settlement, changed);
+  town_deaths.clear();
   h.keep_set.clear();
   h.keep_isl.clear();
 
@@ -192,12 +193,12 @@ void Game::settle_people(const std::vector<int> &sets)
 
 // The world moved on under these settlements: the map follows, and work
 // for places that are gone is off
-void Game::world_changed(const std::vector<int> &changed)
+void Game::world_changed(const std::vector<int> &changed, bool witnessed)
 {
   History &h = worldmap->history;
   if (!changed.empty()) {
     std::vector<Point> tiles = worldmap->history_changed(changed);
-    SUBMAP_POOL.refresh_tiles(tiles);
+    if (!witnessed) SUBMAP_POOL.refresh_tiles(tiles);      // else the place stays as you left it
 // The people you met at a place that's gone are gone too (out of your sight:
 // creatures keep their place in the world while you're away).  The dead and
 // raiders leave bodies; those who moved away leave nothing.
@@ -240,6 +241,7 @@ void Game::world_changed(const std::vector<int> &changed)
     settle_people(changed);
   }
   std::set<int> told;
+  if (witnessed) told.insert(changed.begin(), changed.end());
   for (int i = 0; i < contracts.size(); i++) {
     Contract &c = contracts[i];
     if (c.faction < 0 || alive(h, c.to)) continue;
@@ -258,7 +260,12 @@ void Game::world_changed(const std::vector<int> &changed)
   }
   for (int i = (int)quests.size() - 1; i >= 0; i--) {
     Quest &q = quests[i];
-    if (q.story) continue;
+    if (q.story) {                     // told at any of your people's harbors, while there is one
+      if (home_faction >= 0 && !h.living_settlements(home_faction).empty()) continue;
+      add_msg("<c=yellow>%s are no more.<c=/>", h.factions[q.faction].name.c_str());
+      quests.erase(quests.begin() + i);
+      continue;
+    }
     int gone = -1;
     if (q.giver >= 0 && !alive(h, q.giver)) {
       gone = q.giver;
@@ -283,5 +290,75 @@ void Game::world_changed(const std::vector<int> &changed)
     }
     add_msg("%s's job is off.", q.giver_name.c_str());
     quests.erase(quests.begin() + i);
+  }
+}
+
+// ---- Towns that die while you're about
+
+static bool one_of_theirs(Entity* e, bool lair)
+{
+  if (!e->is_monster() || e->pos.z < 0) return false;
+  Monster* m = static_cast<Monster*>(e);
+  return m->type && m->type->genus && m->type->genus->name == (lair ? "bandits" : "people");
+}
+
+int Game::town_heads(int s)
+{
+  History &h = worldmap->history;
+  bool lair = h.factions[h.settlements[s].faction].type == FACTION_BANDITS;
+  int n = 0;
+  for (std::list<Entity*>::iterator it = entities.instances.begin(); it != entities.instances.end(); it++) {
+    Entity* e = *it;
+    if (!e->dead && one_of_theirs(e, lair) && !crew_ship.count(e->uid) && settlement_at(e->pos) == s) n++;
+  }
+  std::vector<Point> tiles = worldmap->settlement_tiles(s);           // and those who haven't turned up yet
+  for (int i = 0; i < tiles.size(); i++) {
+    std::vector<Monster_spawn>* sp = worldmap->get_spawns(tiles[i].x, tiles[i].y);
+    for (int k = 0; sp && k < sp->size(); k++) {
+      if ((*sp)[k].genus && (*sp)[k].genus->name == (lair ? "bandits" : "people")) n += (*sp)[k].population;
+    }
+  }
+  return n;
+}
+
+// Each islander about stands for some of the people: they go with them
+void Game::townsman_died(Entity* ent)
+{
+  if (!worldmap || crew_ship.count(ent->uid)) return;
+  int s = settlement_at(ent->pos);
+  History &h = worldmap->history;
+  if (s < 0 || h.settlements[s].state != SETTLEMENT_ALIVE ||
+      !one_of_theirs(ent, h.factions[h.settlements[s].faction].type == FACTION_BANDITS)) return;
+  Hist_settlement &set = h.settlements[s];
+  set.population = std::max(1, set.population - set.population / (town_heads(s) + 1));
+  town_deaths[s]++;
+}
+
+// A couple of survivors don't keep a harbor: no shops, no work, nobody to take a delivery
+void Game::check_dead_towns()
+{
+  if (!worldmap || !map || time.get_turn() % 20) return;
+  History &h = worldmap->history;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &set = h.settlements[s];
+    if (set.state != SETTLEMENT_ALIVE || set.pos.x < map->posx || set.pos.y < map->posy ||
+        set.pos.x >= map->posx + MAP_SIZE || set.pos.y >= map->posy + MAP_SIZE) continue;
+    int died = town_deaths.count(s) ? town_deaths[s] : 0;
+    if (!died && worldmap->people_total(s) < 10) continue;            // a camp was never more than a few
+    int heads = town_heads(s);
+    if (heads >= 3 && died < heads * 6) continue;
+    int dead = 0;
+    for (std::list<Entity*>::iterator it = entities.instances.begin(); it != entities.instances.end(); it++) {
+      Monster* m = (*it)->is_monster() && !(*it)->dead ? static_cast<Monster*>(*it) : NULL;
+      if (m && m->type && m->type->genus && m->type->genus->name == "zombies" && m->pos.z >= 0 &&
+          settlement_at(m->pos) == s) dead++;
+    }
+    std::string name = set.name;
+    h.fall(s, dead ? SETTLEMENT_OVERRUN : SETTLEMENT_ABANDONED,
+           dead ? "The dead take " + name + "." : name + " is left with nobody to keep it.");
+    town_deaths.erase(s);
+    add_msg(heads ? "<c=ltred>There's hardly a soul left in %s. It's finished.<c=/>" :
+                    "<c=ltred>There's nobody left alive in %s.<c=/>", name.c_str());
+    world_changed(std::vector<int>(1, s), true);
   }
 }

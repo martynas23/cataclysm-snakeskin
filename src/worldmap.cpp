@@ -1612,7 +1612,7 @@ const std::string* Worldmap::surveyed(int x, int y)
 {
   if (!chart_survey) return NULL;
   std::map<int, std::string>::iterator it = chart_survey->find(x * WORLDMAP_SIZE + y);
-  return it == chart_survey->end() || it->second.size() != SURVEY_SIDE * SURVEY_SIDE ? NULL : &it->second;
+  return it == chart_survey->end() || it->second.size() != 2 * SURVEY_SIDE * SURVEY_SIDE ? NULL : &it->second;
 }
 
 glyph Worldmap::chart_glyph(int x, int y)

@@ -416,6 +416,7 @@ item: deck machine gun = m249
 item: deck cannon = sk_deck_cannon
 item: outboard motor = motor
 item: fishing net = sk_fishing_net
+item: fishing rod = sk_fishing_rod
 item: deck lantern = oil_lamp
 item: bunk = sk_bunk
 item: solar still = still

@@ -104,7 +104,7 @@ name: items_factory_tools
 done
 
 name: items_hiking_tools
-  items: w:5 rope / w:10 pocket knife / w:10 hunting knife / w:10 hatchet / w:1 large axe / w:1 machete / w:15 rag / w:10 beef jerky / w:2 chocolate bar / w:5 water / w:15 birdseed / w:2 aspirin / w:5 bandages / w:30 flashlight / w:5 Basic First Aid / w:5 Wild Edibles / w:10 23 Camping Tips / w:8 Orienteering and You / w:3 weather radio
+  items: w:5 rope / w:10 pocket knife / w:10 hunting knife / w:10 hatchet / w:1 large axe / w:1 machete / w:15 rag / w:10 beef jerky / w:2 chocolate bar / w:5 water / w:15 birdseed / w:2 aspirin / w:5 bandages / w:30 flashlight / w:5 Basic First Aid / w:5 Wild Edibles / w:10 23 Camping Tips / w:8 Orienteering and You / w:3 weather radio / w:12 fishing rod
 done
 
 name: items_hiking_clothes
@@ -189,7 +189,7 @@ name: items_misc_housewares
 done
 
 name: items_sport_equipment
-  items: w:30 baseball bat / w:20 golf club / w:5 dumbbell / w:12 bowling ball / w:8 hockey stick
+  items: w:30 baseball bat / w:20 golf club / w:5 dumbbell / w:12 bowling ball / w:8 hockey stick / w:15 fishing rod
 done
 
 name: items_sport_clothes

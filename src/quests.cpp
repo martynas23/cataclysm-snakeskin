@@ -353,7 +353,7 @@ bool Game::make_quest(int s, Quest &q, int pref)
       q.target = (pref == 1) ? "drowned" :
                  (pref == 2 || threat > 0) ? (pref == 2 ? "zombie" :
                  (one_in(2) ? "zombie" : "drowned")) : "drowned";
-      q.need = (q.target == "zombie") ? rng(4, 8) : rng(3, 5);
+      q.need = (q.target == "zombie") ? std::min((int)rng(4, 8), std::max(2, island_zombies(here.island) / 2)) : rng(3, 5);
       q.cash = 25 * q.need;
       q.xp = 20 * q.need;
       q.standing = 8;
@@ -559,12 +559,16 @@ void Game::talk_to_islander(Entity* ent)
   bool alive = (s >= 0 && h.settlements[s].state == SETTLEMENT_ALIVE);
 // Anything to report here?  Snakeskin: every finished job of this place,
 // named by whose it is (anyone here takes the report)
+  auto theirs = [&](const Quest &q) {       // a chapter's told at another of your harbors if its own is gone
+    return q.giver == s || (q.story && h.settlements[q.giver].state != SETTLEMENT_ALIVE &&
+                            h.settlements[s].faction == q.faction);
+  };
   int ready = -1;
   std::string ready_line;
   int nready = 0;
   for (int i = 0; alive && i < quests.size(); i++) {
     Quest &q = quests[i];
-    if (q.giver != s) continue;
+    if (!theirs(q)) continue;
     if (q.done || ((q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) &&
                    count_items(player, q.target) >= q.need)) {
       if (ready == -1) ready = i;
@@ -588,6 +592,7 @@ void Game::talk_to_islander(Entity* ent)
     bool story = alive && story_available(s);
     if (story) menu += "  d) " + leader_name() + " wants a word.\n";
     menu += "  e) Tell me about yourself.\n";
+    if (alive) menu += "  f) What do you do here?\n";
     menu += "\n  any other key: goodbye";
     draw_all();
     long ch = popup_getkey("%s", menu.c_str());
@@ -603,7 +608,7 @@ void Game::talk_to_islander(Entity* ent)
     if (ready != -1 && (ch == 'c' || ch == 'C')) {
       for (int i = quests.size() - 1; i >= 0; i--) {     // every one that's done
         Quest &q = quests[i];
-        if (q.giver != s) continue;
+        if (!theirs(q)) continue;
         if (q.done || ((q.type == QUEST_FETCH || q.type == QUEST_RETRIEVE) &&
                        count_items(player, q.target) >= q.need)) {
           finish_quest(i);
@@ -617,6 +622,10 @@ void Game::talk_to_islander(Entity* ent)
     }
     if (ch == 'e' || ch == 'E') {
       ask_about_self(ent);
+      return;
+    }
+    if (alive && (ch == 'f' || ch == 'F')) {
+      ask_about_work(ent);
       return;
     }
     return;
@@ -644,6 +653,7 @@ int Game::island_zombies(int island)
     if (!e->is_monster() || e->dead) continue;
     Monster* m = static_cast<Monster*>(e);
     if (!m->type || !m->type->genus || m->type->genus->name != "zombies") continue;
+    if (m->type->name == "drowned" || e->pos.z < 0) continue;      // nobody means those in the caves
     Tripoint a = to_absolute(e->pos);
     if (worldmap->get_island_id(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE) == island) n++;
   }
@@ -752,12 +762,95 @@ bool Game::make_first_boat_quest(int s, Quest &q)
   return true;
 }
 
+bool Game::quest_accepted(int s, const Quest &q)
+{
+  std::stringstream ss;
+  ss << q.giver_name << " of " << worldmap->history.settlements[s].name << ":\n\n" <<
+        wrap_text("\"" + q.pitch + "\"", 60) << "\n\n";
+  if (q.target_place == -2) {
+    ss << "Pays: an old skiff, the Gull";
+  } else {
+    ss << "Pays $" << q.cash << ", " << q.xp << " experience";
+    if (q.deadline > 0) ss << ", within " << (q.deadline - time.get_turn()) / HOURS(24) << " days";
+  }
+  ss << ".\n\nTake the job? (y/n)";
+  draw_all();
+  long ch = popup_getkey("%s", ss.str().c_str());
+  return ch == 'y' || ch == 'Y';
+}
+
+const int SWAP_AFTER = HOURS(3);      // how long you try a job before they'll hear of another
+
+// A job you can't get done, handed back for a different one.  False: too soon, or it's finished
+bool Game::swap_quest(int s, Entity* ent, int qi)
+{
+  Quest old = quests[qi];
+  if (old.done || old.story || time.get_turn() - old.taken < SWAP_AFTER) return false;
+  draw_all();
+  long ch = popup_getkey("\"%s. No luck with it?\"\n\n  a) No. Is there anything else?\n"
+                         "  any other key: I'm still on it", quest_text(old).c_str());
+  if (ch != 'a' && ch != 'A') return true;
+  Quest q;
+  bool other = false;
+  for (int tries = 0; tries < 40 && !other; tries++) {
+    if (old.target_place == -2) make_first_boat_quest(s, q);
+    else make_quest(s, q, 0);
+    other = q.type != old.type || (q.target != old.target && q.type == QUEST_FETCH);
+  }
+  if (!other) {
+    add_msg("\"That's all there is.\"");
+    return true;
+  }
+  if (ent) q.giver_name = person(ent).name;
+  if (!quest_accepted(s, q)) {
+    add_msg("\"Then the old one stands.\"");
+    return true;
+  }
+  q.taken = time.get_turn();
+  q.giver_uid = ent ? ent->uid : -1;
+  if (ent) person(ent).known = true;
+  if (old.giver_uid >= 0 && old.giver_uid == quest_mark_uid) quest_mark_uid = -1;
+  quests[qi] = q;
+  if (q.target_place != -2) mark_place(q.target_place);
+  if (quest_landmark(q) >= 0) mark_spot(worldmap->landmarks[quest_landmark(q)].pos);
+  add_msg("<c=ltcyan>New quest from %s of %s: %s.<c=/>", q.giver_name.c_str(),
+          worldmap->history.settlements[s].name.c_str(), quest_text(q).c_str());
+  return true;
+}
+
+// The dead of an island can run out before you've had your share: guards shoot them too.  The job asks for
+// no more than there are, and it's done when there are none
+void Game::check_culls()
+{
+  if (time.get_turn() % 10) return;
+  History &h = worldmap->history;
+  for (int i = 0; i < quests.size(); i++) {
+    Quest &q = quests[i];
+    if (q.type != QUEST_CULL || q.target != "zombie" || q.done || q.story) continue;
+    Hist_settlement &set = h.settlements[q.giver];
+    int left = island_zombies(set.island);
+    if (q.have + left >= q.need) continue;
+    int share = std::max(50, (q.have + left) * 100 / q.need);          // paid for what there was to do
+    q.cash = q.cash * share / 100;
+    if (q.have + left > 0) q.need = q.have + left;
+    if (left > 0) {
+      add_msg("<c=ltcyan>Others have put down some of the dead. %s.<c=/>", quest_text(q).c_str());
+      continue;
+    }
+    q.have = q.need;
+    q.done = true;
+    add_msg("<c=ltcyan>None of the dead are left on %s. Go back to %s and tell them.<c=/>",
+            h.islands[set.island].name.c_str(), set.name.c_str());
+  }
+}
+
 void Game::offer_quest(int s, Entity* ent)
 {
 // No boat yet: the job on offer earns you one
   if (!boat.exists) {
     for (int i = 0; i < quests.size(); i++) {
       if (quests[i].target_place == -2) {
+        if (swap_quest(s, ent, i)) return;
         add_msg("\"Finish the job for %s first - the skiff's waiting.\"",
                 quests[i].giver_name.c_str());
         return;
@@ -766,13 +859,8 @@ void Game::offer_quest(int s, Entity* ent)
     Quest q;
     make_first_boat_quest(s, q);
     if (ent) q.giver_name = person(ent).name;   // Snakeskin: whoever you asked
-    std::stringstream ss;
-    ss << q.giver_name << " of " << worldmap->history.settlements[s].name <<
-          ":\n\n" << wrap_text("\"" + q.pitch + "\"", 60) <<
-          "\n\nPays: an old skiff, the Gull.\n\nTake the job? (y/n)";
-    draw_all();
-    long ch = popup_getkey("%s", ss.str().c_str());
-    if (ch == 'y' || ch == 'Y') {
+    if (quest_accepted(s, q)) {
+      q.taken = time.get_turn();
       q.giver_uid = ent ? ent->uid : -1;
       if (ent) person(ent).known = true;
       quests.push_back(q);
@@ -795,17 +883,20 @@ void Game::offer_quest(int s, Entity* ent)
   }
 // Snakeskin: a storyline chapter doesn't count; whoever gave you a job wants
 // it done first, and a place has work for two of your jobs at once
-  int open_here = 0;
+  int open_here = 0, oldest = -1;
   for (int i = 0; i < quests.size(); i++) {
     if (quests[i].giver != s || quests[i].story || quests[i].target_place == -2) continue;
     if (ent && quests[i].giver_uid >= 0 && quests[i].giver_uid == ent->uid) {
+      if (swap_quest(s, ent, i)) return;
       add_msg("\"You've still got my last job: %s.\"",
               quest_text(quests[i]).c_str());
       return;
     }
     open_here++;
+    if (!quests[i].done && (oldest < 0 || quests[i].taken < quests[oldest].taken)) oldest = i;
   }
   if (open_here >= 2) {
+    if (oldest >= 0 && swap_quest(s, ent, oldest)) return;
     add_msg("\"You've enough of our work on already.\"");
     return;
   }
@@ -814,6 +905,7 @@ void Game::offer_quest(int s, Entity* ent)
     if (!quests[i].story) regular++;
   }
   if (regular >= 5) {
+    if (oldest >= 0 && swap_quest(s, ent, oldest)) return;
     add_msg("\"You look like you've enough on your plate.\"");
     return;
   }
@@ -839,18 +931,8 @@ void Game::offer_quest(int s, Entity* ent)
   Quest q;
   make_quest(s, q, pref);
   if (ent) q.giver_name = person(ent).name;     // Snakeskin: whoever you asked
-  std::stringstream ss;
-  ss << q.giver_name << " of " << set.name << ":\n\n" <<
-        wrap_text("\"" + q.pitch + "\"", 60) << "\n\nPays $" << q.cash << ", " <<
-        q.xp << " experience";
-  if (q.deadline > 0) {
-    int hours = (q.deadline - time.get_turn()) / HOURS(1);
-    ss << ", within " << hours / 24 << " days";
-  }
-  ss << ".\n\nTake the job? (y/n)";
-  draw_all();
-  long ch = popup_getkey("%s", ss.str().c_str());
-  if (ch == 'y' || ch == 'Y') {
+  if (quest_accepted(s, q)) {
+    q.taken = time.get_turn();
     q.giver_uid = ent ? ent->uid : -1;
     if (ent) person(ent).known = true;
     quests.push_back(q);
@@ -986,6 +1068,7 @@ void Game::check_quests()
 {
   History &h = worldmap->history;
   find_lost_givers();
+  check_culls();
 // Retrieval: once you're ashore at the place, the thing is in its main building
   Point wt = player_world_tile();
   for (int i = 0; i < quests.size() && !aboard; i++) {

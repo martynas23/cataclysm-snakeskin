@@ -1020,6 +1020,12 @@ void Game::start_work(int kind, int index, Tripoint target, int cell,
   int speed = std::max(10, player->get_speed());
   extern bool SCRIPT_QUICK_WORK;     // testmode.cpp {quickwork:1}
   int full = MINUTES(minutes) * 100 * 100 / speed;
+  if (kind == WORK_FISH) {                 // nobody knows how long it takes
+    paused_left = 0;
+    player->set_activity(PLAYER_ACTIVITY_WORK, SCRIPT_QUICK_WORK ? 1 : full);
+    add_msg("You cast your line.");
+    return;
+  }
 // Snakeskin: the same job, broken off earlier, goes on from where it stopped
   if (paused_left > 0 && paused_left < full && paused_work.kind == kind &&
       paused_work.index == index && paused_work.cell == cell &&
@@ -1281,6 +1287,8 @@ void Game::finish_work()
     finish_pry_crate();
   } else if (work.kind == WORK_STRIP) {
     finish_strip_ship(work.index);
+  } else if (work.kind == WORK_FISH) {
+    finish_fishing();
   } else if (work.kind == WORK_DIG_CACHE) {
     finish_dig_cache();
   } else if (work.kind == WORK_DIG_GRAVE) {

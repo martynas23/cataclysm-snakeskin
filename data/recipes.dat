@@ -936,6 +936,16 @@ recipe: armor plate
   component: nails 10
 done
 
+recipe: fishing rod
+  category: basics
+  result: fishing rod 1
+  time: 20
+  quality: cutting 1
+  component: tree branch 1
+  component: cordage 2 | rope 1
+  component: nails 1 | scrap metal 1 | wood dowel 1
+done
+
 recipe: fishing net
   category: boat
   result: fishing net 1

@@ -491,6 +491,7 @@ const Ware TOOLS[] = {
   { "machete",        45, 0 },
   { "sewing kit",     15, 0 },
   { "whetstone",       8, 0 },
+  { "fishing rod",    18, (1 << FACTION_SETTLERS) | (1 << FACTION_NOMADS) },
   { "camera",         60, (1 << FACTION_SETTLERS) | (1 << FACTION_TRADERS) |
                           (1 << FACTION_FAITH) | (1 << FACTION_MEDICS) },
   { "cooking pot",    18, 0 },

@@ -1443,6 +1443,13 @@ void draw_islander(const std::string &role, int uid, int fac, int px, int py)
   }
   std::vector<std::string> outfit;
   outfit_for(role, h, fh, ftype, male, outfit);
+  std::string tool = GAME.routine_tool(uid);                  // what they're at work with
+  if (!tool.empty()) {
+    for (int i = (int)outfit.size() - 1; i >= 0; i--) {
+      if (outfit[i].compare(0, 6, "wield:") == 0) outfit.erase(outfit.begin() + i);
+    }
+    outfit.push_back("wield:" + tool);
+  }
   draw_outfit(outfit, male, px, py);
 }
 
@@ -2807,6 +2814,28 @@ void Game::draw_tiles_view()
         draw_glyph(ent->get_glyph(), px, py);
       }
     }
+  }
+
+// Lines in the water, from the rod to where they went in: yours, and the fishers' of the town
+  auto draw_line = [&](Tripoint from, Tripoint to) {
+    float sc = TW_DRAW / 24.0f;
+    float ax = ox + (from.x - x0 + 0.5f) * TW_DRAW, ay = oy + (from.y - y0) * TH_DRAW;
+    float bx = ox + (to.x - x0 + 0.5f) * TW_DRAW, by = oy + (to.y - y0 + 0.5f) * TH_DRAW;
+    int steps = std::max(1, (int)(std::hypot(bx - ax, by - ay) / std::max(1.0f, sc)));
+    for (int i = 0; i <= steps; i++) {
+      float f = i / (float)steps;
+      soft_disc(cv, ax + (bx - ax) * f, ay + (by - ay) * f + std::sin(f * 3.1416f) * 5 * sc, 0.8f * sc, 0xC8C4B0, 170);
+    }
+    soft_disc(cv, bx, by, 2.2f * sc, 0xA03828, 255);
+  };
+  if (player->activity.type == PLAYER_ACTIVITY_WORK && work.kind == WORK_FISH && z == player->pos.z) draw_line(player->pos, work.target);
+  for (std::map<int, Routine>::iterator it = routines.begin(); it != routines.end() && z == 0; it++) {
+    Routine &r = it->second;
+    if (r.kind != ROUTINE_FISH || !r.there || time.get_turn() - r.last > 1) continue;
+    Tripoint at = to_local(r.at);
+    int cx = at.x - x0, cy = at.y - y0;
+    Entity* e = cx >= 0 && cy >= 0 && cx < cols && cy < rows && seen[cx * rows + cy] ? entities.entity_at(at) : NULL;
+    if (e && e->uid == it->first) draw_line(at, to_local(r.thing));
   }
 
 // Big trees, the far ones first

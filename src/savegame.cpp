@@ -794,11 +794,32 @@ bool Game::save_game()
   out << "ap " << player->action_points << "\n";
   if (!survey.empty()) {
     out << "survey " << survey.size();
+    std::string packed;
     for (std::map<int, std::string>::iterator it = survey.begin(); it != survey.end(); it++) {
-      out << " " << it->first << " " << it->second;
+      packed.clear();                          // "12g3w": runs of a letter
+      const std::string &c = it->second;
+      for (int a = 0, b = 0; a < (int)c.size(); a = b) {
+        while (b < (int)c.size() && c[b] == c[a]) b++;
+        if (b - a > 1) packed += std::to_string(b - a);
+        packed += c[a];
+      }
+      out << " " << it->first << " " << packed;
     }
     out << "\n";
   }
+  out << "questtaken " << quests.size();
+  for (int i = 0; i < quests.size(); i++) out << " " << quests[i].taken;
+  int today = time.get_turn() / DAYS(1), nf = 0;
+  for (std::map<int, std::pair<int, int> >::iterator it = fished.begin(); it != fished.end(); it++) nf += it->second.first == today;
+  out << "\nfished " << nf;
+  for (std::map<int, std::pair<int, int> >::iterator it = fished.begin(); it != fished.end(); it++) {
+    if (it->second.first == today) out << " " << it->first << " " << today << " " << it->second.second;
+  }
+  out << "\ntowndeaths " << town_deaths.size();
+  for (std::map<int, int>::iterator it = town_deaths.begin(); it != town_deaths.end(); it++) {
+    out << " " << it->first << " " << it->second;
+  }
+  out << "\n";
   out << "breath " << swim_breath << "\n";
   {
     std::vector<Monster*> mons;               // the same ones, in the same order, as above
@@ -1206,6 +1227,11 @@ bool Game::load_game(std::string world_name)
     known_harbors.clear();
     tile_memory.clear();
     survey.clear();
+    survey_hash.clear();
+    fished.clear();
+    routines.clear();
+    places_in_town.clear();
+    town_deaths.clear();
     survey_at = Point(-1, -1);
     bool had_chart = false;
     if (t == "CHART") {
@@ -1570,9 +1596,42 @@ bool Game::load_game(std::string world_name)
         in >> ns;
         for (int i = 0; i < ns; i++) {
           int key = 0;
-          std::string cells;
-          in >> key >> cells;
+          std::string packed, cells;
+          in >> key >> packed;
+          int run = 0;
+          for (int k = 0; k < (int)packed.size() && cells.size() < 4096; k++) {
+            if (packed[k] >= '0' && packed[k] <= '9') {
+              run = std::min(4096, run * 10 + packed[k] - '0');
+              continue;
+            }
+            cells.append(std::max(1, run), packed[k]);
+            run = 0;
+          }
           survey[key] = cells;
+        }
+      } else if (tag == "questtaken") {
+        int nq = 0;
+        in >> nq;
+        for (int i = 0; i < nq; i++) {
+          int turn = 0;
+          in >> turn;
+          if (i < quests.size()) quests[i].taken = turn;
+        }
+      } else if (tag == "fished") {
+        int nf = 0;
+        in >> nf;
+        for (int i = 0; i < nf; i++) {
+          int key = 0, day = 0, n = 0;
+          in >> key >> day >> n;
+          fished[key] = std::make_pair(day, n);
+        }
+      } else if (tag == "towndeaths") {
+        int nt = 0;
+        in >> nt;
+        for (int i = 0; i < nt; i++) {
+          int town = 0, n = 0;
+          in >> town >> n;
+          town_deaths[town] = n;
         }
       } else if (tag == "ap") {
         in >> saved_ap;

@@ -5016,7 +5016,7 @@ done
 food
   name: raw fish
   description:
-    A fish from your net, still flapping.  Better cooked.
+    A fresh fish, still flapping.  Better cooked.
   done
   glyph: % ltcyan black
   weight: 3
@@ -5671,6 +5671,18 @@ tool
   glyph: ; ltgray black
   weight: 2
   volume: 2
+done
+
+tool
+  name: fishing rod
+  description:
+    A long springy pole with a line and a hook.
+  done
+  glyph: / brown black
+  weight: 12
+  volume: 22
+  bash: 3
+  flags: flammable
 done
 
 tool

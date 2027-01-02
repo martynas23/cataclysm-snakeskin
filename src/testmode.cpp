@@ -129,6 +129,22 @@ void Game::script_report()
     }
     out << "lagoon harbors: " << lagoon << "\n";
   }
+  {
+    std::map<std::string, int> doing;            // what townspeople are at
+    for (std::list<Entity*>::iterator it = entities.instances.begin(); it != entities.instances.end(); it++) {
+      if (!routines.count((*it)->uid)) continue;
+      std::string what = routine_text(*it);
+      doing[static_cast<Monster*>(*it)->asleep ? "asleep" : what.empty() ? "on the way" : what]++;
+      Routine &r = routines[(*it)->uid];
+      script_note("routine: " + (*it)->get_name() + " kind " + std::to_string(r.kind) + (r.there ? " there" : "") + " left " +
+                  std::to_string(r.until - time.get_turn()) + " stuck " + std::to_string(r.stuck) + " path " +
+                  std::to_string(r.path.size()) + " off " + std::to_string(rl_dist((*it)->pos, to_local(r.at))) + " last " +
+                  std::to_string(time.get_turn() - r.last));
+    }
+    out << "routines:";
+    for (std::map<std::string, int>::iterator it = doing.begin(); it != doing.end(); it++) out << " " << it->first << " " << it->second << ",";
+    out << "\n";
+  }
   out << "burials: " << burials.size();
   for (std::map<int, Burial>::iterator it = burials.begin(); it != burials.end(); it++) {
     Tripoint l = to_local(it->second.plot);
@@ -995,6 +1011,54 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     }
   }
 // {kill:x}: the nearest of the people dies (not by you) and leaves a body
+// {belong:name=n}: that settlement is your home, its people think n of you
+  if (cmd == "belong" && worldmap) {
+    History &h = worldmap->history;
+    std::string nm = arg.substr(0, arg.find('='));
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].name != nm) continue;
+      home_settlement = s;
+      home_faction = h.settlements[s].faction;
+      standing[home_faction] = arg.find('=') == std::string::npos ? 50 : atoi(arg.substr(arg.find('=') + 1).c_str());
+    }
+  }
+// {job:n}: a job of that kind (Quest_type) from the nearest settlement.  {cleardead:1}: every zombie of the island
+// you're on goes, not by you
+  if (cmd == "job" && player && worldmap) {
+    History &h = worldmap->history;
+    int best = -1;
+    Point here = player_world_tile();
+    for (int s = 0; s < h.settlements.size(); s++) {
+      if (h.settlements[s].state == SETTLEMENT_ALIVE &&
+          (best < 0 || rl_dist(here, h.settlements[s].pos) < rl_dist(here, h.settlements[best].pos))) best = s;
+    }
+    Quest q;
+    for (int i = 0; best >= 0 && i < 300; i++) {
+      make_quest(best, q, 0);
+      if (q.type == atoi(arg.c_str()) || q.target == arg) break;
+    }
+    q.taken = time.get_turn();
+    script_note("job: " + quest_text(q) + (q.type == atoi(arg.c_str()) || q.target == arg ? "" : " (none of that kind)"));
+    quests.push_back(q);
+  }
+  if (cmd == "cleardead" && player && worldmap) {
+    Point here = player_world_tile();
+    int isl = worldmap->get_island_id(here.x, here.y), n = 0;
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        if (worldmap->get_island_id(x, y) != isl) continue;
+        std::vector<Monster_spawn>* sp = worldmap->get_spawns(x, y);
+        for (int k = 0; sp && k < (int)sp->size(); k++) {
+          if ((*sp)[k].genus && (*sp)[k].genus->name == "zombies") { n += (*sp)[k].population; (*sp)[k].population = 0; }
+        }
+      }
+    }
+    for (std::list<Entity*>::iterator it = entities.instances.begin(); it != entities.instances.end(); it++) {
+      Monster* m = (*it)->is_monster() ? static_cast<Monster*>(*it) : NULL;
+      if (m && m->type && m->type->genus && m->type->genus->name == "zombies") { m->dead = true; n++; }
+    }
+    script_note("cleardead: " + std::to_string(n));
+  }
   if (cmd == "kill" && player) {
     Entity* best = NULL;
     int best_d = 9999;

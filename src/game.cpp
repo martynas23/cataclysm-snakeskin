@@ -251,6 +251,11 @@ bool Game::setup_new_game(const std::string &world)
   waters_told_turn = 0;
   tile_memory.clear();
   survey.clear();
+  survey_hash.clear();
+  fished.clear();
+  routines.clear();
+  places_in_town.clear();
+  town_deaths.clear();
   survey_at = Point(-1, -1);
   people_known.clear();
   quests.clear();
@@ -742,7 +747,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); trap_tick(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); check_dead_towns(); burials_tick(); dig_marks_tick(); farm_tick(); food_tick(); trap_tick(); }
   int serial = msg_serial;
   { Perf_timer pt(PERF_SEA); sea_update(); }
   release_held_keys(serial, ALERT_SEA);
@@ -1290,6 +1295,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
         mend_clothing();                     // workshop.cpp
         break;
       }
+      if (it.is_real() && it.get_name() == "fishing rod") {
+        go_fishing();
+        break;
+      }
       if (it.is_real() && it.get_name() == "splint") {
         apply_splint();
         break;
@@ -1709,6 +1718,7 @@ void Game::clean_up_dead_entities()
         }
         kill_practice(mon);
       }
+      townsman_died(ent);
       if (quest_giver_of(ent) >= 0) {        // Snakeskin: their work passes on
         giver_died(ent, player->can_see(map, ent->pos));
       }
@@ -2951,6 +2961,7 @@ void Game::update_hud()
           ns << " <c=yellow>(hurt)<c=/>";
         }
         if (m->asleep) ns << " <c=dkgray>asleep<c=/>";
+        else if (!routine_text(e).empty()) ns << " <c=dkgray>" << routine_text(e) << "<c=/>";
       }
       ns << "\n";
     }
@@ -3820,7 +3831,8 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
     std::string line = "<c=ltgreen>" + ent->get_name() + "<c=/>";
     if (ent->is_monster()) {
       Monster* mon = static_cast<Monster*>(ent);
-      line += " (" + health_word(mon) + (mon->asleep ? ", asleep" : "") + ")";
+      std::string doing = mon->asleep ? "asleep" : routine_text(mon);
+      line += " (" + health_word(mon) + (doing.empty() ? "" : ", " + doing) + ")";
     }
     bool hostile = ent->is_monster() ?
                    static_cast<Monster*>(ent)->is_enemy(player) :
@@ -4769,6 +4781,12 @@ void Game::interact_adjacent()
     chop_tree(t);
     return;
   }
+  Tripoint line;
+  if (!here && has_rod() && !map->furniture_at(t) && map->item_count(t) == 0 && map->has_flag(TF_WATER, t) &&
+      cast_lands(player->pos, dir, line)) {
+    go_fishing(dir);
+    return;
+  }
   if (tend_hearth(t)) {
     return;
   }
@@ -5068,6 +5086,7 @@ void Game::list_around()
     s.text = e->get_name() + "  " + itos(s.d) + " " +
              direction_to(Point(player->pos.x, player->pos.y), Point(e->pos.x, e->pos.y));
     if (e->is_monster() && static_cast<Monster*>(e)->asleep) s.text += "  asleep";
+    else if (!routine_text(e).empty()) s.text += "  " + routine_text(e);
     mons.push_back(s);
   }
   for (int dx = -range; dx <= range; dx++) {
@@ -5163,6 +5182,23 @@ Point Game::pick_adjacent(const std::string &what, int kind)
       if (dx == 0 && dy == 0 && kind != 3) continue;
       if (adjacent_fits(player->pos + Point(dx, dy), kind)) fits.push_back(Point(dx, dy));
     }
+  }
+  if (kind == 3 && fits.empty() && has_rod()) {     // nothing else: the water, where you face if you can
+    Tripoint line;
+    Point best(0, 0);
+    int worth = 0;
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        if ((!dx && !dy) || !map->has_flag(TF_WATER, player->pos + Point(dx, dy))) continue;
+        int w = cast_lands(player->pos, Point(dx, dy), line);
+        if (w > 0 && dx == face_dx && dy == face_dy) w += 100;
+        if (w > worth) {
+          worth = w;
+          best = Point(dx, dy);
+        }
+      }
+    }
+    if (worth > 0) return best;
   }
 // Interacting with your own square only counts if nothing else is about
 // (but for ground a note may be about: then you're asked)

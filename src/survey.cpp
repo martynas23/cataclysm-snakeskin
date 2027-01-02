@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <map>
 
-/* Snakeskin: what's built on the ground you've seen, league by league, as the chart and the minimap draw it
- * (draw_survey in navdraw.cpp): a letter a square, 24 x 24 to a league, '.' where nothing is.  Buildings are whole,
- * under their roofs, so neither half-seen walls nor anyone's rooms show.
+/* Snakeskin: the ground you've seen, league by league, as the chart and the minimap draw it close up (navdraw.cpp):
+ * a letter a square, 24 x 24 to a league, first what stands there ('.' nothing), then as many again for the ground.
+ * Buildings are whole, under their roofs, so neither half-seen walls nor anyone's rooms show.
  *   A B C D  a wooden roof: its edge, lit side, ridge, far side    E F G H  the same in stone
- *   W town wall  x fence  b pier  R r road: edge, middle  p path  g garden  t tree
+ *   W town wall  x fence  b pier  R r road: edge, middle  p path  g garden
+ *   t tree  T pine  y dead tree  o boulder  u bush
+ * Ground: d deep water  q shallow  s sand  e earth  k rock  g grass
  */
 
 namespace {
@@ -28,9 +30,29 @@ char survey_kind(Terrain* t)
   if (n == "stone path") return 'p';
   if (t->has_flag(TF_INDOORS)) return 'i';
   if (has(n, "soil") || has(n, "crop") || n == "dirt mound") return 'g';
-  if (has(n, "tree") || has(n, " oak") || has(n, "pine")) return 't';
+  if (has(n, "pine")) return 'T';
+  if (n == "dead tree" || n == "lightning-struck tree") return 'y';
+  if (has(n, "tree") || has(n, " oak")) return 't';
+  if (n == "boulder") return 'o';
+  if (n == "underbrush" || n == "blueberry bush" || n == "cactus" || has(n, "undergrowth")) return 'u';
   return '.';
 }
+
+// The ground there, 0 where something hides it
+char ground_kind(Terrain* t)
+{
+  const std::string &n = t->name;
+  if (n == "wooden pier") return 0;
+  if (t->has_flag(TF_WATER) || n == "reef") return has(n, "deep") ? 'd' : 'q';
+  if (has(n, "sand")) return 's';
+  if (has(n, "dirt") || has(n, "mud") || has(n, "soil") || has(n, "crop") || n == "ash") return 'e';
+  if (n == "rubble" || n == "rock floor") return 'k';
+  if (has(n, "grass") || n == "wildflowers" || n == "bluebells" || n == "heather") return 'g';
+  return 0;
+}
+
+bool grows(char c) { return c == 't' || c == 'T' || c == 'y' || c == 'o' || c == 'u'; }
+bool wet(char c) { return c == 'd' || c == 'q'; }
 
 const int S = SUBMAP_SIZE;
 typedef std::vector<char> Plan;             // S x S
@@ -112,7 +134,26 @@ void raise_roofs(Plan &p)
   p = out;
 }
 
-const char ORDER[] = ".tgprRxbWHDFBGCEA";          // the last of these in a square is what it shows
+// The commonest ground round a tile: single odd ones don't show, a shore keeps its line
+char settled_ground(const Plan &ground, int x, int y)
+{
+  int water = 0, land = 0, n[128] = { 0 };
+  for (int a = -2; a <= 2; a++) {
+    for (int b = -2; b <= 2; b++) {
+      char c = at(ground, x + a, y + b);
+      if (!c) continue;
+      n[(int)c]++;
+      if (abs(a) <= 1 && abs(b) <= 1) (wet(c) ? water : land)++;
+    }
+  }
+  if (water + land == 0) water = n['d'] + n['q'] > n['s'] + n['e'] + n['k'] + n['g'];
+  if (water > land) return n['d'] > n['q'] ? 'd' : 'q';
+  char best = 'g';
+  for (const char* k = "gsek"; *k; k++) if (n[(int)*k] > n[(int)best]) best = *k;
+  return best;
+}
+
+const char ORDER[] = ".uoyTtgprRxbWHDFBGCEA";          // the last of these in a square is what it shows
 
 int rank_of(char c)
 {
@@ -125,34 +166,55 @@ int rank_of(char c)
 void Game::survey_league(int wx, int wy)
 {
   if (wx < 0 || wy < 0 || wx >= WORLDMAP_SIZE || wy >= WORLDMAP_SIZE || !worldmap->seen(wx, wy)) return;
-  static std::map<Terrain*, char> kinds;
+  static std::map<Terrain*, std::pair<char, char> > kinds;
   Tripoint corner = to_local(Tripoint(wx * S, wy * S, 0));
-  Plan p(S * S, '.');
+  Plan p(S * S, '.'), ground(S * S, 0);
   bool any = false;
+  unsigned int sum = 2166136261u;
   for (int x = 0; x < S; x++) {
     for (int y = 0; y < S; y++) {
       Tile* t = map->get_tile(corner.x + x, corner.y + y, 0);
       if (!t || !t->terrain) return;             // that level isn't loaded
-      std::map<Terrain*, char>::iterator k = kinds.find(t->terrain);
-      if (k == kinds.end()) k = kinds.insert(std::make_pair(t->terrain, survey_kind(t->terrain))).first;
-      p[x * S + y] = k->second;
-      if (k->second != '.' && k->second != 't') any = true;
+      std::map<Terrain*, std::pair<char, char> >::iterator k = kinds.find(t->terrain);
+      if (k == kinds.end()) {
+        k = kinds.insert(std::make_pair(t->terrain, std::make_pair(survey_kind(t->terrain), ground_kind(t->terrain)))).first;
+      }
+      p[x * S + y] = k->second.first;
+      ground[x * S + y] = k->second.second;
+      if (k->second.first != '.' || k->second.second != 'd') any = true;
+      sum = ((sum ^ (unsigned char)k->second.first) * 16777619u ^ (unsigned char)k->second.second) * 16777619u;
     }
   }
   int key = wx * WORLDMAP_SIZE + wy;
-  if (!any) {
+  std::map<int, unsigned int>::iterator was = survey_hash.find(key);
+  if (was != survey_hash.end() && was->second == sum) return;
+  survey_hash[key] = sum;
+  if (!any) {                                    // open sea
     survey.erase(key);
     return;
   }
   raise_roofs(p);
   for (int pass = 0; pass < 2; pass++) {         // a drain, a patch of rubble: still road
     for (int i = 0; i < S * S; i++) {
-      if (p[i] != '.' && p[i] != 't') continue;
+      if (p[i] != '.' && !grows(p[i])) continue;
       int x = i / S, y = i % S;
       if ((at(p, x - 1, y) == 'r') + (at(p, x + 1, y) == 'r') + (at(p, x, y - 1) == 'r') + (at(p, x, y + 1) == 'r') >= 3) p[i] = 'r';
     }
   }
-  std::string cells(SURVEY_SIDE * SURVEY_SIDE, '.');
+  bool street = false;                           // among houses they'd hide too much
+  for (int i = 0; i < S * S; i++) if (roofed(p[i]) || p[i] == 'p' || p[i] == 'r') street = true;
+  for (int i = 0; i < S * S; i++) {              // of a wood, as many trees as there's room to draw
+    if (!grows(p[i])) continue;
+    int room = (street ? 6 : 4) + (p[i] == 'o' || p[i] == 'u' ? 1 : 0);
+    for (int a = 0; a < room && p[i] != '.'; a++) {
+      for (int b = 1 - room; b < room; b++) {
+        if ((a > 0 || b < 0) && grows(at(p, i / S - a, i % S + b))) p[i] = '.';
+      }
+    }
+  }
+  const int N = SURVEY_SIDE;
+  std::string cells(2 * N * N, '.');
+  for (int i = 0; i < N * N; i++) cells[N * N + i] = settled_ground(ground, i / N * S / N, i % N * S / N);
   for (int i = 0; i < S * S; i++) {
     char k = p[i];
     if (k == 'r') {                              // the edge of a road, where the verge begins

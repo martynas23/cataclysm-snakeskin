@@ -388,6 +388,15 @@ def fishing_net():
     return put((s, 0, 0), (cork, 4, 1), (cork, 14, 2))
 
 
+def fishing_rod():                              # a long shaft, its line wound at the grip and hanging from the tip
+    s = dye(t("q_staff"), 0x8A5C30, 0.8)
+    line = dye(t("string_36"), 0xC8C4B0, 0.6)
+    b = tight(line)
+    reel = size(b, 7, 7)
+    hang = [(0xC8C4B0, ln(0.6, (19, 4), (20, 15)), 0.2), (0x8E9296, ln(0.8, (20, 15), (19, 17), (17.5, 15.5)), 0.4)]
+    return put((s, 0, 0), (reel, 4, 13), (paint(*hang), 0, 0))
+
+
 def plastic_bag():
     return dye(t("bag_meat_vac"), 0xB9C0C2, 0.9)
 
@@ -1345,7 +1354,7 @@ SPRITES = [strongbox, seed_tin, logbook, skeleton, rotting_body, canopy, prickly
            trap_netheap, trap_brush, trap_log, trap_swung, trap_iron, mark_struck, mark_cross, mark_rag,
            boat_deck, boat_plate, boat_rail, raft_bow, raft_mid, raft_stern, deck_helm, deck_mg, deck_lamp, deck_still,
            deck_plate, deck_canopy, deck_locker, deck_net, flag_staff, flag_cloth, field_h, field_v, map_camp, map_hamlet, map_village, map_town, map_ruins,
-           map_pin, map_crate, map_cross, map_place, map_boat, map_note, map_told, map_you] + halves()
+           map_pin, map_crate, map_cross, map_place, map_boat, map_note, map_told, map_you, fishing_rod] + halves()
 JOINED = [wall_stone, wall_brick, wall_mudbrick, wall_concrete, wall_plaster, wall_sheet, wall_canvas, wall_low, floor_rug,
           ore_iron, ore_coal, ore_gem, buried, pool, water_shallow, water_deep]
 # The tileset's own pictures with the floor or earth painted into them taken out, so
@@ -1353,7 +1362,7 @@ JOINED = [wall_stone, wall_brick, wall_mudbrick, wall_concrete, wall_plaster, wa
 CUTS = {"t_stairs_up": "t_floor", "t_stairs_down": "t_floor", "t_hole": "t_dirt", "t_pit": "t_dirt",
         "t_pit_shallow": "t_dirt", "t_pit_spiked": "t_dirt", "t_pit_spiked_covered": "t_dirt", "t_dirtmound": "t_dirt"}
 # What it looks like in the hand: the same as something like it
-HELD = {"sk_loppers": "hoe", "sk_rake": "hoe", "sk_pitchfork": "hoe", "sk_pruning_shears": "hoe", "sk_dumbbell": "hammer", "sk_ice_pick": "knife_combat"}
+HELD = {"sk_fishing_rod": "fishing_rod_basic", "sk_loppers": "hoe", "sk_rake": "hoe", "sk_pitchfork": "hoe", "sk_pruning_shears": "hoe", "sk_dumbbell": "hammer", "sk_ice_pick": "knife_combat"}
 WORN = {"sk_souwester": "hat_hard", "sk_rag_hood": "bandana", "sk_straw_hat": "straw_hat", "sk_patchwork_cloak": "cloak", "boots_rubber": "boots_bunker"}
 
 

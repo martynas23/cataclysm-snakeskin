@@ -314,6 +314,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `worldgen_ui.cpp/.h` | Settings screen, worldgen screen (pixel map + live history), legends browser, political map, rename screen |
 | `navdraw.cpp/.h` | Pixel nav rendering: `world_pixel()`, `Pix` primitives, `draw_chart_pixels()` |
 | `navgame.cpp` | `draw_pixel_minimap()`, `reveal_island()` |
+| `fishing.cpp`, `routines.cpp` | Fishing with a rod; what townspeople do all day (6.48) |
 | `survey.cpp` | What you've seen built, league by league, for the chart and minimap (6.46) |
 | `tiles.cpp` | Tileset loading (`tiles.idx`), alias lookup (`data/tiles_map.txt`), multitile joining, tiles view (`draw_tiles_view`), `draw_vessel`, `draw_pier_tile`, `draw_ground_tile`, paper dolls / NPC looks, zoom, boat gallery |
 | `catacurse.cpp/.h` | Windows GDI curses emulation; 32-bit DIB back buffer; `tiles_blit`, `tiles_style` (tint/taper), `tiles_fill`, `tiles_text`, `tiles_sync`, `present_screen` |
@@ -2404,3 +2405,24 @@ optional `PHOTOS` / `END`.
 
 The user's auto-memory (outside the repo) records: Snakeskin vision + milestones
 (`snakeskin-boat-roguelike`), show art drafts early, examine text is flavour. Do not store secrets.
+
+### 6.48 Dead towns, stuck jobs, fishing, townspeople's days (2027-01-02)
+- **Survey** (6.46) now holds 2 x 24x24 letters a league: what stands there, then the ground (`survey_ground` letters in
+  survey.cpp), so close up the coast, ponds, woods and dug ground are the real ones. Saved run-length packed; a league
+  from an older save is read again when seen. `survey_hash` skips leagues that haven't changed.
+- **Dead towns** (`check_dead_towns`, live_world.cpp, every 20 turns, settlements on the loaded map): fewer than 3 heads
+  (`town_heads`: those about + pending spawns), or six killed this season for each one left -> `History::fall` and
+  `world_changed(.., witnessed = true)`, which leaves the ground as it is. Everything that asks for `SETTLEMENT_ALIVE`
+  (harbor menu, jobs, cargo) then stops by itself. Camps that never had 10 need a death first. Each death takes its share of `population`.
+  Your home can die this way; its story chapters are told at another harbor of your people.
+- **Culls** (`check_culls`): `need` shrinks to what's left on the giver's island, whoever killed the rest; none left = done.
+- **Another job** (`swap_quest`): `Quest::taken` + 3 hours, then asking for work offers to hand back the open one. Not for chapters.
+- **Fishing** (`WORK_FISH`): `e` on water with nothing else beside you, or `a` on the `fishing rod`. `cast_lands` picks the
+  deepest water within 6, never over land. Chance by survival, depth, dusk, rain, and how many you took from that league today (`fished`).
+- **Routines** (`routine_turn`, from `Monster::take_turn` once there's no plan): a trade from the uid (`trade_of`), places
+  from `town_places` (cached 200 turns), company in the evening and in rain, rounds for free guards. Not saved.
+  `routine_text` is what the lists say, `routine_tool` what they hold. "What do you do here?" = `ask_about_work`: standing 15+, 5+ if you know their name.
+- **Walking**: `Game::walk_route` (burial.cpp) for anyone not fighting: through doors only. The fighters' A*
+  (`get_movement_map`) goes through windows and locked doors, meaning to smash them; never use it for townspeople.
+- **Burials** also in bandit camps (bandits and people). No graves about: clear open ground away from walls, the next ones beside it.
+- Tests: `{job:n|target}`, `{cleardead:1}`, `{belong:name=standing}`; log.txt `routines:` line and a `routine:` note each.

@@ -17,7 +17,7 @@ namespace {
 const Start_role ROLES_SETTLERS[] = {
   { "Fisher", "Nets, knots and weather. At home on the water.",
     10, 10, 11, 9, { SKILL_SURVIVAL, SKILL_COOKING, SKILL_DRIVING, NOSK }, { 2, 1, 1, 0 },
-    { "hunting knife", "rope", NULL }, 0 },
+    { "hunting knife", "rope", "fishing rod", NULL }, 0 },
   { "Farmer", "Strong back, green thumb.",
     12, 9, 10, 9, { SKILL_BOTANY, SKILL_COOKING, SKILL_BASH, NOSK }, { 3, 2, 1, 0 },
     { "shovel", "2 beef jerky", NULL }, 0 },

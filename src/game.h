@@ -176,7 +176,8 @@ struct Part_def
 enum Work_kind { WORK_NONE = 0, WORK_CRAFT, WORK_BUILD, WORK_INSTALL,
                  WORK_REMOVE, WORK_MEND, WORK_DIG_GRAVE, WORK_REPAIR, WORK_LOCKPICK,
                  WORK_PRY, WORK_STRIP,       // stripping a derelict: index is her ship id
-                 WORK_DIG_CACHE };           // digging for what a note in a bottle tells of
+                 WORK_DIG_CACHE,             // digging for what a note in a bottle tells of
+                 WORK_FISH };                // a line in the water (fishing.cpp)
 struct Work
 {
   int kind, index, cell;
@@ -191,17 +192,38 @@ enum Quest_type { QUEST_BOUNTY = 0, QUEST_CULL, QUEST_COURIER, QUEST_FETCH,
                   QUEST_RAID, QUEST_EXTORT, QUEST_HIT,
                   QUEST_REACH };   // append only (saved)
 // Snakeskin: an islander seeing a body to its grave (burial.cpp)
-struct Burial
+struct Walk
+{
+  int stuck = 0;
+  Path path;          // local, made with the map at path_x, path_y
+  int path_x = -99999, path_y = -99999;
+};
+
+// What a townsperson's doing (routines.cpp)
+enum Routine_kind { ROUTINE_NONE = 0, ROUTINE_FISH, ROUTINE_GARDEN, ROUTINE_CRAFT, ROUTINE_STORES, ROUTINE_GRAVE,
+                    ROUTINE_COMPANY, ROUTINE_PATROL, ROUTINE_MAX };
+struct Routine : Walk
+{
+  int kind = ROUTINE_NONE;
+  Tripoint at, thing;            // absolute: where they stand for it, what's there (a fisher: where the line went in)
+  int until = 0, rest = 0, last = 0;
+  bool there = false;
+};
+struct Town_places
+{
+  int posx = -99999, posy = -99999, made = 0;
+  std::vector<Tripoint> of[ROUTINE_MAX];
+};
+
+struct Burial : Walk
 {
   int stage;          // 0 going for the body, 1 carrying it, 2 digging
   Tripoint body;      // absolute: where the body lies (stage 0)
   int body_uid;
   Tripoint plot;      // absolute: the grave
   Item corpse;        // carried (stages 1-2)
-  int work, stuck;
+  int work;
   Tripoint last;      // absolute: where the bearer was last
-  Path path;          // local, made with the map at path_x, path_y
-  int path_x, path_y;
 };
 
 struct Quest
@@ -219,9 +241,10 @@ struct Quest
   int story;                 // storyline chapter (story.cpp), 0 = an ordinary job
   std::string pitch;         // what they said (not saved)
   int giver_uid;             // Snakeskin: the islander who gave it (-1: none known)
+  int taken;                 // the turn you took it on
   Quest() : type(0), giver(-1), faction(-1), target_place(-1), need(1),
             have(0), cash(0), xp(0), standing(0), deadline(0), done(false),
-            faction_target(-1), story(0), giver_uid(-1) { }
+            faction_target(-1), story(0), giver_uid(-1), taken(0) { }
 };
 
 // Snakeskin: an islander you've talked to (islanders.cpp, ask_about_self)
@@ -959,7 +982,18 @@ public:
   std::map<int, int> burial_retry;  // body uid -> turn to try again (no way there)
   void burials_tick();
   bool burial_turn(Monster* m);
-  bool burial_step(Monster* m, Burial &b, Tripoint target);
+  bool burial_step(Monster* m, Walk &b, Tripoint target);
+  bool walk_route(Tripoint from, Tripoint to, Path &path);
+  std::map<int, Routine> routines;         // uid -> (not saved)
+  std::map<int, Town_places> places_in_town;
+  int routine_routes = 0, routine_route = -1;   // routes worked out this turn, and which turn
+  Town_places &town_places(int s);
+  bool find_routine(Monster* m, Routine &r, int s, int kind, int reach);
+  void pick_routine(Monster* m, Routine &r);
+  bool routine_turn(Monster* m);
+  void ask_about_work(Entity* ent);
+  std::string routine_text(Entity* e);
+  std::string routine_tool(int uid);
   Tripoint burial_plot(Tripoint spot);
   void drop_burial_bodies();
   std::map<Point, std::string, Pointcomp> grave_names;   // abs tile -> inscription (saved)
@@ -970,7 +1004,7 @@ public:
   void finish_dig_grave();
   bool crime_grave;                  // property_crime: you're robbing a grave
   void world_turn(int year);
-  void world_changed(const std::vector<int> &settlements);
+  void world_changed(const std::vector<int> &changed, bool witnessed = false);   // witnessed: you were there
   void settle_people(const std::vector<int> &settlements);
 // story.cpp: your faction's storyline
   int story_chapter;                 // next/current chapter 1..5, 6 = done
@@ -1025,6 +1059,19 @@ public:
   Point survey_at;                         // the map's corner when all of it was last looked over
   void survey_league(int wx, int wy);
   void survey_ground();
+  std::map<int, unsigned int> survey_hash; // what each league was made from, to leave alone what hasn't changed
+  std::map<int, int> town_deaths;          // settlement -> its people killed this season (saved)
+  std::map<int, std::pair<int, int> > fished;   // league -> a day, and the fish you took there that day (saved)
+  bool has_rod();                          // fishing.cpp
+  int  cast_lands(Tripoint from, Point dir, Tripoint &where);
+  void go_fishing(Point dir = Point(0, 0));
+  void finish_fishing();
+  int  town_heads(int s);                  // how many of them are left
+  void townsman_died(Entity* ent);
+  void check_dead_towns();                 // a place that's lost nearly everyone has fallen
+  void check_culls();                      // the dead someone else put down
+  bool quest_accepted(int s, const Quest &q);
+  bool swap_quest(int s, Entity* ent, int qi);
   bool remembers(Tripoint abs);
   int  memory_at(Tripoint abs);              // 0, 1, 2 (any level)
   int  known_below(Tripoint local);          // the nearest level under it you remember something solid on, or its own

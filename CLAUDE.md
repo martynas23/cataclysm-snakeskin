@@ -1684,6 +1684,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   wall tiles right beside that window (the wall is thin), else an angled look in showed the
   wall's own inside face. Furniture slabs: edged boxes; shelves/racks: boards with goods.
   No rain inside a room seen from outside, none indoors except past the glass.
+  Fog and lying snow likewise: a cell with `gd` INF while you're `inside` is in the room with you (no fog,
+  `room_V` for sight); a sprite in front of a window clears its `gd`.
 - Levels (2026-12-17): below ground (`under`, z < 0) a photo always uses the flash, has no
   sky, sun or weather (cells past the flash are black), and every tile has a ceiling of earth
   (z -1, brown) or rock (z -2, grey). Packed earth, roots, buried stone, solid rock, veins and

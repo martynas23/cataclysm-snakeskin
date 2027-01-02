@@ -1736,6 +1736,7 @@ Photo Game::render_photo(float yaw, int pitch)
   int seed = time.get_turn();
   float V = std::max(3, std::min(22, get_light_level()));
   if (w_fog) V = std::min(V, 4.5f);
+  float room_V = std::max(3, std::min(22, light_no_weather()));      // indoors the fog stays outside
 
 // Creatures and trees in view, and the subject to frame
   std::vector<Sprite> sprites;
@@ -2262,6 +2263,8 @@ Photo Game::render_photo(float yaw, int pitch)
       const unsigned char shade[4] = { GL_FULL, GL_DARK, GL_MED, GL_LIGHT };
       unsigned int base = s.side ? mixc(s.tl.rgb, BG, 0.2f) : s.tl.rgb;
       if (s.tl.indoors && !inside) base = mixc(base, BG, 0.35f);   // inside a building, seen from out
+      bool own_room = inside;                                      // the room you stand in: nothing of glass between
+      for (int k = 0; k < i; k++) if (slabs[k].tl.kind == T_GLASS) own_room = false;
       for (int r = t0; r <= b0; r++) {
         float hv = (bf - (r + 0.5f)) / std::max(0.01f, bf - tf);   // 0 bottom .. 1 top
         unsigned char ch = shade[lv];
@@ -2412,7 +2415,7 @@ Photo Game::render_photo(float yaw, int pitch)
         }
         if (r == t0 && tf > 0 && s.tl.kind == T_WALL) {
           ch = GL_UPPER;
-          if (w_snow || winter) col = 0xF1EFE8;
+          if ((w_snow || winter) && !own_room) col = 0xF1EFE8;
         }
         Cell &k = CELL(r, c);
         k.ch = ch; k.fg = col; k.bg = BG; k.d = s.d; k.gd = INF; k.sky = false;
@@ -2438,12 +2441,14 @@ Photo Game::render_photo(float yaw, int pitch)
       if (ty >= zbuf[c] || ty >= CELL(r, c).d) return;
       Cell &k = CELL(r, c);
       k.ch = ch; k.fg = fg; k.bg = BG; k.d = ty; k.sky = false;
+      if (ty < k.gd) k.gd = INF;                         // it stands in front of the window
       k.spr = ch > GL_DOT;
     };
     float rpu = KP / ty, cpu = PW / (2 * FOV * ty);
     if (s.kind == 3) {                                   // a prop, standing on its tile
       float hw, h;
       prop_box(s.prop, s.pname, hw, h);
+      bool snowy = (w_snow || winter) && !under_roof(Tripoint((int)floor(s.x), (int)floor(s.y), z), roofs);
       float dim = clampf((ty - 2.5f) * 0.03f, 0, 0.25f);
       int top = (int)floor(botY - h * rpu), bot = (int)ceil(botY);
       int left = (int)floor(scx - hw * cpu) - 1, right = (int)ceil(scx + hw * cpu) + 1;
@@ -2455,7 +2460,7 @@ Photo Game::render_photo(float yaw, int pitch)
           unsigned int pcol;
           if (prop_cell(s.prop, s.pname, s.leaf, x, y, 1 / cpu, 1 / rpu, h01(r, c, s.id % 89), s.id,
                         cloth, pch, pcol)) {
-            if ((w_snow || winter) && !s.pname.empty() && y > h - 0.06f - 1 / rpu && h < 1.2f &&
+            if (snowy && !s.pname.empty() && y > h - 0.06f - 1 / rpu && h < 1.2f &&
                 s.prop != PR_BOTTLE) pcol = mixc(pcol, 0xF1EFE8, 0.6f);
             set(r, c, pch, mixc(pcol, BG, dim));
           }
@@ -2664,6 +2669,7 @@ Photo Game::render_photo(float yaw, int pitch)
 
 // Haze, dark and flash
   unsigned int fogt = night ? BG : haze;
+  const float view = V;
 // Lamplight in the town: what it falls on shows at night, flash or no flash
   std::vector<int> lamp(PH * PW, 0);
   for (int i = 0; i < PH * PW && night && !town_light.empty(); i++) {
@@ -2684,16 +2690,18 @@ Photo Game::render_photo(float yaw, int pitch)
         continue;
       }
       if (k.d >= INF) continue;
-      if (flash && k.d < (w_fog ? 2.6f : FLASH_REACH)) continue;
+      bool room = inside && k.gd >= INF, fog = w_fog && !room;    // in the room with you, not out past the glass
+      float V = room && w_fog ? room_V : view;
+      if (flash && k.d < (fog ? 2.6f : FLASH_REACH)) continue;
       if (lamp[r * PW + c]) {
         k.fg = mixc(mixc(BG, k.fg, 0.45f + lamp[r * PW + c] / 480.0f), 0xF0A850, 0.18f);
         continue;
       }
       if (k.d > V) {
         float v = h01(r, c, 3);
-        if (!night && !flash) k.bg = mixc(BG, haze, w_fog ? 0.42f : 0.22f);
-        if (!night && !flash && v < (w_fog ? 0.8f : 0.45f)) {
-          k.ch = (w_fog && v < 0.3f) ? ':' : GL_DOT;
+        if (!night && !flash) k.bg = mixc(BG, haze, fog ? 0.42f : 0.22f);
+        if (!night && !flash && v < (fog ? 0.8f : 0.45f)) {
+          k.ch = (fog && v < 0.3f) ? ':' : GL_DOT;
           k.fg = haze;
         } else {
           k.ch = ' ';
@@ -2701,8 +2709,8 @@ Photo Game::render_photo(float yaw, int pitch)
         }
       } else if (k.d > V * 0.5f) {
         float f = (k.d - V * 0.5f) / (V * 0.5f);
-        k.fg = mixc(k.fg, w_fog ? 0x888780 : fogt, f * 0.85f);
-        if (!night) k.bg = mixc(k.bg, mixc(BG, haze, w_fog ? 0.42f : 0.22f), f);
+        k.fg = mixc(k.fg, fog ? 0x888780 : fogt, f * 0.85f);
+        if (!night) k.bg = mixc(k.bg, mixc(BG, haze, fog ? 0.42f : 0.22f), f);
       }
     }
   }
@@ -2711,21 +2719,22 @@ Photo Game::render_photo(float yaw, int pitch)
       Cell &k = CELL(r, c);
       float v = h01(r, c, 7), pd = 0.35f + h01(r, c, 11) * 11;
       if (lamp[r * PW + c] && k.d > FLASH_REACH) continue;
+      bool fog = w_fog && !(inside && k.gd >= INF);
       if (flash) {
         k.bg = mixc(k.bg, BG, 0.6f);
         float ex = (c - PW / 2.0f) / (PW / 2.0f), ey = (r - PH / 2.0f) / (PH / 2.0f);
         float vig = 1 - 0.3f * (ex * ex + ey * ey);
         if (k.d < INF) {
-          float reach = w_fog ? 2.6f : FLASH_REACH;
+          float reach = fog ? 2.6f : FLASH_REACH;
           float b = std::max(0.0f, 1 - (k.d - 0.9f) / reach) * vig;
           if (b > 0.82f) k.fg = mixc(k.fg, 0xFFFFFF, (b - 0.82f) * 2.2f);
           else k.fg = mixc(k.fg, BG, (1 - b / 0.82f) * 0.95f);
           if (b < 0.06f) k.ch = ' ';
-          if (w_fog && k.ch != ' ') k.fg = mixc(k.fg, 0xD3D1C7, 0.3f * vig * std::min(1.0f, k.d / 2));
+          if (fog && k.ch != ' ') k.fg = mixc(k.fg, 0xD3D1C7, 0.3f * vig * std::min(1.0f, k.d / 2));
         } else {
           k.fg = mixc(k.fg, BG, 0.55f);
         }
-        if (w_fog && (k.d >= INF || k.ch == ' ') && v < 0.4f * vig * vig) {
+        if (fog && (k.d >= INF || k.ch == ' ') && v < 0.4f * vig * vig) {
           if (!k.part) { k.part = true; k.uch = ' '; k.ufg = BG; }   // glare: no backdrop of its own
           k.ch = v < 0.12f ? ':' : GL_DOT;
           k.fg = mixc(0x5F5E5A, 0xF1EFE8, vig * vig);

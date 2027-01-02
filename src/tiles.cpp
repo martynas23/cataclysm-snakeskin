@@ -2234,6 +2234,22 @@ Season_ground ground_kind(const std::string &under)
          (under.find("water") != std::string::npos) ? SG_WATER : built_ground(under) ? SG_BUILT : SG_PLANTS;
 }
 
+// The glow in the air round a flame: bright at the middle, gone at r
+void lamp_glow(unsigned int* px, int stride, int x0, int y0, int x1, int y1, int cx, int cy, int r, int strength)
+{
+  for (int y = std::max(y0, cy - r); y < std::min(y1, cy + r + 1); y++) {
+    unsigned int* row = px + y * stride;
+    for (int x = std::max(x0, cx - r); x < std::min(x1, cx + r + 1); x++) {
+      int d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (d2 >= r * r || !row[x]) continue;
+      int f = 256 - d2 * 256 / (r * r), a = (f * f >> 8) * strength >> 8;
+      unsigned int c = row[x];
+      row[x] = (clamp255(((c >> 16) & 255) + (150 * a >> 8)) << 16) | (clamp255(((c >> 8) & 255) + (96 * a >> 8)) << 8) |
+               clamp255((c & 255) + (30 * a >> 8));
+    }
+  }
+}
+
 // The light: day 0..1 (Time::daylight); warm while the sun is low
 void daylight_tint(unsigned int* px, int stride, int w, int h, float day, bool evening,
                    bool under = false, const unsigned char* lamps = NULL, int lamp_rows = 0, int ox = 0, int oy = 0)
@@ -2668,7 +2684,8 @@ void Game::draw_tiles_view()
             fmask |= (1 << d);
           }
         }
-        draw_thing("furniture", fname, t->furniture.get_glyph(), px, py, fmask);
+        if (fname == "oil lamp" && z == 0 && lamps_on.count(to_absolute(Tripoint(tx, ty, z)))) draw_id("oil_lamp_on", px, py, 0);
+        else draw_thing("furniture", fname, t->furniture.get_glyph(), px, py, fmask);
       } else if (!t->items.empty()) {
         draw_pile(t->items, px, py);
       }
@@ -2913,6 +2930,18 @@ void Game::draw_tiles_view()
   daylight_tint(cv.px, cv.w, pw, ph, player->pos.z < 0 ? 0.f : time.daylight(),
                 time.get_hour() >= 12, player->pos.z < 0,   // Snakeskin: lamplit underground
                 lamps.empty() ? NULL : &lamps[0], rows + 2, ox, oy);
+  if (!lamps.empty()) {                                // the glow round each flame you can see
+    for (int cx = 0; cx < cols; cx++) {
+      for (int cy = 0; cy < rows; cy++) {
+        Tripoint abs = to_absolute(Tripoint(x0 + cx, y0 + cy, 0));
+        if (!seen[cx * rows + cy] || !lamps_on.count(abs)) continue;
+        int flicker = (time.get_turn() * 7 + abs.x * 13 + abs.y * 5) % 5;
+        bool post = map->get_name(x0 + cx, y0 + cy, 0) == "lamp post";
+        lamp_glow(cv.px, cv.w, ox, oy, ox + cols * TW_DRAW, oy + rows * TH_DRAW, ox + cx * TW_DRAW + TW_DRAW / 2,
+                  oy + cy * TH_DRAW + TH_DRAW * (post ? 25 : 50) / 100, TW_DRAW * (150 + flicker * 4) / 100, 150 + flicker * 5);
+      }
+    }
+  }
 
 // Pass 4c: the weather - grey skies, fog thickening with distance, rain and
 // snow falling (not indoors), lightning

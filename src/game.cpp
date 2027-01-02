@@ -255,6 +255,7 @@ bool Game::setup_new_game(const std::string &world)
   sighted.clear();
   sighted_range = -1;
   town_ready.clear();
+  town_lit.clear();
   town_felled.clear();
   town_built.clear();
   town_sites.clear();

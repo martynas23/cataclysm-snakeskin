@@ -2440,8 +2440,9 @@ The user's auto-memory (outside the repo) records: Snakeskin vision + milestones
 - Doors: townspeople have keys (`walk_route(.., keys)`); `doors_left` shuts and relocks behind them. `town_put_down` before a save
   puts loads in the stores and shuts the doors. Jobs aren't saved; `townready`, `townbuilt`, `saplings`, `townsites` are.
 - `settle_town`: once per settlement, when it's first loaded whole: growing gardens, some wood, `wood stove`s in homes, lamps if pop >= `LAMP_TOWN`.
-- **Light** (townlight.cpp): `town_light` (0..255 a tile, every 10 turns at night) from `lamp post`s, lit rooms (`find_rooms`, going
-  out one by one) and hearths. A lit tile shows from `lit_range()` at night (tiles pass 1, `sight_to`, camera), and witnesses
+- **Light** (townlight.cpp): `town_light` (0..255 a tile, every 10 turns at night) from `lamp post`s, hearths and the `oil lamp`s
+  (furniture) in rooms (`find_rooms`), which go out one by one. `hang_lamps` gives every room with a window one to three, once per
+  settlement (`townlit`); no lamp, no light. `lamps_on` = the burning ones: lit pictures, `lamp_glow` round them (tiles.cpp), photos. A lit tile shows from `lit_range()` at night (tiles pass 1, `sight_to`, camera), and witnesses
   see you as by day. Drawn warm in `daylight_tint`. People turn in over two and a half hours, not all at once.
 - **Sight on the chart** (`look_round`, survey.cpp): `sighted[league]` = which of its 24x24 squares have been in line of sight;
   the entry goes when it's (nearly) all seen. CHART_SEEN from a quarter of it on. `draw_chart_ground` blacks out the rest,

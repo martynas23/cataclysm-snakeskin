@@ -269,6 +269,19 @@ name: open tall crate
   Flags: flammable opaque
 done
 
+name: oil lamp
+  glyph: ! yellow black
+  move_cost: 200
+  height:     20
+  weight:     40
+  HP:          6
+  Smash:
+    failure_sound: "clink."
+    success_sound: glass breaking.
+  done
+  Components: c:1 scrap metal
+done
+
 name: trash can
   glyph: } green black
   move_cost: 400

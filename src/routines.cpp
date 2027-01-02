@@ -133,7 +133,10 @@ Town_places &Game::town_places(int s)
   pick_piles(s, t);
   find_rooms(s, t);
   Point harbor(worldmap->history.settlements[s].pos.x - map->posx, worldmap->history.settlements[s].pos.y - map->posy);
-  if (harbor.x > 2 && harbor.y > 2 && harbor.x < MAP_SIZE - 3 && harbor.y < MAP_SIZE - 3) settle_town(s, t);      // all of it's here
+  if (harbor.x > 2 && harbor.y > 2 && harbor.x < MAP_SIZE - 3 && harbor.y < MAP_SIZE - 3) {      // all of it's here
+    settle_town(s, t);
+    hang_lamps(s, t);
+  }
   return t;
 }
 

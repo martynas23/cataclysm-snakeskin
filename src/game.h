@@ -207,7 +207,7 @@ enum Step_kind { STEP_FELL, STEP_PLANT, STEP_TAKE, STEP_PUT, STEP_TEND, STEP_SAW
 struct Job_step { int kind; Tripoint at, thing; int turns; std::string what; int n; };
 struct Site_tile { Tripoint at; std::string what; };    // absolute; a terrain, or "+" and a piece of furniture
 struct Left_door { std::string was, open; int turn; };
-struct Town_room { std::vector<Tripoint> tiles, windows; };
+struct Town_room { std::vector<Tripoint> tiles, windows, lamps; };
 const int LAMP_TOWN = 150;         // people enough for lamps in the lanes and a light in every window
 struct Routine : Walk
 {
@@ -1037,6 +1037,8 @@ public:
   std::set<Tripoint, Tripointcomp> lamps_on;
   int light_x = -99999, light_y = -99999, light_made = -99999;
   void find_rooms(int s, Town_places &t);
+  std::set<int> town_lit;                                          // places whose houses have been given lamps (saved)
+  void hang_lamps(int s, Town_places &t);
   const Light_reach &light_reach(Tripoint abs, int radius);
   void light_towns();
   int  light_at(Tripoint local);

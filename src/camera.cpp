@@ -599,12 +599,12 @@ enum { PR_NONE = -1, PR_BANNER, PR_STANDARD, PR_PENNANT, PR_GREATFLAG, PR_HEADST
        PR_MALLMAP, PR_PROJECTOR, PR_FOUNTAIN, PR_MACHINE, PR_DRESSER, PR_CANNON, PR_SCULPTURE,
        PR_SKELETON, PR_TRASH, PR_LOG, PR_TENT, PR_BOTTLE, PR_RAFT, PR_JOBBOARD, PR_FIREPIT,
        PR_RUBBLE, PR_MOUND, PR_COLUMN, PR_LADDERUP, PR_LADDERDN, PR_DECKGUN, PR_STAIRSUP, PR_COUNTER,
-       PR_CRATE, PR_CROP, PR_BARREL, PR_RACK, PR_TRAP, PR_LAMP };
+       PR_CRATE, PR_CROP, PR_BARREL, PR_RACK, PR_TRAP, PR_LAMP, PR_OILLAMP };
 
 struct Prop_name { const char* n; int id; };
 const Prop_name PROP_NAMES[] = {
   { "faction banner", PR_BANNER }, { "faction standard", PR_STANDARD },
-  { "lamp post", PR_LAMP }, { "faction pennant", PR_PENNANT }, { "great flag", PR_GREATFLAG }, { "grave", PR_HEADSTONE },
+  { "lamp post", PR_LAMP }, { "oil lamp", PR_OILLAMP }, { "faction pennant", PR_PENNANT }, { "great flag", PR_GREATFLAG }, { "grave", PR_HEADSTONE },
   { "fresh grave", PR_FRESHGRAVE }, { "stump", PR_STUMP }, { "boulder", PR_BOULDER },
   { "stalagmite", PR_STALAGMITE }, { "timber prop", PR_TIMBER }, { "wood chair", PR_CHAIR },
   { "plastic chair", PR_PCHAIR }, { "stool", PR_STOOL }, { "table", PR_TABLE },
@@ -650,6 +650,7 @@ void prop_box(int id, const std::string &n, float &hw, float &h)
     case PR_BANNER: case PR_STANDARD: hw = 0.35f; h = 2.0f; break;
     case PR_PENNANT:    hw = 0.5f;  h = 1.8f;  break;
     case PR_LAMP:       hw = 0.25f; h = 2.0f;  break;
+    case PR_OILLAMP:    hw = 0.2f;  h = 0.6f;  break;
     case PR_GREATFLAG:  hw = 1.35f; h = 2.7f; break;
     case PR_HEADSTONE:  hw = 0.25f; h = 0.6f;  break;
     case PR_FRESHGRAVE: hw = 0.45f; h = 0.75f; break;
@@ -989,10 +990,18 @@ bool prop_cell(int id, const std::string &n, unsigned int base, float x, float y
       return false;
     }
     case PR_LAMP: {                                    // a lantern on a post
-      bool on = GAME.time.daylight() < 0.35f;
+      bool on = base != 0;
       if (hl(1.92f, 0.03f, -0.12f, 0.12f) || hl(1.5f, 0.03f, -0.14f, 0.14f)) return solid(STEEL);
       if (ax < 0.11f && y > 1.5f && y < 1.92f) return put(on ? GL_FULL : '#', on ? 0xFFD880 : 0x8E9A98);
       if (vl(0, 0.05f, 0, 1.5f)) return solid(WOOD);
+      return false;
+    }
+    case PR_OILLAMP: {                                 // foot, glass and cap, and a wire to carry it by
+      bool on = base != 0;
+      if (y < 0.14f && ax < 0.13f) return solid(STEEL);
+      if (y > 0.4f && y < 0.5f && ax < 0.08f) return solid(STEEL);
+      if (y >= 0.14f && y <= 0.4f && ax < 0.1f) return put(on ? GL_FULL : '#', on ? 0xFFD880 : 0x8E9A98);
+      if (hl(0.56f, 0.02f, -0.1f, 0.1f)) return solid(STEEL);
       return false;
     }
     case PR_PENNANT: {
@@ -2102,6 +2111,7 @@ Photo Game::render_photo(float yaw, int pitch)
           Sprite s;
           s.x = mx + 0.5f; s.y = my + 0.5f; s.kind = 3; s.tree = 0;
           s.prop = tl.prop; s.pname = tl.pname; s.leaf = tl.prop_rgb;
+          if (s.prop == PR_LAMP || s.prop == PR_OILLAMP) s.leaf = lamps_on.count(to_absolute(Tripoint(mx, my, z)));     // burning?
           s.id = mx * 7919 + my;
           sprites.push_back(s);
         }

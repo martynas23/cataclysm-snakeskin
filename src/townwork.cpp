@@ -418,6 +418,14 @@ bool Game::plan_house(int s)
       add(last, p.x, p.y, shed ? "+crate" : things == 2 ? "wood stove" : things ? "+table" : "bed");
       things++;
     }
+    for (int i = (int)floor.size() - 1; i >= 0 && !shed; i--) {          // and a lamp
+      Tripoint p = to_local(floor[i].at);
+      bool used = abs(p.x - door.x) + abs(p.y - door.y) < 2;
+      for (int k = 0; k < last.size(); k++) used = used || last[k].at == floor[i].at;
+      if (used) continue;
+      add(last, p.x, p.y, "+oil lamp");
+      break;
+    }
     std::vector<Site_tile> &site = town_sites[s];
     site = floor;
     site.insert(site.end(), wall.begin(), wall.end());
@@ -864,6 +872,8 @@ void Game::town_save(std::ostream &out)
 {
   out << "townready " << town_ready.size();
   for (std::set<int>::iterator it = town_ready.begin(); it != town_ready.end(); it++) out << " " << *it;
+  out << "\ntownlit " << town_lit.size();
+  for (std::set<int>::iterator it = town_lit.begin(); it != town_lit.end(); it++) out << " " << *it;
   out << "\ntownbuilt " << town_built.size();
   for (std::map<int, std::pair<int, int> >::iterator it = town_built.begin(); it != town_built.end(); it++) {
     out << " " << it->first << " " << it->second.first << " " << it->second.second;
@@ -886,14 +896,14 @@ void Game::town_save(std::ostream &out)
 
 bool Game::town_load(std::istream &in, const std::string &tag)
 {
-  if (tag != "townready" && tag != "townbuilt" && tag != "saplings" && tag != "townsites") return false;
+  if (tag != "townready" && tag != "townlit" && tag != "townbuilt" && tag != "saplings" && tag != "townsites") return false;
   int n = 0;
   in >> n;
   for (int i = 0; i < n && in; i++) {
-    if (tag == "townready") {
+    if (tag == "townready" || tag == "townlit") {
       int s = -1;
       in >> s;
-      town_ready.insert(s);
+      (tag == "townlit" ? town_lit : town_ready).insert(s);
     } else if (tag == "townbuilt") {
       int s = -1;
       std::pair<int, int> b(0, 0);

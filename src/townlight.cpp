@@ -15,6 +15,11 @@ namespace {
 const int E = SUBMAP_SIZE * MAP_SIZE;
 unsigned int mix(unsigned int a) { a = (a ^ (a >> 15)) * 2246822519u; a = (a ^ (a >> 13)) * 3266489917u; return a ^ (a >> 16); }
 bool has(const std::string &s, const char* what) { return s.find(what) != std::string::npos; }
+bool lamp_at(Map* map, Tripoint p)
+{
+  Tile* t = map->get_tile(p);
+  return t && t->furniture.is_real() && t->furniture.get_name() == "oil lamp";
+}
 
 }
 
@@ -54,7 +59,44 @@ void Game::find_rooms(int s, Town_places &t)
         }
       }
       room.windows.push_back(t.windows[i]);
+      for (int k = 0; k < room.tiles.size(); k++) if (lamp_at(map, to_local(room.tiles[k]))) room.lamps.push_back(room.tiles[k]);
       t.rooms.push_back(room);
+    }
+  }
+}
+
+// Once for each place: an oil lamp in every room with a window, two or three in a big one, by the wall and out of the way
+void Game::hang_lamps(int s, Town_places &t)
+{
+  Furniture_type* lamp = FURNITURE_TYPES.lookup_name("oil lamp");
+  if (!lamp || !town_lit.insert(s).second) return;
+  for (int i = 0; i < t.rooms.size(); i++) {
+    Town_room &room = t.rooms[i];
+    int want = std::min(3, 1 + (int)room.tiles.size() / 30);
+    while (room.lamps.size() < want) {
+      int best = -1, most = 0;
+      for (int k = 0; k < room.tiles.size(); k++) {
+        Tripoint a = room.tiles[k], p = to_local(a);
+        Tile* tile = map->get_tile(p);
+        if (p.x < 1 || p.y < 1 || p.x >= E - 1 || p.y >= E - 1 || !tile || !tile->terrain || !has(tile->terrain->name, "floor") ||
+            tile->furniture.is_real() || !tile->items.empty() || entities.entity_at(p) || built_by_you.count(Point(a.x, a.y))) continue;
+        int walls = 0, apart = 9;
+        bool way = false;
+        for (int d = 0; d < 9; d++) {
+          int dx = d / 3 - 1, dy = d % 3 - 1;
+          Tile* q = map->get_tile(p.x + dx, p.y + dy, 0);
+          if (!q || !q->terrain || d == 4) continue;
+          if (has(q->terrain->name, "door") || has(q->terrain->name, "stairs")) way = true;
+          if (!dx != !dy) walls += has(q->terrain->name, "wall");
+        }
+        for (int l = 0; l < room.lamps.size(); l++) apart = std::min(apart, rl_dist(room.lamps[l], a));
+        if (way || !walls || apart < 4) continue;
+        int score = apart * 100 + walls * 10 + (int)(mix(a.x * 53 + a.y * 11) % 10) + 1;
+        if (score > most) { most = score; best = k; }
+      }
+      if (best < 0) break;
+      map->get_tile(to_local(room.tiles[best]))->add_furniture(lamp, get_furniture_uid());
+      room.lamps.push_back(room.tiles[best]);
     }
   }
 }
@@ -142,12 +184,20 @@ void Game::light_towns()
       bool all_night = big && r % (harbor ? 2 : 7) == 0;
       if ((!big && r % 3) || day > 0.25f + (r / 8 % 30) * 0.01f) continue;            // small places go easy on the oil
       if (!all_night && late > (big ? 120 : 60) + (int)(r / 256 % 180)) continue;      // gone to bed
+      int burning = 0;
+      for (int k = 0; k < room.lamps.size(); k++) {
+        if (!lamp_at(map, to_local(room.lamps[k]))) continue;                          // broken, or carried off
+        burning++;
+        lamps_on.insert(room.lamps[k]);
+        shine(room.lamps[k], 6, 90);
+      }
+      if (!burning) continue;
       for (int k = 0; k < room.tiles.size(); k++) {
         Tripoint p = to_local(room.tiles[k]);
-        add(p.x, p.y, 170);
+        add(p.x, p.y, 60);
         for (int d = 0; d < 9; d++) {                     // its walls
           int x = p.x + d / 3 - 1, y = p.y + d % 3 - 1;
-          if (x >= 0 && y >= 0 && x < E && y < E && map->move_cost(x, y, 0) == 0 && town_light[x * E + y] < 130) town_light[x * E + y] = 130;
+          if (x >= 0 && y >= 0 && x < E && y < E && map->move_cost(x, y, 0) == 0 && town_light[x * E + y] < 90) town_light[x * E + y] = 90;
         }
       }
       for (int k = 0; k < room.windows.size(); k++) {

@@ -348,6 +348,8 @@ for a, b in (
     one("sk_deck_" + a, b + " (on deck)", "Boats and harbor", "obj", ["boat"])
 one("vp_engine_1cyl", "motor (on deck)", "Boats and harbor", "obj", ["boat"])
 one("vp_bed", "bunk (on deck)", "Boats and harbor", "obj", ["boat"])
+one("sk_lamp_post_lit", "lamp post, lit", "Furniture", "obj", ["meadow", "woods"])
+one("oil_lamp_on", "oil lamp, lit", "Furniture", "obj", ["pier", "boat"])
 one("sk_flag_staff", "flag staff", "Boats and harbor", "auto", ["boat"])
 one("sk_flag_cloth", "flag cloth", "Boats and harbor", "auto", ["boat"])
 one("sk_picket_v", "churchyard fence, up and down", "Buildings", "fence", ["graveyard"])

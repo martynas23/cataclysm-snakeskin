@@ -361,6 +361,7 @@ bool Monster::pick_attack_victim()
 // TODO: Differentiate between "attacking aggresors" and "preying upon randos"
   int closest = 0;
   std::vector<Entity*> best;
+  Entity* too_much = NULL;
   Entity_pool *pool = &(GAME.entities);
   for (std::list<Entity*>::iterator it = pool->instances.begin();
        it != pool->instances.end();
@@ -371,6 +372,10 @@ bool Monster::pick_attack_victim()
 // Not us, not in our genus, and we can sense them
     if (is_enemy(tmp) && can_sense(tmp)) {
       int dist = rl_dist(pos, tmp->pos);
+      if (no_match_for(tmp)) {                 // leave it be, and keep away from it
+        if (dist <= 6 && (!too_much || dist < rl_dist(pos, too_much->pos))) too_much = tmp;
+        continue;
+      }
       if (closest == 0 || dist < closest) {
         closest = dist;
         best.clear();
@@ -381,6 +386,10 @@ bool Monster::pick_attack_victim()
     }
   }
 
+  if (too_much && (best.empty() || closest > rl_dist(pos, too_much->pos))) {
+    flee_from(too_much);
+    return true;
+  }
   if (best.empty()) {
     return false;
   }
@@ -388,6 +397,52 @@ bool Monster::pick_attack_victim()
   Entity_AI AI = get_AI();
   plan.set_target( AIGOAL_ATTACK_ENEMIES, best[index], AI.attention_span );
   return true;
+}
+
+bool Monster::no_match_for(Entity* other)
+{
+  if (!type || type->name != "settler" || !other->is_monster()) return false;
+  for (int k = 0; k < type->attacks.size(); k++) {
+    for (int i = 0; i < DAMAGE_MAX; i++) {
+      Damage_type d = Damage_type(i);
+      if (type->attacks[k].damage[d] > other->get_armor(d) + 2) return false;
+    }
+  }
+  return true;
+}
+
+// Away from it; home, if that isn't past it
+void Monster::flee_from(Entity* threat)
+{
+  int map_max = MAP_SIZE * SUBMAP_SIZE - 1;
+  int dx = pos.x - threat->pos.x, dy = pos.y - threat->pos.y;
+  if (dx == 0 && dy == 0) dx = 1;
+  int span = std::max(abs(dx), abs(dy));
+  Tripoint to(pos.x + dx * 10 / span, pos.y + dy * 10 / span, pos.z);
+  int s = GAME.settlement_at(pos);
+  if (s >= 0) {
+    Point w = GAME.worldmap->history.settlements[s].pos;
+    Tripoint home = GAME.to_local(Tripoint(w.x * SUBMAP_SIZE + SUBMAP_SIZE / 2, w.y * SUBMAP_SIZE + SUBMAP_SIZE / 2, 0));
+    int hx = home.x - pos.x, hy = home.y - pos.y, hd = std::max(abs(hx), abs(hy));
+    Tripoint way(pos.x + hx * 10 / std::max(10, hd), pos.y + hy * 10 / std::max(10, hd), pos.z);
+    if (hd > 4 && rl_dist(way, threat->pos) > rl_dist(pos, threat->pos) + 5) to = way;
+  }
+  to.x = std::max(0, std::min(map_max, to.x));
+  to.y = std::max(0, std::min(map_max, to.y));
+  for (int r = 0; r <= 3; r++) {              // somewhere they can stand
+    bool found = false;
+    for (int a = -r; a <= r && !found; a++) {
+      for (int b = -r; b <= r && !found; b++) {
+        Tripoint p(to.x + a, to.y + b, to.z);
+        if (!can_move_to(GAME.map, p)) continue;
+        to = p;
+        found = true;
+      }
+    }
+    if (found) break;
+  }
+  Entity_AI AI = get_AI();
+  plan.set_target( AIGOAL_FLEE, to, AI.attention_span );
 }
 
 // Snakeskin: run only when badly hurt and something hostile is in sight,

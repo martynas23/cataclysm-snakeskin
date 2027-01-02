@@ -16,6 +16,8 @@
 #include "item_type.h"
 #include "skill.h"
 
+int town_trade(Monster* m);                      // routines.cpp
+
 bool cave_mouth_at(int wx, int wy, int &mx, int &my);   // map.cpp
 bool deep_place_at(int kind, int wx, int wy);           // map.cpp
 bool SCRIPT_QUICK_WORK = false;   // {quickwork:1}
@@ -718,7 +720,7 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       ss << " " << (*it)->pos.x << "," << (*it)->pos.y << "," << (*it)->pos.z << "(" <<
             (t && t->terrain ? t->terrain->name : "unloaded") << ")";
       if ((*it)->is_monster()) {
-        ss << " hp " << static_cast<Monster*>(*it)->current_hp << (static_cast<Monster*>(*it)->asleep ? " asleep" : "");
+        ss << " hp " << static_cast<Monster*>(*it)->current_hp << (static_cast<Monster*>(*it)->asleep ? " asleep" : "") << " " << routine_text(*it);
       }
     }
     script_note(ss.str());
@@ -1095,11 +1097,12 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       Entity* e = *it;
       if (!e->is_monster() || e->dead || (crew_ship.count(e->uid) && arg != "any")) continue;
       Monster* m = static_cast<Monster*>(e);
-      bool named = !arg.empty() && arg != "any" && arg != "giver";
+      bool named = !arg.empty() && arg != "any" && arg != "giver" && arg != "builder";
+      if (arg == "builder" && (m->type->name != "settler" || town_trade(m) != ROUTINE_BUILD)) continue;   // {kill:builder}
       if (!m->type || !m->type->genus || (!named && m->type->genus->name != "people")) continue;
       if (map->has_flag(TF_WATER, e->pos.x, e->pos.y, e->pos.z)) continue;
       if (arg == "giver" && quest_giver_of(e) < 0) continue;   // {kill:giver}
-      if (!arg.empty() && arg != "any" && arg != "giver" && m->type->name != arg) continue;   // {kill:veteran guard}
+      if (named && m->type->name != arg) continue;   // {kill:veteran guard}
       int d = rl_dist(e->pos, player->pos);
       if (d < best_d) { best_d = d; best = e; }
     }

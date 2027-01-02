@@ -282,14 +282,21 @@ bool Game::find_job(Monster* m, Routine &r, int s, int trade)
     }
     return false;
   };
+  auto beast = [&](Tripoint abs) {                  // nobody goes to work beside one of those
+    Tripoint l = to_local(abs);
+    for (std::list<Entity*>::iterator e = entities.instances.begin(); e != entities.instances.end(); e++) {
+      if (!(*e)->dead && rl_dist((*e)->pos, l) <= 14 && !(*e)->is_player() && m->is_enemy(*e)) return true;
+    }
+    return false;
+  };
   switch (trade) {
     case ROUTINE_WOOD: {
       if (wet || t.piles.empty()) return false;
       int today = time.get_turn() / DAYS(1);
       std::pair<int, int> &cut = town_felled[s];
       if (cut.first != today) cut = std::make_pair(today, 0);
-      if (one_in(3) && pick(t.stumps, 70) && add_step(m, r, STEP_PLANT, thing, 40, "", 0)) return true;
-      if (logs < 6 + pop / 60 && cut.second < 4 + pop / 120 && pick(t.trees, 70) &&
+      if (one_in(3) && pick(t.stumps, 70) && !beast(thing) && add_step(m, r, STEP_PLANT, thing, 40, "", 0)) return true;
+      if (logs < 6 + pop / 60 && cut.second < 4 + pop / 120 && pick(t.trees, 70) && !beast(thing) &&
           add_step(m, r, STEP_FELL, thing, rng(70, 120), "", 0)) {
         return true;
       }
@@ -368,10 +375,17 @@ bool Game::plan_house(int s)
   built.second = now + HOURS(3);                              // no room now: look again later
   std::vector<Point> tiles = worldmap->settlement_tiles(s);
   bool shed = one_in(2);
-  for (int tries = 0; tries < 300 && !tiles.empty(); tries++) {
-    Point w = tiles[rng(0, tiles.size() - 1)];
-    int bw = shed ? 4 : rng(5, 7), bh = shed ? 4 : rng(5, 6);
-    Tripoint c = to_local(Tripoint(w.x * SUBMAP_SIZE + rng(0, SUBMAP_SIZE - 1), w.y * SUBMAP_SIZE + rng(0, SUBMAP_SIZE - 1), 0));
+  const int spots = tiles.size() * SUBMAP_SIZE * SUBMAP_SIZE, from = spots ? rng(0, spots - 1) : 0;
+  int bw = shed ? 4 : rng(5, 7), bh = shed ? 4 : rng(5, 6);
+  for (int tries = 0; tries < spots * 2; tries++) {            // every spot there is, in no order; then again for a shed
+    if (tries == spots) {
+      if (shed) break;
+      shed = true;
+      bw = bh = 4;
+    }
+    int spot = (from + (long long)tries * 7919) % spots, in = spot % (SUBMAP_SIZE * SUBMAP_SIZE);
+    Point w = tiles[spot / (SUBMAP_SIZE * SUBMAP_SIZE)];
+    Tripoint c = to_local(Tripoint(w.x * SUBMAP_SIZE + in / SUBMAP_SIZE, w.y * SUBMAP_SIZE + in % SUBMAP_SIZE, 0));
     if (c.x < 2 || c.y < 2 || c.x + bw + 2 >= E || c.y + bh + 2 >= E) continue;
     bool clear = true;
     for (int x = c.x - 1; x <= c.x + bw && clear; x++) {
@@ -863,6 +877,9 @@ std::string Game::town_report()
       Routine &r = routines[(*e)->uid];
       std::string n = std::string(1, "nfgcsrtpwkb?"[std::min(11, std::max(0, town_trade(static_cast<Monster*>(*e))))]);
       jobs[n + (r.job.empty() ? "-" : std::to_string(r.job[0].kind)) + (r.load.empty() ? "" : "+")]++;
+    }
+    for (std::map<int, std::vector<int> >::iterator c = it->second.covers.begin(); c != it->second.covers.end(); c++) {
+      for (int i = 0; i < c->second.size(); i++) out += std::string(" covered ") + "nfgcsrtpwkb?"[std::min(11, std::max(0, c->second[i]))];
     }
     out += " weather " + std::to_string((int)weather_now()) + " jobs";
     for (std::map<std::string, int>::iterator j = jobs.begin(); j != jobs.end(); j++) out += " " + j->first + "x" + std::to_string(j->second);

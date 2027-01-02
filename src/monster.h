@@ -44,6 +44,8 @@ public:
   virtual bool try_goal(AI_goal goal);
   virtual bool pick_attack_victim();
   virtual bool pick_flee_target();
+  bool no_match_for(Entity* other);    // Snakeskin: a settler, and their tools won't dent it
+  void flee_from(Entity* threat);
   virtual std::vector<Ranged_attack> get_ranged_attacks();
   virtual void take_turn();
   void make_sound();

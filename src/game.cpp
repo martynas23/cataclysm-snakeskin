@@ -1733,6 +1733,14 @@ void Game::clean_up_dead_entities()
         kill_practice(mon);
       }
       townsman_died(ent);
+      if (SCRIPT_MODE && is_islander(ent)) {
+        std::string round;
+        for (std::list<Entity*>::iterator o = entities.instances.begin(); o != entities.instances.end(); o++) {
+          if (*o != ent && rl_dist((*o)->pos, ent->pos) <= 12) round += ", " + (*o)->get_name() + " " + std::to_string(rl_dist((*o)->pos, ent->pos));
+        }
+        script_note("died: " + ent->get_name() + " at " + std::to_string(ent->pos.x) + "," + std::to_string(ent->pos.y) + " on " +
+                    map->get_name(ent->pos) + ", " + time.get_text() + round);
+      }
       if (quest_giver_of(ent) >= 0) {        // Snakeskin: their work passes on
         giver_died(ent, player->can_see(map, ent->pos));
       }

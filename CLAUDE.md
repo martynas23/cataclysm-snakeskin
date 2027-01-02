@@ -2448,6 +2448,11 @@ The user's auto-memory (outside the repo) records: Snakeskin vision + milestones
 - **Bed** (`Game::bed_down`, `find_bed`, routines.cpp; from `Monster::night_turn`): each has a place of their own (`Routine::bed`): a free
   `bed`, else floor in a room with a window (a quarter of it at most), walked to by the doors (`burial_step`, keys). No way in four
   tries, or no settlement: the old "nearest roof, else where you stand". `{who:name}` says who's asleep.
+- **Trades nobody has** (`trades_covered`, routines.cpp): trades fall by uid, so a town may lack a woodcutter, sawyer, builder, cook or fisher;
+  one person of another trade does that too (worked out with `town_places`), and says so when asked. `covered x` in the town report.
+- **Plots** (`plan_house`): every spot in the town is tried, then again for a shed; a walled town can simply be full.
+- **Beasts**: melee armour comes off in full, so a settler can't dent a hermit crab. `Monster::no_match_for` (settlers only): not attacked, and
+  within 6 they run (`flee_from`, homeward if they can). No felling or planting within 14 of an enemy. Scripted runs log `died:` for islanders.
 - **Building pace**: two builders at most on a site, 2-3 hours a piece: a shed ~2-3 days, a cottage ~5. Mending is quick.
 - **What you haven't seen** (end of `draw_chart_ground`): laid over everything else, so no tree or roof hangs out of a half-seen league. Land
   only told of is plain dark with a thin shoreline. What's seen is blurred a little and cut at a level: round edges, no slivers.

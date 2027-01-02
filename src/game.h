@@ -237,6 +237,8 @@ struct Town_places
   std::set<Tripoint, Tripointcomp> no_way;                         // tried twice, and there's no getting to it
   std::map<Tripoint, int, Tripointcomp> no_way_tries;
   int no_way_since = 0;
+  std::map<int, std::vector<int> > covers;                         // uid: the trades they do too, nobody having them
+  int covers_made = -1;
 };
 
 struct Burial : Walk
@@ -1022,6 +1024,7 @@ public:
   bool job_taken(Monster* m, Tripoint thing);
   bool add_step(Monster* m, Routine &r, int kind, Tripoint thing, int turns, const std::string &what, int n);
   bool find_job(Monster* m, Routine &r, int s, int trade);
+  std::vector<int> trades_covered(Monster* m, int s);
   bool plan_house(int s);
   void drop_job(Monster* m, Routine &r, bool no_way);
   bool job_turn(Monster* m, Routine &r);

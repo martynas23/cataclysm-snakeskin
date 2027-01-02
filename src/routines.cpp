@@ -211,6 +211,8 @@ void Game::pick_routine(Monster* m, Routine &r)
   } else if (roll <= 34) {
     want.push_back(ROUTINE_GRAVE);
   } else {
+    std::vector<int> also = trades_covered(m, s);
+    if (std::find(also.begin(), also.end(), (int)ROUTINE_FISH) != also.end()) want.push_back(ROUTINE_FISH);
     want.push_back(trade_of(m));
   }
   static const int ELSE[] = { ROUTINE_CRAFT, ROUTINE_STORES, ROUTINE_COMPANY, ROUTINE_PATROL };
@@ -313,6 +315,45 @@ bool Game::bed_down(Monster* m)
   return true;
 }
 
+// Trades are as they fall, and a town without a sawyer would never build: someone else does that work as well as their own
+std::vector<int> Game::trades_covered(Monster* m, int s)
+{
+  Town_places &t = town_places(s);
+  if (t.covers_made != t.made) {
+    t.covers_made = t.made;
+    t.covers.clear();
+    std::map<int, std::vector<Monster*> > has;
+    for (std::list<Entity*>::iterator it = entities.instances.begin(); it != entities.instances.end(); it++) {
+      if (!(*it)->is_monster() || (*it)->dead) continue;
+      Monster* o = static_cast<Monster*>(*it);
+      if (!o->type || (o->type->name != "settler" && o->type->name != "bandit") || o->has_post || o->angry || o->pos.z != 0 ||
+          crew_ship.count(o->uid) || settlement_at(o->pos) != s) continue;
+      has[trade_of(o)].push_back(o);
+    }
+    static const int NEEDED[5][7] = {                // who'd do it, the likeliest first
+      { ROUTINE_WOOD,  ROUTINE_BUILD, ROUTINE_CRAFT, ROUTINE_STORES, ROUTINE_GARDEN, ROUTINE_FISH, ROUTINE_PATROL },
+      { ROUTINE_CRAFT, ROUTINE_BUILD, ROUTINE_WOOD, ROUTINE_STORES, ROUTINE_COOK, ROUTINE_FISH, ROUTINE_GARDEN },
+      { ROUTINE_BUILD, ROUTINE_CRAFT, ROUTINE_WOOD, ROUTINE_STORES, ROUTINE_GARDEN, ROUTINE_FISH, ROUTINE_PATROL },
+      { ROUTINE_COOK,  ROUTINE_STORES, ROUTINE_GARDEN, ROUTINE_FISH, ROUTINE_CRAFT, ROUTINE_PATROL, ROUTINE_WOOD },
+      { ROUTINE_FISH,  ROUTINE_COOK, ROUTINE_STORES, ROUTINE_GARDEN, ROUTINE_PATROL, ROUTINE_BUILD, ROUTINE_WOOD } };
+    for (int i = 0; i < 5; i++) {
+      if (!has[NEEDED[i][0]].empty()) continue;
+      Monster* who = NULL;
+      int best = 99999;
+      for (int k = 1; k < 7; k++) {
+        const std::vector<Monster*> &all = has[NEEDED[i][k]];
+        for (int q = 0; q < all.size(); q++) {
+          int score = k * 10 + (all.size() == 1 ? 15 : 0) + (t.covers.count(all[q]->uid) ? 25 : 0);
+          if (score < best) { best = score; who = all[q]; }
+        }
+      }
+      if (who) t.covers[who->uid].push_back(NEEDED[i][0]);
+    }
+  }
+  std::map<int, std::vector<int> >::iterator it = t.covers.find(m->uid);
+  return it == t.covers.end() ? std::vector<int>() : it->second;
+}
+
 // A townsperson's turn with nothing to fight or flee.  False: they've nothing to do
 bool Game::routine_turn(Monster* m)
 {
@@ -329,7 +370,13 @@ bool Game::routine_turn(Monster* m)
     int s = settlement_at(m->pos);
     if (s >= 0) r.town = s;
     bool works = s >= 0 && worldmap->history.settlements[s].state == SETTLEMENT_ALIVE && (m->type->name == "settler" || m->type->name == "bandit");
-    if (works && (!r.load.empty() || !one_in(5)) && find_job(m, r, s, trade_of(m))) r.kind = ROUTINE_NONE;
+    bool found = false;
+    if (works && (!r.load.empty() || !one_in(5))) {
+      std::vector<int> trades = trades_covered(m, s);
+      trades.insert(trades.begin() + (trades.empty() ? 0 : rng(0, trades.size())), trade_of(m));
+      for (int i = 0; i < trades.size() && !found; i++) found = find_job(m, r, s, trades[i]);
+    }
+    if (found) r.kind = ROUTINE_NONE;
     else if (!far_off) pick_routine(m, r);
     else r.until = now + rng(30, 60);
   }
@@ -508,6 +555,13 @@ void Game::ask_about_work(Entity* ent)
                pick({ "I walk the rounds. Shore, lanes, gates, shore again.", "I'm on patrol. I know every loose board in this place.",
                       "I go round and see that everyone's still breathing. And that the ones who aren't stay down." });
     }
+  }
+  int s = m->has_post || (m->type->name != "settler" && m->type->name != "bandit") ? -1 : settlement_at(m->pos);
+  std::vector<int> also = s >= 0 ? trades_covered(m, s) : std::vector<int>();
+  for (int i = 0; i < also.size(); i++) {
+    said += also[i] == ROUTINE_WOOD ? " I fell the trees too. Nobody else will." : also[i] == ROUTINE_CRAFT ? " I saw the planks as well. Somebody has to." :
+            also[i] == ROUTINE_FISH ? " I fish a bit too, or there'd be nothing in the pot." :
+            also[i] == ROUTINE_BUILD ? " And if a wall comes down, I'm the one who puts it up." : " And I do the cooking, such as it is.";
   }
   if (!m->has_post && routine_text(m) == "resting" && h % 2) said += " Not just now, though. Just now I'm sitting.";
   add_msg("%s: \"%s\"", who.c_str(), said.c_str());

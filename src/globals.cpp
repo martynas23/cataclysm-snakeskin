@@ -2,6 +2,8 @@
 #include "globals.h"
 #include "datapool.h"
 #include "files.h"
+#include "custom.h"
+#include <sstream>
 #include "game.h"
 #include "map.h"
 
@@ -23,16 +25,40 @@ Mapgen_spec_pool            MAPGEN_SPECS;
 Keybinding_pool             KEYBINDINGS;
 Data_pool<Mission_template> MISSIONS;
 
+// Snakeskin: a file of ours with data/custom's laid over it: a block there takes the place of ours of the
+// same name, the others come after, each under its own number
+template <class T>
+static void load_over(Data_pool<T> &pool, const std::string &file)
+{
+  std::vector<Data_block> ours = data_blocks(DATA_DIR + "/" + file),
+                          made = data_blocks(DATA_DIR + "/custom/" + file);
+  if (ours.empty()) debugmsg("Nothing in '%s'", file.c_str());
+  for (int i = 0; i < ours.size(); i++) {
+    const Data_block* b = &ours[i];
+    for (int k = 0; k < made.size(); k++) {
+      if (made[k].name == ours[i].name) b = &made[k];
+    }
+    std::istringstream in(b->text);
+    pool.load_element(in, file);
+  }
+  for (int k = 0; k < made.size(); k++) {
+    if (pool.lookup_name(made[k].name)) continue;
+    std::istringstream in(made[k].text);
+    pool.number_next(CUSTOM_ID + made[k].id);
+    pool.load_element(in, "custom/" + file);
+  }
+}
+
 void load_global_data()
 {
   TERRAIN.load_from         (DATA_DIR + "/terrain.dat"        );
-  WORLD_TERRAIN.load_from   (DATA_DIR + "/world_terrain.dat"  );
+  load_over(WORLD_TERRAIN,  "world_terrain.dat");
   FIELDS.load_from          (DATA_DIR + "/fields.dat"         );
   ITEM_TYPES.load_from      (DATA_DIR + "/items.dat"          );
   ITEM_GROUPS.load_from     (DATA_DIR + "/item_groups.dat"    );
   FURNITURE_TYPES.load_from (DATA_DIR + "/furniture.dat"      );
-  MONSTER_GENERA.load_from  (DATA_DIR + "/monster_genera.dat" );
-  MONSTER_TYPES.load_from   (DATA_DIR + "/monsters.dat"       );
+  load_over(MONSTER_GENERA, "monster_genera.dat");
+  load_over(MONSTER_TYPES,  "monsters.dat");
   BIOMES.load_from          (DATA_DIR + "/biomes.dat"         );
   PROFESSIONS.load_from     (DATA_DIR + "/professions.dat"    );
   KEYBINDINGS.load_from     (DATA_DIR + "/keybindings.txt"    );
@@ -41,6 +67,7 @@ void load_global_data()
   init_missions();
 
   load_mapgen_specs();
+  load_places();             // Snakeskin: what lives where, what towns are built of (custom.cpp)
 }
 
 // Snakeskin: personal goals that fit sailing and trading (they're how you
@@ -79,12 +106,25 @@ void init_missions()
 
 void load_mapgen_specs()
 {
+// Snakeskin: layouts made in the editor go over ours of the same name, or after them all
+  std::vector<Data_block> made = data_blocks(DATA_DIR + "/custom/layouts.map");
   std::vector<std::string> mapgen_files = files_in("data/mapgen", "map");
   for (int i = 0; i < mapgen_files.size(); i++) {
     std::string filename = "data/mapgen/" + mapgen_files[i];
     if (!filename.empty() && filename.find("/.") == std::string::npos) {
-      MAPGEN_SPECS.load_from(filename);
+      std::vector<Data_block> ours = data_blocks(filename);
+      for (int b = 0; b < ours.size(); b++) {
+        bool over = false;
+        for (int k = 0; !over && k < made.size(); k++) over = made[k].name == ours[b].name;
+        if (over) continue;
+        std::istringstream in(ours[b].text);
+        MAPGEN_SPECS.load_element(in);
+      }
     }
+  }
+  for (int k = 0; k < made.size(); k++) {
+    std::istringstream in(made[k].text);
+    MAPGEN_SPECS.load_element(in);
   }
 
 // Now confirm we have a mapgen_spec for every WORLD_TERRAIN

@@ -69,8 +69,8 @@ def names(fn):
     out = []
     for line in open(os.path.join(DATA, fn), encoding="utf-8", errors="replace"):
         st = line.strip()
-        if st.startswith("name:") and (line.startswith("name:") or fn == "items.dat"):
-            if not line.startswith("name:") and line[:4].strip() == "" and line.startswith("    "):
+        if st[:5].lower() == "name:" and (line[:5].lower() == "name:" or fn == "items.dat"):
+            if line[:5].lower() != "name:" and line[:4].strip() == "" and line.startswith("    "):
                 continue      # nested names (sub-blocks), not items
             out.append(st[5:].strip())
     return out

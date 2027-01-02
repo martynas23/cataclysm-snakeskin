@@ -95,6 +95,15 @@ name: horde brute
     bash:   26
     to_hit: -1
   done
+  loot: 75% t shirt / t shirt / dress shirt / tank top / wool sweater / jean jacket
+  loot: 45% jeans / jeans / cargo pants / skirt
+  loot: 30% sneakers / boots / oxfords
+  loot: 30% rag
+  loot: 15% rag
+  loot: 20% lighter / cigarettes / pocket knife / beef jerky / bundle of money / bandages / batteries / aspirin
+  loot: 30% work gloves
+  loot: 20% hard hat
+  loot: 20% steel-toed boots
 done
 
 name: fast zombie
@@ -155,6 +164,15 @@ name: zombie brute
     to_hit: -1
   done
 # TODO: Once we have special melee effects, add "body slam" which knocks back
+  loot: 75% t shirt / t shirt / dress shirt / tank top / wool sweater / jean jacket
+  loot: 45% jeans / jeans / cargo pants / skirt
+  loot: 30% sneakers / boots / oxfords
+  loot: 30% rag
+  loot: 15% rag
+  loot: 20% lighter / cigarettes / pocket knife / beef jerky / bundle of money / bandages / batteries / aspirin
+  loot: 30% work gloves
+  loot: 20% hard hat
+  loot: 20% steel-toed boots
 done
 
 name: spitter zombie
@@ -339,6 +357,7 @@ Name: wolf
       attack_neutrals
     done
   done
+  loot: 100% 3-4x raw meat
 done
 
 name: giant crab
@@ -375,6 +394,7 @@ name: giant crab
     pierce: 3
     bash:   2
   done
+  loot: 100% 2-4x crab meat
 done
 
 name: gargantuan crab
@@ -412,6 +432,7 @@ name: gargantuan crab
     pierce:  6
     bash:    4
   done
+  loot: 100% 5-8x crab meat
 done
 
 name: hermit crab
@@ -449,6 +470,7 @@ name: hermit crab
     speed:  90
     pierce:  5
   done
+  loot: 100% crab meat
 done
 
 name: blinker
@@ -492,6 +514,17 @@ name: drowned
     to_hit: 0
     pierce: 14
   done
+  loot: 75% t shirt / t shirt / dress shirt / tank top / wool sweater / jean jacket
+  loot: 45% jeans / jeans / cargo pants / skirt
+  loot: 30% sneakers / boots / oxfords
+  loot: 12% oilskin coat
+  loot: 15% sea boots
+  loot: 10% sou'wester
+  loot: 15% fisherman's sweater
+  loot: 15% wool socks
+  loot: 30% rag
+  loot: 15% rag
+  loot: 20% lighter / cigarettes / pocket knife / beef jerky / bundle of money / bandages / batteries / aspirin
 done
 
 name: merchant lugger
@@ -594,6 +627,19 @@ name: settler
     bash: 14
     cut: 12
   done
+  loot: 80% t shirt / dress shirt / tank top / wool sweater
+  loot: 60% sneakers / boots / oxfords
+  loot: 50% jeans
+  loot: 30% rag
+  loot: 10% rope
+  loot: 10% bundle of money
+  loot: 15% work gloves
+  loot: 25% wool socks
+  loot: 12% fisherman's sweater
+  loot: 15% wool hat
+  loot: 8% sewing kit
+  loot: 50% hammer / hoe / pitchfork / hatchet / wrench / rake / screwdriver / spade / pruner
+  loot: 40% beef jerky / dry rice / water / beans / SPAM / MRE (meat)
 done
 
 name: guard
@@ -630,6 +676,16 @@ name: guard
     variance: 6d10
     pierce: 22
   done
+  loot: 35% Ruger Mini-14
+  loot: 50% baton
+  loot: 70% boots
+  loot: 50% cargo pants
+  loot: 40% jean jacket
+  loot: 40% bandages
+  loot: 40% water
+  loot: 30% cap
+  loot: 6% ballistic vest
+  loot: 5% combat helmet
 done
 
 # Snakeskin: a small place's watch - farmers and fishers with a shotgun
@@ -667,6 +723,14 @@ name: militiaman
     variance: 5d10
     pierce: 6
   done
+  loot: 18% Remington 870
+  loot: 15% 2-barreled shotgun
+  loot: 60% jeans
+  loot: 25% work gloves
+  loot: 50% boots
+  loot: 30% jean jacket
+  loot: 20% wool hat
+  loot: 25% bandages
 done
 
 # Snakeskin: a big town's guard - drilled, armoured, a battle rifle
@@ -704,6 +768,17 @@ name: veteran guard
     variance: 5d10
     pierce: 26
   done
+  loot: 22% FN FAL
+  loot: 25% Ruger Mini-14
+  loot: 12% 7.62 NATO AP
+  loot: 40% baton
+  loot: 30% combat boots
+  loot: 25% combat trousers
+  loot: 25% ballistic vest
+  loot: 18% combat helmet
+  loot: 15% tactical gloves
+  loot: 50% bandages
+  loot: 10% first aid kit
 done
 
 name: bandit
@@ -711,6 +786,14 @@ name: bandit
   genus: bandits
   glyph: @ ltred black
   chance: 100
+  loot: 70% machete / combat knife / hunting knife / pocket knife
+  loot: 50% whisky / rum / vodka / cigarettes
+  loot: 40% leather jacket
+  loot: 50% bandana
+  loot: 40% boots
+  loot: 40% cargo pants
+  loot: 30% bundle of money
+  loot: 20% bandages
 done
 
 name: bandit rifleman
@@ -727,6 +810,18 @@ name: bandit rifleman
     variance: 10d10
     pierce: 14
   done
+  loot: 70% machete / combat knife / hunting knife / pocket knife
+  loot: 50% whisky / rum / vodka / cigarettes
+  loot: 40% leather jacket
+  loot: 50% bandana
+  loot: 40% boots
+  loot: 40% cargo pants
+  loot: 30% bundle of money
+  loot: 20% bandages
+  loot: 30% AK-47
+  loot: 12% 7.62x39mm
+  loot: 3% plate carrier
+  loot: 8% combat boots
 done
 
 ##### Snakeskin: the caves (z -2) #####

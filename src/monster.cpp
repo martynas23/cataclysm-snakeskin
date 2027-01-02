@@ -239,110 +239,20 @@ void drop_from(const Loot* table, int n, Tripoint pos)
     }
   }
 }
-// One of a list, pct of the time
-void drop_one(const char* const* names, int n, int pct, Tripoint pos)
-{
-  if (rng(1, 100) > pct || n <= 0) return;
-  Loot l = { names[rng(0, n - 1)], 100 };
-  drop_from(&l, 1, pos);
-}
 }
 
+// Snakeskin: what it may leave behind is in monsters.dat and monster_genera.dat ("loot:")
 void Monster::drop_loot()
 {
   if (!type) return;
   DROP_FIRED = shots_fired;
-  std::string n = type->name;
-  const char* shirts[] = { "t shirt", "dress shirt", "tank top", "wool sweater" };
-  const char* shoes[] = { "sneakers", "boots", "oxfords" };
-  const char* tools[] = { "hammer", "hoe", "pitchfork", "hatchet", "wrench",
-                          "rake", "screwdriver", "spade", "pruner" };
-  const char* food[] = { "beef jerky", "dry rice", "water", "beans", "SPAM",
-                         "MRE (meat)" };
-  const char* blades[] = { "machete", "combat knife", "hunting knife", "pocket knife" };
-  const char* booze[] = { "whisky", "rum", "vodka", "cigarettes" };
-// Snakeskin: animals are meat (cook it over a fire, data/recipes.dat)
-  {
-    bool crab = n.find("crab") != std::string::npos;
-    int lo = 0, hi = 0;
-    if (n.find("rabbit") != std::string::npos) { lo = 1; hi = 2; }
-    else if (n == "dog" || n == "demented dog") { lo = 2; hi = 3; }
-    else if (n == "wolf") { lo = 3; hi = 4; }
-    else if (n == "hermit crab") { lo = 1; hi = 1; }
-    else if (n == "giant crab") { lo = 2; hi = 4; }
-    else if (n == "gargantuan crab") { lo = 5; hi = 8; }
-    const Loot meat = { crab ? "crab meat" : "raw meat", 100 };
-    for (int k = rng(lo, hi); k > 0; k--) drop_from(&meat, 1, pos);
-    if (hi > 0) return;
-  }
-// The dead were people once: what they died in, and what was in their pockets
-  std::string genus = (type->genus ? type->genus->name : "");
-  if (genus == "zombies" || n.find("drowned") != std::string::npos) {
-    const char* tops[] = { "t shirt", "t shirt", "dress shirt", "tank top",
-                           "wool sweater", "jean jacket" };
-    const char* bottoms[] = { "jeans", "jeans", "cargo pants", "skirt" };
-    const char* feet[] = { "sneakers", "boots", "oxfords" };
-    const char* pockets[] = { "lighter", "cigarettes", "pocket knife",
-                              "beef jerky", "bundle of money", "bandages",
-                              "batteries", "aspirin" };
-    drop_one(tops, 6, 75, pos);
-    drop_one(bottoms, 4, 45, pos);
-    drop_one(feet, 3, 30, pos);
-// The drowned went down in sea gear
-    if (n.find("drowned") != std::string::npos) {
-      const Loot sea[] = { { "oilskin coat", 12 }, { "sea boots", 15 }, { "sou'wester", 10 },
-                           { "fisherman's sweater", 15 }, { "wool socks", 15 } };
-      drop_from(sea, sizeof(sea) / sizeof(sea[0]), pos);
-    }
-    const Loot l[] = { { "rag", 30 }, { "rag", 15 } };
-    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
-    drop_one(pockets, 8, 20, pos);
-    if (n == "zombie brute" || n == "horde brute") {
-      const Loot b[] = { { "work gloves", 30 }, { "hard hat", 20 },
-                         { "steel-toed boots", 20 } };
-      drop_from(b, sizeof(b) / sizeof(b[0]), pos);
-    }
-    return;
-  }
-  if (n == "settler") {
-    drop_one(shirts, 4, 80, pos);
-    drop_one(shoes, 3, 60, pos);
-    const Loot l[] = { { "jeans", 50 }, { "rag", 30 }, { "rope", 10 },
-                       { "bundle of money", 10 }, { "work gloves", 15 },
-                       { "wool socks", 25 }, { "fisherman's sweater", 12 },
-                       { "wool hat", 15 }, { "sewing kit", 8 } };
-    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
-    drop_one(tools, 9, 50, pos);
-    drop_one(food, 6, 40, pos);
-  } else if (n == "guard") {
-    const Loot l[] = { { "Ruger Mini-14", 35 },
-                       { "baton", 50 }, { "boots", 70 }, { "cargo pants", 50 },
-                       { "jean jacket", 40 }, { "bandages", 40 }, { "water", 40 },
-                       { "cap", 30 }, { "ballistic vest", 6 }, { "combat helmet", 5 } };
-    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
-  } else if (n == "militiaman") {
-    const Loot l[] = { { "Remington 870", 18 }, { "2-barreled shotgun", 15 },
-                       { "jeans", 60 }, { "work gloves", 25 }, { "boots", 50 },
-                       { "jean jacket", 30 }, { "wool hat", 20 }, { "bandages", 25 } };
-    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
-  } else if (n == "veteran guard") {
-    const Loot l[] = { { "FN FAL", 22 }, { "Ruger Mini-14", 25 }, { "7.62 NATO AP", 12 },
-                       { "baton", 40 }, { "combat boots", 30 },
-                       { "combat trousers", 25 }, { "ballistic vest", 25 },
-                       { "combat helmet", 18 }, { "tactical gloves", 15 }, { "bandages", 50 },
-                       { "first aid kit", 10 } };
-    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
-  } else if (n == "bandit" || n == "bandit rifleman") {
-    drop_one(blades, 4, 70, pos);
-    drop_one(booze, 4, 50, pos);
-    const Loot l[] = { { "leather jacket", 40 }, { "bandana", 50 },
-                       { "boots", 40 }, { "cargo pants", 40 },
-                       { "bundle of money", 30 }, { "bandages", 20 } };
-    drop_from(l, sizeof(l) / sizeof(l[0]), pos);
-    if (n == "bandit rifleman") {
-      const Loot r[] = { { "AK-47", 30 }, { "7.62x39mm", 12 }, { "plate carrier", 3 },
-                         { "combat boots", 8 } };
-      drop_from(r, sizeof(r) / sizeof(r[0]), pos);
+  for (int i = 0; i < type->loot.size(); i++) {
+    const Loot_rule &r = type->loot[i];
+    bool one = (r.items.size() == 1);
+    if (!one && rng(1, 100) > r.pct) continue;
+    for (int k = rng(r.lo, r.hi); k > 0; k--) {
+      Loot l = { r.items[rng(0, r.items.size() - 1)].c_str(), one ? r.pct : 100 };
+      drop_from(&l, 1, pos);
     }
   }
 }

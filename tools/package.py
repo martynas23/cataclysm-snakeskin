@@ -69,7 +69,7 @@ def play(path, exe_name):
         log = os.path.join(game, "out", "log.txt")
         text = open(log, encoding="latin-1").read() if os.path.exists(log) else ""
         shot = os.path.exists(os.path.join(game, "out", "end.png"))
-        if code or "end: turn" not in text or not shot:
+        if code or "end: turn" not in text or "DEBUGMSG" in text or not shot:
             sys.exit("The packed game didn't run: exit %s\n%s" % (code, text[-3000:]))
         print("It runs:", re.search(r"end: turn.*", text).group(0))
 

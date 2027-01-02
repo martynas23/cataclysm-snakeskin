@@ -26,6 +26,8 @@ Monster_type::Monster_type()
   ranged_attacks_copied_from_genus = false;
   abilities_copied_from_genus = false;
   senses_copied_from_genus = false;
+  armor_copied_from_genus = false;
+  loot_copied_from_genus = false;
   idle_sound_chance = 0;
   attack_sound_chance = 0;
   idle_sound_volume = 0;
@@ -84,6 +86,11 @@ void Monster_type::set_genus(Monster_genus *mg)
       abilities_copied_from_genus = true;
     }
     total_ability_weight = mg->default_values.total_ability_weight;
+  }
+
+  if (loot.empty()) {
+    loot = mg->default_values.loot;
+    loot_copied_from_genus = !loot.empty();
   }
 
   if (idle_sounds.empty()) {
@@ -204,6 +211,18 @@ bool Monster_type::load_data(std::istream &data)
       } else {
         set_genus(mg);
       }
+
+    } else if (ident == "replace") {     // Snakeskin: nothing from the genus: all that follows is all it has
+      attacks.clear();
+      ranged_attacks.clear();
+      abilities.clear();
+      loot.clear();
+      total_attack_weight = total_ranged_attack_weight = total_ability_weight = 0;
+      attacks_copied_from_genus = ranged_attacks_copied_from_genus = false;
+      abilities_copied_from_genus = loot_copied_from_genus = false;
+      idle_sounds = attack_sounds = Variable_string();
+      idle_sound_chance = attack_sound_chance = 0;
+      AI = Entity_AI();
 
     } else if (ident == "glyph:") {
       sym.load_data_text(data);
@@ -373,6 +392,25 @@ bool Monster_type::load_data(std::istream &data)
       std::getline(data, junk);
       AI.load_data(data, name);
 
+    } else if (ident == "loot:") {
+      if (loot_copied_from_genus) {
+        loot_copied_from_genus = false;
+        loot.clear();
+      }
+      std::string loot_line;
+      std::getline(data, loot_line);
+      if (trim(loot_line) == "none") continue;
+      Loot_rule rule;
+      if (!rule.load_data(loot_line)) {
+        debugmsg("Bad loot '%s' (%s)", loot_line.c_str(), name.c_str());
+        return false;
+      }
+      loot.push_back(rule);
+
+    } else if (ident == "photo:") {
+      std::getline(data, photo);
+      photo = trim(photo);
+
     } else if (ident == "idle_sound_chance:") {
       data >> idle_sound_chance;
       std::getline(data, junk);
@@ -428,6 +466,38 @@ bool Monster_type::load_data(std::istream &data)
     size = MON_SIZE_MEDIUM;
   }
   return true;
+}
+
+bool Loot_rule::load_data(const std::string &line)
+{
+  std::istringstream in(line);
+  std::string word, name;
+  pct = 0;
+  lo = hi = 1;
+  if (!(in >> word) || sscanf(word.c_str(), "%d%%", &pct) != 1 || pct < 1 || pct > 100) return false;
+  while (in >> word) {
+    char x = 0;
+    int from = 0, to = 0;
+    if (name.empty() && items.empty() && sscanf(word.c_str(), "%d-%d%c", &from, &to, &x) == 3 && x == 'x') {
+      lo = from;
+      hi = to;
+      continue;
+    }
+    if (word == "/") {
+      items.push_back(name);
+      name = "";
+    } else {
+      name += (name.empty() ? "" : " ") + word;
+    }
+  }
+  items.push_back(name);
+  for (int i = 0; i < items.size(); i++) {
+    if (!ITEM_TYPES.lookup_name(items[i])) {
+      debugmsg("Unknown item '%s' in loot", items[i].c_str());
+      return false;
+    }
+  }
+  return lo >= 0 && hi >= lo;
 }
 
 bool Monster_type::has_sense(Sense_type sense)

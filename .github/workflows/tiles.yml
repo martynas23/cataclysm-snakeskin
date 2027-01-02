@@ -1,7 +1,7 @@
-# Every half hour: puts the tiles pushed on 629fm.com/admin/tiles into the game and makes
-# a build of it.  Does nothing when there are no new ones.  It can also be started by hand
-# from the Actions tab.
-name: Tiles
+# Every half hour: puts what was pushed on 629fm.com into the game and makes a build of it:
+# the tiles of /admin/tiles, and the mobs, buildings and places of /admin/world.  Does nothing
+# when there's nothing new.  It can also be started by hand from the Actions tab.
+name: Tiles and world
 
 on:
   schedule:
@@ -22,16 +22,25 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Collect the tiles
+      - name: Collect what was pushed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          news=$(python3 tools/get_tiles.py)
-          if [ -z "$news" ]; then echo "No new tiles"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gfx/drawn.tiles
-          git commit -m "$news"
-          git push
-          # a commit made here doesn't start a build by itself
-          gh workflow run build.yml --ref master
+          failed=0
+          collect() {
+            local news
+            news=$(python3 "$1") || { failed=1; return; }
+            if [ -z "$news" ]; then echo "$1: nothing new"; return; fi
+            git add "$2"
+            git commit -m "$news"
+          }
+          collect tools/get_world.py data/custom
+          collect tools/get_tiles.py gfx/drawn.tiles
+          if [ -n "$(git log origin/master..HEAD --oneline)" ]; then
+            git push
+            # a commit made here doesn't start a build by itself
+            gh workflow run build.yml --ref master
+          fi
+          exit $failed

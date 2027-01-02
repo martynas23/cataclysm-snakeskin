@@ -59,7 +59,8 @@ bool Variable_string::load_data(std::istream& data, std::string owner)
       tmp_chance.chance = 0;
 
     } else { 
-      tmp_chance.string += ident;
+// Snakeskin: with its spaces ("growl viciously" was one word)
+      tmp_chance.string += (tmp_chance.string.empty() ? "" : " ") + ident;
     }
   }
 // Add the last one in the line to our list

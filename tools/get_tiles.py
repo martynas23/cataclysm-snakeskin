@@ -6,6 +6,7 @@
 Prints what changed, as the commit's subject ("What's new" in the launcher), or nothing at all if
 the game already has them.  .github/workflows/tiles.yml runs it and makes a build.
 """
+import json
 import os
 import re
 import struct
@@ -33,7 +34,18 @@ def read_pack(data):
     return tiles
 
 
+def made_mobs():
+    """{"m_12": "marsh stalker"}: whose own pictures they are (tools/get_world.py)"""
+    file = os.path.join(os.path.dirname(os.path.dirname(FILE)), "data", "custom", "world.json")
+    if not os.path.exists(file):
+        return {}
+    with open(file, encoding="utf-8") as f:
+        return {"m_%d" % e["number"]: e["data"].get("title", e["key"]) for e in json.load(f)["entries"] if e["kind"] == "mob"}
+
+
 def plain(name):
+    if re.match(r"m_\d+$", name):
+        return made_mobs().get(name, "a creature")
     name = re.sub(r"\.bg$", "", name)
     name = re.sub(r"^(overlay_(wielded|worn)|t|f|fd|mon|sk|x)_", "", name)
     return re.sub(r"[_@.]+", " ", name.replace("_season", "")).strip()

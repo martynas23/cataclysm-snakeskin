@@ -82,6 +82,8 @@ void use_pictures(const Pictures &all)
     const Drawn_picture &p = it->second;
     if (id.compare(0, 2, "x_") == 0) {
       PICTURES[id] = p;
+    } else if (p.w == 24 && p.h == 24 && id.compare(0, 2, "m_") == 0) {
+      tile_own(id, p.px);
     } else if (p.w == 24 && p.h == 24) {
       draw_over(id, p, 0);
     } else if (p.w == 24 && p.h == 48) {                // a big tree: its top is a cell of its own

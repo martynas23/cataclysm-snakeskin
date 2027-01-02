@@ -1221,6 +1221,11 @@ Terrain* Mapgen_spec::pick_terrain(int x, int y)
   return f->second.pick();
 }
 
+bool Mapgen_spec::painted(int x, int y)
+{
+  return x >= 0 && x < MAPGEN_SIZE && y >= 0 && y < MAPGEN_SIZE && terrain_defs.count(prepped_terrain[x][y]) > 0;
+}
+
 Furniture_type* Mapgen_spec::pick_furniture(int x, int y)
 {
   if (x < 0 || x >= MAPGEN_SIZE || y < 0 || y >= MAPGEN_SIZE) {
@@ -1240,6 +1245,7 @@ int Mapgen_spec::pick_furniture_uid(int x, int y)
 
 void Mapgen_spec::prepare(World_terrain* world_ter[5], bool allow_rotation)
 {
+  rotation = DIR_NORTH;      // Snakeskin: not how it was turned the last time
 // Pick a display_name, if applicable.
   if (!name_options.empty()) {
     display_name = name_options.pick();
@@ -1263,13 +1269,9 @@ void Mapgen_spec::prepare(World_terrain* world_ter[5], bool allow_rotation)
       shuffle_list.push_back(from_list[index]);
       from_list.erase(from_list.begin() + index);
     }
-    for (int i = 1; i < shuffle_list.size(); i++) {
-      char from = shuffle_list[i - 1];
-      char to = shuffle_list[i];
-      post_shuffles[from] = to;
-    }
-    if (shuffle_list.size() > 1) {
-      post_shuffles[ shuffle_list[shuffle_list.size() - 1] ] = shuffle_list[0];
+// Snakeskin: each to any other, or itself. It went round in a ring, so two spots always swapped
+    for (int i = 0; i < shuffle_list.size(); i++) {
+      post_shuffles[ (*it)[i] ] = shuffle_list[i];
     }
   }
 // Do any character substitutions; this also sets up prepped_terrain
@@ -1373,13 +1375,32 @@ void Mapgen_spec::prepare(World_terrain* world_ter[5], bool allow_rotation)
       random_rotate();
     }
   } // if (allow_rotation)
+  mark_places();
+}
+
+void Mapgen_spec::turn(Direction dir)
+{
+  rotate(dir);
+  mark_places();
+}
+
+// Where the things go, in the turned map
+void Mapgen_spec::mark_places()
+{
 // Clear item locations
   for (std::map<char, Item_area>::iterator it = item_defs.begin();
        it != item_defs.end();
        it++) {
     it->second.clear_points();
   }
-  
+// Snakeskin: these two kept every spot they'd ever had, from each time the layout was used
+  for (std::map<char, Item_group_amount_area>::iterator it = item_group_defs.begin(); it != item_group_defs.end(); it++) {
+    it->second.clear_points();
+  }
+  for (std::map<char, Item_amount_area>::iterator it = item_amount_defs.begin(); it != item_amount_defs.end(); it++) {
+    it->second.clear_points();
+  }
+
 // Set up item locations
   for (int x = 0; x < MAPGEN_SIZE; x++) {
     for (int y = 0; y < MAPGEN_SIZE; y++) {

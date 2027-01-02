@@ -1280,6 +1280,103 @@ void Submap::generate_underground(int posz, int wx, int wy)
   }
 }
 
+// Snakeskin: the room round a staircase, up to its walls, doors and windows.  False if it isn't closed in
+static bool closed_room(Submap* sm, int sx, int sy, std::vector<Point> &room,
+                        std::vector<std::vector<bool> > &in)
+{
+  const int S = SUBMAP_SIZE;
+  bool closed = true;
+  std::vector<Point> todo;
+  todo.push_back(Point(sx, sy));
+  in[sx][sy] = true;
+  while (!todo.empty() && closed) {
+    Point p = todo.back();
+    todo.pop_back();
+    room.push_back(p);
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        if (dx && dy) continue;
+        int x = p.x + dx, y = p.y + dy;
+        if (x < 0 || y < 0 || x >= S || y >= S) { closed = false; continue; }
+        if (in[x][y]) continue;
+        Terrain* t = sm->tiles[x][y].terrain;
+        std::string n = t ? t->name : "";
+        if (n.find("wall") != std::string::npos || n.find("door") != std::string::npos ||
+            n.find("window") != std::string::npos || n.find("fence") != std::string::npos) {
+          continue;
+        }
+        in[x][y] = true;
+        todo.push_back(Point(x, y));
+      }
+    }
+    if (room.size() > 160) closed = false;
+  }
+  return closed;
+}
+
+// Snakeskin: what's under a building, set into the earth.  Its own basement (a layout of the same subname
+// with level: -1), or a dug cellar under any room that only has stairs down
+void Submap::generate_basement(Submap* above)
+{
+  const int S = SUBMAP_SIZE;
+  Mapgen_spec* spec = MAPGEN_SPECS.random_with_subname(above->subname, -1);
+  if (spec) {
+    rotation = above->rotation;
+    spec->prepare(NULL, false);
+    spec->turn(rotation);
+    for (int x = 0; x < S; x++) {
+      for (int y = 0; y < S; y++) {
+        if (spec->painted(x, y)) tiles[x][y].set_terrain(spec->pick_terrain(x, y));
+      }
+    }
+    place_things(spec, 0, 0);
+    for (int x = 0; x < S; x++) {
+      for (int y = 0; y < S; y++) {
+        Terrain* t = above->tiles[x][y].terrain;
+        if (!t || !t->has_flag(TF_STAIRS_DOWN) || t->inverse.empty()) continue;
+        Terrain* up = TERRAIN.lookup_name(t->inverse);
+        if (!up) continue;
+        tiles[x][y].set_terrain(up);
+        tiles[x][y].furniture = Furniture();
+      }
+    }
+    return;
+  }
+  Terrain *floor = TERRAIN.lookup_name("earth floor"), *up = TERRAIN.lookup_name("stairs up"),
+          *shelves = TERRAIN.lookup_name("shelves");
+  Furniture_type* crate = FURNITURE_TYPES.lookup_name("crate");
+  if (!floor || !up || !shelves || !crate) return;
+  for (int sx = 0; sx < S; sx++) {
+    for (int sy = 0; sy < S; sy++) {
+      Terrain* st = above->tiles[sx][sy].terrain;
+      if (!st || st->name != "stairs down") continue;
+      std::vector<Point> room, walls;
+      std::vector<std::vector<bool> > in(S, std::vector<bool>(S, false));
+      if (!closed_room(above, sx, sy, room, in)) continue;
+      for (int i = 0; i < room.size(); i++) {
+        int x = room[i].x, y = room[i].y;
+        tiles[x][y].set_terrain(floor);
+        bool wall = !in[x - 1][y] || !in[x + 1][y] || !in[x][y - 1] || !in[x][y + 1];
+        if (wall && rl_dist(room[i], Point(sx, sy)) > 1) walls.push_back(room[i]);
+      }
+      tiles[sx][sy].set_terrain(up);
+// Stores along the walls
+      for (int i = (int)walls.size() - 1; i > 0; i--) std::swap(walls[i], walls[rng(0, i)]);
+      for (int i = 0; i < walls.size() && i < 2 + (int)room.size() / 8; i++) {
+        Tile &t = tiles[walls[i].x][walls[i].y];
+        bool shelf = one_in(2);
+        if (shelf) t.set_terrain(shelves);
+        else t.add_furniture(crate, GAME.get_furniture_uid());
+        Item_group* g = ITEM_GROUPS.lookup_name(shelf ? "items_food_shelves" : "items_misc_goods");
+        for (int k = (g && one_in(2)) ? loot_copies() : 0; k > 0; k--) {
+          Item_type* it = g->pick_type();
+          if (it) t.items.push_back(Item(it));
+        }
+      }
+    }
+  }
+}
+
 // Snakeskin: harbor and village buildings with stairs (port_gen.cpp
 // maybe_upstairs) get a room above: the floor over the room the stairs stand
 // in, walls over its walls (windows over windows), stairs down over the
@@ -1303,34 +1400,9 @@ void Submap::generate_upper_floors(Submap* below)
       Terrain* st = below->tiles[sx][sy].terrain;
       if (!st || st->name != "stairs up") continue;
 // The room the stairs are in
-      std::vector<Point> room, todo;
+      std::vector<Point> room;
       std::vector<std::vector<bool> > in(S, std::vector<bool>(S, false));
-      todo.push_back(Point(sx, sy));
-      in[sx][sy] = true;
-      bool open_room = false;
-      while (!todo.empty() && !open_room) {
-        Point p = todo.back();
-        todo.pop_back();
-        room.push_back(p);
-        for (int dx = -1; dx <= 1; dx++) {
-          for (int dy = -1; dy <= 1; dy++) {
-            if (dx && dy) continue;
-            int x = p.x + dx, y = p.y + dy;
-            if (x < 0 || y < 0 || x >= S || y >= S) { open_room = true; continue; }
-            if (in[x][y]) continue;
-            Terrain* t = below->tiles[x][y].terrain;
-            std::string n = t ? t->name : "";
-            if (n.find("wall") != std::string::npos || n.find("door") != std::string::npos ||
-                n.find("window") != std::string::npos || n.find("fence") != std::string::npos) {
-              continue;
-            }
-            in[x][y] = true;
-            todo.push_back(Point(x, y));
-          }
-        }
-        if (room.size() > 160) open_room = true;
-      }
-      if (open_room) continue;            // not a closed room: leave it be
+      if (!closed_room(below, sx, sy, room, in)) continue;
       int crates = 0;
       Terrain* floor = NULL;
       for (int i = 0; i < room.size(); i++) {
@@ -1628,6 +1700,11 @@ void Submap::generate(Mapgen_spec* spec)
     }
   }
 
+  place_things(spec);
+}
+
+void Submap::place_things(Mapgen_spec* spec, int dx, int dy)
+{
 // Next, add any furniture that needs adding.
 // The Game keeps track of furniture UIDs, but so do Mapgen_specs.
 // So store a std::map of what each Mapgen UID should be translated to.
@@ -1640,7 +1717,8 @@ void Submap::generate(Mapgen_spec* spec)
         if (map_uid_to_game_uid.count(map_uid) == 0) {
           map_uid_to_game_uid[map_uid] = GAME.get_furniture_uid();
         }
-        tiles[x][y].add_furniture(furniture, map_uid_to_game_uid[map_uid]);
+        if (x + dx < 0 || y + dy < 0 || x + dx >= SUBMAP_SIZE || y + dy >= SUBMAP_SIZE) continue;
+        tiles[x + dx][y + dy].add_furniture(furniture, map_uid_to_game_uid[map_uid]);
       }
     }
   }
@@ -1657,7 +1735,7 @@ void Submap::generate(Mapgen_spec* spec)
         Item item( area->pick_type(spec->get_name()) );
         if (item.get_type()) {
           item.prep_for_generation();
-          add_item(item, p.x, p.y);
+          add_item(item, p.x + dx, p.y + dy);
         }
       }
     }
@@ -1676,7 +1754,7 @@ void Submap::generate(Mapgen_spec* spec)
       for (int k = loot_copies(); k > 0; k--) {
         Item item( group.group->pick_type() );
         item.prep_for_generation();
-        add_item(item, p.x, p.y);
+        add_item(item, p.x + dx, p.y + dy);
       }
     }
   }
@@ -1694,7 +1772,7 @@ void Submap::generate(Mapgen_spec* spec)
       for (int k = loot_copies(); k > 0; k--) {
         Item item( item_amt.item );
         item.prep_for_generation();
-        add_item(item, p.x, p.y);
+        add_item(item, p.x + dx, p.y + dy);
       }
     }
   }
@@ -1756,8 +1834,8 @@ void Submap::generate_above(World_terrain* type, Submap* below)
   for (int i = 0; i < 5; i++) {
     ter[i] = NULL;
   }
-  spec->rotate(rotation);
   spec->prepare(ter, false);  // false means no rotation happens here.
+  spec->turn(rotation);       // Snakeskin: turned before it was prepared, which undid it
   generate(spec);
 // We might need to add stairs to match what's below.
   if (spec->has_flag(MAPFLAG_AUTOSTAIRS)) {
@@ -2413,6 +2491,8 @@ Submap* Submap_pool::generate_submap(Tripoint p)
   Submap* sub = new Submap;
   if (p.z < 0) {                  // Snakeskin: underground
     sub->generate_underground(p.z, p.x, p.y);
+    Submap* above = (p.z == -1) ? at_location(p.x, p.y, 0) : NULL;
+    if (above) sub->generate_basement(above);
     point_map[p] = sub;
     instances.push_back(sub);
     return sub;

@@ -406,7 +406,7 @@ for k, n in things:
     if k == "item":
         for l in TH[k + ":" + n]:
             real.setdefault(l, n)
-for o in sorted(set(real) | fits, key=lambda o: (real.get(o, o.replace("_", " ")))):
+for o in sorted(set(real) | fits, key=lambda o: (real.get(o, o.replace("_", " ")), not o.startswith("sk_"), o)):
     n = real.get(o, o.replace("_", " "))
     for pre, w in (
         ("overlay_male_worn_", ", worn by a man"),

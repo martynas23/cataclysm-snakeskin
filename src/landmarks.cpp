@@ -3,6 +3,7 @@
 #include "monster_type.h"
 #include "globals.h"
 #include "rng.h"
+#include "custom.h"
 #include <algorithm>
 
 /* Snakeskin: abandoned places worth exploring.
@@ -13,42 +14,15 @@
  * compute_danger): quiet places close to home, dangerous ones in the middle
  * waters, deadly ones far out - and the dead lie thicker in the worse ones,
  * as does the loot (the buildings bring their own item groups: a gun street
- * has guns).  They show on the chart once that water's charted, islanders
+ * has guns).  Which kinds there are is in data/places.dat ("ruin:").  They show on the chart once that water's charted, islanders
  * talk about them, and retrieval quests send you into them.
  */
-
-namespace {
-
-struct Landmark_kind
-{
-  const char* name;
-  int difficulty;            // 1 quiet, 2 dangerous, 3 deadly
-  int ntiles;
-  const char* tiles[8];      // world terrain names, first is the main building
-};
-
-const Landmark_kind KINDS[] = {
-  { "fishing hamlet",   1, 4, { "house", "house", "house", "campsite" } },
-  { "hunting cabins",   1, 3, { "cabin", "cabin", "campsite" } },
-  { "lonely farm",      1, 4, { "house", "barn", "farm plot", "farm plot" } },
-  { "ranger outpost",   2, 4, { "ranger station", "cabin", "cabin", "campsite" } },
-  { "graveyard chapel", 2, 3, { "graveyard", "graveyard", "house" } },
-  { "roadside stop",    2, 4, { "gas station", "restaurant", "liquor store", "house" } },
-  { "dead town",        3, 8, { "town square", "pharmacy", "grocery store",
-                                "hardware store", "bank", "bar", "house", "house" } },
-  { "gun street",       3, 5, { "gun store", "pawn shop", "bar", "liquor store",
-                                "house" } },
-  { "drowned museum",   3, 4, { "museum", "library", "house", "house" } },
-};
-const int NUM_KINDS = sizeof(KINDS) / sizeof(KINDS[0]);
-
-} // namespace
 
 std::string Worldmap::landmark_name(int i)
 {
   if (i < 0 || i >= landmarks.size()) return "";
-  int k = landmarks[i].kind;
-  return (k >= 0 && k < NUM_KINDS) ? KINDS[k].name : "abandoned place";
+  const Ruin_rule* r = ruin_rule(landmarks[i].kind);
+  return r ? r->name : "abandoned place";
 }
 
 std::string landmark_danger_word(int difficulty)
@@ -100,11 +74,13 @@ void Worldmap::place_landmarks()
     int d = get_danger(isl.center.x, isl.center.y);
     int diff = d < 30 ? 1 : d < 60 ? 2 : 3;
     std::vector<int> fit;
-    for (int k = 0; k < NUM_KINDS; k++) {
-      if (KINDS[k].difficulty == diff) fit.push_back(k);
+    const std::vector<Ruin_rule> &kinds = ruin_rules();
+    for (int k = 0; k < kinds.size(); k++) {
+      if (kinds[k].difficulty == diff && !kinds[k].retired && !kinds[k].tiles.empty()) fit.push_back(k);
     }
     if (fit.empty()) continue;
-    const Landmark_kind &kind = KINDS[fit[rng(0, fit.size() - 1)]];
+    const Ruin_rule &kind = kinds[fit[rng(0, fit.size() - 1)]];
+    int ntiles = kind.tiles.size();
 // Grow the cluster out from the land nearest the middle of the island
     std::vector<Point> pts = get_island_points(isl.id);
     std::vector<Point> ok;
@@ -118,13 +94,13 @@ void Worldmap::place_landmarks()
       }
       ok.push_back(pts[i]);
     }
-    if (ok.size() < kind.ntiles) continue;
+    if (ok.size() < ntiles) continue;
     Point best = ok[0];
     for (int i = 1; i < ok.size(); i++) {
       if (rl_dist(ok[i], isl.center) < rl_dist(best, isl.center)) best = ok[i];
     }
     std::vector<Point> chosen(1, best);
-    while (chosen.size() < kind.ntiles) {
+    while (chosen.size() < ntiles) {
       Point next(-1, -1);
       int nd = 9999;
       for (int i = 0; i < ok.size(); i++) {
@@ -137,9 +113,9 @@ void Worldmap::place_landmarks()
       if (next.x < 0) break;
       chosen.push_back(next);
     }
-    if (chosen.size() < kind.ntiles) continue;
+    if (chosen.size() < ntiles) continue;
     Landmark L;
-    L.kind = &kind - KINDS;
+    L.kind = kind.id;
     L.difficulty = diff;
     L.island = isl.id;
     L.pos = best;

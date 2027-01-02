@@ -853,6 +853,22 @@ Sprite_sheet* scaled_sheet(int which, int tile_w, int tile_h, int dw, int dh)
 }
 
 // Snakeskin: a hand-drawn picture over a cell of the tileset (drawn.cpp)
+int tiles_add(const unsigned int* px)
+{
+    static int next = -1;
+    const int N = 24;
+    Sprite_sheet &sh = sheets[0];
+    int per_row = sh.w / N;
+    if (per_row == 0) return -1;
+    if (next < 0) next = (sh.h / N) * per_row;
+    if ((next / per_row + 1) * N > sh.h) {
+        sh.h = (next / per_row + 1) * N;
+        sh.px.resize((size_t)sh.w * sh.h);
+    }
+    tiles_patch(next, px);
+    return next++;
+}
+
 void tiles_patch(int index, const unsigned int* px)
 {
     const int N = 24;

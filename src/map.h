@@ -152,8 +152,10 @@ struct Submap
   void generate(World_terrain* terrain[5], int posz = 0);
   //void generate(std::string terrain_name);
   void generate(Mapgen_spec* spec);
+  void place_things(Mapgen_spec* spec, int dx = 0, int dy = 0);   // Snakeskin: its furniture and loot, this far over
   void generate_adjacent(Mapgen_spec* spec);
   void generate_above(World_terrain* type, Submap* below);
+  void generate_basement(Submap* above);                        // Snakeskin
 
   void clear_items();
   bool add_item(Item item, int x, int y);

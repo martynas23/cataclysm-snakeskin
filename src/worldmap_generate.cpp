@@ -1,3 +1,4 @@
+#include "custom.h"
 #include "worldmap.h"
 #include "biome.h"
 #include "rng.h"
@@ -1582,9 +1583,6 @@ void Worldmap::place_monsters()
 // in the woods - never on the home island, where a new character starts out.
 int Worldmap::place_wildlife()
 {
-  Monster_genus *crabs = MONSTER_GENERA.lookup_name("crabs"),
-                *rabbits = MONSTER_GENERA.lookup_name("mutant rabbits"),
-                *canis = MONSTER_GENERA.lookup_name("canis");
   int placed = 0;
   for (int x = 0; x < WORLDMAP_SIZE; x++) {
     for (int y = 0; y < WORLDMAP_SIZE; y++) {
@@ -1593,20 +1591,15 @@ int Worldmap::place_wildlife()
       if (!t || altitude[i] <= 0 || footprint.count(i)) continue;
       int isl = get_island_id(x, y);
       if (isl == get_mainland_id()) continue;     // the dead have eaten everything there
-      const std::string &n = t->name;
+// What lives where is in data/places.dat: the first that comes up
+      const std::vector<Animal_rule>* rules = animals_of(t->name);
       Monster_spawn sp;
       sp.genus = NULL;
-      if (n == "beach" || n == "salt marsh" || n == "mangrove") {
-        if (crabs && one_in(3)) { sp.genus = crabs; sp.population = rng(1, 3); }
-      } else if (n == "field" || n == "meadow" || n == "scrubland" || n == "wild orchard" ||
-                 n == "moor" || n == "farm plot" || n == "burnt woods") {
-        if (rabbits && one_in(4)) { sp.genus = rabbits; sp.population = rng(1, 3); }
-      } else if (n == "forest" || n == "deep forest" || n == "pine woods") {
-        if (canis && isl != start_island && one_in(7)) {
-          sp.genus = canis; sp.population = rng(1, 2);
-        } else if (rabbits && one_in(6)) {
-          sp.genus = rabbits; sp.population = rng(1, 2);
-        }
+      for (int k = 0; rules && !sp.genus && k < rules->size(); k++) {
+        const Animal_rule &r = (*rules)[k];
+        if ((r.not_home && isl == start_island) || !one_in(r.one_in)) continue;
+        sp.genus = MONSTER_GENERA.lookup_name(r.family);
+        sp.population = rng(r.lo, r.hi);
       }
       if (sp.genus) {
         tiles[x][y].monsters.push_back(sp);
@@ -1625,7 +1618,7 @@ bool Worldmap::has_wildlife()
       for (int k = 0; k < m.size(); k++) {
         if (!m[k].genus) continue;
         const std::string &g = m[k].genus->name;
-        if (g == "crabs" || g == "mutant rabbits" || g == "canis") return true;
+        if (g != "zombies" && g != "people" && g != "bandits") return true;
       }
     }
   }

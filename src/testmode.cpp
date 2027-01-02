@@ -107,6 +107,10 @@ void Game::script_report()
              st.population << " " << faction_type_name(h.factions[st.faction].type) <<
              " at " << st.pos.x << "," << st.pos.y << "\n";
     }
+    for (int i = 0; i < worldmap->landmarks.size(); i++) {
+      Point p = worldmap->landmarks[i].pos;
+      out << "  landmark " << worldmap->landmark_name(i) << " at " << p.x << "," << p.y << "\n";
+    }
 // Harbors with no open sea beside them (a lagoon or a lake)
     int lagoon = 0;
     for (int s = 0; s < h.settlements.size(); s++) {
@@ -536,12 +540,12 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
           if (deep) { best = rl_dist(p, player->pos); to = p; }
         }
       }
-    } else if (arg == "stairs") {           // the nearest stairs up on the map
+    } else if (arg == "stairs" || arg == "stairsdown") {   // the nearest stairs up (or down) on the map
       int best = 99999, edge = SUBMAP_SIZE * MAP_SIZE;
       for (int x = 0; x < edge; x++) {
         for (int y = 0; y < edge; y++) {
           Tripoint p(x, y, player->pos.z);
-          if (map->has_flag(TF_STAIRS_UP, p) && rl_dist(p, player->pos) < best) {
+          if (map->has_flag(arg == "stairs" ? TF_STAIRS_UP : TF_STAIRS_DOWN, p) && rl_dist(p, player->pos) < best) {
             best = rl_dist(p, player->pos);
             to = p;
           }

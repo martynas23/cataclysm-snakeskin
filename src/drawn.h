@@ -25,6 +25,9 @@ const Drawn_picture* drawn_picture(const std::string &key);
 // tiles.cpp: the cell of the tileset a name stands for ("id", or "id.bg" for the picture behind it), -1: none
 int tile_cell(const std::string &key);
 
+// tiles.cpp: a picture drawn for one mob of data/custom ("m_12"): a tile of its own
+void tile_own(const std::string &id, const std::vector<unsigned int> &px);
+
 // tiles.cpp: a tile's picture at its own size, 24 x 24, for the chart's ground.  False without a tileset
 const int TILE_ART = 24;
 bool tile_art(const std::string &id, std::vector<unsigned int> &out);

@@ -88,6 +88,9 @@ public:
     return true;
   }
 
+// Snakeskin: the next element's number, for what has one of its own (custom.h)
+  void number_next(int uid) { next_uid = uid; }
+
   T* lookup_uid(int uid)
   {
     if (uid_map.count(uid) == 0) {

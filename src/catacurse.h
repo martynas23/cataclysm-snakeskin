@@ -185,6 +185,7 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,u_int32_t Msg,WPARAM wParam, LPARA
 #endif
 // Snakeskin: tile sprites drawn into the back buffer (see catacurse.cpp)
 bool tiles_load_sheet(int which, const char* path);
+int tiles_add(const unsigned int* px);                // a cell more, with this 24x24 picture: its index
 void tiles_patch(int index, const unsigned int* px);   // another 24x24 picture in a cell of the tileset
 float tiles_cover(int which, int index, int tw, int th);   // painted share of a sprite
 unsigned int tiles_texel(int which, int index, int tw, int th, int x, int y);   // one pixel of a sprite

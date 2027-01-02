@@ -4,6 +4,7 @@
 #include "files.h"
 #include "catacurse.h"
 #include "drawn.h"
+#include "custom.h"
 #include "emblem.h"
 #include "history.h"
 #include <algorithm>
@@ -1478,6 +1479,24 @@ std::string islander_role(const std::string &name)
   return "";
 }
 
+// Snakeskin: whose picture a creature goes by. One made in the world editor with no
+// picture of its own goes by what it looks like in photos.
+std::string mob_look(const std::string &name)
+{
+  if (!resolve("monster", name).empty()) return name;
+  Monster_type* type = MONSTER_TYPES.lookup_name(name);
+  return (type && !type->photo.empty()) ? type->photo : name;
+}
+
+// The same for a body dressed in clothes: none for people given a picture
+std::string mob_role(const std::string &name)
+{
+  std::string look = mob_look(name);
+  const std::vector<std::string> &ids = resolve("monster", look);
+  if (!ids.empty() && ids[0].compare(0, 4, "npc_") != 0) return "";
+  return islander_role(look);
+}
+
 // Snakeskin: a body - the creature's own picture, lying where it fell in its
 // blood; people in the clothes they had on.  The picture is painted twice over a
 // corner of the screen (on black, on white) to cut it out, and kept.
@@ -1488,7 +1507,7 @@ void draw_corpse(Item &it, int px, int py)
   static std::map<std::string, Body_look> looks;
   std::string name = it.get_corpse()->name;
   int who = it.body_who(), T = TW_DRAW;
-  std::string role = islander_role(name);
+  std::string role = mob_role(name);
   std::string key = name + "/" + std::to_string(role.empty() ? who % 6 : who) + "/" +
                     std::to_string(it.body_side()) + "/" + std::to_string(T);
   int bw, bh;
@@ -1508,7 +1527,7 @@ void draw_corpse(Item &it, int px, int py)
       } else {
         std::string n = name;
         if (n == "zombie" || n == "horde zombie") n = "zombie " + std::to_string(1 + who % 3);
-        const std::vector<std::string> &ids = resolve("monster", n);
+        const std::vector<std::string> &ids = resolve("monster", mob_look(n));
         TILE_UPPER = true;                                  // without its shadow
         for (int i = 0; i < ids.size(); i++) {
           if (ids[i].compare(0, 5, "boat_") != 0) draw_id(ids[i], 0, 0, 0);
@@ -1633,7 +1652,7 @@ template <class P> static void letters_in(P &pool, const char* kind, std::string
 {
   for (auto it = pool.instances.begin(); it != pool.instances.end(); it++, n++) {
     std::string name = (*it)->name;
-    if (std::string(kind) == "monster" && !islander_role(name).empty()) continue;
+    if (std::string(kind) == "monster" && !mob_role(name).empty()) continue;
     if (name != "corpse" && resolve(kind, name).empty()) out += std::string(" [") + kind + ": " + name + "]";
   }
 }
@@ -1663,6 +1682,26 @@ bool Game::islander_male(int uid, const std::string &role)
 bool tiles_ready()
 {
   return TS.loaded;
+}
+
+static void read_aliases(const std::string &filename)
+{
+  std::ifstream map(filename.c_str());
+  std::string line;
+  while (std::getline(map, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    int colon = line.find(':'), eq = line.find(" = ");
+    if (colon == std::string::npos || eq == std::string::npos) continue;
+    std::string kind = line.substr(0, colon);
+    std::string name = line.substr(colon + 1, eq - colon - 1);
+    while (!name.empty() && name[0] == ' ') name.erase(0, 1);
+    while (!name.empty() && name[name.size() - 1] == ' ') name.erase(name.size() - 1);
+    std::string id = line.substr(eq + 3);
+    while (!id.empty() && (id[id.size() - 1] == ' ' || id[id.size() - 1] == '\r')) {
+      id.erase(id.size() - 1);
+    }
+    TS.alias[kind + ":" + name] = id;
+  }
 }
 
 bool tiles_init()
@@ -1696,26 +1735,25 @@ bool tiles_init()
       !tiles_load_sheet(SHEET_FALLBACK, (dir + "/" + fallback).c_str())) {
     return false;
   }
-// Name overrides
-  std::ifstream map((DATA_DIR + "/tiles_map.txt").c_str());
-  std::string line;
-  while (std::getline(map, line)) {
-    if (line.empty() || line[0] == '#') continue;
-    int colon = line.find(':'), eq = line.find(" = ");
-    if (colon == std::string::npos || eq == std::string::npos) continue;
-    std::string kind = line.substr(0, colon);
-    std::string name = line.substr(colon + 1, eq - colon - 1);
-    while (!name.empty() && name[0] == ' ') name.erase(0, 1);
-    while (!name.empty() && name[name.size() - 1] == ' ') name.erase(name.size() - 1);
-    std::string id = line.substr(eq + 3);
-    while (!id.empty() && (id[id.size() - 1] == ' ' || id[id.size() - 1] == '\r')) {
-      id.erase(id.size() - 1);
-    }
-    TS.alias[kind + ":" + name] = id;
-  }
+// Name overrides; "own" lines give a mob the picture drawn for it alone, once there is one
+  read_aliases(DATA_DIR + "/tiles_map.txt");
+  read_aliases(DATA_DIR + "/" + CUSTOM_TILES);
   TS.loaded = true;
   drawn_load();
+  for (std::map<std::string, std::string>::iterator it = TS.alias.begin(); it != TS.alias.end(); ++it) {
+    if (it->first.compare(0, 4, "own:") == 0 && TS.ids.count(it->second)) {
+      TS.alias["monster:" + it->first.substr(4)] = it->second;
+    }
+  }
   return true;
+}
+
+// drawn.cpp: a mob's own picture, with the shadow every creature has
+void tile_own(const std::string &id, const std::vector<unsigned int> &px)
+{
+  int cell = tiles_add(&px[0]);
+  std::map<std::string, Tile_ref>::iterator like = TS.ids.find("mon_zombie");
+  if (cell >= 0) TS.ids[id] = Tile_ref(cell, like == TS.ids.end() ? -1 : like->second.bg, false);
 }
 
 // drawn.cpp: which cell a hand-drawn tile goes over
@@ -2725,13 +2763,13 @@ void Game::draw_tiles_view()
       } else if (ent->is_monster()) {
         Monster* mon = static_cast<Monster*>(ent);
         std::string name = mon->type ? mon->type->name : "";
-        std::string role = islander_role(name);
+        std::string role = mob_role(name);
         if (!role.empty()) {
           draw_islander(role, mon->uid, faction_of(mon), px, py);
           if (mon->asleep) sleep_mark(cv.px, cv.w, px + TW_DRAW - 9, py + 1, pw, ph);
           continue;
         }
-        const std::vector<std::string> &ids = resolve("monster", name);
+        const std::vector<std::string> &ids = resolve("monster", mob_look(name));
         if (!ids.empty() && ids[0].compare(0, 5, "boat_") == 0) {
 // A crewed boat: hull pointed at you, crew on deck
           float hx = player->pos.x - tx, hy = player->pos.y - ty;

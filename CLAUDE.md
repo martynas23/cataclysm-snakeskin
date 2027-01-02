@@ -296,6 +296,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
 | `drawn.cpp` | The hand-drawn tiles in `gfx/drawn.tiles` (6.44) |
+| `custom.cpp/.h` | What was made in the world editor, `data/places.dat` (6.47) |
 | `looks.cpp`, `settings.cpp` | The player's looks (tables, drawing); the settings screen and `settings.cfg` |
 | `climate.cpp` | Weather fronts (`Sky`, `weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
 | `fuel.cpp` | Diesel: tanks, burn, cans, the harbor's fuel dock, siphoning (6.40) |
@@ -2285,6 +2286,30 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   remembers `[` `]`), 24 h clock, Fahrenheit (`temperature_text`), rain and snow, lightning flash, the chart's zoom, names, waters.
 - `putstr_raw` prints its text as it is: it used to take a "%" in a note's title for a format.
 - Test commands: `{click:x,y}` then `{drag:x,y}`, `{wheel:up|down}`.
+
+### 6.47 The world editor: mobs, buildings and places (custom.cpp, 2027-01-02)
+- 629fm.com/admin/world (repo `Desktop\629fm-N`, `docs/snakeskin-world.md` there) changes every mob, building, biome,
+  town and abandoned place, and makes new ones. Same road as the tiles (6.44): the game never goes online, `tiles.yml`
+  runs `tools/get_world.py` every half hour, which checks what was pushed and writes `data/custom/`. Never edit that
+  folder by hand. A faulty entry keeps its last good version, or is left out.
+- `tools/world_data.py` is the heart of it: reads our data as plain entries, `fault()` checks one, `write_custom()` writes
+  the files. The site's `check.js` has the same rules in the page's words: change both. `roundtrip` mode pushes every one of ours unchanged.
+- `data/custom/*.dat` and `layouts.map` are in the game's own formats and load over ours by name (`load_over`, globals.cpp).
+  New things have ids `CUSTOM_ID` (10000) + their number, so saves keep their meaning whatever either side adds. They're
+  retired, never deleted.
+- `data/places.dat`: which animals live where, what each faction builds (`town`), the abandoned places (`ruin`). These were tables in code.
+- **After changing mobs, buildings, terrain, loot or places** run `python tools/world_editor.py
+  <629fm-N>/629fm/apps/web/src/data/world` and commit that in 629fm-N (with tile_editor.py, 6.44).
+- Pictures: `mob_look` / `mob_role` (tiles.cpp): a mob's own drawing `m_<number>`, else the mob named in its `photo:`, which
+  the camera uses too. Clothes only over an `npc_*` picture.
+- Town houses (`place: house` in the editor): `place_made_house` (port_gen.cpp) puts them along the lanes. Drawn with the
+  front at the top, like buildings that face a road.
+- **Floors**: one `subname`, `level: n`. `generate_above` as before; `Submap::generate_basement` sets a `level: -1` layout into the
+  earth of z -1, turned with the house, stairs up under every stairs down. What isn't painted stays earth. Without such a
+  layout, a closed room with `stairs down` gets a dug cellar with stores, as `generate_upper_floors` gives one with
+  `stairs up` a room above. That's how town houses have both. Nothing deeper, and no caves from the editor.
+- Tests: `{goto:stairsdown}`, and `landmark <name> at x,y` lines in log.txt (`Dg x,y~` goes there). To try what's pushed on a local site:
+  `SNAKESKIN_WORLD_URL`, `SNAKESKIN_TILES_URL`, in a copy of the game.
 
 ## 7. Keybindings (data/keybindings.txt)
 

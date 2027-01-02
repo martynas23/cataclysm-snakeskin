@@ -638,7 +638,7 @@ bool Monster_ability_fields::handle_data(std::string ident, std::istream& data,
   } else if (ident == "affect_self") {
     affect_self = true;
 
-  } else if (ident == "tiles_affected") {
+  } else if (ident == "tiles_affected" || ident == "tiles_affected:") {
     if (!tiles_affected.load_data(data, owner + " Monster_ability_fields")) {
       return false;
     }

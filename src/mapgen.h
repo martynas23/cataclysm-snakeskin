@@ -243,8 +243,10 @@ struct Mapgen_spec
   void prepare(World_terrain* world_ter[5] = NULL, bool allow_rotation = true);
   void random_rotate();
   void rotate(Direction dir);
+  void turn(Direction dir);   // Snakeskin: after prepare(): its loot and furniture turn with it
   std::string get_letter(int x, int y); // For debugging purposes
   Terrain* pick_terrain(int x, int y);
+  bool painted(int x, int y);   // Snakeskin: something's drawn there, not only the base terrain
   Furniture_type* pick_furniture(int x, int y);
   int pick_furniture_uid(int x, int y);
 
@@ -282,6 +284,7 @@ struct Mapgen_spec
 
 private:
   bool verify_map();
+  void mark_places();
   void assign_furniture_uids();
   void mark_furniture_uid(int x, int y, int uid);  // Recurses into neighbors
 

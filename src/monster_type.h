@@ -30,6 +30,15 @@ struct Monster_genus;
 
 struct Monster_ability;
 
+// Snakeskin: what it may leave behind, "loot: 50% 1-2x rope / rag": half the time, one or two of the list.
+// A gun on its own in the list is a good one that often, else usually a battered one (Monster::drop_loot)
+struct Loot_rule
+{
+  int pct, lo, hi;
+  std::vector<std::string> items;
+  bool load_data(const std::string &line);
+};
+
 struct Monster_type
 {
   Monster_type();
@@ -61,6 +70,9 @@ struct Monster_type
 
   Entity_AI AI; // AI set
 
+  std::vector<Loot_rule> loot;
+  std::string photo;      // Snakeskin: looks like this one of ours through the camera (camera.cpp)
+
   void set_genus(Monster_genus *mg);
   void assign_uid(int id);
   std::string get_data_name();
@@ -82,6 +94,7 @@ private:
   bool abilities_copied_from_genus;
   bool senses_copied_from_genus;
   bool armor_copied_from_genus;
+  bool loot_copied_from_genus;
   bool hp_set;  // Temp variable used to copy from genus
   std::vector<bool> senses;
   Variable_string idle_sounds;

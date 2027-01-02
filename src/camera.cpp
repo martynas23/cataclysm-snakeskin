@@ -161,6 +161,13 @@ Look look_for(Game &g, Entity* e)
   Monster* m = static_cast<Monster*>(e);
   std::string n = m->type ? m->type->name : "";
   std::string genus = (m->type && m->type->genus) ? m->type->genus->name : "";
+  if (m->type && !m->type->photo.empty()) {       // a mob from the editor: looks like the one it names
+    Monster_type* like = MONSTER_TYPES.lookup_name(m->type->photo);
+    if (like) {
+      n = like->name;
+      genus = like->genus ? like->genus->name : "";
+    }
+  }
   unsigned int h = (unsigned int)(e->uid * 2654435761u);
   int fac = g.faction_of(e);
   int ftype = -1;

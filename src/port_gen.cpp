@@ -1,4 +1,5 @@
 #include "map.h"
+#include "custom.h"
 #include "game.h"
 #include "rng.h"
 #include "terrain.h"
@@ -1009,6 +1010,8 @@ namespace {
 
 enum House_kind { H_COTTAGE = 0, H_LONGHOUSE, H_STORE, H_WORKSHOP, H_SHED,
                   H_CHAPEL, H_CLINIC, H_HUT, H_WAREHOUSE, H_KINDS };
+const char* const HOUSE_NAMES[H_KINDS] = { "cottage", "longhouse", "store", "workshop", "shed",
+                                           "chapel", "clinic", "hut", "warehouse" };
 
 struct Village_style
 {
@@ -1017,6 +1020,7 @@ struct Village_style
   bool stone;           // stone walls, flagstone floors
   int houses_lo, houses_hi;
   int weight[H_KINDS];
+  std::vector<std::pair<std::string, int> > made;   // town houses from the editor (custom.h), and how often
   int garden;           // 1 in N homes has a garden (0: none)
   int trees_lo, trees_hi;
   int square;           // 0 fountain, 1 tree, 2 bench, 3 fire pit, -1 any
@@ -1041,49 +1045,44 @@ Village_style village_style(int type, unsigned seed)
   switch (type) {
     case FACTION_MILITARY:
       v.straight = true; v.wide = 1; v.stone = true;
-      v.weight[H_LONGHOUSE] = 5; v.weight[H_STORE] = 1; v.weight[H_WORKSHOP] = 2;
-      v.weight[H_SHED] = 2; v.weight[H_WAREHOUSE] = 2;
       v.garden = 0; v.trees_lo = 0; v.trees_hi = 3; v.square = 2;
       break;
     case FACTION_FAITH:
-      v.weight[H_COTTAGE] = 5; v.weight[H_CHAPEL] = 2; v.weight[H_SHED] = 1;
-      v.weight[H_WORKSHOP] = 1;
       v.garden = 2; v.square = 0;
       break;
     case FACTION_TRADERS:
       v.wide = 1;
-      v.weight[H_STORE] = 4; v.weight[H_WAREHOUSE] = 3; v.weight[H_COTTAGE] = 2;
-      v.weight[H_WORKSHOP] = 1;
       v.garden = 4; v.trees_lo = 2; v.trees_hi = 6; v.square = 2;
       break;
     case FACTION_BANDITS:                 // mudbrick round walled yards, dirt lanes
-      v.weight[H_COTTAGE] = 6; v.weight[H_LONGHOUSE] = 2; v.weight[H_WAREHOUSE] = 2;
-      v.weight[H_WORKSHOP] = 1; v.weight[H_SHED] = 1;
-      v.houses_lo = 5; v.houses_hi = 8;
       v.garden = 2; v.trees_lo = 1; v.trees_hi = 5; v.square = 0; v.wide = 2;
       break;
     case FACTION_NOMADS:
-      v.wide = 0; v.lanes = false; v.houses_lo = 6; v.houses_hi = 10;
-      v.weight[H_HUT] = 8; v.weight[H_SHED] = 2;
+      v.wide = 0; v.lanes = false;
       v.garden = 0; v.trees_lo = 6; v.trees_hi = 14; v.square = 3;
       break;
     case FACTION_MEDICS:
-      v.weight[H_COTTAGE] = 4; v.weight[H_CLINIC] = 2; v.weight[H_SHED] = 1;
-      v.weight[H_STORE] = 1;
       v.garden = 1; v.square = 0;
       break;
     case FACTION_MACHINISTS:
       v.straight = true; v.wide = 1;
-      v.weight[H_WORKSHOP] = 6; v.weight[H_WAREHOUSE] = 3; v.weight[H_COTTAGE] = 3;
-      v.weight[H_LONGHOUSE] = 2; v.weight[H_SHED] = 1;
-      v.houses_lo = 5; v.houses_hi = 8;
       v.garden = 0; v.trees_lo = 0; v.trees_hi = 3;
       break;
     default:            // settlers, and anyone else
-      v.weight[H_COTTAGE] = 6; v.weight[H_LONGHOUSE] = 2; v.weight[H_SHED] = 2;
-      v.weight[H_WORKSHOP] = 1; v.weight[H_STORE] = 1;
       v.garden = 1; v.wide = 4;
       break;
+  }
+// What they build, and how many to a block: data/places.dat
+  const Town_rule* rule = town_rule(faction_type_name(Faction_type(type >= 0 && type < FACTION_MAX ? type : 0)));
+  if (rule) {
+    v.houses_lo = rule->houses_lo;
+    v.houses_hi = rule->houses_hi;
+    for (int i = 0; i < rule->buildings.size(); i++) {
+      int kind = 0;
+      while (kind < H_KINDS && rule->buildings[i].first != HOUSE_NAMES[kind]) kind++;
+      if (kind < H_KINDS) v.weight[kind] = rule->buildings[i].second;
+      else v.made.push_back(rule->buildings[i]);
+    }
   }
 // The faction's own touches, the same every time for the same seed
   unsigned r = seed * 2654435761u + 12345u;
@@ -1112,10 +1111,15 @@ int pick_kind(const Village_style &v)
 {
   int total = 0;
   for (int i = 0; i < H_KINDS; i++) total += v.weight[i];
+  for (int i = 0; i < v.made.size(); i++) total += v.made[i].second;
   int r = rng(1, std::max(1, total));
   for (int i = 0; i < H_KINDS; i++) {
     r -= v.weight[i];
     if (r <= 0) return i;
+  }
+  for (int i = 0; i < v.made.size(); i++) {      // H_KINDS and up
+    r -= v.made[i].second;
+    if (r <= 0) return H_KINDS + i;
   }
   return H_COTTAGE;
 }
@@ -1178,6 +1182,67 @@ void lock_door(Port_ctx &c, Point door)
 {
   Terrain* locked = TERRAIN.lookup_name("locked door");
   if (locked && inb(door.x, door.y)) set_ter(c, door.x, door.y, locked);
+}
+
+// Snakeskin: a house drawn in the editor.  It's drawn on a 25x25 sheet with its front to the south; what was
+// left empty isn't part of it.  Here it goes where there's room near the lane, turned to face it
+bool place_made_house(Port_ctx &c, const std::string &name, Point near_lane, const std::vector<Point> &lane, Point sq)
+{
+  Mapgen_spec* spec = MAPGEN_SPECS.random_for_terrain(name);
+  if (!spec) return false;
+  const Direction TURN[4] = { DIR_SOUTH, DIR_EAST, DIR_NORTH, DIR_WEST };   // drawn with the front at the top, like what faces a road
+  const Point FRONT[4] = { Point(0, 1), Point(1, 0), Point(0, -1), Point(-1, 0) };
+  for (int tries = 0, side = rng(0, 3); tries < 8; tries++, side = (side + 1) % 4) {
+    spec->prepare(NULL, false);
+    spec->turn(TURN[side]);
+    int x0 = S, y0 = S, x1 = -1, y1 = -1;
+    for (int x = 0; x < S; x++) {
+      for (int y = 0; y < S; y++) {
+        if (!spec->painted(x, y)) continue;
+        x0 = std::min(x0, x); x1 = std::max(x1, x);
+        y0 = std::min(y0, y); y1 = std::max(y1, y);
+      }
+    }
+    int w = x1 - x0 + 1, h = y1 - y0 + 1, bx, by;
+    if (x1 < 0 || w > S - 3 || h > S - 3) return false;
+    if (!place_building(c, w, h, near_lane.x, near_lane.y, bx, by)) continue;
+    Point mid(bx + w / 2, by + h / 2), face = sq;
+    int best = 9999;
+    for (int i = 0; i < lane.size(); i++) {
+      int d = rl_dist(lane[i], mid);
+      if (d < best) { best = d; face = lane[i]; }
+    }
+    int dx = face.x - mid.x, dy = face.y - mid.y;
+    bool right = abs(dx) * h > abs(dy) * w ? (FRONT[side].x != 0 && (dx > 0) == (FRONT[side].x > 0))
+                                           : (FRONT[side].y != 0 && (dy > 0) == (FRONT[side].y > 0));
+    if (!right && tries < 7) continue;       // its back to the lane: another side, or another spot
+    Point door(-1, -1);
+    int front = -9999;
+    for (int x = x0; x <= x1; x++) {
+      for (int y = y0; y <= y1; y++) {
+        if (!spec->painted(x, y)) continue;
+        int tx = x - x0 + bx, ty = y - y0 + by;
+        Terrain* t = spec->pick_terrain(x, y);
+        c.sm->tiles[tx][ty].items.clear();
+        c.sm->tiles[tx][ty].furniture = Furniture();
+        set_ter(c, tx, ty, t);
+        c.used[tx][ty] = true;
+        int out = tx * FRONT[side].x + ty * FRONT[side].y;
+        if (t && t->name.find("door") != std::string::npos && out > front) {
+          front = out;
+          door = Point(tx, ty);
+        }
+      }
+    }
+    c.sm->place_things(spec, bx - x0, by - y0);
+    if (door.x >= 0) {
+      Point step(door.x + FRONT[side].x, door.y + FRONT[side].y);
+      if (inb(step.x, step.y)) c.used[step.x][step.y] = true;
+      if (!lane.empty()) lay_path(c, door, face);
+    }
+    return true;
+  }
+  return false;
 }
 
 } // namespace
@@ -1333,6 +1398,11 @@ void Submap::randomize_village(World_terrain* terrain[5])
   for (int b = 0, tries = 0; b < want && tries < 24; tries++) {
     int kind = pick_kind(v);
     if ((kind == H_CHAPEL && chapels) || (kind == H_CLINIC && clinics)) kind = H_COTTAGE;
+    if (kind >= H_KINDS) {
+      Point near_lane = lane.empty() ? sq : lane[rng(0, lane.size() - 1)];
+      if (place_made_house(c, v.made[kind - H_KINDS].first, near_lane, v.lanes ? lane : std::vector<Point>(), sq)) b++;
+      continue;
+    }
     int w, h;
     switch (kind) {
       case H_COTTAGE:   w = rng(5, 7);  h = rng(4, 6); break;

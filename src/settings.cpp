@@ -39,7 +39,7 @@ const Option_row OPTIONS[OPT_MAX] = {
   { "temperature",  "Temperature",                      0, { "Celsius", "Fahrenheit" } },
   { "fall",         "Rain and snow on the screen",      0, { "full", "light", "none" } },
   { "flash",        "Lightning lights up the screen",   1, { "no", "yes" } },
-  { "minimap",      "Minimap ashore",                   0, { "close", "wide" } },
+  { "minimap",      "Minimap ashore",                   0, { "close", "normal", "wide" } },
   { "chart_zoom",   "Opens at",                         1, { "wide", "normal", "close", "closest" } },
   { "chart_names",  "Names",                            1, { "off", "on" } },
   { "chart_waters", "Mark out the waters you point at", 1, { "no", "yes" } },

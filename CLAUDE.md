@@ -2289,13 +2289,17 @@ Found by a save/load round-trip check, a scripted play-bot (~200 runs) and a con
   remembers `[` `]`), 24 h clock, Fahrenheit (`temperature_text`), rain and snow, lightning flash, the chart's zoom, names, waters.
 - `putstr_raw` prints its text as it is: it used to take a "%" in a note's title for a format.
 - Test commands: `{click:x,y}` then `{drag:x,y}`, `{wheel:up|down}`. The chart opens with `:`.
-- **What's built** (survey.cpp): `Game::survey`, league -> 12 x 12 letters (wall, floor, road, pier, tree...) made from the
-  tiles you remember on z 0, only for leagues with something built. The 3 x 3 round you every turn, the whole loaded map when
-  it moves. Saved as XTRA `survey`; an older save fills in as you go. `draw_survey` paints it: every square from 12 px a
-  league, smaller only houses, roads and piers. Seen but not walked: `draw_far_built` (roads joined up, a square for a house).
-- **Towns as they are**: from 12 px a league a living settlement whose own league is `well_surveyed` (40% of it seen) is its
-  layout with a flag over it; otherwise, and at the far zooms, the picture by size.
-- **Minimap**: ashore 12 px a league (`OPT_MINIMAP`, close or wide), at sea 4.
+- **What's built** (survey.cpp): `Game::survey`, league -> 24 x 24 letters, for every league you've seen that's on the loaded
+  map and has something built. The user called raw tiles ugly (scraps of wall, black roads, speckled ground), so it's a
+  little map instead: `raise_roofs` puts everything walls shut in under one roof (wood or stone, ridge the long way, dark
+  eaves), roads get an edge, the ground there is evened out (`Cell::calm`). Half-seen walls and rooms never show.
+  The 5 x 5 leagues round you are read again every turn, so building, digging and fire show at once; all 13 x 13 when the
+  map moves. About 0.5 ms a turn with the drawing, 2.3 at worst (`minimap` in the perf line). Saved as XTRA `survey`.
+- `draw_survey` paints it: every square from 24 px a league, at 12, 6 and 3 what most of a pixel's squares are. Seen but never
+  near: `draw_far_built` (roads joined up, a small roof for a house).
+- **Towns as they are**: from 12 px a league (`TOWN_SCALE`) a living settlement you've been near is its layout with a flag
+  over it; otherwise, and at the far zooms, the picture by size.
+- **Minimap**: ashore 24, 12 or 4 px a league (`OPT_MINIMAP`: close, normal, wide), at sea 4.
 
 ### 6.47 The world editor: mobs, buildings and places (custom.cpp, 2027-01-02)
 - 629fm.com/admin/world (repo `Desktop\629fm-N`, `docs/snakeskin-world.md` there) changes every mob, building, biome,

@@ -34,7 +34,7 @@ enum Option_type
   OPT_TEMP,                // 1: Fahrenheit
   OPT_FALL,                // rain and snow: FALL_*
   OPT_FLASH,               // lightning lights up the screen
-  OPT_MINIMAP,             // ashore: 0 close, 1 as wide as at sea
+  OPT_MINIMAP,             // ashore: 0 close, 1 normal, 2 as wide as at sea
   OPT_CHART_ZOOM,          // an index into CHART_ZOOMS
   OPT_CHART_NAMES,
   OPT_CHART_WATERS,        // mark out the waters under the cursor

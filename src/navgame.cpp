@@ -41,8 +41,11 @@ unsigned int ncol(int c)
 
 } // namespace
 
+static const int MINIMAP_ZOOMS[3] = { 24, 12, 4 };        // close, middling, wide
+
 void Game::draw_pixel_minimap()
 {
+  Perf_timer pt(PERF_MINIMAP);
   survey_ground();
   if (!mm_on || !worldmap || !player || !pixel_screen_ok()) return;
   ensure_chart();
@@ -60,7 +63,7 @@ void Game::draw_pixel_minimap()
     tiles_sync();
     return;
   }
-  const int ppt = aboard || SETTINGS.opt[OPT_MINIMAP] == 1 ? 4 : SURVEY_SIDE;      // ashore you see the houses
+  const int ppt = aboard ? 4 : MINIMAP_ZOOMS[SETTINGS.opt[OPT_MINIMAP]];      // ashore you see the houses
   float wx, wy;
   world_pos(*this, wx, wy);
   float mx = X0 + W / 2.0f, my = Y0 + H / 2.0f;
@@ -72,8 +75,8 @@ void Game::draw_pixel_minimap()
     Hist_settlement &st = h.settlements[s];
     if (st.state != SETTLEMENT_ALIVE || !known_harbors.count(s)) continue;
     float x = MX(st.pos.x + 0.5f), y = MY(st.pos.y + 0.5f);
-    if (ppt >= SURVEY_SIDE && worldmap->well_surveyed(st.pos.x, st.pos.y)) draw_town_flag(P, x, y, h.factions[st.faction].rgb);
-    else draw_settlement(P, settlement_icon(st), x, y, h.factions[st.faction].rgb, ppt < SURVEY_SIDE);
+    if (ppt >= TOWN_SCALE && worldmap->surveyed(st.pos.x, st.pos.y)) draw_town_flag(P, x, y, h.factions[st.faction].rgb);
+    else draw_settlement(P, settlement_icon(st), x, y, h.factions[st.faction].rgb, ppt < TOWN_SCALE);
     if (attacks_on_sight(st.faction)) draw_chart_icon(P, ICON_HOSTILE, x - 4, y + 3);
   }
   Point target(-9, -9);
@@ -84,7 +87,7 @@ void Game::draw_pixel_minimap()
   for (int i = 0; i < worldmap->landmarks.size(); i++) {
     Worldmap::Landmark &L = worldmap->landmarks[i];
     if (!worldmap->seen(L.pos.x, L.pos.y)) continue;
-    bool above = ppt >= SURVEY_SIDE && worldmap->well_surveyed(L.pos.x, L.pos.y);
+    bool above = ppt >= TOWN_SCALE && worldmap->surveyed(L.pos.x, L.pos.y);
     draw_chart_icon(P, ICON_PLACE, MX(L.pos.x + 0.5f), MY(L.pos.y + (above ? 0 : 0.5f)), landmark_colour(L.difficulty));
   }
 // Notes you put on the chart

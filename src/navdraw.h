@@ -67,7 +67,8 @@ void draw_chart_ground(const Pix &P, Worldmap* wm, int px, int py, int pw, int p
 
 // The marks on the chart, the minimap and in the legend: the same pictures everywhere.
 // rgb: a settlement's flag, a place's danger (landmark_colour), you aboard (not 0) or ashore
-const int SURVEY_SIDE = 12;          // squares along a league (survey.cpp)
+const int SURVEY_SIDE = 24;          // squares along a league (survey.cpp)
+const int TOWN_SCALE = 12;           // from so many pixels a league a town is drawn as it is
 enum Chart_icon { ICON_YOU, ICON_TARGET, ICON_CAMP, ICON_HAMLET, ICON_VILLAGE, ICON_TOWN, ICON_RUINS,
                   ICON_HOSTILE, ICON_CARGO, ICON_PLACE, ICON_BOAT, ICON_NOTE, ICON_TOLD };
 void draw_chart_icon(const Pix &P, int icon, float x, float y, unsigned int rgb = 0);

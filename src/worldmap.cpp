@@ -1615,12 +1615,6 @@ const std::string* Worldmap::surveyed(int x, int y)
   return it == chart_survey->end() || it->second.size() != SURVEY_SIDE * SURVEY_SIDE ? NULL : &it->second;
 }
 
-bool Worldmap::well_surveyed(int x, int y)
-{
-  const std::string* s = surveyed(x, y);
-  return s && std::count(s->begin(), s->end(), '.') < SURVEY_SIDE * SURVEY_SIDE * 6 / 10;
-}
-
 glyph Worldmap::chart_glyph(int x, int y)
 {
   bool outlined = charted(x, y) && !seen(x, y);
